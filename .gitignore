@@ -1,0 +1,29 @@
+# Secrets and local configuration
+.env
+.env.*
+
+# Local SQLite databases and sidecar files
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Python bytecode and cache
+__pycache__/
+pycache/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+
+# System files
+.DS_Store
