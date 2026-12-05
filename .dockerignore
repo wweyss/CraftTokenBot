@@ -1,0 +1,36 @@
+# Environment files and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Git metadata and CI configuration
+.git
+.git/**
+.github
+.github/**
+
+# Python caches and virtual environments
+__pycache__/
+**/__pycache__/
+pycache/
+**/pycache/
+*.py[cod]
+.venv/
+**/.venv/
+venv/
+**/venv/
+
+# Local databases and runtime data
+*.db
+*.sqlite
+*.sqlite3
+*.db-*
+*.sqlite-*
+data/
+**/data/
+
+# Logs and operating-system files
+*.log
+.DS_Store
+**/.DS_Store
