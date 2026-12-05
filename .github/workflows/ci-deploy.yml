@@ -42,6 +42,9 @@ jobs:
             main.py \
             mini_app.py
 
+      - name: Check deployment script syntax
+        run: bash -n deploy/gptstudio-deploy.sh
+
       - name: Verify Docker build exclusions
         run: |
           test -f Dockerfile
