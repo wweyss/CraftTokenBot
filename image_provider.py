@@ -30,7 +30,7 @@ class ImageConfig:
         key = os.getenv("GETAPI_IMAGE_API_KEY", "").strip()
         if not key:
             return None
-        if not text_config or not text_config.trial or key == text_config.api_key:
+        if not text_config or not text_config.trial or key in (text_config.api_key, os.getenv("GETAPI_API_KEY", "").strip()):
             raise ValueError("Image trial requires trial mode and its own limited GetAPI key")
         return cls(key, text_config.testers, os.getenv("GETAPI_IMAGE_RETRY_ONCE", "0") == "1")
 
@@ -90,7 +90,7 @@ def parse_result(payload):
 async def generate_image(config: ImageConfig, prompt: str):
     body = request_body(prompt)
     try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120, connect=10)) as session:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120, connect=10), trust_env=True) as session:
             async with session.post(URL, headers={"Authorization": f"Bearer {config.key}"}, json=body, allow_redirects=False) as response:
                 if response.status != 200:
                     raise AIError(await error_details(response))

@@ -1,11 +1,50 @@
-"""GetAPI integration with explicitly opted-in, capped trial routes."""
+"""OpenRouter text integration with explicitly opted-in, capped trial routes."""
 import os
 import re
 from dataclasses import dataclass, field, replace
 
 import aiohttp
 
-URL = "https://api.getapi.ru/v1/chat/completions"
+URL = "https://openrouter.ai/api/v1/chat/completions"
+HTTP_REFERER = "https://gptstudio.local/"
+
+MISTRAL_MODEL = "mistralai/mistral-nemo"
+GPT_OSS_MODEL = "openai/gpt-oss-20b"
+MODEL_ALIASES = {
+    "mistral-nemo": MISTRAL_MODEL,
+    "gpt-oss-20b": GPT_OSS_MODEL,
+    "claude": "anthropic/claude-sonnet-4.6",
+    "claude-sonnet": "anthropic/claude-sonnet-4.6",
+    "claude-sonnet-4.6": "anthropic/claude-sonnet-4.6",
+    "gpt-4o": "openai/gpt-4o",
+    "gemini-2.5-pro": "google/gemini-2.5-pro",
+    "deepseek-chat": "deepseek/deepseek-chat",
+}
+MODEL_NAMES = {
+    MISTRAL_MODEL: "Mistral Nemo",
+    GPT_OSS_MODEL: "GPT-OSS-20B",
+    "anthropic/claude-sonnet-4.6": "Claude Sonnet 4.6",
+    "openai/gpt-4o": "GPT-4o",
+    "google/gemini-2.5-pro": "Gemini 2.5 Pro",
+    "deepseek/deepseek-chat": "DeepSeek V3",
+}
+
+
+def model_id(value: str) -> str:
+    """Translate legacy short IDs to OpenRouter IDs; retain explicit variants."""
+    base, sep, variant = value.strip().partition(":")
+    if base.lower() in {"claude-3.7-sonnet", "anthropic/claude-3.7-sonnet"}:
+        raise ValueError("Claude 3.7 Sonnet is unavailable on OpenRouter; choose anthropic/claude-sonnet-4.6 explicitly")
+    normalized = MODEL_ALIASES.get(base.lower(), base) + (sep + variant if sep else "")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.:-]+", normalized) or len(normalized) > 150:
+        raise ValueError("OPENROUTER_MODEL must be an explicit OpenRouter model ID or supported legacy alias")
+    return normalized
+
+
+def env_value(name: str, legacy: str, default: str = "") -> str:
+    """Only use the legacy name if the new variable is absent."""
+    value = os.getenv(name)
+    return (os.getenv(legacy, default) if value is None else value).strip()
 
 
 class AIError(Exception):
@@ -24,20 +63,18 @@ class AIConfig:
     def routes(self):
         routes = {"primary": self}
         if self.gpt_provider and self.trial:
-            routes["gpt"] = replace(self, model="gpt-oss-20b", providers=(self.gpt_provider,), gpt_provider="")
+            routes["gpt"] = replace(self, model=GPT_OSS_MODEL, providers=(self.gpt_provider,), gpt_provider="")
         return routes
 
     @classmethod
     def from_env(cls):
-        key = os.getenv("GETAPI_API_KEY", "").strip()
+        key = env_value("OPENROUTER_API_KEY", "GETAPI_API_KEY")
         if not key:
             return None
-        model = os.getenv("GETAPI_MODEL", "").strip()
-        if not re.fullmatch(r"[A-Za-z0-9_.:/-]{1,150}", model):
-            raise ValueError("GETAPI_MODEL must be an explicit catalog model ID")
-        providers = tuple(x.strip() for x in os.getenv("GETAPI_PROVIDERS", "").split(",") if x.strip())
+        model = model_id(env_value("OPENROUTER_MODEL", "GETAPI_MODEL"))
+        providers = tuple(x.strip() for x in env_value("OPENROUTER_PROVIDERS", "GETAPI_PROVIDERS").split(",") if x.strip())
         if not providers:
-            raise ValueError("GETAPI_PROVIDERS must name approved model providers")
+            raise ValueError("OPENROUTER_PROVIDERS must name approved OpenRouter model providers")
         try:
             testers = frozenset(int(x) for x in os.getenv("TEST_USER_IDS", "").split(",") if x.strip())
         except ValueError:
@@ -45,12 +82,12 @@ class AIConfig:
         if not 1 <= len(testers) <= 4 or any(x <= 0 or x >= 2**63 for x in testers):
             raise ValueError("TEST_USER_IDS must contain 1–4 valid Telegram IDs")
         # Nonzero upstream pricing is deliberately disabled by default.
-        trial_value = os.getenv("GETAPI_TRIAL_ONLY", "0")
+        trial_value = env_value("OPENROUTER_TRIAL_ONLY", "GETAPI_TRIAL_ONLY", "0")
         if trial_value not in {"0", "1"}:
-            raise ValueError("GETAPI_TRIAL_ONLY must be 0 or 1")
-        gpt_provider = os.getenv("GETAPI_GPT_OSS_PROVIDER", "").strip()
+            raise ValueError("OPENROUTER_TRIAL_ONLY must be 0 or 1")
+        gpt_provider = env_value("OPENROUTER_GPT_OSS_PROVIDER", "GETAPI_GPT_OSS_PROVIDER").lower()
         if gpt_provider and (gpt_provider != "darkbloom" or trial_value != "1"):
-            raise ValueError("GPT-OSS trial requires darkbloom and GETAPI_TRIAL_ONLY=1")
+            raise ValueError("GPT-OSS trial requires darkbloom and OPENROUTER_TRIAL_ONLY=1")
         return cls(key, model, providers, testers, trial=trial_value == "1", gpt_provider=gpt_provider)
 
 
@@ -68,10 +105,12 @@ def request_body(config: AIConfig, mode: str, context: list[dict], prompt: str):
         if mode == "fast" else
         identity + "Предлагай оригинальные идеи и варианты, когда это полезно."
     )
+    # OpenRouter max_price is in USD per million tokens. Keep existing caps.
     ceiling = 0.05 if config.trial else 0
-    is_gpt = config.model == "gpt-oss-20b"
+    model = model_id(config.model)
+    is_gpt = model.split(":", 1)[0] == GPT_OSS_MODEL
     body = {
-        "model": config.model,
+        "model": model,
         "messages": [{"role": "system", "content": instruction}, *context, {"role": "user", "content": prompt}],
         "max_tokens": 600 if is_gpt else 400,
         "stream": False,
@@ -89,10 +128,10 @@ def request_body(config: AIConfig, mode: str, context: list[dict], prompt: str):
 async def generate(config: AIConfig, mode: str, context: list[dict], prompt: str) -> str:
     timeout = aiohttp.ClientTimeout(total=60, connect=10)
     try:
-        async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with aiohttp.ClientSession(timeout=timeout, trust_env=True) as session:
             async with session.post(
                 URL,
-                headers={"Authorization": f"Bearer {config.api_key}"},
+                headers={"Authorization": f"Bearer {config.api_key}", "HTTP-Referer": HTTP_REFERER},
                 json=request_body(config, mode, context, prompt),
                 allow_redirects=False,
             ) as response:

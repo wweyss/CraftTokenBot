@@ -11,7 +11,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.exceptions import TelegramAPIError
 
 from database import Database
-from ai_provider import AIConfig, AIError, generate
+from ai_provider import AIConfig, AIError, GPT_OSS_MODEL, MISTRAL_MODEL, MODEL_NAMES, generate
 from image_provider import ImageConfig, generate_image
 from mini_app import parse_payload, safe_webapp_url
 
@@ -57,7 +57,7 @@ def available_routes(user_id):
 
 
 def model_name(config):
-    return {"mistral-nemo": "Mistral Nemo", "gpt-oss-20b": "GPT-OSS-20B"}.get(config.model, config.model)
+    return MODEL_NAMES.get(config.model.split(":", 1)[0], config.model)
 
 
 def chat_buttons(mode, user_id):
@@ -120,7 +120,7 @@ async def chat(message: types.Message):
 def catalog_card(uid, category):
     routes = available_routes(uid)
     if category == "text":
-        lines = ["🧠 Каталог · Текст\n", "Mistral Nemo — диалоги, краткие ответы, переводы. " + ("Закрытый тест." if any(r.model == "mistral-nemo" for r in routes.values()) else "Демонстрация."), "GPT-OSS-20B — задачи с логикой и программированием. " + ("Маршрут настроен, ожидает проверки." if any(r.model == "gpt-oss-20b" for r in routes.values()) else "Планируется.")]
+        lines = ["🧠 Каталог · Текст\n", "Mistral Nemo — диалоги, краткие ответы, переводы. " + ("Закрытый тест." if any(r.model.split(":", 1)[0] == MISTRAL_MODEL for r in routes.values()) else "Демонстрация."), "GPT-OSS-20B — задачи с логикой и программированием. " + ("Маршрут настроен, ожидает проверки." if any(r.model.split(":", 1)[0] == GPT_OSS_MODEL for r in routes.values()) else "Планируется.")]
         lines += ["\nВ разделе AI-диалоги можно выбрать подключённую модель."]
     elif category == "image":
         available = image_config and uid in image_config.testers and not db.image_trial_used(allow_retry=image_config.retry_once)
@@ -419,7 +419,7 @@ async def help_message(message: types.Message):
         "/clear_history — удалить историю из базы бота\n\n"
         "/ai_on — включить реальный AI (для тестировщиков)\n/ai_off — выключить AI\n"
         "/models — каталог\n/profile — профиль\n/preview — тест интерфейса изображений\n"
-        "Запросы сохраняются в базе. При включённом AI текст и контекст отправляются GetAPI и его провайдеру. Не отправляй пароли и личные данные. "
+        "Запросы сохраняются в базе. При включённом текстовом AI текст и контекст отправляются OpenRouter и его провайдеру. Не отправляй пароли и личные данные. "
         "Удаление в боте не удаляет сообщения из Telegram.\n" +
         (f"Поддержка: {contact}" if contact else "Контакт поддержки ещё не настроен."),
         reply_markup=menu(),
@@ -458,8 +458,8 @@ async def enable_ai(message: types.Message):
     navigate(user_id, "chat")
     await message.answer(
         "Включить AI? Текст запроса и до 6 предыдущих AI-сообщений будут передаваться "
-        f"GetAPI и поставщику {', '.join(config.providers)} (модель {model_name(config)}). Данные могут обрабатываться по их правилам. "
-        "Не отправляй личные данные. Условия: https://getapi.ru/offer. Тест на ограниченном бюджете; CT не списываются.",
+        f"OpenRouter и поставщику {', '.join(config.providers)} (модель {model_name(config)}). Данные могут обрабатываться по их правилам. "
+        "Не отправляй личные данные. Условия: https://openrouter.ai/terms. Тест на ограниченном бюджете; CT не списываются.",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
             [types.InlineKeyboardButton(text="Согласен, включить", callback_data=f"ai:enable:{slot}")],
             [types.InlineKeyboardButton(text="Отмена", callback_data="ai:disable")],
