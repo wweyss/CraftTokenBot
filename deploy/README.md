@@ -34,7 +34,20 @@ The script:
 - builds and replaces only the Compose service `bot`;
 - checks that the newly built image does not contain `/app/.env`;
 - attempts to restore the previous bot image if the new container fails;
+- removes the legacy bot image after a successful startup check (the old image
+  was built before the secret-excluding `.dockerignore` existed);
 - never runs `docker compose down` and never recreates PostgreSQL, Redis or Xray.
+
+The currently running container has `/app/.env` even though that path is not a
+volume mount. With the current Dockerfile's `COPY . .`, this means the file was
+copied into the existing image. The host file is now mode `0600`, and the new
+build excludes it. The existing evidence does not show that the image was ever
+pushed to a registry or committed to GitHub. If the old image was exported,
+pushed, or shared outside this VPS, rotate the credentials it contained. Docker
+build cache may retain an old layer; after confirming the new bot is stable,
+an administrator may clear unused build cache with `docker builder prune -a`.
+This removes build cache, not containers or volumes. Do not use
+`docker system prune`.
 
 ## 3. Create a restricted deployment account
 
