@@ -30,7 +30,7 @@ chmod 0750 /usr/local/sbin/gptstudio-deploy
 The script:
 - refuses to deploy from a branch other than `main`;
 - refuses to overwrite unexpected local changes;
-- preserves the existing `/opt/gptstudio/app/.env` file;
+- preserves and explicitly passes `/opt/gptstudio/app/.env` to every Docker Compose operation, matching the environment used by the currently running container;
 - builds and replaces only the Compose service `bot`;
 - checks that the newly built image does not contain `/app/.env`;
 - attempts to restore the previous bot image if the new container fails;
