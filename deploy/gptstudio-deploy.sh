@@ -11,6 +11,7 @@ fi
 
 APP_DIR="/opt/gptstudio/app"
 COMPOSE_FILE="/opt/gptstudio/docker-compose.yml"
+ENV_FILE="$APP_DIR/.env"
 SERVICE="bot"
 CONTAINER="gptstudio_bot"
 BRANCH="main"
@@ -21,10 +22,14 @@ if ! flock -n 9; then
     exit 75
 fi
 
-if [[ ! -d "$APP_DIR/.git" || ! -f "$COMPOSE_FILE" ]]; then
-    echo "Expected application repository or Compose file was not found."
+if [[ ! -d "$APP_DIR/.git" || ! -f "$COMPOSE_FILE" || ! -f "$ENV_FILE" ]]; then
+    echo "Expected application repository, Compose file, or app .env file was not found."
     exit 1
 fi
+
+# Compose interpolation must use the exact environment file that supplies
+# the currently running container's settings. Do not print its contents.
+COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
 
 cd "$APP_DIR"
 
@@ -72,7 +77,7 @@ fi
 
 git reset --hard "origin/$BRANCH"
 
-if ! docker compose -f "$COMPOSE_FILE" config --services | grep -Fxq "$SERVICE"; then
+if ! "${COMPOSE[@]}" config --services | grep -Fxq "$SERVICE"; then
     echo "The expected Compose service '$SERVICE' was not found."
     exit 1
 fi
@@ -86,7 +91,7 @@ OLD_IMAGE_ID="$(docker inspect --format '{{.Image}}' "$CONTAINER")"
 IMAGE_REF="$(docker inspect --format '{{.Config.Image}}' "$CONTAINER")"
 
 echo "Building only the '$SERVICE' service..."
-docker compose -f "$COMPOSE_FILE" build "$SERVICE"
+"${COMPOSE[@]}" build "$SERVICE"
 
 echo "Checking that the new image does not contain /app/.env..."
 if ! docker run --rm --network none --entrypoint /bin/sh "$IMAGE_REF" -c 'test ! -e /app/.env'; then
@@ -97,13 +102,13 @@ fi
 rollback() {
     echo "Deployment health check failed; restoring the previous bot image."
     docker tag "$OLD_IMAGE_ID" "$IMAGE_REF"
-    docker compose -f "$COMPOSE_FILE" up -d --no-deps --no-build --force-recreate "$SERVICE"
+    "${COMPOSE[@]}" up -d --no-deps --no-build --force-recreate "$SERVICE"
     sleep 5
     docker inspect --format 'Rollback container state: {{.State.Status}}' "$CONTAINER" || true
 }
 
 echo "Replacing only the '$SERVICE' container..."
-if ! docker compose -f "$COMPOSE_FILE" up -d --no-deps "$SERVICE"; then
+if ! "${COMPOSE[@]}" up -d --no-deps "$SERVICE"; then
     rollback
     exit 1
 fi
