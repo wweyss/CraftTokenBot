@@ -1,4 +1,4 @@
-"""CraftToken: product navigation and opt-in AI trials; no payments."""
+"""GPT Studio: product navigation and opt-in AI trials; no payments."""
 import asyncio
 import logging
 import os
@@ -48,7 +48,7 @@ def menu():
     markup = keyboard((CHAT, STUDIO), (CATALOG, HISTORY), (PROFILE, WALLET), (HELP,))
     app_url = safe_webapp_url(os.getenv("MINI_APP_URL", ""))
     if app_url:
-        markup.keyboard.insert(0, [types.KeyboardButton(text="🚀 Открыть CraftToken", web_app=types.WebAppInfo(url=app_url))])
+        markup.keyboard.insert(0, [types.KeyboardButton(text="🚀 Открыть GPT Studio", web_app=types.WebAppInfo(url=app_url))])
     return markup
 
 
@@ -86,7 +86,7 @@ async def welcome(message):
     balance = register(message.from_user)
     navigate(message.from_user.id, "home")
     await message.answer(
-        f"⚡ CRAFTTOKEN AI\n\nОдна платформа для идей, диалогов и творчества.\n\n"
+        f"⚡ GPT STUDIO\n\nОдна платформа для идей, диалогов и творчества.\n\n"
         f"💎 Твой баланс: {balance} CT\n"
         "\n💬 Диалоги — общение с AI\n🎨 Студия — творческие инструменты\n🧠 Каталог — модели и их возможности\n👤 Профиль — твоя история и баланс\n\n"
         + ("Закрытая бета · текстовый AI можно включить через /ai_on.\n" if available_routes(message.from_user.id) else "Закрытая бета · демонстрационный режим.\n")
@@ -167,7 +167,7 @@ async def profile(message: types.Message):
     selected = available_routes(user.id).get(db.model_slot(user.id))
     live = bool(selected and db.ai_enabled(user.id))
     await message.answer(
-        f"👤 Профиль CraftToken\n\n{user.full_name}\nID: {user.id}\n\n💎 Баланс: {balance} CT\n💬 Диалогов: {stats['dialogs']}\n🗂 Сохранённых запросов: {stats['requests']}\n\n"
+        f"👤 Профиль GPT Studio\n\n{user.full_name}\nID: {user.id}\n\n💎 Баланс: {balance} CT\n💬 Диалогов: {stats['dialogs']}\n🗂 Сохранённых запросов: {stats['requests']}\n\n"
         + (f"Модель: {model_name(selected)}\n" if selected else "Доступ: демонстрационный\n")
         + f"Текстовый AI: {'включён (закрытый тест)' if live else 'выключен'}\n\nCT — тестовые кредиты. Оплата ещё не подключена.",
         reply_markup=menu(),
@@ -226,7 +226,7 @@ async def studio(message: types.Message):
     navigate(uid, "studio")
     live = image_config and uid in image_config.testers and not db.image_trial_used(allow_retry=image_config.retry_once)
     await message.answer(
-        "🎨 CRAFTTOKEN STUDIO\n\nСоздавай, экспериментируй, собирай свои идеи.\n\n"
+        "🎨 GPT STUDIO · ТВОРЧЕСТВО\n\nСоздавай, экспериментируй, собирай свои идеи.\n\n"
         + ("Генерация: доступен отдельный платный тест.\n" if live else "Режим демонстрации · внешние запросы отключены.\n")
         + "Выбери инструмент:",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
@@ -517,11 +517,11 @@ async def mini_app_data(message: types.Message):
             prompt, ratio = payload["prompt"], payload["ratio"]
             register(message.from_user)
             navigate(message.from_user.id, "studio")
-            await message.answer(f"🎨 Черновик из CraftToken Mini App\n\nИдея: {prompt.strip()}\nФормат: {ratio}\n\nДЕМО: изображение не создано, внешних запросов и списаний нет.", reply_markup=menu())
+            await message.answer(f"🎨 Черновик из GPT Studio Mini App\n\nИдея: {prompt.strip()}\nФормат: {ratio}\n\nДЕМО: изображение не создано, внешних запросов и списаний нет.", reply_markup=menu())
             return
     except (ValueError, TypeError, UnicodeError):
         pass
-    await message.answer("Данные приложения не приняты. Открой CraftToken снова.", reply_markup=menu())
+    await message.answer("Данные приложения не приняты. Открой GPT Studio снова.", reply_markup=menu())
 
 
 @router.message(F.text)

@@ -39,7 +39,7 @@ class ImageConfig:
 class ImageResult:
     data: bytes | None = None
     url: str | None = None
-    filename: str = "crafttoken.png"
+    filename: str = "gpt-studio.png"
 
 
 def request_body(prompt: str):
@@ -72,7 +72,7 @@ def parse_result(payload):
         if data.startswith(b"\x89PNG\r\n\x1a\n"):
             return ImageResult(data=data)
         if data.startswith(b"\xff\xd8\xff"):
-            return ImageResult(data=data, filename="crafttoken.jpg")
+            return ImageResult(data=data, filename="gpt-studio.jpg")
         raise AIError("Сервис вернул неподдерживаемый формат изображения.")
     url = item.get("url")
     if isinstance(url, str) and len(url) <= 4096:
