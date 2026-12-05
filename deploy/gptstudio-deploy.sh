@@ -124,6 +124,14 @@ if [[ "$STATE" != "running" || "$RESTARTS" != "0" ]]; then
     exit 1
 fi
 
+# The previous running image predates .dockerignore and may contain /app/.env.
+# Remove its image reference after the new bot has passed the startup check.
+# If Docker still reports it as in use, retain it for manual investigation.
+if [[ "$OLD_IMAGE_ID" != "$(docker inspect --format '{{.Image}}' "$CONTAINER")" ]]; then
+    docker image rm "$OLD_IMAGE_ID" >/dev/null 2>&1 || \
+        echo "Previous image could not be removed automatically; review it manually."
+fi
+
 echo "GPT Studio bot deployment completed successfully."
 echo "Deployed commit: $(git rev-parse --short HEAD)"
 echo "PostgreSQL, Redis and Xray services were not recreated."
