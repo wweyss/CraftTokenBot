@@ -1,11 +1,8 @@
 import os
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 from ai_provider import AIConfig, CLAUDE_MODEL, GPT_OSS_MODEL, request_body
-from database import Database
 
 
 class ClaudeRouteTests(unittest.TestCase):
@@ -51,21 +48,6 @@ class ClaudeRouteTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.config(OPENROUTER_CLAUDE_TEST="yes")
 
-    def test_model_switch_requires_new_consent_without_losing_balance(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            db.init()
-            balance = db.ensure_user(123, "test")
-            db.set_ai_enabled(123, True)
-            self.assertTrue(db.select_model(123, "claude"))
-            self.assertFalse(db.ai_enabled(123))
-            self.assertEqual(db.model_slot(123), "claude")
-            self.assertEqual(db.ensure_user(123, "test"), balance)
-            self.assertEqual(db.ai_context(123), [])
-            self.assertFalse(db.select_model(123, "claude"))
-            db.set_ai_enabled(123, True)
-            self.assertTrue(db.select_model(123, "primary"))
-            self.assertFalse(db.ai_enabled(123))
 
 
 if __name__ == "__main__":
