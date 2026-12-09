@@ -115,7 +115,12 @@ run_migrator() {
 }
 
 run_app_check() {
-    "${COMPOSE[@]}" run --rm --no-deps --no-build -T --entrypoint python "$SERVICE" -m deploy_db "$1"
+    # Older Compose versions lack "run --no-build". Use the image we just
+    # built and only the resolved DATABASE_URL, not the bot's other secrets.
+    "${COMPOSE[@]}" config --format json |
+        python3 -c 'import json, sys; u = json.load(sys.stdin)["services"]["bot"]["environment"]["DATABASE_URL"]; assert isinstance(u, str) and u and "\n" not in u and "\r" not in u; print("DATABASE_URL=" + u)' |
+        docker run --rm --network "$DB_NETWORK" --env-file /dev/stdin \
+            --entrypoint python "$IMAGE_REF" -m deploy_db "$1"
 }
 
 echo "Checking production database targets..."
