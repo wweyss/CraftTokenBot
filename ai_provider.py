@@ -10,6 +10,7 @@ HTTP_REFERER = "https://gptstudio.local/"
 
 MISTRAL_MODEL = "mistralai/mistral-nemo"
 GPT_OSS_MODEL = "openai/gpt-oss-20b"
+CLAUDE_MODEL = "anthropic/claude-sonnet-4.6"
 MODEL_ALIASES = {
     "mistral-nemo": MISTRAL_MODEL,
     "gpt-oss-20b": GPT_OSS_MODEL,
@@ -59,15 +60,25 @@ class AIConfig:
     testers: frozenset[int]
     trial: bool = False
     gpt_provider: str = ""
+    claude_test: bool = False
+    paid_claude: bool = False
 
     def routes(self):
         routes = {"primary": self}
         if self.gpt_provider and self.trial:
             routes["gpt"] = replace(self, model=GPT_OSS_MODEL, providers=(self.gpt_provider,), gpt_provider="")
+        if self.claude_test:
+            routes["claude"] = replace(self, model=CLAUDE_MODEL, providers=("anthropic",),
+                                       trial=True, gpt_provider="", claude_test=False, paid_claude=True)
         return routes
 
     @classmethod
     def from_env(cls):
+        claude_flag = os.getenv("OPENROUTER_CLAUDE_TEST", "").strip() or "0"
+        if claude_flag not in {"0", "1"}:
+            raise ValueError("OPENROUTER_CLAUDE_TEST must be 0 or 1")
+        if claude_flag == "1" and not os.getenv("OPENROUTER_API_KEY", "").strip():
+            raise ValueError("Claude test requires OPENROUTER_API_KEY")
         key = env_value("OPENROUTER_API_KEY", "GETAPI_API_KEY")
         if not key:
             return None
@@ -88,7 +99,8 @@ class AIConfig:
         gpt_provider = env_value("OPENROUTER_GPT_OSS_PROVIDER", "GETAPI_GPT_OSS_PROVIDER").lower()
         if gpt_provider and (gpt_provider != "darkbloom" or trial_value != "1"):
             raise ValueError("GPT-OSS trial requires darkbloom and OPENROUTER_TRIAL_ONLY=1")
-        return cls(key, model, providers, testers, trial=trial_value == "1", gpt_provider=gpt_provider)
+        return cls(key, model, providers, testers, trial=trial_value == "1", gpt_provider=gpt_provider,
+                   claude_test=claude_flag == "1")
 
 
 def request_body(config: AIConfig, mode: str, context: list[dict], prompt: str):
@@ -109,15 +121,17 @@ def request_body(config: AIConfig, mode: str, context: list[dict], prompt: str):
     ceiling = 0.05 if config.trial else 0
     model = model_id(config.model)
     is_gpt = model.split(":", 1)[0] == GPT_OSS_MODEL
+    paid_claude = config.paid_claude and model == CLAUDE_MODEL and config.trial and config.providers == ("anthropic",)
     body = {
         "model": model,
         "messages": [{"role": "system", "content": instruction}, *context, {"role": "user", "content": prompt}],
-        "max_tokens": 600 if is_gpt else 400,
+        "max_tokens": 1000 if paid_claude else 600 if is_gpt else 400,
         "stream": False,
         "provider": {
             "only": list(config.providers),
             "allow_fallbacks": False,
-            "max_price": {"prompt": ceiling, "completion": 0.10 if is_gpt and config.trial else ceiling},
+            "max_price": {"prompt": 3, "completion": 15} if paid_claude else
+                         {"prompt": ceiling, "completion": 0.10 if is_gpt and config.trial else ceiling},
         },
     }
     if is_gpt:
