@@ -42,6 +42,9 @@ jobs:
             main.py \
             mini_app.py
 
+      - name: Test model routing and consent
+        run: python -m unittest discover -s tests -v
+
       - name: Check deployment script syntax
         run: bash -n deploy/gptstudio-deploy.sh
 
