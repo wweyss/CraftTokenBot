@@ -19,6 +19,22 @@ jobs:
     name: Python and Docker build checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: gptstudio_ci
+          POSTGRES_PASSWORD: disposable-ci-password
+          POSTGRES_DB: gptstudio_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gptstudio_ci -d gptstudio_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://gptstudio_ci:disposable-ci-password@127.0.0.1:5432/gptstudio_test
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -42,8 +58,14 @@ jobs:
             main.py \
             mini_app.py
 
-      - name: Test model routing and consent
-        run: python -m unittest discover -s tests -v
+      - name: Apply migrations to disposable PostgreSQL
+        run: |
+          DATABASE_URL="$TEST_DATABASE_URL" python -m alembic upgrade head
+          DATABASE_URL="$TEST_DATABASE_URL" python -m alembic upgrade head
+      - name: Test model routing, consent and PostgreSQL
+        run: |
+          python -m unittest discover -s tests -v
+          python -c 'import main'
 
       - name: Check deployment script syntax
         run: bash -n deploy/gptstudio-deploy.sh
