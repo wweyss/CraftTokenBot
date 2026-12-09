@@ -15,6 +15,9 @@ ENV_FILE="$APP_DIR/.env"
 SERVICE="bot"
 CONTAINER="gptstudio_bot"
 BRANCH="main"
+MIGRATOR_ENV="/etc/gptstudio/migrator.env"
+BACKUP_DIR="/root/gptstudio-backups"
+DB_NETWORK="gptstudio_app_net"
 
 exec 9>/run/lock/gptstudio-deploy.lock
 if ! flock -n 9; then
@@ -99,7 +102,55 @@ if ! docker run --rm --network none --entrypoint /bin/sh "$IMAGE_REF" -c 'test !
     exit 1
 fi
 
+# The installed script is root-owned. Keep migration credentials out of the
+# bot service and GitHub, and check the actual Compose application environment.
+if [[ ! -f "$MIGRATOR_ENV" || -L "$MIGRATOR_ENV" || "$(stat -c '%u:%a' "$MIGRATOR_ENV")" != "0:600" ]]; then
+    echo "Missing or insecure migration credentials; aborting before replacement."
+    exit 1
+fi
+
+run_migrator() {
+    docker run --rm --network "$DB_NETWORK" --env-file "$MIGRATOR_ENV" \
+        --entrypoint python "$IMAGE_REF" -m deploy_db "$1"
+}
+
+run_app_check() {
+    "${COMPOSE[@]}" run --rm --no-deps --no-build -T --entrypoint python "$SERVICE" -m deploy_db "$1"
+}
+
+echo "Checking production database targets..."
+run_app_check app-target
+BEFORE_REVISION="$(run_migrator revision)"
+
+umask 077
+install -d -m 0700 "$BACKUP_DIR"
+BACKUP_TMP="$(mktemp "$BACKUP_DIR/.postgres-deploy-XXXXXX")"
+if ! docker exec gptstudio_db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d gptstudio' > "$BACKUP_TMP" ||
+   ! test -s "$BACKUP_TMP" ||
+   ! docker exec -i gptstudio_db pg_restore -l < "$BACKUP_TMP" >/dev/null; then
+    rm -f "$BACKUP_TMP"
+    echo "PostgreSQL backup failed; aborting before migration."
+    exit 1
+fi
+BACKUP_FILE="$BACKUP_DIR/postgres-deploy-$(date +%F-%H%M%S)-${BACKUP_TMP##*-}.dump"
+mv "$BACKUP_TMP" "$BACKUP_FILE"
+echo "PostgreSQL backup archive created."
+
+# Migrations merged into main must be reviewed, staged, and compatible with the
+# running application. Destructive changes require a separate maintenance plan.
+run_migrator migrate
+AFTER_REVISION="$(run_migrator revision)"
+run_app_check app-check
+
+# Keep one previous image for recovery, without deleting its data.
+docker tag "$OLD_IMAGE_ID" gptstudio-bot:rollback
+
 rollback() {
+    if [[ "$BEFORE_REVISION" != "$AFTER_REVISION" ]]; then
+        echo "Schema changed. Automatic image rollback is unsafe; stopping bot for manual recovery."
+        "${COMPOSE[@]}" stop "$SERVICE" || true
+        return 1
+    fi
     echo "Deployment health check failed; restoring the previous bot image."
     docker tag "$OLD_IMAGE_ID" "$IMAGE_REF"
     "${COMPOSE[@]}" up -d --no-deps --no-build --force-recreate "$SERVICE"
@@ -108,7 +159,7 @@ rollback() {
 }
 
 echo "Replacing only the '$SERVICE' container..."
-if ! "${COMPOSE[@]}" up -d --no-deps "$SERVICE"; then
+if ! "${COMPOSE[@]}" up -d --no-deps --no-build --force-recreate "$SERVICE"; then
     rollback
     exit 1
 fi
@@ -127,14 +178,6 @@ if [[ "$STATE" != "running" || "$RESTARTS" != "0" ]]; then
     echo "New bot did not remain healthy (state=$STATE, restarts=$RESTARTS)."
     rollback
     exit 1
-fi
-
-# The previous running image predates .dockerignore and may contain /app/.env.
-# Remove its image reference after the new bot has passed the startup check.
-# If Docker still reports it as in use, retain it for manual investigation.
-if [[ "$OLD_IMAGE_ID" != "$(docker inspect --format '{{.Image}}' "$CONTAINER")" ]]; then
-    docker image rm "$OLD_IMAGE_ID" >/dev/null 2>&1 || \
-        echo "Previous image could not be removed automatically; review it manually."
 fi
 
 echo "GPT Studio bot deployment completed successfully."
