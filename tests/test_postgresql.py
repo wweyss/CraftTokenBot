@@ -1,0 +1,97 @@
+"""Destructive test fixtures are restricted to the disposable CI database."""
+import asyncio
+import os
+import unittest
+
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import IntegrityError
+
+from database import Database, query
+
+
+class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        url = os.environ.get("TEST_DATABASE_URL", "")
+        if not url:
+            self.fail("Set TEST_DATABASE_URL to the disposable PostgreSQL test database")
+        parsed = make_url(url)
+        if parsed.database != "gptstudio_test" or parsed.username != "gptstudio_ci":
+            self.fail("Refusing to reset a non-test database")
+        self.db = Database(url)
+        self.addAsyncCleanup(self.db.close)
+        await self.db.init()
+        async with self.db.engine.begin() as conn:
+            actual = (await query(conn, "SELECT current_database(), current_user")).one()
+            if tuple(actual) != ("gptstudio_test", "gptstudio_ci"):
+                self.fail("Unexpected test database or role")
+            await query(conn, """
+                TRUNCATE messages, preferences, dialogs, image_retry, image_trial,
+                ai_attempts, ledger, wallets, users RESTART IDENTITY
+            """)
+
+    async def test_registration_is_idempotent_under_concurrency(self):
+        balances = await asyncio.gather(*(self.db.ensure_user(123, "test") for _ in range(10)))
+        self.assertEqual(balances, [100] * 10)
+        rows = await self.db.ledger(123)
+        self.assertEqual([r["amount"] for r in rows], [100])
+
+    async def test_concurrent_debits_never_overdraw(self):
+        await self.db.ensure_user(123, "test")
+        results = await asyncio.gather(*(self.db.change_balance(123, -30, "test") for _ in range(10)))
+        self.assertEqual(sum(results), 3)
+        self.assertEqual(await self.db.ensure_user(123, "test"), 10)
+        self.assertEqual(sum(r["amount"] for r in await self.db.ledger(123)), 10)
+
+    async def test_balance_and_ledger_rollback_together(self):
+        await self.db.ensure_user(123, "test")
+        with self.assertRaises(IntegrityError):
+            await self.db.change_balance(123, -10, None)
+        self.assertEqual(await self.db.ensure_user(123, "test"), 100)
+        self.assertEqual(len(await self.db.ledger(123)), 1)
+
+    async def test_model_switch_requires_new_consent(self):
+        await self.db.ensure_user(123, "test")
+        await self.db.set_ai_enabled(123, True)
+        await self.db.save_exchange(123, "old prompt", "old reply", kind="ai")
+        self.assertTrue(await self.db.select_model(123, "claude"))
+        self.assertFalse(await self.db.ai_enabled(123))
+        self.assertEqual(await self.db.model_slot(123), "claude")
+        self.assertEqual(await self.db.ai_context(123), [])
+        self.assertEqual(await self.db.ensure_user(123, "test"), 100)
+        self.assertFalse(await self.db.select_model(123, "claude"))
+        await self.db.set_ai_enabled(123, True)
+        self.assertTrue(await self.db.select_model(123, "primary"))
+        self.assertFalse(await self.db.ai_enabled(123))
+
+    async def test_history_preferences_and_user_isolation(self):
+        for uid in (123, 456):
+            await self.db.ensure_user(uid, "test")
+        await self.db.set_section(123, "chat")
+        await self.db.set_mode(123, "creative")
+        self.assertEqual(await self.db.section(123), "chat")
+        self.assertEqual(await self.db.mode(123), "creative")
+        await self.db.save_exchange(123, "a", "b", kind="ai")
+        await self.db.save_exchange(456, "private", "reply", kind="ai")
+        self.assertEqual(await self.db.profile_stats(123), {"dialogs": 1, "requests": 1})
+        self.assertEqual([r["content"] for r in await self.db.ai_context(123)], ["a", "b"])
+        self.assertEqual([r["content"] for r in await self.db.recent_prompts(123)], ["a"])
+        await self.db.clear_history(123)
+        self.assertEqual(await self.db.profile_stats(123), {"dialogs": 0, "requests": 0})
+        self.assertEqual(await self.db.profile_stats(456), {"dialogs": 1, "requests": 1})
+
+    async def test_global_and_per_user_quotas_under_concurrency(self):
+        for uid in (123, 456, 789):
+            await self.db.ensure_user(uid, "test")
+        results = await asyncio.gather(*(self.db.reserve_ai_attempt(uid, total_limit=4, personal_limit=2)
+                                         for uid in (123, 456, 789) for _ in range(5)))
+        self.assertEqual(sum(results), 4)
+        self.assertTrue(all(sum(results[i:i+5]) <= 2 for i in (0, 5, 10)))
+
+    async def test_only_one_image_attempt_and_one_explicit_retry(self):
+        await self.db.ensure_user(123, "test")
+        first = await asyncio.gather(*(self.db.reserve_image_trial(123) for _ in range(5)))
+        self.assertEqual(sum(first), 1)
+        self.assertTrue(await self.db.image_trial_used())
+        retry = await asyncio.gather(*(self.db.reserve_image_trial(123, allow_retry=True) for _ in range(5)))
+        self.assertEqual(sum(retry), 1)
+        self.assertTrue(await self.db.image_trial_used(allow_retry=True))
