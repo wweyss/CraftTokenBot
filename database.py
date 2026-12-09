@@ -172,7 +172,7 @@ class Database:
 
     def select_model(self, user_id: int, slot: str) -> bool:
         """A different provider needs fresh consent and an isolated new dialog."""
-        if slot not in ("primary", "gpt"):
+        if slot not in ("primary", "gpt", "claude"):
             raise ValueError("Unknown model slot")
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
