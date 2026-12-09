@@ -121,7 +121,7 @@ def catalog_card(uid, category):
     routes = available_routes(uid)
     if category == "text":
         lines = ["🧠 Каталог · Текст\n", "Mistral Nemo — диалоги, краткие ответы, переводы. " + ("Закрытый тест." if any(r.model.split(":", 1)[0] == MISTRAL_MODEL for r in routes.values()) else "Демонстрация."), "GPT-OSS-20B — задачи с логикой и программированием. " + ("Маршрут настроен, ожидает проверки." if any(r.model.split(":", 1)[0] == GPT_OSS_MODEL for r in routes.values()) else "Планируется.")]
-        lines += ["\nВ разделе AI-диалоги можно выбрать подключённую модель."]
+        lines += ["Claude Sonnet 4.6 — сложные задачи, тексты и код. " + ("Закрытый тест." if "claude" in routes else "Планируется."), "\nВ разделе AI-диалоги можно выбрать подключённую модель."]
     elif category == "image":
         available = image_config and uid in image_config.testers and not db.image_trial_used(allow_retry=image_config.retry_once)
         lines = ["🧠 Каталог · Изображения\n", "FLUX 3 Image Klein — создание изображений. " + ("Разовый закрытый тест." if available else "Демонстрация; платная генерация приостановлена."), "Редактирование фото — разработка.", "\nОткрой AI-студию для бесплатной проверки интерфейса."]
@@ -186,7 +186,7 @@ async def select_mode(callback: types.CallbackQuery):
         await callback.message.edit_reply_markup(reply_markup=buttons)
 
 
-@router.callback_query(F.data.in_({"model:primary", "model:gpt"}))
+@router.callback_query(F.data.in_({"model:primary", "model:gpt", "model:claude"}))
 async def select_model(callback: types.CallbackQuery):
     user_id = callback.from_user.id
     register(callback.from_user)
@@ -467,7 +467,7 @@ async def enable_ai(message: types.Message):
     )
 
 
-@router.callback_query(F.data.in_({"ai:enable", "ai:enable:primary", "ai:enable:gpt", "ai:disable"}))
+@router.callback_query(F.data.in_({"ai:enable", "ai:enable:primary", "ai:enable:gpt", "ai:enable:claude", "ai:disable"}))
 async def toggle_ai(callback: types.CallbackQuery):
     user_id = callback.from_user.id
     register(callback.from_user)
