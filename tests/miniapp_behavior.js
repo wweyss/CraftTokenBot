@@ -47,7 +47,7 @@ test('no payload: static catalog is unconfirmed, nothing purchasable, instructio
   assert.ok(t.run('models.every(m=>m.status==="Доступность уточняется"&&m.unconfirmed&&!ready(m)&&m.price===null)'));
   assert.strictEqual(t.els['no-profile'].hidden, false);
   assert.ok(/\/start/.test(t.els['no-profile'].textContent));
-  assert.strictEqual(t.els['big-balance'].textContent, '—');
+  assert.strictEqual(t.ctx.document.getElementById('big-balance').textContent, '—');
   assert.strictEqual(t.run('priceLabel(models[0])'), 'Цена уточняется в боте');
 });
 

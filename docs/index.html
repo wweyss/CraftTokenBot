@@ -78,7 +78,7 @@ const $=id=>document.getElementById(id), views=['home','studio','models','histor
 const MAX_SEND=4096, enc=new TextEncoder(), has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const BRANDS=new Set(['openai','anthropic','google','deepseek','qwen','perplexity','grok','flux','kling','bytedance','recraft','camera','editor','music']);
 const cats={text:'text',image:'image',edit:'image',video:'video',music:'media'}, toolOf={text:'chat',image:'image',edit:'image',video:'video',music:'music'};
-let models=[],catalogItems=[],catalogConfirmed=false,genKeys={image:null,video:null},textKey=null;
+let models=[],catalogItems=[],catalogConfirmed=false,genKeys={image:null,video:null},textKey=null,assistKey=null;
 let view='home',tool='image',filter='all',query='',bonusOnly=false,drafts=[],toastTimer,packages=[],selectedPackage=null;
 function creditValue(v){return Number.isSafeInteger(v)&&v>=0}
 // Names, descriptions and icons are static (META, checked against models_catalog.py by tests). Prices and statuses come only
