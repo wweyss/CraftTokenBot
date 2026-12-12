@@ -192,7 +192,7 @@ class Database:
         async with self.engine.begin() as conn:
             # Per-user lock (two-key form never collides with the global one-key lock).
             await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(CAST(:uid AS TEXT)))",
-                        ns=AI_USER_LOCK_NS, uid=user_id)
+                        ns=AI_USER_LOCK_NS, uid=str(user_id))
             now = (await query(conn, "SELECT CAST(EXTRACT(EPOCH FROM clock_timestamp()) AS BIGINT)")).scalar_one()
             await query(conn, "DELETE FROM ai_attempts WHERE user_id=:uid AND at<=:cutoff",
                         uid=user_id, cutoff=now-86400)
