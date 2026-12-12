@@ -65,3 +65,10 @@ def actual_api_usd(usage, rates) -> Decimal:
         except ArithmeticError:
             pass
     return tokens_cost_usd(rates, usage.get("prompt_tokens") or 0, usage.get("completion_tokens") or 0)
+
+
+def bonus_risk_usd(bonus_credits, usd_rub) -> Decimal:
+    """Worst-case API spend (USD) if every active bonus credit is spent on mass text (the only bonus-eligible
+    category): each credit then costs 0.50 RUB x (1 - margin) of API cost, converted back through the reserves."""
+    reserves = Decimal(str(usd_rub)) * SPREAD * GATEWAY_FEE * VOLATILITY_BUFFER
+    return Decimal(int(bonus_credits)) * NET_RUB_PER_CREDIT * (1 - MARGINS["mass_text"]) / reserves

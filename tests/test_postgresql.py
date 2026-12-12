@@ -30,28 +30,116 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
                 ai_attempts, ledger, wallets, users RESTART IDENTITY
             """)
 
-    async def test_registration_is_idempotent_under_concurrency(self):
+    async def user(self, uid=123, *, bonus=True, referrer=None):
+        """Register a user; claim the (explicit) welcome bonus unless bonus=False."""
+        await self.db.ensure_user(uid, "test", referrer)
+        if bonus:
+            await self.db.claim_welcome_bonus(uid)
+
+    async def expire_bonus(self, uid):
+        async with self.db.engine.begin() as conn:
+            await query(conn, "UPDATE wallets SET bonus_expires_at=now() - interval '1 second' WHERE user_id=:uid", uid=uid)
+
+    async def test_registration_gives_no_credits_and_is_idempotent_under_concurrency(self):
         balances = await asyncio.gather(*(self.db.ensure_user(123, "test") for _ in range(10)))
-        self.assertEqual(balances, [50] * 10)
+        self.assertEqual(balances, [0] * 10)
+        self.assertEqual(await self.db.ledger(123), [])
+        self.assertFalse(await self.db.welcome_bonus_claimed(123))
+
+    async def test_welcome_bonus_is_claimed_once_with_30_day_expiry(self):
+        await self.db.ensure_user(123, "test")
+        results = await asyncio.gather(*(self.db.claim_welcome_bonus(123) for _ in range(10)))
+        self.assertEqual(sum(results), 1)
+        self.assertTrue(await self.db.welcome_bonus_claimed(123))
+        self.assertEqual(await self.db.balances(123), {"paid_credits": 0, "bonus_credits": 50, "balance": 50})
+        self.assertEqual([r["amount"] for r in await self.db.ledger(123)], [50])
+        async with self.db.engine.connect() as conn:
+            days = (await query(conn, "SELECT EXTRACT(DAY FROM bonus_expires_at - now()) FROM wallets WHERE user_id=123")).scalar_one()
+        self.assertIn(int(days), (29, 30))
+        self.assertFalse(await self.db.claim_welcome_bonus(123))
+        self.assertFalse(await self.db.claim_welcome_bonus(999))  # unknown telegram_id
+
+    async def test_expired_bonus_is_burned_with_ledger_entry(self):
+        await self.user()
+        await self.db.admin_credit(1, 123, 20)  # paid
+        await self.expire_bonus(123)
+        self.assertEqual(await self.db.balances(123), {"paid_credits": 20, "bonus_credits": 0, "balance": 20})
         rows = await self.db.ledger(123)
-        self.assertEqual([r["amount"] for r in rows], [50])
+        self.assertEqual((rows[0]["amount"], "Сгорание" in rows[0]["reason"]), (-50, True))
+        self.assertEqual(len(await self.db.ledger(123)), 3)
+        await self.db.balances(123)  # burned once only
+        self.assertEqual(len(await self.db.ledger(123)), 3)
+
+    async def test_expired_bonus_cannot_be_spent(self):
+        await self.user()
+        await self.expire_bonus(123)
+        self.assertIsNone(await self.db.reserve_credits(123, 2, "m"))
+        self.assertEqual((await self.db.balances(123))["balance"], 0)
+
+    async def test_referrer_is_recorded_once_and_never_self_or_overwritten(self):
+        await self.user(1, bonus=False)
+        await self.user(2, bonus=False)
+        await self.db.ensure_user(10, "a", referrer_id=10)   # self-referral
+        await self.db.ensure_user(11, "b", referrer_id=1)
+        await self.db.ensure_user(11, "b", referrer_id=2)    # overwrite attempt
+        await self.db.ensure_user(2, "c", referrer_id=1)     # existing user cannot be re-attributed
+        await self.db.ensure_user(12, "d", referrer_id=999)  # unknown referrer
+        async with self.db.engine.connect() as conn:
+            rows = dict((await query(conn, "SELECT user_id, referrer_id FROM users")).all())
+        self.assertEqual((rows[10], rows[11], rows[2], rows[12]), (None, 1, None, None))
+
+    async def test_referral_bonus_only_after_first_payment_once(self):
+        await self.user(1, bonus=False)
+        await self.user(2, bonus=False, referrer=1)
+        self.assertEqual((await self.db.balances(1))["balance"], 0)
+        first = await self.db.credit_stars_payment(2, 100, 75, "c1")
+        self.assertTrue(first)
+        self.assertEqual(first.referrer_id, 1)
+        self.assertEqual(await self.db.balances(1), {"paid_credits": 0, "bonus_credits": 20, "balance": 20})
+        self.assertEqual(await self.db.balances(2), {"paid_credits": 100, "bonus_credits": 20, "balance": 120})
+        again = await self.db.credit_stars_payment(2, 100, 75, "c1")   # redelivered payment
+        second = await self.db.credit_stars_payment(2, 100, 75, "c2")  # later payment
+        self.assertFalse(again)
+        self.assertIsNone(second.referrer_id)
+        self.assertEqual((await self.db.balances(1))["bonus_credits"], 20)
+        self.assertEqual((await self.db.balances(2))["bonus_credits"], 20)
+        async with self.db.engine.connect() as conn:
+            expiry = (await query(conn, "SELECT bonus_expires_at > now() + interval '29 days' FROM wallets WHERE user_id=1")).scalar_one()
+        self.assertTrue(expiry)
+
+    async def test_payment_without_referrer_gives_no_bonus(self):
+        await self.user(2, bonus=False)
+        await self.db.credit_stars_payment(2, 100, 75, "c1")
+        self.assertEqual((await self.db.balances(2))["bonus_credits"], 0)
+
+    async def test_admin_stats(self):
+        await self.user(1)
+        await self.db.credit_stars_payment(1, 100, 75, "c1")
+        res = await self.db.reserve_credits(1, 5, "m")
+        await self.db.capture_credits(1, res, 3, "m", api_usd=Decimal("0.25"), model="a/b")
+        stats = await self.db.admin_stats()
+        self.assertEqual((stats["users"], stats["stars_all"], stats["sold_all"], stats["stars_24h"]), (1, 75, 100, 75))
+        self.assertEqual(stats["api_usd_all"], Decimal("0.25"))
+        self.assertEqual((stats["bonus_credits"], stats["bonus_holders"]), (47, 1))
+        await self.expire_bonus(1)
+        self.assertEqual((await self.db.admin_stats())["bonus_credits"], 0)
 
     async def test_concurrent_debits_never_overdraw(self):
-        await self.db.ensure_user(123, "test")
+        await self.user()
         results = await asyncio.gather(*(self.db.change_balance(123, -20, "test") for _ in range(10)))
         self.assertEqual(sum(results), 2)
         self.assertEqual(await self.db.ensure_user(123, "test"), 10)
         self.assertEqual(sum(r["amount"] for r in await self.db.ledger(123)), 10)
 
     async def test_balance_and_ledger_rollback_together(self):
-        await self.db.ensure_user(123, "test")
+        await self.user()
         with self.assertRaises(IntegrityError):
             await self.db.change_balance(123, -10, None)
         self.assertEqual(await self.db.ensure_user(123, "test"), 50)
         self.assertEqual(len(await self.db.ledger(123)), 1)
 
     async def test_model_switch_requires_new_consent(self):
-        await self.db.ensure_user(123, "test")
+        await self.user()
         await self.db.set_ai_enabled(123, True)
         await self.db.save_exchange(123, "old prompt", "old reply", kind="ai")
         self.assertTrue(await self.db.select_model(123, "claude"))
@@ -122,17 +210,17 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("admin 1", rows[0]["reason"])
 
     async def test_starter_bonus_is_bonus_credits(self):
-        await self.db.ensure_user(123, "test")
+        await self.user()
         self.assertEqual(await self.db.balances(123), {"paid_credits": 0, "bonus_credits": 50, "balance": 50})
 
     async def test_spend_bonus_first_then_paid(self):
-        await self.db.ensure_user(123, "test")
+        await self.user()
         await self.db.admin_credit(1, 123, 20)  # -> paid_credits
         self.assertTrue(await self.db.change_balance(123, -60, "x"))
         self.assertEqual(await self.db.balances(123), {"paid_credits": 10, "bonus_credits": 0, "balance": 10})
 
     async def test_paid_only_ignores_bonus(self):
-        await self.db.ensure_user(123, "test")
+        await self.user()
         self.assertIsNone(await self.db.reserve_credits(123, 7, "claude", paid_only=True))
         await self.db.admin_credit(1, 123, 10)
         res = await self.db.reserve_credits(123, 7, "claude", paid_only=True)
@@ -140,7 +228,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.db.balances(123))["bonus_credits"], 50)
 
     async def test_reserve_capture_returns_rest_and_records_api_usd(self):
-        await self.db.ensure_user(123, "test")
+        await self.user()
         res = await self.db.reserve_credits(123, 7, "m")
         self.assertEqual(await self.db.capture_credits(123, res, 3, "m", api_usd=Decimal("0.001"), model="a/b"), 3)
         self.assertEqual((await self.db.balances(123))["balance"], 47)
@@ -149,7 +237,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((row[0], row[1], row[2]), (-3, Decimal("0.00100000"), "a/b"))
 
     async def test_refund_restores_exact_split(self):
-        await self.db.ensure_user(123, "test")
+        await self.user()
         await self.db.admin_credit(1, 123, 10)
         res = await self.db.reserve_credits(123, 55, "m")
         self.assertEqual((res.bonus, res.paid), (50, 5))
