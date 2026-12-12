@@ -1,9 +1,14 @@
-"""OpenRouter text integration with explicitly opted-in, capped trial routes."""
+"""OpenRouter gateway: text and image generation through a single entry point (via Xray proxy)."""
 import asyncio
+import base64
+import binascii
+import json
+import logging
 import os
 import random
 import re
 from dataclasses import dataclass, field, replace
+from urllib.parse import urlsplit
 
 import aiohttp
 
@@ -13,12 +18,18 @@ HTTP_REFERER = "https://gptstudio.local/"
 MISTRAL_MODEL = "mistralai/mistral-nemo"
 GPT_OSS_MODEL = "openai/gpt-oss-20b"
 CLAUDE_MODEL = "anthropic/claude-sonnet-4.6"
+IMAGE_MODEL = "google/gemini-2.5-flash-image"
+MAX_IMAGE = 10 * 1024 * 1024
+MAX_JSON = 14 * 1024 * 1024
+DEFAULT_TEXT_PRICE_CT = 1
+TEXT_PRICES_CT = {CLAUDE_MODEL: 5, "openai/gpt-4o": 3, "google/gemini-2.5-pro": 3}
+IMAGE_PRICE_CT = 10
 MODEL_ALIASES = {
     "mistral-nemo": MISTRAL_MODEL,
     "gpt-oss-20b": GPT_OSS_MODEL,
-    "claude": "anthropic/claude-sonnet-4.6",
-    "claude-sonnet": "anthropic/claude-sonnet-4.6",
-    "claude-sonnet-4.6": "anthropic/claude-sonnet-4.6",
+    "claude": CLAUDE_MODEL,
+    "claude-sonnet": CLAUDE_MODEL,
+    "claude-sonnet-4.6": CLAUDE_MODEL,
     "gpt-4o": "openai/gpt-4o",
     "gemini-2.5-pro": "google/gemini-2.5-pro",
     "deepseek-chat": "deepseek/deepseek-chat",
@@ -26,83 +37,74 @@ MODEL_ALIASES = {
 MODEL_NAMES = {
     MISTRAL_MODEL: "Mistral Nemo",
     GPT_OSS_MODEL: "GPT-OSS-20B",
-    "anthropic/claude-sonnet-4.6": "Claude Sonnet 4.6",
+    CLAUDE_MODEL: "Claude Sonnet 4.6",
     "openai/gpt-4o": "GPT-4o",
     "google/gemini-2.5-pro": "Gemini 2.5 Pro",
     "deepseek/deepseek-chat": "DeepSeek V3",
+    IMAGE_MODEL: "Gemini 2.5 Flash Image",
 }
+MODEL_PATTERN = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.:-]+"
 
 
 def model_id(value: str) -> str:
-    """Translate legacy short IDs to OpenRouter IDs; retain explicit variants."""
+    """Translate short IDs to OpenRouter IDs; retain explicit variants."""
     base, sep, variant = value.strip().partition(":")
     if base.lower() in {"claude-3.7-sonnet", "anthropic/claude-3.7-sonnet"}:
         raise ValueError("Claude 3.7 Sonnet is unavailable on OpenRouter; choose anthropic/claude-sonnet-4.6 explicitly")
     normalized = MODEL_ALIASES.get(base.lower(), base) + (sep + variant if sep else "")
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.:-]+", normalized) or len(normalized) > 150:
-        raise ValueError("OPENROUTER_MODEL must be an explicit OpenRouter model ID or supported legacy alias")
+    if not re.fullmatch(MODEL_PATTERN, normalized) or len(normalized) > 150:
+        raise ValueError("OPENROUTER_MODEL must be an explicit OpenRouter model ID or supported alias")
     return normalized
-
-
-def env_value(name: str, legacy: str, default: str = "") -> str:
-    """Only use the legacy name if the new variable is absent."""
-    value = os.getenv(name)
-    return (os.getenv(legacy, default) if value is None else value).strip()
 
 
 class AIError(Exception):
     """A safe, user-facing error; never include credentials or raw API body."""
 
 
+class TransientError(AIError):
+    """Temporary upstream failure (429/5xx/network); safe to retry."""
+
+
 @dataclass(frozen=True)
 class AIConfig:
     api_key: str = field(repr=False)
     model: str
-    providers: tuple[str, ...]
-    testers: frozenset[int]
-    trial: bool = False
-    gpt_provider: str = ""
-    claude_test: bool = False
-    paid_claude: bool = False
+    providers: tuple[str, ...] = ()
+    image_model: str = IMAGE_MODEL
 
     def routes(self):
-        routes = {"primary": self}
-        if self.gpt_provider and self.trial:
-            routes["gpt"] = replace(self, model=GPT_OSS_MODEL, providers=(self.gpt_provider,), gpt_provider="")
-        if self.claude_test:
-            routes["claude"] = replace(self, model=CLAUDE_MODEL, providers=("anthropic",),
-                                       trial=True, gpt_provider="", claude_test=False, paid_claude=True)
-        return routes
+        """Model slots offered to every user (slot names are stored in the DB)."""
+        return {
+            "primary": self,
+            "gpt": replace(self, model=GPT_OSS_MODEL),
+            "claude": replace(self, model=CLAUDE_MODEL),
+        }
+
+    def price(self) -> int:
+        """Local CT charged per text request."""
+        return TEXT_PRICES_CT.get(model_id(self.model).split(":", 1)[0], DEFAULT_TEXT_PRICE_CT)
 
     @classmethod
     def from_env(cls):
-        claude_flag = os.getenv("OPENROUTER_CLAUDE_TEST", "").strip() or "0"
-        if claude_flag not in {"0", "1"}:
-            raise ValueError("OPENROUTER_CLAUDE_TEST must be 0 or 1")
-        if claude_flag == "1" and not os.getenv("OPENROUTER_API_KEY", "").strip():
-            raise ValueError("Claude test requires OPENROUTER_API_KEY")
-        key = env_value("OPENROUTER_API_KEY", "GETAPI_API_KEY")
+        key = os.getenv("OPENROUTER_API_KEY", "").strip()
         if not key:
             return None
-        model = model_id(env_value("OPENROUTER_MODEL", "GETAPI_MODEL"))
-        providers = tuple(x.strip() for x in env_value("OPENROUTER_PROVIDERS", "GETAPI_PROVIDERS").split(",") if x.strip())
-        if not providers:
-            raise ValueError("OPENROUTER_PROVIDERS must name approved OpenRouter model providers")
-        try:
-            testers = frozenset(int(x) for x in os.getenv("TEST_USER_IDS", "").split(",") if x.strip())
-        except ValueError:
-            raise ValueError("TEST_USER_IDS must be comma-separated Telegram IDs") from None
-        if not 1 <= len(testers) <= 4 or any(x <= 0 or x >= 2**63 for x in testers):
-            raise ValueError("TEST_USER_IDS must contain 1–4 valid Telegram IDs")
-        # Nonzero upstream pricing is deliberately disabled by default.
-        trial_value = env_value("OPENROUTER_TRIAL_ONLY", "GETAPI_TRIAL_ONLY", "0")
-        if trial_value not in {"0", "1"}:
-            raise ValueError("OPENROUTER_TRIAL_ONLY must be 0 or 1")
-        gpt_provider = env_value("OPENROUTER_GPT_OSS_PROVIDER", "GETAPI_GPT_OSS_PROVIDER").lower()
-        if gpt_provider and (gpt_provider != "darkbloom" or trial_value != "1"):
-            raise ValueError("GPT-OSS trial requires darkbloom and OPENROUTER_TRIAL_ONLY=1")
-        return cls(key, model, providers, testers, trial=trial_value == "1", gpt_provider=gpt_provider,
-                   claude_test=claude_flag == "1")
+        model = model_id(os.getenv("OPENROUTER_MODEL", "").strip() or MISTRAL_MODEL)
+        providers = tuple(x.strip() for x in os.getenv("OPENROUTER_PROVIDERS", "").split(",") if x.strip())
+        image_model = os.getenv("OPENROUTER_IMAGE_MODEL", "").strip() or IMAGE_MODEL
+        if not re.fullmatch(MODEL_PATTERN, image_model):
+            raise ValueError("OPENROUTER_IMAGE_MODEL must be an explicit OpenRouter model ID")
+        return cls(key, model, providers, image_model)
+
+
+def proxy_url() -> str | None:
+    """Xray tunnel address (e.g. http://xray-client:1081) from HTTPS_PROXY, if set."""
+    value = (os.getenv("HTTPS_PROXY") or os.getenv("https_proxy") or "").strip()
+    if not value:
+        return None
+    if urlsplit(value).scheme not in ("http", "https"):
+        raise ValueError("HTTPS_PROXY must be an http(s):// URL")
+    return value
 
 
 def request_body(config: AIConfig, mode: str, context: list[dict], prompt: str):
@@ -119,30 +121,18 @@ def request_body(config: AIConfig, mode: str, context: list[dict], prompt: str):
         if mode == "fast" else
         identity + "Предлагай оригинальные идеи и варианты, когда это полезно."
     )
-    # OpenRouter max_price is in USD per million tokens. Keep existing caps.
-    ceiling = 0.05 if config.trial else 0
     model = model_id(config.model)
-    is_gpt = model.split(":", 1)[0] == GPT_OSS_MODEL
-    paid_claude = config.paid_claude and model == CLAUDE_MODEL and config.trial and config.providers == ("anthropic",)
     body = {
         "model": model,
         "messages": [{"role": "system", "content": instruction}, *context, {"role": "user", "content": prompt}],
-        "max_tokens": 1000 if paid_claude else 600 if is_gpt else 400,
+        "max_tokens": 1000,
         "stream": False,
-        "provider": {
-            "only": list(config.providers),
-            "allow_fallbacks": False,
-            "max_price": {"prompt": 3, "completion": 15} if paid_claude else
-                         {"prompt": ceiling, "completion": 0.10 if is_gpt and config.trial else ceiling},
-        },
     }
-    if is_gpt:
+    if config.providers:
+        body["provider"] = {"only": list(config.providers), "allow_fallbacks": False}
+    if model.split(":", 1)[0] == GPT_OSS_MODEL:
         body["reasoning"] = {"effort": "low"}
     return body
-
-
-class TransientError(AIError):
-    """Temporary upstream failure (429/5xx/network); safe to retry."""
 
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
@@ -160,18 +150,26 @@ async def with_retry(call, *, attempts=3, base_delay=1.0, max_delay=8.0):
             await asyncio.sleep(delay + random.uniform(0, delay / 2))
 
 
+def client_session(total):
+    # trust_env=False: no implicit env proxies; the Xray proxy is passed explicitly per request.
+    return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=total, connect=10), trust_env=False)
+
+
+def headers(config: AIConfig):
+    return {"Authorization": f"Bearer {config.api_key}", "HTTP-Referer": HTTP_REFERER}
+
+
 async def generate(config: AIConfig, mode: str, context: list[dict], prompt: str) -> str:
     return await with_retry(lambda: _generate_once(config, mode, context, prompt))
 
 
 async def _generate_once(config: AIConfig, mode: str, context: list[dict], prompt: str) -> str:
-    timeout = aiohttp.ClientTimeout(total=60, connect=10)
     try:
-        # trust_env=False: never route the Authorization header via HTTP(S)_PROXY from env.
-        async with aiohttp.ClientSession(timeout=timeout, trust_env=False) as session:
+        async with client_session(60) as session:
             async with session.post(
                 URL,
-                headers={"Authorization": f"Bearer {config.api_key}", "HTTP-Referer": HTTP_REFERER},
+                proxy=proxy_url(),
+                headers=headers(config),
                 json=request_body(config, mode, context, prompt),
                 allow_redirects=False,
             ) as response:
@@ -180,7 +178,7 @@ async def _generate_once(config: AIConfig, mode: str, context: list[dict], promp
                 if response.status in (401, 402, 403):
                     raise AIError("AI GPTStudio временно недоступен. Попробуй позже.")
                 if response.status != 200:
-                    raise AIError("Выбранная модель или ценовой маршрут недоступны. Попробуй позже.")
+                    raise AIError("Выбранная модель недоступна. Попробуй позже.")
                 data = await response.json()
                 choice = data["choices"][0]
                 if data.get("error") or choice.get("error") or choice.get("finish_reason") == "error":
@@ -193,3 +191,80 @@ async def _generate_once(config: AIConfig, mode: str, context: list[dict], promp
         raise TransientError("Не удалось получить ответ от AI. Попробуй позже.") from None
     except (ValueError, KeyError, IndexError, TypeError):
         raise AIError("Не удалось получить ответ от AI. Попробуй позже.") from None
+
+
+@dataclass(frozen=True)
+class ImageResult:
+    data: bytes
+    filename: str = "gpt-studio.png"
+
+
+def image_request_body(config: AIConfig, prompt: str, ratio: str = "1:1"):
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
+        raise AIError("Описание должно содержать от 1 до 1000 символов.")
+    if ratio not in ("1:1", "16:9", "9:16"):
+        raise AIError("Неподдерживаемый формат изображения.")
+    image_only = config.image_model.startswith(("black-forest-labs/", "sourceful/"))
+    return {
+        "model": config.image_model,
+        "messages": [{"role": "user", "content": prompt.strip()}],
+        "modalities": ["image"] if image_only else ["image", "text"],
+        "image_config": {"aspect_ratio": ratio},
+        "stream": False,
+    }
+
+
+def parse_image(payload) -> ImageResult:
+    fail = "Сервис не вернул изображение. Попробуй позже."
+    try:
+        if payload.get("error"):
+            raise AIError(fail)
+        url = payload["choices"][0]["message"]["images"][0]["image_url"]["url"]
+    except (AttributeError, KeyError, IndexError, TypeError):
+        raise AIError(fail) from None
+    if not isinstance(url, str) or not url.startswith("data:image/") or ";base64," not in url:
+        raise AIError(fail)
+    raw = url.split(";base64,", 1)[1]
+    if len(raw) > MAX_IMAGE * 4 // 3 + 8:
+        raise AIError("Изображение слишком большое.")
+    try:
+        data = base64.b64decode(raw, validate=True)
+    except (ValueError, binascii.Error):
+        raise AIError("Некорректный формат изображения.") from None
+    if not data or len(data) > MAX_IMAGE:
+        raise AIError("Некорректный размер изображения.")
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ImageResult(data)
+    if data.startswith(b"\xff\xd8\xff"):
+        return ImageResult(data, "gpt-studio.jpg")
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ImageResult(data, "gpt-studio.webp")
+    raise AIError("Сервис вернул неподдерживаемый формат изображения.")
+
+
+async def generate_image(config: AIConfig, prompt: str, ratio: str = "1:1") -> ImageResult:
+    body = image_request_body(config, prompt, ratio)
+    return await with_retry(lambda: _image_once(config, body), attempts=2)
+
+
+async def _image_once(config: AIConfig, body) -> ImageResult:
+    try:
+        async with client_session(120) as session:
+            async with session.post(
+                URL, proxy=proxy_url(), headers=headers(config), json=body, allow_redirects=False,
+            ) as response:
+                if response.status in RETRY_STATUSES:
+                    raise TransientError("GPTStudio временно перегружен. Попробуй позже.")
+                if response.status != 200:
+                    logging.getLogger(__name__).warning("image upstream HTTP %s", response.status)
+                    raise AIError("GPTStudio не смог создать изображение. Попробуй позже.")
+                content = bytearray()
+                async for chunk in response.content.iter_chunked(65536):
+                    content.extend(chunk)
+                    if len(content) > MAX_JSON:
+                        raise AIError("Ответ сервиса слишком большой.")
+                return parse_image(json.loads(content))
+    except (aiohttp.ClientError, TimeoutError):
+        raise TransientError("Не удалось создать изображение. Попробуй позже.") from None
+    except (ValueError, TypeError):
+        raise AIError("GPTStudio не смог создать изображение. Попробуй позже.") from None

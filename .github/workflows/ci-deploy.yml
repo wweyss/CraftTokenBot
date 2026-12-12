@@ -54,7 +54,6 @@ jobs:
           python -m py_compile \
             ai_provider.py \
             database.py \
-            image_provider.py \
             main.py \
             mini_app.py
 
