@@ -3,8 +3,9 @@ import os
 import unittest
 from unittest.mock import patch
 
-from ai_provider import (AIConfig, AIError, CLAUDE_MODEL, GPT_OSS_MODEL, IMAGE_MODEL, MISTRAL_MODEL,
-                         image_request_body, parse_image, proxy_url, request_body)
+import models_catalog as mc
+from ai_provider import (AIConfig, AIError, edit_request_body, image_request_body, model_id, parse_image, proxy_url,
+                         request_body, video_request_body)
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 16
 
@@ -23,24 +24,29 @@ class OpenRouterTests(unittest.TestCase):
     def test_no_key_means_no_ai(self):
         self.assertIsNone(self.config(OPENROUTER_API_KEY=""))
 
-    def test_routes_open_to_everyone(self):
-        config = self.config()
-        routes = config.routes()
-        self.assertEqual(set(routes), {"primary", "gpt", "claude"})
-        self.assertEqual(routes["primary"].model, MISTRAL_MODEL)
-        self.assertEqual(routes["gpt"].model, GPT_OSS_MODEL)
-        self.assertEqual(routes["claude"].model, CLAUDE_MODEL)
-        self.assertGreater(routes["claude"].price(), routes["primary"].price())
+    def test_text_registry_rules(self):
+        by = {s.key: s for s in mc.TEXT}
+        self.assertEqual(set(by), {"primary", "gemini", "r1", "gpt4o", "claude"})
+        self.assertEqual(by["claude"].model, "anthropic/claude-sonnet-4.6")
+        self.assertTrue(by["claude"].paid_only and by["gpt4o"].paid_only)
+        for key in ("primary", "gemini", "r1"):
+            self.assertFalse(by[key].paid_only)
 
-    def test_text_body_has_no_trial_caps(self):
-        body = request_body(self.config(), "fast", [], "hi")
-        self.assertEqual(body["model"], MISTRAL_MODEL)
+    def test_text_body(self):
+        body = request_body(self.config(), "deepseek/deepseek-chat", "fast", [], "hi")
+        self.assertEqual(body["model"], "deepseek/deepseek-chat")
+        self.assertEqual(body["usage"], {"include": True})
         self.assertNotIn("provider", body)
         self.assertEqual(body["messages"][-1], {"role": "user", "content": "hi"})
 
     def test_providers_restrict_routing(self):
-        body = request_body(self.config(OPENROUTER_PROVIDERS="anthropic"), "fast", [], "hi")
+        body = request_body(self.config(OPENROUTER_PROVIDERS="anthropic"), mc.TEXT[4].model, "fast", [], "hi")
         self.assertEqual(body["provider"], {"only": ["anthropic"], "allow_fallbacks": False})
+
+    def test_model_id_validation(self):
+        self.assertEqual(model_id(" a/b "), "a/b")
+        with self.assertRaises(ValueError):
+            model_id("not a model")
 
     def test_proxy_from_env(self):
         with patch.dict(os.environ, {}, clear=True):
@@ -52,18 +58,31 @@ class OpenRouterTests(unittest.TestCase):
                 proxy_url()
 
     def test_image_body(self):
-        config = self.config()
-        body = image_request_body(config, " cat ", "16:9")
-        self.assertEqual(body["model"], IMAGE_MODEL)
+        body = image_request_body("google/gemini-2.5-flash-image", " cat ", "16:9")
         self.assertEqual(body["modalities"], ["image", "text"])
         self.assertEqual(body["image_config"], {"aspect_ratio": "16:9"})
         self.assertEqual(body["messages"][0]["content"], "cat")
-        flux = self.config(OPENROUTER_IMAGE_MODEL="black-forest-labs/flux.1-schnell")
-        self.assertEqual(image_request_body(flux, "cat")["modalities"], ["image"])
+        self.assertEqual(image_request_body("black-forest-labs/flux.1-schnell", "cat")["modalities"], ["image"])
         with self.assertRaises(AIError):
-            image_request_body(config, "")
+            image_request_body("a/b", "")
         with self.assertRaises(AIError):
-            image_request_body(config, "cat", "4:3")
+            image_request_body("a/b", "cat", "4:3")
+
+    def test_edit_body_carries_photo_and_hidden_prompt(self):
+        body = edit_request_body("google/gemini-2.5-flash-image", "SYSTEM", PNG, "image/png")
+        parts = body["messages"][0]["content"]
+        self.assertEqual(parts[0], {"type": "text", "text": "SYSTEM"})
+        self.assertTrue(parts[1]["image_url"]["url"].startswith("data:image/png;base64,"))
+        with self.assertRaises(AIError):
+            edit_request_body("a/b", "x", b"", "image/png")
+        with self.assertRaises(AIError):
+            edit_request_body("a/b", "x", PNG, "image/gif")
+
+    def test_video_body(self):
+        self.assertEqual(video_request_body("alibaba/wan-2.1", " sea ", 5),
+                         {"model": "alibaba/wan-2.1", "prompt": "sea", "duration": 5})
+        with self.assertRaises(AIError):
+            video_request_body("alibaba/wan-2.1", "")
 
     def test_parse_image(self):
         payload = {"choices": [{"message": {"images": [{"image_url": {"url": data_url(PNG)}}]}}]}

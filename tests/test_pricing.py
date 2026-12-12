@@ -4,8 +4,10 @@ from decimal import Decimal
 from unittest.mock import AsyncMock, patch
 
 import cbr_rate
-from ai_provider import CLAUDE_MODEL, AIConfig, request_body
-from pricing import actual_api_usd, calc_credits, text_price
+import pricing
+from pricing import actual_api_usd, calc_credits, fixed_price, start_cost_usd, text_price
+
+RATES = (Decimal("0.000003"), Decimal("0.000015"))  # USD per token (Claude-like)
 
 
 class PriceFormulaTests(unittest.TestCase):
@@ -13,33 +15,35 @@ class PriceFormulaTests(unittest.TestCase):
         # 0.01 USD * (90*1.035) * 1.055 * 1.15 / (0.32*0.5) = 7.0636... -> 8
         self.assertEqual(calc_credits("0.01", 90, "0.68"), 8)
         self.assertEqual(calc_credits("0.001", 90, "0.80"), 2)  # 1.13 -> 2
+
     def test_rounds_up(self):
         self.assertEqual(calc_credits(0, 85, "0.8"), 0)
         self.assertEqual(calc_credits("0.0000001", 85, "0.8"), 1)
 
-    def test_minimums(self):
-        self.assertEqual(text_price("0", 85, "mass_text"), 2)
-        self.assertEqual(text_price("0", 85, "flagship_text"), 7)
+    def test_margins_match_spec(self):
+        self.assertEqual(pricing.MARGINS["mass_text"], Decimal("0.80"))
+        self.assertEqual(pricing.MARGINS["flagship_text"], Decimal("0.68"))
+        self.assertEqual(pricing.MARGINS["image"], Decimal("0.68"))
+        self.assertEqual(pricing.MARGINS["video"], Decimal("0.48"))
+        self.assertEqual(pricing.MARGINS["music"], Decimal("0.60"))
+
+    def test_no_hardcoded_credit_prices(self):
+        for name in ("MIN_CREDITS", "TOKEN_PRICES_USD", "DEFAULT_TOKEN_PRICE_USD"):
+            self.assertFalse(hasattr(pricing, name), name)
+
+    def test_one_credit_floor_only(self):
+        self.assertEqual(text_price("0", 85, "mass_text"), 1)
         self.assertEqual(text_price("0.01", 90, "flagship_text"), 8)
+        self.assertEqual(fixed_price("0.15", 90, "video"), calc_credits("0.15", 90, "0.48"))
+
+    def test_start_price_scales_with_rates(self):
+        self.assertEqual(start_cost_usd(RATES), Decimal("0.0072"))
 
     def test_usage_cost_preferred_else_tokens(self):
-        self.assertEqual(actual_api_usd(CLAUDE_MODEL, {"cost": 0.0123}), Decimal("0.0123"))
-        got = actual_api_usd(CLAUDE_MODEL, {"prompt_tokens": 1000, "completion_tokens": 1000})
-        self.assertEqual(got, Decimal("0.018"))
-        self.assertEqual(actual_api_usd(CLAUDE_MODEL, None), Decimal(0))
-        self.assertEqual(actual_api_usd(CLAUDE_MODEL, {"cost": -1, "prompt_tokens": 1000000}), Decimal(3))
-
-
-class RoutePolicyTests(unittest.TestCase):
-    def test_claude_is_paid_only_with_min_7(self):
-        routes = AIConfig("k", "mistralai/mistral-nemo").routes()
-        self.assertTrue(routes["claude"].paid_only())
-        self.assertEqual(routes["claude"].price(), 7)
-        self.assertFalse(routes["primary"].paid_only())
-        self.assertEqual(routes["primary"].price(), 2)
-
-    def test_body_requests_usage_cost(self):
-        self.assertEqual(request_body(AIConfig("k", CLAUDE_MODEL), "fast", [], "hi")["usage"], {"include": True})
+        self.assertEqual(actual_api_usd({"cost": 0.0123}, RATES), Decimal("0.0123"))
+        self.assertEqual(actual_api_usd({"prompt_tokens": 1000, "completion_tokens": 1000}, RATES), Decimal("0.018"))
+        self.assertEqual(actual_api_usd(None, RATES), Decimal(0))
+        self.assertEqual(actual_api_usd({"cost": -1, "prompt_tokens": 1000000}, RATES), Decimal(3))
 
 
 class CbrRateTests(unittest.IsolatedAsyncioTestCase):

@@ -7,25 +7,21 @@ GATEWAY_FEE = Decimal("1.055")
 VOLATILITY_BUFFER = Decimal("1.15")
 NET_RUB_PER_CREDIT = Decimal("0.50")
 
+# Target margins per category; every credit price is derived from these on the fly.
 MARGINS = {
     "mass_text": Decimal("0.80"),
     "flagship_text": Decimal("0.68"),
     "image": Decimal("0.68"),
     "video": Decimal("0.48"),
+    "music": Decimal("0.60"),
 }
-MIN_CREDITS = {"mass_text": 2, "flagship_text": 7}
-# Models that may only be paid from paid_credits.
-PAID_ONLY_CATEGORIES = {"flagship_text", "image", "video"}
-# Per-million-token USD prices (input, output) used when OpenRouter omits usage.cost.
-TOKEN_PRICES_USD = {
-    "anthropic/claude-sonnet-4.6": (Decimal("3"), Decimal("15")),
-    "openai/gpt-4o": (Decimal("2.5"), Decimal("10")),
-    "google/gemini-2.5-pro": (Decimal("1.25"), Decimal("10")),
-    "deepseek/deepseek-chat": (Decimal("0.3"), Decimal("1.2")),
-    "mistralai/mistral-nemo": (Decimal("0.02"), Decimal("0.04")),
-    "openai/gpt-oss-20b": (Decimal("0.03"), Decimal("0.14")),
-}
-DEFAULT_TOKEN_PRICE_USD = (Decimal("0.3"), Decimal("1.2"))
+# Categories that may only be paid from paid_credits.
+PAID_ONLY_CATEGORIES = {"flagship_text", "image", "video", "music"}
+# Any billable operation costs at least one credit (a rounding floor, not a price list).
+MIN_CHARGE = 1
+# Token volumes used to derive the "from X" start price of a text request.
+START_PROMPT_TOKENS = 400
+START_COMPLETION_TOKENS = 400
 
 
 def calc_credits(api_usd, cbr_usd, margin) -> int:
@@ -38,17 +34,27 @@ def calc_credits(api_usd, cbr_usd, margin) -> int:
 
 
 def text_price(api_usd, cbr_usd, category) -> int:
-    """Credits for a text answer, never below the model minimum."""
-    return max(MIN_CREDITS[category], calc_credits(api_usd, cbr_usd, MARGINS[category]))
+    """Credits for a text answer, never below the one-credit floor."""
+    return max(MIN_CHARGE, calc_credits(api_usd, cbr_usd, MARGINS[category]))
 
 
-def tokens_cost_usd(model, prompt_tokens, completion_tokens) -> Decimal:
-    inp, out = TOKEN_PRICES_USD.get(model.split(":", 1)[0], DEFAULT_TOKEN_PRICE_USD)
-    return (inp * int(prompt_tokens) + out * int(completion_tokens)) / Decimal(1_000_000)
+def fixed_price(api_usd, cbr_usd, category) -> int:
+    """Exact credits for a per-generation operation (photo, edit, video, music)."""
+    return max(MIN_CHARGE, calc_credits(api_usd, cbr_usd, MARGINS[category]))
 
 
-def actual_api_usd(model, usage) -> Decimal:
-    """usage.cost if OpenRouter returned it, else computed from token counts."""
+def tokens_cost_usd(rates, prompt_tokens, completion_tokens) -> Decimal:
+    """rates = (USD per prompt token, USD per completion token)."""
+    inp, out = rates
+    return Decimal(str(inp)) * int(prompt_tokens) + Decimal(str(out)) * int(completion_tokens)
+
+
+def start_cost_usd(rates) -> Decimal:
+    return tokens_cost_usd(rates, START_PROMPT_TOKENS, START_COMPLETION_TOKENS)
+
+
+def actual_api_usd(usage, rates) -> Decimal:
+    """usage.cost if OpenRouter returned it, else computed from token counts and live rates."""
     usage = usage if isinstance(usage, dict) else {}
     cost = usage.get("cost")
     if isinstance(cost, (int, float, str)) and not isinstance(cost, bool):
@@ -58,4 +64,4 @@ def actual_api_usd(model, usage) -> Decimal:
                 return value
         except ArithmeticError:
             pass
-    return tokens_cost_usd(model, usage.get("prompt_tokens") or 0, usage.get("completion_tokens") or 0)
+    return tokens_cost_usd(rates, usage.get("prompt_tokens") or 0, usage.get("completion_tokens") or 0)
