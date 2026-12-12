@@ -141,7 +141,7 @@ class StarsLedgerTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.db.close)
         await self.db.init()
         async with self.db.engine.begin() as conn:
-            await query(conn, "TRUNCATE messages, preferences, dialogs, image_retry, image_trial, ai_attempts, ledger, wallets, users RESTART IDENTITY")
+            await query(conn, "TRUNCATE messages, preferences, dialogs, image_retry, image_trial, ai_attempts, request_claims, ledger, wallets, users RESTART IDENTITY")
         await self.db.ensure_user(7, "t")
         await self.db.claim_welcome_bonus(7)
 
