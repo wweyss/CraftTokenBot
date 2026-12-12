@@ -198,6 +198,8 @@ class OpenRouterMonitorTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await om.check_once("k", notify, state, fetch=fetch, clock=lambda: now[0]))
         self.assertEqual(len(sent), 2)
         self.assertIn("$4.20", sent[0])
+        self.assertNotIn("openrouter", sent[0].lower())
+        self.assertIn("AI-провайдера", sent[0])
 
     async def test_no_alert_when_balance_ok_or_unknown(self):
         notify = AsyncMock()
@@ -238,6 +240,8 @@ class AdminStatsTests(unittest.IsolatedAsyncioTestCase):
         text = main.format_stats(self.STATS, Decimal(90), Decimal("42.5"))
         for part in ("750 ⭐", "500.00 ₽", "$2.5000", "$0.5000", "$42.50", "400 кредитов 🪙", "8 польз.", "$"):
             self.assertIn(part, text)
+        self.assertNotIn("openrouter", text.lower())
+        self.assertIn("Остаток на счёте AI-провайдера", text)
         # margin = 500 RUB - 2.5 USD * 90 * 1.035
         self.assertIn(f"{500 - 2.5 * 90 * 1.035:.2f} ₽", text)
         self.assertIn("н/д", main.format_stats(self.STATS, Decimal(90), None))

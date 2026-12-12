@@ -794,7 +794,7 @@ async def help_message(message: types.Message):
         "🛟 Помощь\n\n/menu — главное меню\n/balance — баланс\n"
         "/clear_history — удалить историю из базы бота\n\n"
         "/models — каталог\n/profile — профиль\n/image — создать изображение\n"
-        "Запросы сохраняются в базе. Текст и контекст передаются внешнему поставщику модели через OpenRouter. Не отправляй пароли и личные данные. "
+        "Запросы сохраняются в базе. Текст и контекст передаются сторонним сервисам для обработки выбранной AI-моделью. Не отправляй пароли и личные данные. "
         "Удаление в боте не удаляет сообщения из Telegram.\n" +
         (f"Поддержка: {contact}" if contact else "Контакт поддержки ещё не настроен."),
         reply_markup=menu(),
@@ -820,7 +820,7 @@ def format_stats(stats, usd_rub, openrouter_usd):
         f"• Всё время: ${float(stats['api_usd_all']):.4f} (≈ {cost_all:.2f} ₽)\n\n"
         f"📈 Расчётная чистая маржа (выручка − API по курсу ЦБ ×{SPREAD})\n"
         f"• 24 ч: {margin_24h:.2f} ₽\n• Всё время: {margin_all:.2f} ₽\n\n"
-        f"🏦 Остаток OpenRouter: {balance} (курс ЦБ {float(usd_rub):.2f} ₽/$)\n"
+        f"🏦 Остаток на счёте AI-провайдера: {balance} (курс ЦБ {float(usd_rub):.2f} ₽/$)\n"
         f"🎁 Активные бонусы на руках: {credits_text(stats['bonus_credits'])} у {stats['bonus_holders']} польз.\n"
         f"⚠️ Макс. риск по бонусам: ${float(risk):.2f}"
     )
