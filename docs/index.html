@@ -87,7 +87,9 @@ function profileModels(d){
   let rows;
   if(Array.isArray(d?.c))rows=d.c.map(r=>Array.isArray(r)?{key:r[0],price:r[1],flags:r[2]|0,actual:typeof r[3]==='string'&&/^[\w.:-]{1,60}$/.test(r[3])?r[3]:''}:null);
   else if(Array.isArray(d?.catalog))rows=d.catalog.map(x=>x&&typeof x==='object'?{key:x.key,price:x.price,flags:(x.soon?1:0)|(x.unavailable?2:0)}:null);
-  else return;
+  else rows=[];
+  // No personal payload (or empty catalog): show static metadata only, with no price -> nothing is purchasable.
+  if(!rows.some(r=>r&&typeof r.key==='string'&&has(META,r.key)&&creditValue(r.price)))rows=Object.keys(META).map(k=>({key:k,price:0,flags:0,actual:''}));
   catalogItems=rows.filter(r=>r&&typeof r.key==='string'&&has(META,r.key)&&creditValue(r.price));
   models=catalogItems.map(r=>{const m=META[r.key],soon=(r.flags&1)===1,off=(r.flags&2)===2;
     return {name:r.actual?m.n+' ('+r.actual+')':m.n,glyph:m.g,brand:m.b,category:cats[m.k],kind:m.k,desc:m.d,tool:toolOf[m.k],slot:r.key,price:r.price>0?r.price:null,from:m.k==='text',soon,unavail:off,paidOnly:m.p===1,bonusOk:m.bn===1,status:soon?'Скоро':off?'Недоступна':'Подключено',state:soon||off?'gray':''}});
@@ -181,7 +183,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   if(b.dataset.bot)send({action:b.dataset.bot})});
 function credits(n){n=Math.trunc(Number(n)||0);const a=Math.abs(n),m100=a%100,m10=a%10;const w=(m100>=11&&m100<=14)||m10===0||m10>=5?'кредитов':m10===1?'кредит':'кредита';return n+' '+w+' 🪙'}
 function readProfile(){try{const q=new URLSearchParams(location.search).get('data');if(!q)return null;const b=q.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(b+'='.repeat((4-b.length%4)%4));const d=JSON.parse(new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0))));return d&&typeof d==='object'?d:null}catch(e){return null}}
-function applyProfile(){const d=readProfile(),u=window.Telegram?.WebApp?.initDataUnsafe?.user;const uname=u?.username||d?.username||'';const validName=v=>typeof v==='string'&&/[\p{L}\p{N}]/u.test(v);const tgName=[u?.first_name,u?.last_name].filter(validName).join(' ');const first=tgName||(validName(d?.name)?d.name:(uname?'@'+uname:''));if(first)$('profile-name').textContent=first.slice(0,64);renderPackages(d);if(!d){if(first)$('profile-sub').textContent='Баланс не получен — открой приложение кнопкой в боте';return}
+function applyProfile(){const d=readProfile(),u=window.Telegram?.WebApp?.initDataUnsafe?.user;const uname=u?.username||d?.username||'';const validName=v=>typeof v==='string'&&/[\p{L}\p{N}]/u.test(v);const tgName=[u?.first_name,u?.last_name].filter(validName).join(' ');const first=tgName||(validName(d?.name)?d.name:(uname?'@'+uname:''));if(first)$('profile-name').textContent=first.slice(0,64);renderPackages(d);if(!d){profileModels(null);refreshCatalog();if(first)$('profile-sub').textContent='Баланс не получен — открой приложение кнопкой в боте';return}
 $('profile-sub').textContent=(uname?'@'+uname+' · ':'')+'ID '+(Number(d.id)||'—');
 const hasTotal=creditValue(d.balance),hasSplit=creditValue(d.paid_credits)&&creditValue(d.bonus_credits)&&Number.isSafeInteger(d.paid_credits+d.bonus_credits)&&(!hasTotal||d.paid_credits+d.bonus_credits===d.balance);
 if(hasTotal||hasSplit){const total=hasTotal?d.balance:d.paid_credits+d.bonus_credits;$('chip-balance').textContent='Всего: '+total+' 🪙';$('chip-balance').hidden=false;$('big-balance').textContent=credits(total)}

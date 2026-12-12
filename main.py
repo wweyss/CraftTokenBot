@@ -23,7 +23,7 @@ import request_store
 from ai_provider import (AIConfig, AIError, VideoUnsupported, edit_image, generate_image, generate_video,
                          generate_with_usage)
 from cbr_rate import get_usd_rub
-from mini_app import build_profile_url, credits, credits_text, parse_payload, verify_webapp_sender
+from mini_app import build_profile_url, credits, credits_text, parse_payload, safe_webapp_url, verify_webapp_sender
 from payments import PACKAGES, invoice_kwargs, payment_valid, stars_label
 from pricing import NET_RUB_PER_CREDIT, SPREAD, api_cost, bonus_risk_usd, text_price
 
@@ -113,7 +113,11 @@ def web_profile(p):
 def menu():
     markup = keyboard((CHAT, STUDIO), (CATALOG, HISTORY), (PROFILE, WALLET), (HELP,))
     uid = current_uid.get()
-    app_url = build_profile_url(os.getenv("MINI_APP_URL", ""), web_profile(profiles.get(uid)), os.getenv("BOT_TOKEN", ""))
+    base_url = os.getenv("MINI_APP_URL", "")
+    # Never sign an empty profile: a data-less payload would hide the catalog. Without a profile open the plain page
+    # (static metadata only, no prices/balance, no paid actions).
+    app_url = (build_profile_url(base_url, web_profile(profiles[uid]), os.getenv("BOT_TOKEN", ""))
+               if uid in profiles else safe_webapp_url(base_url))
     if app_url:
         markup.keyboard.insert(0, [types.KeyboardButton(text="🚀 Открыть GPT Studio", web_app=types.WebAppInfo(url=app_url))])
     return markup
@@ -163,6 +167,25 @@ async def remember_profile(user, row):
         "packages": [{"key": p.key, "credits": p.credits, "stars": p.stars} for p in PACKAGES.values()],
         "catalog": items,
     }
+
+
+async def profile_middleware(handler, event, data):
+    """Bind the sender and rebuild a missing Mini App snapshot (restart, handlers that call menu() without register())."""
+    user = getattr(event, "from_user", None)
+    if user and not user.is_bot:
+        current_uid.set(user.id)
+        if user.id not in profiles:
+            try:
+                row = await db.balances(user.id)
+                if row:
+                    await remember_profile(user, row)
+            except Exception:
+                logging.getLogger(__name__).warning("Mini App profile rebuild failed", exc_info=True)
+    return await handler(event, data)
+
+
+router.message.outer_middleware(profile_middleware)
+router.callback_query.outer_middleware(profile_middleware)
 
 
 async def register(user, referrer_id=None):
