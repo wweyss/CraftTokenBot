@@ -170,17 +170,26 @@ async def remember_profile(user, row):
 
 
 async def profile_middleware(handler, event, data):
-    """Bind the sender and rebuild a missing Mini App snapshot (restart, handlers that call menu() without register())."""
+    """Bind the sender to this update's context and keep its Mini App snapshot fresh.
+
+    aiogram runs every update in its own task, so the ContextVar never leaks between users. The balance is re-read on
+    each update (bonus expiry, referral and payment credits can change it outside this chat); on a DB error the stale
+    snapshot is dropped so menu() falls back to the plain page instead of showing an outdated balance.
+    """
     user = getattr(event, "from_user", None)
     if user and not user.is_bot:
         current_uid.set(user.id)
-        if user.id not in profiles:
-            try:
-                row = await db.balances(user.id)
-                if row:
-                    await remember_profile(user, row)
-            except Exception:
-                logging.getLogger(__name__).warning("Mini App profile rebuild failed", exc_info=True)
+        try:
+            row = await db.balances(user.id)
+            if not row:
+                profiles.pop(user.id, None)
+            elif user.id in profiles:
+                profiles[user.id].update({key: row[key] for key in ("balance", "paid_credits", "bonus_credits")})
+            else:
+                await remember_profile(user, row)
+        except Exception:
+            profiles.pop(user.id, None)
+            logging.getLogger(__name__).warning("Mini App profile refresh failed", exc_info=True)
     return await handler(event, data)
 
 
