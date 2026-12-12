@@ -13,6 +13,7 @@ import models_catalog as mc
 import openrouter_pricing as orp
 import request_store
 from ai_provider import AIConfig, AIError, ImageResult, TextResult
+from mini_app import verify_profile_payload
 from test_mini_app import TOKEN, signed
 
 LIVE = {
@@ -554,3 +555,75 @@ class ReplayProtectionTests(Base):
             await main.mini_app_data(self.web_message(**action, request_id=None))
         self.assertEqual(self.db.claims, set())
         self.api.assert_not_awaited()
+
+
+class MiniAppUrlRegressionTests(unittest.IsolatedAsyncioTestCase):
+    BASE = "https://example.github.io/CraftTokenBot/"
+
+    def setUp(self):
+        from urllib.parse import parse_qs, urlsplit
+        self.parse = lambda url: parse_qs(urlsplit(url).query)
+        self.env = patch.dict(os.environ, {"MINI_APP_URL": self.BASE, "BOT_TOKEN": "1:TESTTOKEN"})
+        self.env.start()
+        main.profiles.clear()
+        self.addCleanup(self.env.stop)
+        self.addCleanup(main.profiles.clear)
+
+    def keyboard_url(self):
+        return main.menu().keyboard[0][0].web_app.url
+
+    def profile(self, uid=7):
+        items = [{"key": k, "price": 12345, "actual": "deepseek-r1-0528"} for k in mc.static_meta() if k != "edit"]
+        return {"id": uid, "name": "И" * 64, "username": "u" * 32, "balance": 105, "paid_credits": 100, "bonus_credits": 5,
+                "packages": [{"key": k, "credits": p.credits, "stars": p.stars} for k, p in main.PACKAGES.items()], "catalog": items}
+
+    def test_full_payload_has_data_sig_tok_and_fits_limits(self):
+        main.profiles[7] = self.profile()
+        token = main.current_uid.set(7)
+        self.addCleanup(main.current_uid.reset, token)
+        url = self.keyboard_url()
+        q = self.parse(url)
+        self.assertTrue({"data", "sig", "tok"} <= set(q))
+        self.assertLess(len(url.encode()), 4000)
+        body = verify_profile_payload(q["data"][0], q["sig"][0], "1:TESTTOKEN")
+        self.assertEqual((body["paid_credits"], body["bonus_credits"]), (100, 5))
+        self.assertTrue(body["c"] and all(isinstance(r, list) and r[0] in mc.static_meta() for r in body["c"]))
+
+    def test_no_profile_never_emits_empty_signed_payload(self):
+        token = main.current_uid.set(999)
+        self.addCleanup(main.current_uid.reset, token)
+        self.assertEqual(self.keyboard_url(), self.BASE)  # plain page: no data/sig/tok, no fake balance
+        token2 = main.current_uid.set(None)
+        self.addCleanup(main.current_uid.reset, token2)
+        self.assertEqual(self.keyboard_url(), self.BASE)
+
+    async def test_middleware_rebuilds_missing_profile(self):
+        user = SimpleNamespace(id=7, is_bot=False, username="ivan", full_name="Ivan")
+        row = {"balance": 105, "paid_credits": 100, "bonus_credits": 5}
+        seen = {}
+
+        async def handler(event, data):
+            seen["url"] = self.keyboard_url()
+            return "ok"
+
+        with patch.object(main, "db", SimpleNamespace(balances=AsyncMock(return_value=row)), create=True), \
+                patch.object(main.mc, "storefront", AsyncMock(return_value=[{"key": "primary", "price": 3}])), \
+                patch.object(main, "ai_config", object()):
+            self.assertEqual(await main.profile_middleware(handler, SimpleNamespace(from_user=user), {}), "ok")
+        self.assertTrue({"data", "sig", "tok"} <= set(self.parse(seen["url"])))
+
+    async def test_middleware_unknown_user_keeps_plain_url(self):
+        user = SimpleNamespace(id=8, is_bot=False, username=None, full_name="X")
+
+        async def handler(event, data):
+            return self.keyboard_url()
+
+        with patch.object(main, "db", SimpleNamespace(balances=AsyncMock(return_value=None)), create=True):
+            self.assertEqual(await main.profile_middleware(handler, SimpleNamespace(from_user=user), {}), self.BASE)
+
+    def test_page_falls_back_to_static_catalog_without_prices(self):
+        html = open("index.html", encoding="utf-8").read()
+        self.assertEqual(html, open("docs/index.html", encoding="utf-8").read())
+        self.assertIn("if(!d){profileModels(null);refreshCatalog();", html)
+        self.assertIn("rows=Object.keys(META).map(k=>({key:k,price:0,flags:0,actual:''}))", html)
+        self.assertNotIn("else return;\n  catalogItems", html)
