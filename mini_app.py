@@ -14,6 +14,80 @@ def safe_webapp_url(raw):
     return None
 
 
+def credits(n, sign=False):
+    """'1 кредит 🪙', '2 кредита 🪙', '5 кредитов 🪙' with correct Russian declension."""
+    n = int(n)
+    a = abs(n)
+    if 11 <= a % 100 <= 14 or a % 10 in (0, 5, 6, 7, 8, 9):
+        word = "кредитов"
+    elif a % 10 == 1:
+        word = "кредит"
+    else:
+        word = "кредита"
+    return f"{n:+d}" if sign else f"{n}", word
+
+
+def credits_text(n, sign=False):
+    num, word = credits(n, sign)
+    return f"{num} {word} 🪙"
+
+
+def _payload_key(bot_token):
+    import hashlib
+    import hmac
+    return hmac.new(b"MiniAppProfile", bot_token.encode(), hashlib.sha256).digest()
+
+
+def build_profile_url(base_url, profile, bot_token, *, now=None):
+    """Return base_url with a signed ?data=<b64url json>&sig=<hmac> profile payload.
+
+    The page is static (GitHub Pages) and has no server, so the bot embeds the
+    user's profile (name, username, balance, tariffs, models) into the URL it
+    opens through WebAppInfo(url=...). The signature lets the bot detect tampering;
+    the frontend only displays the data, all charges are re-checked server-side.
+    """
+    import base64
+    import hashlib
+    import hmac
+    import time
+    from urllib.parse import parse_qsl, urlencode, urlunsplit
+
+    base = safe_webapp_url(base_url)
+    if not base or not bot_token:
+        return None
+    body = dict(profile, ts=int(time.time() if now is None else now))
+    raw = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    data = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    sig = hmac.new(_payload_key(bot_token), data.encode(), hashlib.sha256).hexdigest()[:32]
+    parts = urlsplit(base)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in ("data", "sig")]
+    query += [("data", data), ("sig", sig)]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), ""))
+
+
+def verify_profile_payload(data, sig, bot_token, *, max_age=None, now=None):
+    """Check a payload produced by build_profile_url; returns the dict or raises ValueError."""
+    import base64
+    import hashlib
+    import hmac
+    import time
+
+    if not isinstance(data, str) or not isinstance(sig, str) or not bot_token:
+        raise ValueError("Invalid profile payload")
+    expected = hmac.new(_payload_key(bot_token), data.encode(), hashlib.sha256).hexdigest()[:32]
+    if not hmac.compare_digest(expected, sig):
+        raise ValueError("Bad profile signature")
+    try:
+        body = json.loads(base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)))
+    except (ValueError, UnicodeError):
+        raise ValueError("Invalid profile payload")
+    if not isinstance(body, dict):
+        raise ValueError("Invalid profile payload")
+    if max_age is not None and not 0 <= (time.time() if now is None else now) - int(body.get("ts", 0)) <= max_age:
+        raise ValueError("Stale profile payload")
+    return body
+
+
 def parse_payload(raw):
     if not isinstance(raw, str) or len(raw.encode("utf-8")) > 8192:
         raise ValueError("Invalid mini app payload size")

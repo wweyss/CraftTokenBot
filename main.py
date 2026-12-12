@@ -1,5 +1,6 @@
 """GPT Studio: product navigation and opt-in AI trials; no payments."""
 import asyncio
+import contextvars
 import logging
 import os
 import secrets
@@ -12,7 +13,7 @@ from aiogram.fsm.storage.memory import SimpleEventIsolation
 
 from database import Database
 from ai_provider import AIConfig, AIError, IMAGE_PRICE_CT, MODEL_NAMES, generate, generate_image
-from mini_app import parse_payload, safe_webapp_url, verify_init_data
+from mini_app import build_profile_url, credits_text, parse_payload, verify_init_data
 
 logging.basicConfig(level=logging.INFO)
 router = Router()
@@ -23,6 +24,8 @@ ai_config = None
 image_drafts = {}
 preview_drafts = {}
 busy = set()
+profiles = {}  # user_id -> data embedded in the signed Mini App URL
+current_uid = contextvars.ContextVar("current_uid", default=None)
 
 CHAT = "💬 AI-диалоги"
 STUDIO = "🎨 AI-студия"
@@ -44,7 +47,8 @@ def keyboard(*rows):
 
 def menu():
     markup = keyboard((CHAT, STUDIO), (CATALOG, HISTORY), (PROFILE, WALLET), (HELP,))
-    app_url = safe_webapp_url(os.getenv("MINI_APP_URL", ""))
+    uid = current_uid.get()
+    app_url = build_profile_url(os.getenv("MINI_APP_URL", ""), profiles.get(uid, {}), os.getenv("BOT_TOKEN", ""))
     if app_url:
         markup.keyboard.insert(0, [types.KeyboardButton(text="🚀 Открыть GPT Studio", web_app=types.WebAppInfo(url=app_url))])
     return markup
@@ -68,8 +72,32 @@ async def chat_buttons(mode, user_id):
     ])
 
 
+def remember_profile(user, balance):
+    """Cache what the Mini App shows; menu() embeds it (signed) into the WebAppInfo URL."""
+    routes = ai_config.routes() if ai_config else {}
+    profiles[user.id] = {
+        "id": user.id,
+        "name": (user.full_name or "")[:64],
+        "username": user.username or "",
+        "balance": balance,
+        "tariffs": {"image": IMAGE_PRICE_CT, **{key: c.price() for key, c in routes.items()}},
+        "models": [model_name(c) for c in routes.values()] + ([MODEL_NAMES.get(ai_config.image_model, ai_config.image_model)] if ai_config else []),
+    }
+
+
 async def register(user):
-    return await db.ensure_user(user.id, user.username)
+    balance = await db.ensure_user(user.id, user.username)
+    current_uid.set(user.id)
+    remember_profile(user, balance)
+    return balance
+
+
+async def charge(uid, amount, reason):
+    """db.change_balance + refresh the balance cached for the Mini App button."""
+    ok = await db.change_balance(uid, amount, reason)
+    if ok and uid in profiles:
+        profiles[uid]["balance"] = await db.ensure_user(uid, profiles[uid]["username"] or None)
+    return ok
 
 
 async def navigate(uid, section):
@@ -85,10 +113,10 @@ async def welcome(message):
     await navigate(message.from_user.id, "home")
     await message.answer(
         f"⚡ GPT STUDIO\n\nОдна платформа для идей, диалогов и творчества.\n\n"
-        f"💎 Твой баланс: {balance} CT\n"
+        f"💎 Твой баланс: {credits_text(balance)}\n"
         "\n💬 Диалоги — общение с AI\n🎨 Студия — творческие инструменты\n🧠 Каталог — модели и их возможности\n👤 Профиль — твоя история и баланс\n\n"
         + ("AI подключён: просто напиши сообщение в 💬 AI-диалогах.\n" if ai_config else "AI временно недоступен.\n")
-        + "CT не имеют денежной стоимости. Оплата отключена.",
+        + "Кредиты 🪙 не имеют денежной стоимости. Оплата отключена.",
         reply_markup=menu(),
     )
 
@@ -110,7 +138,7 @@ async def chat(message: types.Message):
     selected = routes.get(await db.model_slot(user_id))
     await message.answer(
         f"💬 AI-диалоги\nРежим: {MODES[mode]}\n\n"
-        + (f"Модель: {model_name(selected)}\nСтоимость запроса: {selected.price()} CT." if selected else "Выбери модель." if routes else "AI временно недоступен."),
+        + (f"Модель: {model_name(selected)}\nСтоимость запроса: {credits_text(selected.price())}." if selected else "Выбери модель." if routes else "AI временно недоступен."),
         reply_markup=await chat_buttons(mode, user_id),
     )
 
@@ -118,10 +146,10 @@ async def chat(message: types.Message):
 async def catalog_card(uid, category):
     routes = available_routes(uid)
     if category == "text":
-        lines = ["🧠 Каталог · Текст\n"] + [f"{model_name(c)} — {c.price()} CT за запрос." for c in routes.values()] if routes else ["🧠 Каталог · Текст\n", "AI временно недоступен."]
+        lines = ["🧠 Каталог · Текст\n"] + [f"{model_name(c)} — {credits_text(c.price())} за запрос." for c in routes.values()] if routes else ["🧠 Каталог · Текст\n", "AI временно недоступен."]
         lines.append("\nВ разделе AI-диалоги можно выбрать модель.")
     elif category == "image":
-        lines = ["🧠 Каталог · Изображения\n", f"{MODEL_NAMES.get(ai_config.image_model, ai_config.image_model) if ai_config else 'Генерация'} — {IMAGE_PRICE_CT} CT за изображение." + ("" if ai_config else " Временно недоступно."), "Редактирование фото — разработка.", "\nОткрой AI-студию, чтобы создать изображение."]
+        lines = ["🧠 Каталог · Изображения\n", f"{MODEL_NAMES.get(ai_config.image_model, ai_config.image_model) if ai_config else 'Генерация'} — {credits_text(IMAGE_PRICE_CT)} за изображение." + ("" if ai_config else " Временно недоступно."), "Редактирование фото — разработка.", "\nОткрой AI-студию, чтобы создать изображение."]
     else:
         lines = ["🧠 Каталог · Видео и музыка\n", "Видео — в планах.", "Музыка — в планах.", "\nРеальная генерация ещё не подключена."]
     return "\n\n".join(lines)
@@ -163,9 +191,9 @@ async def profile(message: types.Message):
     stats = await db.profile_stats(user.id)
     selected = available_routes(user.id).get(await db.model_slot(user.id))
     await message.answer(
-        f"👤 Профиль GPT Studio\n\n{user.full_name}\nID: {user.id}\n\n💎 Баланс: {balance} CT\n💬 Диалогов: {stats['dialogs']}\n🗂 Сохранённых запросов: {stats['requests']}\n\n"
+        f"👤 Профиль GPT Studio\n\n{user.full_name}\nID: {user.id}\n\n💎 Баланс: {credits_text(balance)}\n💬 Диалогов: {stats['dialogs']}\n🗂 Сохранённых запросов: {stats['requests']}\n\n"
         + (f"Модель: {model_name(selected)}\n" if selected else "Модель: не выбрана\n")
-        + "\nCT — внутренние кредиты. Оплата ещё не подключена.",
+        + "\nКредиты 🪙 — внутренняя валюта бота. Оплата ещё не подключена.",
         reply_markup=menu(),
     )
 
@@ -198,7 +226,7 @@ async def select_model(callback: types.CallbackQuery):
         return
     await callback.message.edit_text(
         f"💬 AI-диалоги\nМодель: {model_name(config)}\nРежим: {MODES[await db.mode(user_id)]}\n\n"
-        + f"Новый диалог. Стоимость запроса: {config.price()} CT. Отправь сообщение.",
+        + f"Новый диалог. Стоимость запроса: {credits_text(config.price())}. Отправь сообщение.",
         reply_markup=await chat_buttons(await db.mode(user_id), user_id),
     )
 
@@ -222,7 +250,7 @@ async def studio(message: types.Message):
     await navigate(uid, "studio")
     await message.answer(
         "🎨 GPT STUDIO · ТВОРЧЕСТВО\n\nСоздавай, экспериментируй, собирай свои идеи.\n\n"
-        + (f"Генерация изображений: {IMAGE_PRICE_CT} CT за картинку.\n" if ai_config else "Генерация временно недоступна.\n")
+        + (f"Генерация изображений: {credits_text(IMAGE_PRICE_CT)} за картинку.\n" if ai_config else "Генерация временно недоступна.\n")
         + "Выбери инструмент:",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
             [types.InlineKeyboardButton(text="🖼 Создать изображение", callback_data="studio:draw")],
@@ -267,15 +295,15 @@ async def preview_text(message: types.Message, prompt: str):
     nonce = secrets.token_hex(8)
     preview_drafts[uid] = (nonce, prompt, time.monotonic() + 300)
     await message.answer(
-        f"🖼 Создание изображения · {IMAGE_PRICE_CT} CT\n\nВыбери формат. Текст описания будет передан внешнему поставщику модели. "
-        "Если сервис вернёт ошибку, CT вернутся.",
+        f"🖼 Создание изображения · {credits_text(IMAGE_PRICE_CT)}\n\nВыбери формат. Текст описания будет передан внешнему поставщику модели. "
+        "Если сервис вернёт ошибку, кредиты 🪙 вернутся.",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[[
             types.InlineKeyboardButton(text=label, callback_data=f"preview:{key}:{nonce}") for key, label in (("square", "1:1"), ("wide", "16:9"), ("tall", "9:16"))
         ]] + [[types.InlineKeyboardButton(text="Отмена", callback_data=f"preview:cancel:{nonce}")]]))
 
 
 async def run_image(message: types.Message, uid: int, prompt: str, ratio: str):
-    """Charge CT, generate through OpenRouter, refund on any failure."""
+    """Charge credits, generate through OpenRouter, refund on any failure."""
     if not ai_config:
         await message.answer("Генерация изображений временно недоступна.", reply_markup=menu())
         return
@@ -285,8 +313,8 @@ async def run_image(message: types.Message, uid: int, prompt: str, ratio: str):
     busy.add(uid)  # no await since the check: concurrent taps cannot double-charge
     charged = False
     try:
-        if not await db.change_balance(uid, -IMAGE_PRICE_CT, "Генерация изображения"):
-            await message.answer(f"Недостаточно CT. Нужно {IMAGE_PRICE_CT} CT, проверь /balance.", reply_markup=menu())
+        if not await charge(uid, -IMAGE_PRICE_CT, "Генерация изображения"):
+            await message.answer(f"Недостаточно кредитов 🪙. Нужно {credits_text(IMAGE_PRICE_CT)}, проверь /balance.", reply_markup=menu())
             return
         charged = True
         await message.answer("⏳ Создаю изображение…")
@@ -295,12 +323,12 @@ async def run_image(message: types.Message, uid: int, prompt: str, ratio: str):
                                    caption=f"🎨 {prompt[:200]}", reply_markup=menu())
         charged = False
     except AIError as error:
-        await message.answer(str(error) + " CT возвращены.", reply_markup=menu())
+        await message.answer(str(error) + " Кредиты 🪙 возвращены.", reply_markup=menu())
     except TelegramAPIError:
-        await message.answer("Не удалось доставить картинку. CT возвращены.", reply_markup=menu())
+        await message.answer("Не удалось доставить картинку. Кредиты 🪙 возвращены.", reply_markup=menu())
     finally:
         if charged:
-            await db.change_balance(uid, IMAGE_PRICE_CT, "Возврат: ошибка генерации изображения")
+            await charge(uid, IMAGE_PRICE_CT, "Возврат: ошибка генерации изображения")
         busy.discard(uid)
 
 
@@ -331,9 +359,9 @@ async def wallet(message: types.Message):
     balance = await register(message.from_user)
     await navigate(message.from_user.id, "wallet")
     entries = await db.ledger(message.from_user.id)
-    operations = "\n".join(f"{r['amount']:+d} CT — {r['reason']}" for r in entries)
+    operations = "\n".join(f"{credits_text(r['amount'], sign=True)} — {r['reason']}" for r in entries)
     await message.answer(
-        f"💎 Мой баланс\n\nДоступно: {balance} CT\nTelegram ID: {message.from_user.id}\n"
+        f"💎 Мой баланс\n\nДоступно: {credits_text(balance)}\nTelegram ID: {message.from_user.id}\n"
         "Тестовые кредиты. Пополнение за деньги отключено.\n\n"
         "Последние операции:\n" + (operations or "Нет новых операций."),
         reply_markup=menu(),
@@ -409,8 +437,8 @@ async def admin_add(message: types.Message):
         return
     # change_balance only touches existing wallets and writes the ledger row atomically.
     if await db.admin_credit(message.from_user.id, user_id, amount):
-        logging.getLogger(__name__).info("admin %s credited %s CT to %s", message.from_user.id, amount, user_id)
-        await message.answer(f"Начислено {amount} CT пользователю {user_id}.")
+        logging.getLogger(__name__).info("admin %s credited %s credits to %s", message.from_user.id, amount, user_id)
+        await message.answer(f"Начислено {credits_text(amount)} пользователю {user_id}.")
     else:
         await message.answer("Пользователь не найден.")
 
@@ -422,7 +450,7 @@ async def unknown_command(message: types.Message):
 
 @router.message(F.web_app_data)
 async def mini_app_data(message: types.Message):
-    """Accept signed Mini App actions. Never trust client-side balance or prices: CT are charged server-side."""
+    """Accept signed Mini App actions. Never trust client-side balance or prices: credits are charged server-side."""
     try:
         payload = parse_payload(message.web_app_data.data)
         # Cryptographic check: initData must be signed by Telegram for this bot and this very user.
@@ -473,8 +501,8 @@ async def chat_message(message: types.Message):
     price = config.price()
     charged = False
     try:
-        if not await db.change_balance(user_id, -price, f"AI-запрос · {model_name(config)}"):
-            await message.answer(f"Недостаточно CT. Нужно {price} CT, проверь /balance.", reply_markup=menu())
+        if not await charge(user_id, -price, f"AI-запрос · {model_name(config)}"):
+            await message.answer(f"Недостаточно кредитов 🪙. Нужно {credits_text(price)}, проверь /balance.", reply_markup=menu())
             return
         charged = True
         await message.answer(f"⏳ {model_name(config)} готовит ответ…")
@@ -486,10 +514,10 @@ async def chat_message(message: types.Message):
         charged = False  # answer delivered: the charge stands
         await db.save_exchange(user_id, message.text, answer, kind="ai")
     except AIError as error:
-        await message.answer(str(error) + " CT возвращены.", reply_markup=menu())
+        await message.answer(str(error) + " Кредиты 🪙 возвращены.", reply_markup=menu())
     finally:
         if charged:
-            await db.change_balance(user_id, price, "Возврат: ошибка AI-запроса")
+            await charge(user_id, price, "Возврат: ошибка AI-запроса")
         busy.discard(user_id)
 
 

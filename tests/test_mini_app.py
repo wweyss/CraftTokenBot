@@ -5,7 +5,9 @@ import time
 import unittest
 from urllib.parse import urlencode
 
-from mini_app import parse_payload, safe_webapp_url, verify_init_data
+from urllib.parse import parse_qs, urlsplit
+
+from mini_app import build_profile_url, credits_text, parse_payload, safe_webapp_url, verify_init_data, verify_profile_payload
 
 TOKEN = "123:TEST"
 
@@ -40,6 +42,34 @@ class MiniAppTests(unittest.TestCase):
     def test_webapp_url_rejects_local(self):
         self.assertIsNone(safe_webapp_url("https://app.local/"))
         self.assertTrue(safe_webapp_url("https://example.com/app"))
+
+    def test_profile_url_roundtrip(self):
+        profile = {"id": 7, "name": "Иван", "username": "ivan", "balance": 100, "tariffs": {"image": 10, "primary": 1}, "models": ["Mistral Nemo"]}
+        url = build_profile_url("https://example.github.io/app/", profile, TOKEN, now=1000)
+        q = parse_qs(urlsplit(url).query)
+        body = verify_profile_payload(q["data"][0], q["sig"][0], TOKEN, max_age=60, now=1030)
+        self.assertEqual((body["name"], body["balance"], body["tariffs"]["image"], body["models"]), ("Иван", 100, 10, ["Mistral Nemo"]))
+        self.assertEqual(urlsplit(url).fragment, "")
+
+    def test_profile_url_rejects_tampering_and_bad_base(self):
+        url = build_profile_url("https://example.com/app?x=1", {"id": 7, "balance": 1}, TOKEN, now=1000)
+        q = parse_qs(urlsplit(url).query)
+        self.assertEqual(q["x"], ["1"])
+        with self.assertRaises(ValueError):
+            verify_profile_payload(q["data"][0] + "A", q["sig"][0], TOKEN)
+        with self.assertRaises(ValueError):
+            verify_profile_payload(q["data"][0], q["sig"][0], "1:OTHER")
+        with self.assertRaises(ValueError):
+            verify_profile_payload(q["data"][0], q["sig"][0], TOKEN, max_age=60, now=5000)
+        self.assertIsNone(build_profile_url("http://example.com/", {}, TOKEN))
+        self.assertIsNone(build_profile_url("https://example.com/", {}, ""))
+
+    def test_credits_declension(self):
+        cases = {0: "0 кредитов 🪙", 1: "1 кредит 🪙", 2: "2 кредита 🪙", 5: "5 кредитов 🪙", 10: "10 кредитов 🪙", 11: "11 кредитов 🪙", 21: "21 кредит 🪙", 24: "24 кредита 🪙", 112: "112 кредитов 🪙"}
+        for n, text in cases.items():
+            self.assertEqual(credits_text(n), text)
+        self.assertEqual(credits_text(-5, sign=True), "-5 кредитов 🪙")
+        self.assertEqual(credits_text(3, sign=True), "+3 кредита 🪙")
 
 
 if __name__ == "__main__":
