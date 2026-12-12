@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import create_async_engine
 SCHEMA_REVISION = "0001_postgresql"
 # Transaction-scoped lock shared by every bot process for the global AI quota.
 AI_QUOTA_LOCK = 817263041
+# Namespace for per-user locks: pg_advisory_xact_lock(AI_USER_LOCK_NS, hashtext(user_id)).
+AI_USER_LOCK_NS = 817263042
 STARTER_CT = 100  # Non-monetary beta credits; not a commercial wallet.
 
 
@@ -51,7 +53,7 @@ class Database:
                     INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, 'Стартовый бонус')
                 """, uid=user_id, amount=STARTER_CT)
             else:
-                await query(conn, "UPDATE users SET username=:name WHERE user_id=:uid", uid=user_id, name=username)
+                await query(conn, "UPDATE users SET username=:name WHERE user_id=:uid AND username IS DISTINCT FROM :name", uid=user_id, name=username)
             await query(conn, """
                 INSERT INTO preferences(user_id) VALUES (:uid) ON CONFLICT (user_id) DO NOTHING
             """, uid=user_id)
@@ -188,18 +190,46 @@ class Database:
 
     async def reserve_ai_attempt(self, user_id, *, total_limit=40, personal_limit=10):
         async with self.engine.begin() as conn:
-            # At READ COMMITTED the next statement sees the previous lock owner's commit.
-            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:key AS BIGINT))", key=AI_QUOTA_LOCK)
+            # Per-user lock (two-key form never collides with the global one-key lock).
+            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(CAST(:uid AS TEXT)))",
+                        ns=AI_USER_LOCK_NS, uid=str(user_id))
             now = (await query(conn, "SELECT CAST(EXTRACT(EPOCH FROM clock_timestamp()) AS BIGINT)")).scalar_one()
-            await query(conn, "DELETE FROM ai_attempts WHERE at<=:cutoff", cutoff=now-86400)
-            total, personal, minute = (await query(conn, """
-                SELECT COUNT(*), COUNT(*) FILTER (WHERE user_id=:uid),
-                       COUNT(*) FILTER (WHERE at>:minute) FROM ai_attempts
-            """, uid=user_id, minute=now-60)).one()
-            if total >= total_limit or personal >= personal_limit or minute >= 15:
-                return False
-            await query(conn, "INSERT INTO ai_attempts(user_id, at) VALUES (:uid, :now)", uid=user_id, now=now)
-            return True
+            await query(conn, "DELETE FROM ai_attempts WHERE user_id=:uid AND at<=:cutoff",
+                        uid=user_id, cutoff=now-86400)
+            personal = (await query(conn, "SELECT COUNT(*) FROM ai_attempts WHERE user_id=:uid",
+                                    uid=user_id)).scalar_one()
+            if personal >= personal_limit:
+                return None  # rejected without waiting on the global lock
+            # Global cap needs one serialization point; held only for count+insert+commit.
+            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:key AS BIGINT))", key=AI_QUOTA_LOCK)
+            total, minute = (await query(conn, """
+                SELECT COUNT(*) FILTER (WHERE at>:day), COUNT(*) FILTER (WHERE at>:minute)
+                FROM ai_attempts
+            """, day=now-86400, minute=now-60)).one()
+            if total >= total_limit or minute >= 15:
+                return None
+            return (await query(conn, """
+                INSERT INTO ai_attempts(user_id, at) VALUES (:uid, :now) RETURNING id
+            """, uid=user_id, now=now)).scalar_one()
+
+    async def release_ai_attempt(self, attempt_id):
+        """Refund a reserved attempt after an upstream failure (A-05)."""
+        async with self.engine.begin() as conn:
+            await query(conn, "DELETE FROM ai_attempts WHERE id=:id", id=attempt_id)
+
+    async def release_image_trial(self, user_id):
+        """Refund the image attempt after an upstream failure: newest reservation first."""
+        async with self.engine.begin() as conn:
+            retry = (await query(conn, "DELETE FROM image_retry WHERE id=1 AND user_id=:uid RETURNING id",
+                                 uid=user_id)).scalar_one_or_none()
+            if retry is None:
+                await query(conn, "DELETE FROM image_trial WHERE id=1 AND user_id=:uid", uid=user_id)
+
+    async def admin_credit(self, admin_id, user_id, amount):
+        """Credit with a mandatory ledger entry naming the admin; False if user is unknown."""
+        if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
+            raise ValueError("amount must be a positive int")
+        return await self.change_balance(user_id, amount, f"Начисление администратора (admin {admin_id})")
 
     async def image_trial_used(self, *, allow_retry=False):
         async with self.engine.connect() as conn:
