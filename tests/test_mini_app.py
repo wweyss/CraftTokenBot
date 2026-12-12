@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from urllib.parse import parse_qs, urlsplit
 
-from mini_app import build_profile_url, credits_text, parse_payload, safe_webapp_url, verify_init_data, verify_profile_payload
+from mini_app import build_profile_url, credits_text, parse_payload, safe_webapp_url, verify_init_data, verify_profile_payload, verify_webapp_sender
 
 TOKEN = "123:TEST"
 
@@ -58,6 +58,25 @@ class MiniAppTests(unittest.TestCase):
         for bad in ({**base, "model": "claude"}, {**base, "model": "x/y"}, {**base, "price": 1}):
             with self.assertRaises(ValueError):
                 parse_payload(json.dumps(bad))
+
+    def test_keyboard_auth_signed_snapshot(self):
+        q = parse_qs(urlsplit(build_profile_url("https://example.com/app", {"id": 7}, TOKEN, now=1000)).query)
+        payload = {"action": "topup", "package": "p100", "init_data": "",
+                   "profile_data": q["data"][0], "profile_sig": q["sig"][0]}
+        parsed = parse_payload(json.dumps(payload))
+        self.assertEqual(verify_webapp_sender(parsed, 7, TOKEN, now=1030), 7)
+        for bad, sender, now in ((parsed, 8, 1030), (parsed, 7, 4601),
+                                  (dict(parsed, profile_sig="0"*32), 7, 1030),
+                                  (dict(parsed, profile_data=parsed["profile_data"]+"A"), 7, 1030),
+                                  (dict(parsed, init_data="invalid"), 7, 1030),
+                                  ({"init_data": ""}, 7, 1030)):
+            with self.assertRaises(ValueError):
+                verify_webapp_sender(bad, sender, TOKEN, now=now)
+        with self.assertRaises(ValueError):
+            parse_payload(json.dumps(dict(payload, profile_sig=None)))
+        preview = dict(payload, action="preview", prompt=" test ", ratio="1:1")
+        del preview["package"]
+        self.assertEqual(parse_payload(json.dumps(preview))["profile_sig"], payload["profile_sig"])
 
     def test_webapp_url_rejects_local(self):
         self.assertIsNone(safe_webapp_url("https://app.local/"))

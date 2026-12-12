@@ -17,7 +17,7 @@ import music_provider
 from ai_provider import (AIConfig, AIError, VideoUnsupported, edit_image, generate_image, generate_video,
                          generate_with_usage)
 from cbr_rate import get_usd_rub
-from mini_app import build_profile_url, credits, credits_text, parse_payload, verify_init_data
+from mini_app import build_profile_url, credits, credits_text, parse_payload, verify_webapp_sender
 from payments import PACKAGES, invoice_kwargs, payment_valid, stars_label
 from pricing import actual_api_usd, text_price
 
@@ -717,9 +717,9 @@ async def mini_app_data(message: types.Message):
     """Accept signed Mini App actions. Never trust client-side balance or prices: credits are charged server-side."""
     try:
         payload = parse_payload(message.web_app_data.data)
-        # Cryptographic check: initData must be signed by Telegram for this bot and this very user.
-        if verify_init_data(payload["init_data"], os.getenv("BOT_TOKEN", "")) != message.from_user.id:
-            raise ValueError("initData user mismatch")
+        # The router accepts private-chat updates only; bind either signed credential
+        # to Telegram's authenticated sender. Never authorize from display balances.
+        verify_webapp_sender(payload, message.from_user.id, os.getenv("BOT_TOKEN", ""))
         action = payload["action"]
         if action == "open_chat":
             await chat(message)

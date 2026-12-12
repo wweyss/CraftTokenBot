@@ -104,6 +104,24 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
             await main.mini_app_data(msg)
             msg.answer_invoice.assert_not_awaited()
 
+    async def test_keyboard_topup_with_empty_init_data(self):
+        from mini_app import build_profile_url
+        from urllib.parse import parse_qs, urlsplit
+        from test_mini_app import TOKEN
+        q = parse_qs(urlsplit(build_profile_url("https://example.com/app", {"id": 7}, TOKEN)).query)
+        payload = {"action": "topup", "package": "p100", "init_data": "",
+                   "profile_data": q["data"][0], "profile_sig": q["sig"][0]}
+        msg = self.message(None)
+        msg.answer_invoice = AsyncMock()
+        msg.web_app_data = SimpleNamespace(data=json.dumps(payload))
+        with patch.dict(os.environ, {"BOT_TOKEN": TOKEN}):
+            await main.mini_app_data(msg)
+            self.assertEqual(msg.answer_invoice.await_args.kwargs["prices"][0].amount, 75)
+            msg.answer_invoice.reset_mock()
+            msg.from_user.id = 8
+            await main.mini_app_data(msg)
+            msg.answer_invoice.assert_not_awaited()
+
     async def test_buy_sends_invoice(self):
         cb = SimpleNamespace(data="topup:buy:p650", from_user=SimpleNamespace(id=7, username=None, full_name="x"),
                              answer=AsyncMock(), message=SimpleNamespace(answer_invoice=AsyncMock()))
