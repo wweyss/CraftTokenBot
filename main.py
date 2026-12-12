@@ -1,4 +1,4 @@
-"""GPT Studio: product navigation and opt-in AI trials; no payments."""
+"""GPT Studio: AI navigation, credit balances and Telegram Stars top-ups."""
 import asyncio
 import contextvars
 import logging
@@ -75,31 +75,36 @@ async def chat_buttons(mode, user_id):
     ])
 
 
-def remember_profile(user, balance):
+def remember_profile(user, row):
     """Cache what the Mini App shows; menu() embeds it (signed) into the WebAppInfo URL."""
-    routes = ai_config.routes() if ai_config else {}
+    routes = available_routes(user.id)
     profiles[user.id] = {
         "id": user.id,
         "name": (user.full_name or "")[:64],
         "username": user.username or "",
-        "balance": balance,
+        "balance": row["balance"],
+        "paid_credits": row["paid_credits"],
+        "bonus_credits": row["bonus_credits"],
+        "packages": [{"key": p.key, "credits": p.credits, "stars": p.stars} for p in PACKAGES.values()],
+        "model_slots": {**{key: {"name": model_name(c), "price": c.price(), "paid_only": c.paid_only()} for key, c in routes.items()}, **({"image": {"name": MODEL_NAMES.get(ai_config.image_model, ai_config.image_model), "price": IMAGE_PRICE_CT, "paid_only": True}} if ai_config else {})},
         "tariffs": {"image": IMAGE_PRICE_CT, **{key: c.price() for key, c in routes.items()}},
         "models": [model_name(c) for c in routes.values()] + ([MODEL_NAMES.get(ai_config.image_model, ai_config.image_model)] if ai_config else []),
     }
 
 
 async def register(user):
-    balance = await db.ensure_user(user.id, user.username)
+    await db.ensure_user(user.id, user.username)
+    row = await db.balances(user.id)
     current_uid.set(user.id)
-    remember_profile(user, balance)
-    return balance
+    remember_profile(user, row)
+    return row["balance"]
 
 
 async def refresh_balance(uid):
     """Refresh the balance cached for the Mini App button; returns the balances row."""
     row = await db.balances(uid)
     if row and uid in profiles:
-        profiles[uid]["balance"] = row["balance"]
+        profiles[uid].update({key: row[key] for key in ("balance", "paid_credits", "bonus_credits")})
     return row
 
 
@@ -128,7 +133,7 @@ async def welcome(message):
         f"💎 Твой баланс: {credits_text(balance)}\n"
         "\n💬 Диалоги — общение с AI\n🎨 Студия — творческие инструменты\n🧠 Каталог — модели и их возможности\n👤 Профиль — твоя история и баланс\n\n"
         + ("AI подключён: просто напиши сообщение в 💬 AI-диалогах.\n" if ai_config else "AI временно недоступен.\n")
-        + "Кредиты 🪙 не имеют денежной стоимости. Оплата отключена.",
+        + "Кредиты 🪙 — внутренняя валюта. Пополнение через Telegram Stars: /balance.",
         reply_markup=menu(),
     )
 
@@ -205,7 +210,7 @@ async def profile(message: types.Message):
     await message.answer(
         f"👤 Профиль GPT Studio\n\n{user.full_name}\nID: {user.id}\n\n💎 Баланс: {credits_text(balance)}\n💬 Диалогов: {stats['dialogs']}\n🗂 Сохранённых запросов: {stats['requests']}\n\n"
         + (f"Модель: {model_name(selected)}\n" if selected else "Модель: не выбрана\n")
-        + "\nКредиты 🪙 — внутренняя валюта бота. Оплата ещё не подключена.",
+        + "\nКредиты 🪙 — внутренняя валюта бота. Пополнение через Telegram Stars: /balance.",
         reply_markup=menu(),
     )
 
@@ -530,6 +535,11 @@ async def mini_app_data(message: types.Message):
             return
         if action == "open_profile":
             await profile(message)
+            return
+        if action == "topup":
+            package = PACKAGES[payload["package"]]
+            await register(message.from_user)
+            await message.answer_invoice(**invoice_kwargs(message.from_user.id, package))
             return
         if action == "preview":
             prompt, ratio = payload["prompt"], payload["ratio"]

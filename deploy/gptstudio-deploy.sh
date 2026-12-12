@@ -93,6 +93,13 @@ fi
 OLD_IMAGE_ID="$(docker inspect --format '{{.Image}}' "$CONTAINER")"
 IMAGE_REF="$(docker inspect --format '{{.Config.Image}}' "$CONTAINER")"
 
+# Pin the running image before Compose build can replace its last tag.
+# Fail before migrations if a rollback image cannot be preserved.
+if ! docker tag "$OLD_IMAGE_ID" gptstudio-bot:rollback; then
+    echo "Cannot preserve the running image; refusing to build or migrate."
+    exit 1
+fi
+
 echo "Building only the '$SERVICE' service..."
 "${COMPOSE[@]}" build "$SERVICE"
 
@@ -147,9 +154,6 @@ run_migrator migrate
 AFTER_REVISION="$(run_migrator revision)"
 run_app_check app-check
 
-# Keep one previous image for recovery, without deleting its data.
-docker tag "$OLD_IMAGE_ID" gptstudio-bot:rollback
-
 rollback() {
     if [[ "$BEFORE_REVISION" != "$AFTER_REVISION" ]]; then
         echo "Schema changed. Automatic image rollback is unsafe; stopping bot for manual recovery."
@@ -157,7 +161,7 @@ rollback() {
         return 1
     fi
     echo "Deployment health check failed; restoring the previous bot image."
-    docker tag "$OLD_IMAGE_ID" "$IMAGE_REF"
+    docker tag gptstudio-bot:rollback "$IMAGE_REF"
     "${COMPOSE[@]}" up -d --no-deps --no-build --force-recreate "$SERVICE"
     sleep 5
     docker inspect --format 'Rollback container state: {{.State.Status}}' "$CONTAINER" || true

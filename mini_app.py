@@ -1,4 +1,4 @@
-"""Validate untrusted Telegram Mini App messages; only local demo actions."""
+"""Validate untrusted Telegram Mini App messages and signed display snapshots."""
 import json
 from urllib.parse import urlsplit
 
@@ -97,6 +97,10 @@ def parse_payload(raw):
     action = data.get("action")
     if action in ("open_chat", "open_profile") and set(data) == {"action", "init_data"}:
         return data
+    if action == "topup" and set(data) == {"action", "package", "init_data"}:
+        from payments import PACKAGES
+        if isinstance(data["package"], str) and data["package"] in PACKAGES:
+            return data
     if action == "preview" and set(data) == {"action", "prompt", "ratio", "init_data"}:
         prompt, ratio = data["prompt"], data["ratio"]
         if isinstance(prompt, str) and 1 <= len(prompt.strip()) <= 1000 and ratio in ("1:1", "16:9", "9:16"):

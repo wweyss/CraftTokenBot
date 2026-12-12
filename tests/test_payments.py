@@ -1,4 +1,5 @@
 import os
+import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -77,6 +78,31 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         bad = SimpleNamespace(from_user=SimpleNamespace(id=8), answer=AsyncMock(), invoice_payload="topup:p100:7", currency="XTR", total_amount=75)
         await main.pre_checkout(bad)
         self.assertFalse(bad.answer.await_args.kwargs["ok"])
+
+    async def test_profile_split_and_refresh(self):
+        user = SimpleNamespace(id=7, username="test", full_name="Test")
+        self.assertEqual(await main.register(user), 150)
+        self.assertEqual(main.profiles[7]["paid_credits"], 100)
+        self.assertEqual(main.profiles[7]["bonus_credits"], 50)
+        self.assertEqual(main.profiles[7]["balance"], 150)
+        self.assertEqual(len(main.profiles[7]["packages"]), 5)
+        main.db.balances.return_value = {"paid_credits": 400, "bonus_credits": 50, "balance": 450}
+        await main.refresh_balance(7)
+        self.assertEqual((main.profiles[7]["paid_credits"], main.profiles[7]["bonus_credits"], main.profiles[7]["balance"]), (400, 50, 450))
+
+    async def test_mini_app_topup_invoice_only_after_authentication(self):
+        from test_mini_app import signed, TOKEN
+        msg = self.message(None)
+        msg.answer_invoice = AsyncMock()
+        msg.web_app_data = SimpleNamespace(data=json.dumps({"action": "topup", "package": "p650", "init_data": signed()}))
+        with patch.dict(os.environ, {"BOT_TOKEN": TOKEN}):
+            await main.mini_app_data(msg)
+            kw = msg.answer_invoice.await_args.kwargs
+            self.assertEqual((kw["currency"], kw["prices"][0].amount, kw["payload"]), ("XTR", 399, "topup:p650:7"))
+            msg.answer_invoice.reset_mock()
+            msg.web_app_data.data = json.dumps({"action": "topup", "package": "p650", "init_data": signed(user_id=8)})
+            await main.mini_app_data(msg)
+            msg.answer_invoice.assert_not_awaited()
 
     async def test_buy_sends_invoice(self):
         cb = SimpleNamespace(data="topup:buy:p650", from_user=SimpleNamespace(id=7, username=None, full_name="x"),
