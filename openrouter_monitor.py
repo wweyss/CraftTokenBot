@@ -85,7 +85,7 @@ def should_alert(balance, threshold, last_alert, now, cooldown=ALERT_COOLDOWN):
 
 
 def alert_text(balance, threshold):
-    return (f"🚨 Низкий баланс OpenRouter: ${balance:.2f} (порог ${threshold:.2f}).\n"
+    return (f"🚨 Низкий баланс AI-провайдера: ${balance:.2f} (порог ${threshold:.2f}).\n"
             "Пополни счёт, иначе генерации перестанут работать.")
 
 
