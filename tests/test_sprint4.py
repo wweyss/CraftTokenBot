@@ -300,7 +300,7 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
         script = html[html.index("<script>\n"):]
         self.assertIsNone(re.search(r"\b\d+\s*🪙", script.split("function credits")[0].replace("' 🪙'", "")))
         self.assertNotIn("model:'", script)
-        for need in ("d?.catalog", "x.desc", "x.bonus_ok", "x.paid_only", "Доступно с бонусного счёта", "imageKey"):
+        for need in ("d?.catalog", "x.desc", "x.bonus_ok", "x.paid_only", "Доступно с бонусного счёта", "genKeys"):
             self.assertIn(need, html)
 
 

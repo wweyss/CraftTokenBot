@@ -511,7 +511,13 @@ async def run_paid(message, uid, q, label, progress, work, deliver):
         busy.discard(uid)
 
 
-async def run_image(message: types.Message, uid: int, prompt: str, ratio: str, key: str | None = None):
+def studio_progress(kind, spec, q):
+    noun = "фото" if kind == "photo" else "видео"
+    return (f"⏳ Принял задачу из студии! Генерирую {noun} на {spec.title} (списано {q.credits} 🪙). "
+            "Пришлю сюда, как будет готово...")
+
+
+async def run_image(message: types.Message, uid: int, prompt: str, ratio: str, key: str | None = None, studio: bool = False):
     spec = mc.ALL.get(key or image_choice.get(uid, DEFAULT_IMAGE))
     if spec is None or spec.kind != "image":
         spec = mc.ALL[DEFAULT_IMAGE]
@@ -520,7 +526,7 @@ async def run_image(message: types.Message, uid: int, prompt: str, ratio: str, k
     async def deliver(result):
         await message.answer_photo(photo=types.BufferedInputFile(result.data, filename=result.filename),
                                    caption=f"🎨 {prompt[:200]}", reply_markup=menu())
-    await run_paid(message, uid, q, f"Фото · {spec.title}", "⏳ Создаю изображение…",
+    await run_paid(message, uid, q, f"Фото · {spec.title}", studio_progress("photo", spec, q) if studio else "⏳ Создаю изображение…",
                    lambda: generate_image(ai_config, q.model, prompt, ratio), deliver)
 
 
@@ -537,14 +543,14 @@ async def run_edit(message: types.Message, uid: int, action: str, photo: bytes, 
                    lambda: edit_image(ai_config, q.model, system, photo), deliver)
 
 
-async def run_video(message: types.Message, uid: int, key: str, prompt: str):
+async def run_video(message: types.Message, uid: int, key: str, prompt: str, studio: bool = False):
     spec = mc.ALL[key]
     q = await mc.quote(spec)
 
     async def deliver(result):
         await message.answer_video(video=types.BufferedInputFile(result.data, filename=result.filename),
                                    caption=f"🎬 {prompt[:200]}", reply_markup=menu())
-    await run_paid(message, uid, q, f"Видео · {spec.title}", "⏳ Создаю видео, это займёт несколько минут…",
+    await run_paid(message, uid, q, f"Видео · {spec.title}", studio_progress("video", spec, q) if studio else "⏳ Создаю видео, это займёт несколько минут…",
                    lambda: generate_video(ai_config, prompt, q.model, 5), deliver)
 
 
@@ -883,6 +889,15 @@ async def mini_app_data(message: types.Message):
             package = PACKAGES[payload["package"]]
             await register(message.from_user)
             await message.answer_invoice(**invoice_kwargs(message.from_user.id, package))
+            return
+        if action == "generate":
+            uid = message.from_user.id
+            await register(message.from_user)
+            await navigate(uid, "studio")
+            if payload["type"] == "photo":
+                await run_image(message, uid, payload["prompt"], "1:1", payload["model"], studio=True)
+            else:
+                await run_video(message, uid, payload["model"], payload["prompt"], studio=True)
             return
         if action == "preview":
             prompt, ratio = payload["prompt"], payload["ratio"]
