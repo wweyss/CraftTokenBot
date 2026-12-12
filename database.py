@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0002_split_balances"
+SCHEMA_REVISION = "0003_stars_payments"
 # Transaction-scoped lock shared by every bot process for the global AI quota.
 AI_QUOTA_LOCK = 817263041
 # Namespace for per-user locks: pg_advisory_xact_lock(AI_USER_LOCK_NS, hashtext(user_id)).
@@ -105,6 +105,29 @@ class Database:
                 await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason)",
                             uid=user_id, amount=amount, reason=reason)
             return ok
+
+    async def credit_stars_payment(self, user_id, credits, stars, charge_id):
+        """Credit paid_credits for a Stars payment exactly once per charge_id.
+        True = credited now; False = duplicate charge_id (or unknown user)."""
+        if not charge_id or not isinstance(credits, int) or credits <= 0:
+            raise ValueError("charge_id and positive credits are required")
+        async with self.engine.begin() as conn:
+            # The unique index makes the ledger row the idempotency guard; wallet moves only if it was inserted.
+            wallet = (await query(conn, "SELECT 1 FROM wallets WHERE user_id=:uid FOR UPDATE", uid=user_id)).scalar_one_or_none()
+            if wallet is None:
+                return False
+            inserted = (await query(conn, """
+                INSERT INTO ledger(user_id, amount, reason, stars, charge_id)
+                VALUES (:uid, :amount, :reason, :stars, :charge)
+                ON CONFLICT (charge_id) WHERE charge_id IS NOT NULL DO NOTHING RETURNING id
+            """, uid=user_id, amount=credits, stars=stars, charge=charge_id,
+                reason=f"Пополнение Telegram Stars: {stars} ⭐ (charge {charge_id})")).scalar_one_or_none()
+            if inserted is None:
+                return False
+            await query(conn, """
+                UPDATE wallets SET paid_credits=paid_credits+:a, balance=balance+:a WHERE user_id=:uid
+            """, a=credits, uid=user_id)
+            return True
 
     async def balances(self, user_id):
         async with self.engine.connect() as conn:

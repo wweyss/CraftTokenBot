@@ -15,6 +15,7 @@ from database import Database
 from ai_provider import AIConfig, AIError, IMAGE_PRICE_CT, MODEL_NAMES, generate_image, generate_with_usage
 from cbr_rate import get_usd_rub
 from mini_app import build_profile_url, credits, credits_text, parse_payload, verify_init_data
+from payments import PACKAGES, invoice_kwargs, payment_valid, stars_label
 from pricing import actual_api_usd, text_price
 
 logging.basicConfig(level=logging.INFO)
@@ -100,6 +101,10 @@ async def refresh_balance(uid):
     if row and uid in profiles:
         profiles[uid]["balance"] = row["balance"]
     return row
+
+
+def top_up_button():
+    return types.InlineKeyboardMarkup(inline_keyboard=[[types.InlineKeyboardButton(text="💳 Пополнить баланс", callback_data="topup:menu")]])
 
 
 def top_up_message(needed):
@@ -322,7 +327,7 @@ async def run_image(message: types.Message, uid: int, prompt: str, ratio: str):
     try:
         reservation = await db.reserve_credits(uid, IMAGE_PRICE_CT, "Генерация изображения", paid_only=True)
         if reservation is None:
-            await message.answer(top_up_message(IMAGE_PRICE_CT), reply_markup=menu())
+            await message.answer(top_up_message(IMAGE_PRICE_CT), reply_markup=top_up_button())
             return
         await message.answer("⏳ Создаю изображение…")
         result = await generate_image(ai_config, prompt, ratio)
@@ -374,11 +379,61 @@ async def wallet(message: types.Message):
     await message.answer(
         f"💎 Мой баланс\n\nДоступно: {credits_text(balance)}\n"
         f"Основные: {credits_text(split['paid_credits'])} · Бонусные: {credits_text(split['bonus_credits'])}\n"
-        "Бонусные кредиты не тратятся на Claude Sonnet, фото и видео.\nTelegram ID: {message.from_user.id}\n"
-        "Тестовые кредиты. Пополнение за деньги отключено.\n\n"
+        f"Бонусные кредиты не тратятся на Claude Sonnet, фото и видео.\nTelegram ID: {message.from_user.id}\n\n"
         "Последние операции:\n" + (operations or "Нет новых операций."),
-        reply_markup=menu(),
+        reply_markup=top_up_button(),
     )
+
+
+@router.callback_query(F.data == "topup:menu")
+async def topup_menu(callback: types.CallbackQuery):
+    await register(callback.from_user)
+    await callback.answer()
+    await callback.message.answer(
+        "💳 Пополнение основного баланса через Telegram Stars ⭐\nКупленные кредиты не сгорают и подходят для Claude Sonnet и фото.",
+        reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
+            [types.InlineKeyboardButton(text=stars_label(p), callback_data=f"topup:buy:{p.key}")] for p in PACKAGES.values()
+        ]))
+
+
+@router.callback_query(F.data.startswith("topup:buy:"))
+async def topup_buy(callback: types.CallbackQuery):
+    package = PACKAGES.get(callback.data.split(":")[2])
+    if package is None:
+        await callback.answer("Пакет недоступен.", show_alert=True)
+        return
+    await register(callback.from_user)
+    await callback.answer()
+    await callback.message.answer_invoice(**invoice_kwargs(callback.from_user.id, package))
+
+
+@router.pre_checkout_query()
+async def pre_checkout(query: types.PreCheckoutQuery):
+    if payment_valid(query, query.from_user.id):
+        await query.answer(ok=True)
+    else:
+        await query.answer(ok=False, error_message="Счёт устарел. Открой «Мой баланс» и выбери пакет снова.")
+
+
+@router.message(F.successful_payment)
+async def successful_payment(message: types.Message):
+    payment = message.successful_payment
+    uid = message.from_user.id
+    package = payment_valid(payment, uid)
+    if package is None:
+        logging.getLogger(__name__).error("unrecognized payment %s from %s", payment.telegram_payment_charge_id, uid)
+        await message.answer("Платёж получен, но не распознан. Напиши в поддержку и укажи ID платежа: "
+                             + payment.telegram_payment_charge_id)
+        return
+    await register(message.from_user)
+    fresh = await db.credit_stars_payment(uid, package.credits, package.stars, payment.telegram_payment_charge_id)
+    row = await refresh_balance(uid)
+    if not fresh:
+        return  # Telegram redelivered the same payment: already credited, stay silent
+    await message.answer(
+        f"✅ Оплата получена: {package.stars} ⭐\nЗачислено на основной баланс: {credits_text(package.credits)}\n"
+        f"💎 Баланс: {credits_text(row['balance'])} (основные: {row['paid_credits']}, бонусные: {row['bonus_credits']})\n"
+        f"ID платежа: {payment.telegram_payment_charge_id}", reply_markup=menu())
 
 
 @router.message(F.text == HISTORY)
@@ -519,7 +574,7 @@ async def chat_message(message: types.Message):
         reservation = await db.reserve_credits(user_id, minimum, f"AI-запрос · {model_name(config)}", paid_only=paid_only)
         if reservation is None:
             if paid_only:
-                await message.answer(top_up_message(minimum), reply_markup=menu())
+                await message.answer(top_up_message(minimum), reply_markup=top_up_button())
             else:
                 await message.answer(f"Недостаточно кредитов 🪙. Нужно {credits_text(minimum)}, проверь /balance.", reply_markup=menu())
             return
