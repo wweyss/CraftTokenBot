@@ -1,5 +1,7 @@
 """OpenRouter text integration with explicitly opted-in, capped trial routes."""
+import asyncio
 import os
+import random
 import re
 from dataclasses import dataclass, field, replace
 
@@ -139,29 +141,55 @@ def request_body(config: AIConfig, mode: str, context: list[dict], prompt: str):
     return body
 
 
+class TransientError(AIError):
+    """Temporary upstream failure (429/5xx/network); safe to retry."""
+
+
+RETRY_STATUSES = {429, 500, 502, 503, 504}
+
+
+async def with_retry(call, *, attempts=3, base_delay=1.0, max_delay=8.0):
+    """Retry only TransientError with exponential backoff plus jitter."""
+    for attempt in range(attempts):
+        try:
+            return await call()
+        except TransientError:
+            if attempt == attempts - 1:
+                raise
+            delay = min(max_delay, base_delay * 2 ** attempt)
+            await asyncio.sleep(delay + random.uniform(0, delay / 2))
+
+
 async def generate(config: AIConfig, mode: str, context: list[dict], prompt: str) -> str:
+    return await with_retry(lambda: _generate_once(config, mode, context, prompt))
+
+
+async def _generate_once(config: AIConfig, mode: str, context: list[dict], prompt: str) -> str:
     timeout = aiohttp.ClientTimeout(total=60, connect=10)
     try:
-        async with aiohttp.ClientSession(timeout=timeout, trust_env=True) as session:
+        # trust_env=False: never route the Authorization header via HTTP(S)_PROXY from env.
+        async with aiohttp.ClientSession(timeout=timeout, trust_env=False) as session:
             async with session.post(
                 URL,
                 headers={"Authorization": f"Bearer {config.api_key}", "HTTP-Referer": HTTP_REFERER},
                 json=request_body(config, mode, context, prompt),
                 allow_redirects=False,
             ) as response:
-                if response.status == 429:
-                    raise AIError("Лимит провайдера временно исчерпан. Попробуй позже.")
+                if response.status in RETRY_STATUSES:
+                    raise TransientError("GPTStudio временно перегружен. Попробуй позже.")
                 if response.status in (401, 402, 403):
-                    raise AIError("AI недоступен: проверь ключ, условия доступа и тестовый баланс.")
+                    raise AIError("AI GPTStudio временно недоступен. Попробуй позже.")
                 if response.status != 200:
                     raise AIError("Выбранная модель или ценовой маршрут недоступны. Попробуй позже.")
                 data = await response.json()
                 choice = data["choices"][0]
                 if data.get("error") or choice.get("error") or choice.get("finish_reason") == "error":
-                    raise AIError("Провайдер не смог выполнить запрос.")
+                    raise AIError("GPTStudio не смог выполнить запрос. Попробуй позже.")
                 result = choice["message"]["content"]
                 if not isinstance(result, str) or not result.strip():
                     raise AIError("Модель вернула пустой ответ.")
                 return result.strip()
-    except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, IndexError, TypeError):
+    except (aiohttp.ClientError, TimeoutError):
+        raise TransientError("Не удалось получить ответ от AI. Попробуй позже.") from None
+    except (ValueError, KeyError, IndexError, TypeError):
         raise AIError("Не удалось получить ответ от AI. Попробуй позже.") from None

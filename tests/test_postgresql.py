@@ -82,7 +82,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
     async def test_global_and_per_user_quotas_under_concurrency(self):
         for uid in (123, 456, 789):
             await self.db.ensure_user(uid, "test")
-        results = await asyncio.gather(*(self.db.reserve_ai_attempt(uid, total_limit=4, personal_limit=2)
+        results = await asyncio.gather(*(self._reserved(uid)
                                          for uid in (123, 456, 789) for _ in range(5)))
         self.assertEqual(sum(results), 4)
         self.assertTrue(all(sum(results[i:i+5]) <= 2 for i in (0, 5, 10)))
@@ -95,3 +95,27 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         retry = await asyncio.gather(*(self.db.reserve_image_trial(123, allow_retry=True) for _ in range(5)))
         self.assertEqual(sum(retry), 1)
         self.assertTrue(await self.db.image_trial_used(allow_retry=True))
+
+    async def _reserved(self, uid):
+        return bool(await self.db.reserve_ai_attempt(uid, total_limit=4, personal_limit=2))
+
+    async def test_released_attempt_is_refunded(self):
+        await self.db.ensure_user(123, "test")
+        ids = [await self.db.reserve_ai_attempt(123, total_limit=4, personal_limit=1)]
+        self.assertIsNone(await self.db.reserve_ai_attempt(123, total_limit=4, personal_limit=1))
+        await self.db.release_ai_attempt(ids[0])
+        self.assertTrue(await self.db.reserve_ai_attempt(123, total_limit=4, personal_limit=1))
+
+    async def test_released_image_trial_can_be_reused(self):
+        await self.db.ensure_user(123, "test")
+        self.assertTrue(await self.db.reserve_image_trial(123))
+        await self.db.release_image_trial(123)
+        self.assertFalse(await self.db.image_trial_used())
+
+    async def test_admin_credit_writes_ledger_and_rejects_unknown_user(self):
+        await self.db.ensure_user(123, "test")
+        self.assertTrue(await self.db.admin_credit(1, 123, 50))
+        self.assertFalse(await self.db.admin_credit(1, 999, 50))
+        rows = await self.db.ledger(123)
+        self.assertEqual(rows[0]["amount"], 50)
+        self.assertIn("admin 1", rows[0]["reason"])

@@ -13,7 +13,7 @@ from aiogram.fsm.storage.memory import SimpleEventIsolation
 from database import Database
 from ai_provider import AIConfig, AIError, GPT_OSS_MODEL, MISTRAL_MODEL, MODEL_NAMES, generate
 from image_provider import ImageConfig, generate_image
-from mini_app import parse_payload, safe_webapp_url
+from mini_app import parse_payload, safe_webapp_url, verify_init_data
 
 logging.basicConfig(level=logging.INFO)
 router = Router()
@@ -300,8 +300,11 @@ async def image_prompt(message: types.Message):
     if not image_config or uid not in image_config.testers:
         await preview_prompt(message)
         return
-    if await db.image_trial_used(allow_retry=image_config.retry_once) or uid in busy:
-        await message.answer("Тест уже использован или выполняется запрос. Проверь AI-студию.")
+    if uid in busy:
+        await message.answer("Подожди, предыдущий запрос ещё выполняется.")
+        return
+    if await db.image_trial_used(allow_retry=image_config.retry_once):
+        await message.answer("Тест уже использован. Проверь AI-студию.")
         return
     parts = (message.text or "").split(maxsplit=1)
     prompt = parts[1].strip() if len(parts) == 2 else ""
@@ -313,9 +316,9 @@ async def image_prompt(message: types.Message):
     await message.answer(
         "Создать 1 изображение FLUX 3 Image Klein (768, 1:1)?\n\n"
         f"Описание: {prompt}\n\n"
-        "Платный разовый тест: цена зависит от GetAPI; ориентир от 0,95 ₽. CT не списываются. "
-        "Текст будет отправлен GetAPI и Black Forest Labs. Не включай личные данные. "
-        "Даже неудачная попытка расходует тестовый лимит; автоматического повтора нет.",
+        "Разовый закрытый тест GPTStudio. CT не списываются. "
+        "Текст будет передан внешнему поставщику модели. Не включай личные данные. "
+        "Если сервис вернёт ошибку, попытка не будет потрачена.",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[[
             types.InlineKeyboardButton(text="Создать (1 попытка)", callback_data=f"image:run:{nonce}"),
             types.InlineKeyboardButton(text="Отмена", callback_data=f"image:cancel:{nonce}"),
@@ -339,20 +342,29 @@ async def image_confirm(callback: types.CallbackQuery):
         await callback.answer("Отменено")
         await callback.message.edit_text("Генерация отменена. Запрос не отправлен.")
         return
-    if not image_config or uid not in image_config.testers or uid in busy or not await db.reserve_image_trial(uid, allow_retry=image_config.retry_once):
-        await callback.answer("Тест недоступен или уже использован.", show_alert=True)
+    if not image_config or uid not in image_config.testers or uid in busy:
+        await callback.answer("Тест недоступен или выполняется запрос.", show_alert=True)
         return
+    # Mark busy synchronously (no await since the check) so concurrent taps cannot double-use the trial.
     busy.add(uid)
+    reserved = False
     try:
+        if not await db.reserve_image_trial(uid, allow_retry=image_config.retry_once):
+            await callback.answer("Тест уже использован.", show_alert=True)
+            return
+        reserved = True
         await callback.answer()
         await callback.message.edit_text("⏳ FLUX создаёт изображение. Повторных платных запросов не будет.")
         result = await generate_image(image_config, draft[1])
         photo = types.BufferedInputFile(result.data, filename=result.filename) if result.data is not None else result.url
         await callback.message.answer_photo(photo=photo, caption="🎨 FLUX 3 Image Klein · тестовая генерация", reply_markup=menu())
     except AIError as error:
+        if reserved:
+            await db.release_image_trial(uid)  # upstream failed: refund the attempt
         await callback.message.answer(str(error), reply_markup=menu())
     except TelegramAPIError:
-        await callback.message.answer("Не удалось доставить картинку. Проверь журнал GetAPI; повторного запроса не будет.", reply_markup=menu())
+        # The image was generated (and billed) but not delivered: keep the attempt spent.
+        await callback.message.answer("Не удалось доставить картинку. Повторного запроса не будет, обратись в поддержку.", reply_markup=menu())
     finally:
         busy.discard(uid)
 
@@ -419,7 +431,7 @@ async def help_message(message: types.Message):
         "/clear_history — удалить историю из базы бота\n\n"
         "/ai_on — включить реальный AI (для тестировщиков)\n/ai_off — выключить AI\n"
         "/models — каталог\n/profile — профиль\n/preview — тест интерфейса изображений\n"
-        "Запросы сохраняются в базе. При включённом текстовом AI текст и контекст отправляются OpenRouter и его провайдеру. Не отправляй пароли и личные данные. "
+        "Запросы сохраняются в базе. При включённом текстовом AI текст и контекст передаются внешнему поставщику модели. Не отправляй пароли и личные данные. "
         "Удаление в боте не удаляет сообщения из Telegram.\n" +
         (f"Поддержка: {contact}" if contact else "Контакт поддержки ещё не настроен."),
         reply_markup=menu(),
@@ -440,7 +452,9 @@ async def admin_add(message: types.Message):
     except ValueError:
         await message.answer("Формат: /add ID КОЛИЧЕСТВО (1–1000000).")
         return
-    if await db.change_balance(user_id, amount, "Начисление администратора"):
+    # change_balance only touches existing wallets and writes the ledger row atomically.
+    if await db.admin_credit(message.from_user.id, user_id, amount):
+        logging.getLogger(__name__).info("admin %s credited %s CT to %s", message.from_user.id, amount, user_id)
         await message.answer(f"Начислено {amount} CT пользователю {user_id}.")
     else:
         await message.answer("Пользователь не найден.")
@@ -458,8 +472,8 @@ async def enable_ai(message: types.Message):
     await navigate(user_id, "chat")
     await message.answer(
         "Включить AI? Текст запроса и до 6 предыдущих AI-сообщений будут передаваться "
-        f"OpenRouter и поставщику {', '.join(config.providers)} (модель {model_name(config)}). Данные могут обрабатываться по их правилам. "
-        "Не отправляй личные данные. Условия: https://openrouter.ai/terms. Тест на ограниченном бюджете; CT не списываются.",
+        f"внешнему поставщику модели {model_name(config)}. Данные могут обрабатываться по его правилам. "
+        "Не отправляй личные данные. Тест на ограниченном бюджете; CT не списываются.",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
             [types.InlineKeyboardButton(text="Согласен, включить", callback_data=f"ai:enable:{slot}")],
             [types.InlineKeyboardButton(text="Отмена", callback_data="ai:disable")],
@@ -506,6 +520,9 @@ async def mini_app_data(message: types.Message):
     """Accept only navigation/demo data. Never trust client-side balance or prices."""
     try:
         payload = parse_payload(message.web_app_data.data)
+        # Cryptographic check: initData must be signed by Telegram for this bot and this very user.
+        if verify_init_data(payload["init_data"], os.getenv("BOT_TOKEN", "")) != message.from_user.id:
+            raise ValueError("initData user mismatch")
         action = payload["action"]
         if action == "open_chat":
             await chat(message)
@@ -544,11 +561,14 @@ async def demo(message: types.Message):
         if user_id in busy:
             await message.answer("Подожди, предыдущий запрос ещё выполняется.")
             return
-        if not await db.reserve_ai_attempt(user_id, total_limit=4 if config.trial else 40, personal_limit=2 if config.trial else 10):
-            await message.answer("Лимит тестовых запросов исчерпан. Попробуй позже.")
-            return
+        # Mark busy before the first await so parallel messages cannot both reserve.
         busy.add(user_id)
+        attempt_id = None
         try:
+            attempt_id = await db.reserve_ai_attempt(user_id, total_limit=4 if config.trial else 40, personal_limit=2 if config.trial else 10)
+            if not attempt_id:
+                await message.answer("Лимит тестовых запросов исчерпан. Попробуй позже.")
+                return
             await message.answer(f"⏳ {model_name(config)} готовит ответ…")
             context = await db.ai_context(user_id)
             if config.trial:
@@ -559,6 +579,8 @@ async def demo(message: types.Message):
                 await message.answer(answer[i:i+1800], reply_markup=menu())
             await db.save_exchange(user_id, message.text, answer, kind="ai")
         except AIError as error:
+            if attempt_id:
+                await db.release_ai_attempt(attempt_id)  # upstream failed: refund the attempt
             await message.answer(str(error), reply_markup=menu())
         finally:
             busy.discard(user_id)

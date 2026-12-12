@@ -3,6 +3,7 @@ import base64
 import binascii
 import ipaddress
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass, field
@@ -10,7 +11,7 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
-from ai_provider import AIConfig, AIError
+from ai_provider import AIConfig, AIError, TransientError, with_retry
 
 URL = "https://api.getapi.ru/v1/images/generations"
 MODEL = "flux-3-image-klein"
@@ -56,9 +57,12 @@ def request_body(prompt: str):
 
 
 def parse_result(payload):
-    if payload.get("error") or len(payload.get("data", [])) != 1:
-        raise AIError("Сервис не вернул одно готовое изображение. Проверь историю расходов.")
-    item = payload["data"][0]
+    if not isinstance(payload, dict) or payload.get("error"):
+        raise AIError("Сервис не вернул одно готовое изображение. Попробуй позже.")
+    items = payload.get("data")
+    if not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict):
+        raise AIError("Сервис не вернул одно готовое изображение. Попробуй позже.")
+    item = items[0]
     raw = item.get("b64_json")
     if isinstance(raw, str) and raw:
         if len(raw) > (MAX_IMAGE * 4 // 3 + 8):
@@ -83,17 +87,23 @@ def parse_result(payload):
             try:
                 ipaddress.ip_address(host)
             except ValueError:
-                return ImageResult(url=url)
-    raise AIError("Сервис не вернул доступное изображение. Проверь историю расходов.")
+                return ImageResult(url=url)  # a DNS name, not a literal IP
+    raise AIError("Сервис не вернул доступное изображение. Попробуй позже.")
 
 
 async def generate_image(config: ImageConfig, prompt: str):
     body = request_body(prompt)
+    # Retry only 429/503 (rejected before generation, so not billed); never retry timeouts.
+    return await with_retry(lambda: _generate_once(config, body), attempts=3)
+
+
+async def _generate_once(config: ImageConfig, body):
     try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120, connect=10), trust_env=True) as session:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120, connect=10), trust_env=False) as session:
             async with session.post(URL, headers={"Authorization": f"Bearer {config.key}"}, json=body, allow_redirects=False) as response:
                 if response.status != 200:
-                    raise AIError(await error_details(response))
+                    message = await error_details(response)
+                    raise (TransientError if response.status in (429, 503) else AIError)(message)
                 content = bytearray()
                 async for chunk in response.content.iter_chunked(65536):
                     content.extend(chunk)
@@ -101,7 +111,7 @@ async def generate_image(config: ImageConfig, prompt: str):
                         raise AIError("Ответ сервиса слишком большой.")
                 return parse_result(json.loads(content))
     except (aiohttp.ClientError, TimeoutError, ValueError, TypeError, KeyError, IndexError, AttributeError):
-        raise AIError("Не удалось получить изображение. Проверь расходы в GetAPI; автоматического повтора нет.") from None
+        raise AIError("GPTStudio не смог создать изображение. Попробуй позже.") from None
 
 
 async def error_details(response):
@@ -136,4 +146,6 @@ async def error_details(response):
     except (ValueError, TypeError, AttributeError, aiohttp.ClientError, TimeoutError):
         pass
     details = f"HTTP {status}" + (f" · {code}" if code else "") + (f" · {category}" if category else "")
-    return f"GetAPI: {details}. {hints.get(status, 'Ошибка сервиса или провайдера.')}" + (f"\nRequest ID: {request_id}" if request_id else "") + "\nПроверь журнал расходов. Автоповтора нет."
+    # Diagnostics go to the server log only; users see a neutral GPTStudio message.
+    logging.getLogger(__name__).warning("image upstream error: %s request_id=%s", details, request_id or "-")
+    return "GPTStudio не смог создать изображение. Попробуй позже." + (f"\nКод запроса: {request_id}" if request_id else "")
