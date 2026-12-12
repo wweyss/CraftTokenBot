@@ -138,14 +138,15 @@ async def storefront() -> list[dict]:
     items = []
     for spec in (*TEXT, *IMAGE, *VIDEO, *MUSIC):
         q = await quote(spec, catalog, cbr)
-        item = {"key": spec.key, "kind": spec.kind, "name": spec.title, "price": q.credits,
-                "paid_only": spec.paid_only, "from": spec.kind == "text"}
+        item = {"key": spec.key, "kind": spec.kind, "name": spec.title, "desc": spec.desc, "glyph": spec.glyph,
+                "price": q.credits, "paid_only": spec.paid_only, "bonus_ok": spec.bonus_ok and not spec.paid_only,
+                "from": spec.kind == "text"}
         if spec.kind == "music" and not music_on:
             item["soon"] = True
         items.append(item)
     edit = await quote(EDITOR_SPEC, catalog, cbr)
-    items.append({"key": "edit", "kind": "edit", "name": "Фоторедактор", "price": edit.credits,
-                  "paid_only": True, "from": False})
+    items.append({"key": "edit", "kind": "edit", "name": "Фоторедактор", "desc": "Фон · HD · стиль · правка по описанию",
+                  "glyph": "🪄", "price": edit.credits, "paid_only": True, "bonus_ok": False, "from": False})
     return items
 
 

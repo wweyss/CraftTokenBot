@@ -5,21 +5,23 @@ import logging
 import os
 import secrets
 import time
+from urllib.parse import quote
 
 from aiogram import Bot, Dispatcher, F, Router, types
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.storage.memory import SimpleEventIsolation
 
-from database import Database
+from database import BONUS_TTL_DAYS, REFERRAL_BONUS, WELCOME_BONUS, Database
 import models_catalog as mc
 import music_provider
+import openrouter_monitor
 from ai_provider import (AIConfig, AIError, VideoUnsupported, edit_image, generate_image, generate_video,
                          generate_with_usage)
 from cbr_rate import get_usd_rub
 from mini_app import build_profile_url, credits, credits_text, parse_payload, verify_webapp_sender
 from payments import PACKAGES, invoice_kwargs, payment_valid, stars_label
-from pricing import actual_api_usd, text_price
+from pricing import NET_RUB_PER_CREDIT, SPREAD, actual_api_usd, bonus_risk_usd, text_price
 
 logging.basicConfig(level=logging.INFO)
 router = Router()
@@ -48,6 +50,39 @@ CATALOG = "🧠 Каталог моделей"
 PROFILE = "👤 Мой профиль"
 HOME = "🏠 Главное меню"
 MODES = {"fast": "⚡ Быстрый", "creative": "✨ Творческий"}
+
+
+REF_PREFIX = "ref_"
+MEMBER_STATUSES = {"member", "administrator", "creator"}
+_bot_username = {}
+
+
+def admin_ids():
+    raw = os.getenv("ADMIN_IDS", os.getenv("ADMIN_ID", ""))
+    return {int(x) for x in (p.strip() for p in raw.split(",")) if x.isdigit()}
+
+
+def referrer_from_args(args):
+    """'ref_<telegram_id>' -> int, anything else -> None."""
+    value = (args or "").strip()
+    if value.startswith(REF_PREFIX) and value[len(REF_PREFIX):].isdigit():
+        referrer = int(value[len(REF_PREFIX):])
+        if 0 < referrer < 2**63:
+            return referrer
+    return None
+
+
+def required_channel():
+    """(chat id for get_chat_member, invite URL); chat id is None when the subscription check is off."""
+    raw = os.getenv("REQUIRED_CHANNEL_ID", "").strip()
+    chat = None
+    if raw:
+        chat = raw if raw.startswith("@") else (int(raw) if raw.lstrip("-").isdigit() else "@" + raw)
+    return chat, os.getenv("REQUIRED_CHANNEL_URL", "").strip()
+
+
+def claim_button():
+    return [types.InlineKeyboardButton(text=f"🎁 Забрать {WELCOME_BONUS} бонусных кредитов 🪙", callback_data="bonus:claim")]
 
 
 def keyboard(*rows):
@@ -107,8 +142,8 @@ async def remember_profile(user, row):
     }
 
 
-async def register(user):
-    await db.ensure_user(user.id, user.username)
+async def register(user, referrer_id=None):
+    await db.ensure_user(user.id, user.username, referrer_id)
     row = await db.balances(user.id)
     current_uid.set(user.id)
     await remember_profile(user, row)
@@ -127,6 +162,12 @@ def top_up_button():
     return types.InlineKeyboardMarkup(inline_keyboard=[[types.InlineKeyboardButton(text="💳 Пополнить баланс", callback_data="topup:menu")]])
 
 
+def wallet_buttons(claimed):
+    rows = [[types.InlineKeyboardButton(text="💳 Пополнить баланс", callback_data="topup:menu")],
+            [types.InlineKeyboardButton(text=f"👥 Пригласить друга (+{REFERRAL_BONUS} 🪙)", callback_data="ref:invite")]]
+    return types.InlineKeyboardMarkup(inline_keyboard=rows if claimed else [claim_button(), *rows])
+
+
 def top_up_message(needed):
     return (f"Недостаточно кредитов на основном балансе 🪙. Для этой функции (флагманские модели, фото, видео, музыка) нужно {credits_text(needed)} "
             "из купленных кредитов — бонусные не подходят. Пополни основной баланс или выбери другую модель.")
@@ -138,11 +179,17 @@ async def navigate(uid, section):
         store.pop(uid, None)
 
 
-async def welcome(message):
+async def welcome(message, referrer_id=None):
     for store in (image_drafts, preview_drafts, edit_drafts, video_choice, music_choice):
         store.pop(message.from_user.id, None)
-    balance = await register(message.from_user)
+    balance = await register(message.from_user, referrer_id)
     await navigate(message.from_user.id, "home")
+    if not await db.welcome_bonus_claimed(message.from_user.id):
+        await message.answer(
+            f"🎁 Приветственный бонус: {credits_text(WELCOME_BONUS)} на текстовые модели.\n"
+            f"Бонус действует {BONUS_TTL_DAYS} дней с момента получения." + (
+                "\nЧтобы получить его, подпишись на нашу группу и нажми кнопку." if required_channel()[0] else ""),
+            reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[claim_button()]))
     await message.answer(
         f"⚡ GPT STUDIO\n\nОдна платформа для идей, диалогов и творчества.\n\n"
         f"💎 Твой баланс: {credits_text(balance)}\n"
@@ -156,8 +203,8 @@ async def welcome(message):
 @router.message(CommandStart())
 @router.message(Command("menu"))
 @router.message(F.text == HOME)
-async def start(message: types.Message):
-    await welcome(message)
+async def start(message: types.Message, command: CommandObject | None = None):
+    await welcome(message, referrer_from_args(command.args) if command else None)
 
 
 @router.message(F.text == CHAT)
@@ -564,6 +611,64 @@ async def preview_format(callback: types.CallbackQuery):
     await run_image(callback.message, uid, draft[1], ratios[parts[1]])
 
 
+async def is_subscribed(bot, user_id):
+    """True/False from get_chat_member; None when the check cannot be made (bot not in the chat, API error)."""
+    chat, _ = required_channel()
+    try:
+        member = await bot.get_chat_member(chat, user_id)
+    except (TelegramAPIError, ValueError):
+        logging.getLogger(__name__).warning("REQUIRED_CHANNEL_ID check failed; is the bot an admin of the chat?")
+        return None
+    return member.status in MEMBER_STATUSES or (member.status == "restricted" and getattr(member, "is_member", False))
+
+
+@router.callback_query(F.data == "bonus:claim")
+async def claim_bonus(callback: types.CallbackQuery):
+    user = callback.from_user
+    await register(user)
+    chat, url = required_channel()
+    if chat is not None:
+        subscribed = await is_subscribed(callback.bot, user.id)
+        if subscribed is None:
+            await callback.answer("Не удалось проверить подписку. Попробуй позже.", show_alert=True)
+            return
+        if not subscribed:
+            await callback.answer()
+            rows = ([[types.InlineKeyboardButton(text="📢 Подписаться", url=url)]] if url.startswith("https://") else [])
+            rows.append([types.InlineKeyboardButton(text="✅ Проверить подписку", callback_data="bonus:claim")])
+            await callback.message.answer("Чтобы получить бонус, подпишись на нашу группу и нажми «Проверить подписку».",
+                                          reply_markup=types.InlineKeyboardMarkup(inline_keyboard=rows))
+            return
+    granted = await db.claim_welcome_bonus(user.id)
+    await refresh_balance(user.id)
+    await callback.answer()
+    row = await db.balances(user.id)
+    if granted:
+        await callback.message.answer(
+            f"🎉 Зачислено {credits_text(WELCOME_BONUS)} на бонусный баланс. Они действуют {BONUS_TTL_DAYS} дней.\n"
+            f"💎 Баланс: {credits_text(row['balance'])}", reply_markup=menu())
+    else:
+        await callback.message.answer("Бонус уже получен: он начисляется один раз на аккаунт.", reply_markup=menu())
+
+
+async def invite_link(bot, uid):
+    if "name" not in _bot_username:
+        _bot_username["name"] = (await bot.get_me()).username
+    return f"https://t.me/{_bot_username['name']}?start={REF_PREFIX}{uid}"
+
+
+@router.callback_query(F.data == "ref:invite")
+async def invite_friend(callback: types.CallbackQuery):
+    await register(callback.from_user)
+    await callback.answer()
+    link = await invite_link(callback.bot, callback.from_user.id)
+    await callback.message.answer(
+        f"👥 Приглашай друзей: когда друг впервые пополнит баланс, вы оба получите по {credits_text(REFERRAL_BONUS)} "
+        f"(бонус действует {BONUS_TTL_DAYS} дней).\n\nТвоя ссылка:\n{link}",
+        reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[[types.InlineKeyboardButton(
+            text="Отправить другу", url=f"https://t.me/share/url?url={quote(link, safe='')}")]]))
+
+
 @router.message(F.text == WALLET)
 @router.message(Command("balance"))
 async def wallet(message: types.Message):
@@ -572,12 +677,14 @@ async def wallet(message: types.Message):
     entries = await db.ledger(message.from_user.id)
     split = await db.balances(message.from_user.id)
     operations = "\n".join(f"{credits_text(r['amount'], sign=True)} — {r['reason']}" for r in entries)
+    expiry = await db.bonus_expiry(message.from_user.id) if split["bonus_credits"] else None
     await message.answer(
         f"💎 Мой баланс\n\nДоступно: {credits_text(balance)}\n"
-        f"Основные: {credits_text(split['paid_credits'])} · Бонусные: {credits_text(split['bonus_credits'])}\n"
+        f"Основные: {credits_text(split['paid_credits'])} · Бонусные: {credits_text(split['bonus_credits'])}"
+        + (f" (до {expiry:%d.%m.%Y})" if expiry else "") + "\n"
         f"Бонусные кредиты не тратятся на Claude Sonnet, фото и видео.\nTelegram ID: {message.from_user.id}\n\n"
         "Последние операции:\n" + (operations or "Нет новых операций."),
-        reply_markup=top_up_button(),
+        reply_markup=wallet_buttons(await db.welcome_bonus_claimed(message.from_user.id)),
     )
 
 
@@ -626,10 +733,19 @@ async def successful_payment(message: types.Message):
     row = await refresh_balance(uid)
     if not fresh:
         return  # Telegram redelivered the same payment: already credited, stay silent
+    referrer = getattr(fresh, "referrer_id", None)
+    if referrer:
+        await refresh_balance(referrer)
+        try:
+            await message.bot.send_message(referrer, f"🎉 Твой друг впервые пополнил баланс: тебе начислено "
+                                                     f"{credits_text(REFERRAL_BONUS)} (бонус {BONUS_TTL_DAYS} дней).")
+        except TelegramAPIError:
+            logging.getLogger(__name__).info("referrer notification was not delivered")
     await message.answer(
         f"✅ Оплата получена: {package.stars} ⭐\nЗачислено на основной баланс: {credits_text(package.credits)}\n"
         f"💎 Баланс: {credits_text(row['balance'])} (основные: {row['paid_credits']}, бонусные: {row['bonus_credits']})\n"
-        f"ID платежа: {payment.telegram_payment_charge_id}", reply_markup=menu())
+        + (f"🎁 Бонус за приглашение: +{credits_text(REFERRAL_BONUS)}\n" if referrer else "")
+        + f"ID платежа: {payment.telegram_payment_charge_id}", reply_markup=menu())
 
 
 @router.message(F.text == HISTORY)
@@ -685,10 +801,46 @@ async def help_message(message: types.Message):
     )
 
 
+def format_stats(stats, usd_rub, openrouter_usd):
+    """Admin report: revenue (Stars / net RUB), real API_USD, estimated net margin, OpenRouter balance, bonus risk."""
+    rate = float(usd_rub) * float(SPREAD)
+    net = lambda credits: float(credits) * float(NET_RUB_PER_CREDIT)
+    cost_all, cost_24h = float(stats["api_usd_all"]) * rate, float(stats["api_usd_24h"]) * rate
+    margin_all, margin_24h = net(stats["sold_all"]) - cost_all, net(stats["sold_24h"]) - cost_24h
+    risk = bonus_risk_usd(stats["bonus_credits"], usd_rub)
+    balance = f"${float(openrouter_usd):.2f}" if openrouter_usd is not None else "н/д"
+    return (
+        "📊 Статистика GPT Studio\n\n"
+        f"👥 Пользователей: {stats['users']}\n\n"
+        f"💰 Выручка (Stars → чистыми по {NET_RUB_PER_CREDIT} ₽/🪙)\n"
+        f"• 24 ч: {stats['stars_24h']} ⭐ · {net(stats['sold_24h']):.2f} ₽\n"
+        f"• Всё время: {stats['stars_all']} ⭐ · {net(stats['sold_all']):.2f} ₽\n\n"
+        f"🔌 Расход API (факт, ledger)\n"
+        f"• 24 ч: ${float(stats['api_usd_24h']):.4f} (≈ {cost_24h:.2f} ₽)\n"
+        f"• Всё время: ${float(stats['api_usd_all']):.4f} (≈ {cost_all:.2f} ₽)\n\n"
+        f"📈 Расчётная чистая маржа (выручка − API по курсу ЦБ ×{SPREAD})\n"
+        f"• 24 ч: {margin_24h:.2f} ₽\n• Всё время: {margin_all:.2f} ₽\n\n"
+        f"🏦 Остаток OpenRouter: {balance} (курс ЦБ {float(usd_rub):.2f} ₽/$)\n"
+        f"🎁 Активные бонусы на руках: {credits_text(stats['bonus_credits'])} у {stats['bonus_holders']} польз.\n"
+        f"⚠️ Макс. риск по бонусам: ${float(risk):.2f}"
+    )
+
+
+@router.message(Command("stats"))
+async def admin_stats(message: types.Message):
+    if message.from_user.id not in admin_ids():
+        await message.answer("Команда недоступна.")
+        return
+    stats = await db.admin_stats()
+    balance = await openrouter_monitor.fetch_balance(ai_config.api_key) if ai_config else None
+    if balance is None:
+        balance = openrouter_monitor._last["balance"]
+    await message.answer(format_stats(stats, await get_usd_rub(), balance))
+
+
 @router.message(Command("add"))
 async def admin_add(message: types.Message):
-    admin_ids = {x.strip() for x in os.getenv("ADMIN_IDS", os.getenv("ADMIN_ID", "")).split(",")}
-    if str(message.from_user.id) not in admin_ids:
+    if message.from_user.id not in admin_ids():
         await message.answer("Команда недоступна.")
         return
     try:
@@ -837,6 +989,21 @@ async def old_button(callback: types.CallbackQuery):
     await callback.answer("Кнопка устарела. Открой /menu.", show_alert=True)
 
 
+def start_balance_monitor(bot):
+    """Hourly OpenRouter balance check with throttled alerts to ADMIN_IDS; None when nothing to watch."""
+    admins = admin_ids()
+    if not ai_config or not admins:
+        return None
+
+    async def notify(text):
+        for admin in admins:
+            try:
+                await bot.send_message(admin, text)
+            except TelegramAPIError:
+                logging.getLogger(__name__).warning("OpenRouter balance alert was not delivered to an admin")
+    return asyncio.create_task(openrouter_monitor.monitor_loop(ai_config.api_key, notify))
+
+
 async def main():
     global db, ai_config
     ai_config = AIConfig.from_env()
@@ -850,7 +1017,12 @@ async def main():
         dispatcher = Dispatcher(events_isolation=SimpleEventIsolation())
         dispatcher.include_router(router)
         async with Bot(token=token) as bot:
-            await dispatcher.start_polling(bot)
+            monitor = start_balance_monitor(bot)
+            try:
+                await dispatcher.start_polling(bot)
+            finally:
+                if monitor:
+                    monitor.cancel()
     finally:
         await db.close()
 

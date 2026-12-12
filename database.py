@@ -5,12 +5,25 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0004_model_slots"
+SCHEMA_REVISION = "0005_antifraud_referrals"
 # Transaction-scoped lock shared by every bot process for the global AI quota.
 AI_QUOTA_LOCK = 817263041
 # Namespace for per-user locks: pg_advisory_xact_lock(AI_USER_LOCK_NS, hashtext(user_id)).
 AI_USER_LOCK_NS = 817263042
-STARTER_CT = 50  # Welcome bonus, stored as bonus_credits.
+WELCOME_BONUS = 50    # One-time welcome bonus (bonus_credits), claimed explicitly.
+STARTER_CT = WELCOME_BONUS
+REFERRAL_BONUS = 20   # Per side, paid after the invitee's first successful payment.
+BONUS_TTL_DAYS = 30   # Lifetime of bonus_credits.
+
+
+@dataclass(frozen=True)
+class PaymentResult:
+    """Outcome of credit_stars_payment; truthy only when the payment was credited now."""
+    credited: bool
+    referrer_id: int | None = None  # set when this payment triggered the referral reward
+
+    def __bool__(self):
+        return self.credited
 
 
 @dataclass(frozen=True)
@@ -53,27 +66,78 @@ class Database:
     async def close(self):
         await self.engine.dispose()
 
-    async def ensure_user(self, user_id, username):
+    async def ensure_user(self, user_id, username, referrer_id=None):
+        """Register on first sight (0 credits) and return the live balance.
+        referrer_id is stored only for a brand-new user and never overwritten or self-referencing."""
         async with self.engine.begin() as conn:
             inserted = (await query(conn, """
-                INSERT INTO users(user_id, username) VALUES (:uid, :name)
+                INSERT INTO users(user_id, username, referrer_id)
+                VALUES (:uid, :name, (SELECT user_id FROM users WHERE user_id=:ref AND user_id<>:uid))
                 ON CONFLICT (user_id) DO NOTHING RETURNING user_id
-            """, uid=user_id, name=username)).scalar_one_or_none()
+            """, uid=user_id, name=username, ref=referrer_id)).scalar_one_or_none()
             if inserted is not None:
-                await query(conn, "INSERT INTO wallets(user_id, balance, bonus_credits) VALUES (:uid, :amount, :amount)",
-                            uid=user_id, amount=STARTER_CT)
-                await query(conn, """
-                    INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, 'Стартовый бонус')
-                """, uid=user_id, amount=STARTER_CT)
+                await query(conn, "INSERT INTO wallets(user_id, balance) VALUES (:uid, 0)", uid=user_id)
             else:
                 await query(conn, "UPDATE users SET username=:name WHERE user_id=:uid AND username IS DISTINCT FROM :name", uid=user_id, name=username)
             await query(conn, """
                 INSERT INTO preferences(user_id) VALUES (:uid) ON CONFLICT (user_id) DO NOTHING
             """, uid=user_id)
+            await self._expire_bonus(conn, user_id)
             return (await query(conn, "SELECT balance FROM wallets WHERE user_id=:uid", uid=user_id)).scalar_one()
+
+    async def _expire_bonus(self, conn, user_id):
+        """Burn bonus_credits whose 30-day lifetime is over and record it in the ledger. Returns burned amount."""
+        burned = (await query(conn, """
+            WITH old AS (
+                SELECT user_id, bonus_credits FROM wallets
+                WHERE user_id=:uid AND bonus_credits>0 AND bonus_expires_at IS NOT NULL AND bonus_expires_at<=now()
+                FOR UPDATE
+            )
+            UPDATE wallets w SET bonus_credits=0, balance=w.balance-old.bonus_credits, bonus_expires_at=NULL
+            FROM old WHERE w.user_id=old.user_id RETURNING old.bonus_credits
+        """, uid=user_id)).scalar_one_or_none()
+        if burned:
+            await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason)",
+                        uid=user_id, amount=-burned, reason="Сгорание бонусных кредитов (30 дней)")
+        return burned or 0
+
+    async def _grant_bonus(self, conn, user_id, amount, reason):
+        """Add expiring bonus_credits (lifetime restarts at BONUS_TTL_DAYS) with a ledger row."""
+        await self._expire_bonus(conn, user_id)
+        await query(conn, """
+            UPDATE wallets SET bonus_credits=bonus_credits+:a, balance=balance+:a,
+                bonus_expires_at=now() + make_interval(days => :days)
+            WHERE user_id=:uid
+        """, a=amount, days=BONUS_TTL_DAYS, uid=user_id)
+        await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason)",
+                    uid=user_id, amount=amount, reason=reason)
+
+    async def welcome_bonus_claimed(self, user_id):
+        async with self.engine.connect() as conn:
+            return (await query(conn, "SELECT welcome_bonus_at IS NOT NULL FROM users WHERE user_id=:uid",
+                                uid=user_id)).scalar_one_or_none() is True
+
+    async def claim_welcome_bonus(self, user_id):
+        """Grant WELCOME_BONUS exactly once per telegram_id. True = granted now."""
+        async with self.engine.begin() as conn:
+            claimed = (await query(conn, """
+                UPDATE users SET welcome_bonus_at=now() WHERE user_id=:uid AND welcome_bonus_at IS NULL RETURNING user_id
+            """, uid=user_id)).scalar_one_or_none()
+            if claimed is None:
+                return False
+            await self._grant_bonus(conn, user_id, WELCOME_BONUS, "Приветственный бонус")
+            return True
+
+    async def bonus_expiry(self, user_id):
+        """Expiry timestamp of the active bonus_credits, or None."""
+        async with self.engine.connect() as conn:
+            return (await query(conn, """
+                SELECT bonus_expires_at FROM wallets WHERE user_id=:uid AND bonus_credits>0
+            """, uid=user_id)).scalar_one_or_none()
 
     async def _spend(self, conn, user_id, amount, paid_only):
         """Debit bonus first, then paid (paid only for premium). Returns (paid, bonus) or None."""
+        await self._expire_bonus(conn, user_id)
         row = (await query(conn, "SELECT paid_credits, bonus_credits FROM wallets WHERE user_id=:uid FOR UPDATE",
                            uid=user_id)).one_or_none()
         if row is None:
@@ -108,14 +172,15 @@ class Database:
 
     async def credit_stars_payment(self, user_id, credits, stars, charge_id):
         """Credit paid_credits for a Stars payment exactly once per charge_id.
-        True = credited now; False = duplicate charge_id (or unknown user)."""
+        Truthy PaymentResult = credited now; falsy = duplicate charge_id (or unknown user).
+        The first payment of a referred user also pays REFERRAL_BONUS to both sides (result.referrer_id)."""
         if not charge_id or not isinstance(credits, int) or credits <= 0:
             raise ValueError("charge_id and positive credits are required")
         async with self.engine.begin() as conn:
             # The unique index makes the ledger row the idempotency guard; wallet moves only if it was inserted.
             wallet = (await query(conn, "SELECT 1 FROM wallets WHERE user_id=:uid FOR UPDATE", uid=user_id)).scalar_one_or_none()
             if wallet is None:
-                return False
+                return PaymentResult(False)
             inserted = (await query(conn, """
                 INSERT INTO ledger(user_id, amount, reason, stars, charge_id)
                 VALUES (:uid, :amount, :reason, :stars, :charge)
@@ -123,14 +188,22 @@ class Database:
             """, uid=user_id, amount=credits, stars=stars, charge=charge_id,
                 reason=f"Пополнение Telegram Stars: {stars} ⭐ (charge {charge_id})")).scalar_one_or_none()
             if inserted is None:
-                return False
+                return PaymentResult(False)
             await query(conn, """
                 UPDATE wallets SET paid_credits=paid_credits+:a, balance=balance+:a WHERE user_id=:uid
             """, a=credits, uid=user_id)
-            return True
+            referrer = (await query(conn, """
+                UPDATE users SET referral_rewarded_at=now()
+                WHERE user_id=:uid AND referrer_id IS NOT NULL AND referral_rewarded_at IS NULL RETURNING referrer_id
+            """, uid=user_id)).scalar_one_or_none()
+            if referrer is not None:
+                await self._grant_bonus(conn, referrer, REFERRAL_BONUS, f"Бонус за приглашённого друга (ID {user_id})")
+                await self._grant_bonus(conn, user_id, REFERRAL_BONUS, "Бонус за первую оплату по приглашению")
+            return PaymentResult(True, referrer)
 
     async def balances(self, user_id):
-        async with self.engine.connect() as conn:
+        async with self.engine.begin() as conn:
+            await self._expire_bonus(conn, user_id)
             row = (await query(conn, "SELECT paid_credits, bonus_credits, balance FROM wallets WHERE user_id=:uid",
                                uid=user_id)).mappings().one_or_none()
             return dict(row) if row else None
@@ -340,6 +413,27 @@ class Database:
         if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
             raise ValueError("amount must be a positive int")
         return await self.change_balance(user_id, amount, f"Начисление администратора (admin {admin_id})")
+
+    async def admin_stats(self):
+        """Aggregates for /stats: payments (Stars/credits), real API_USD, active bonus liability."""
+        async with self.engine.connect() as conn:
+            ledger = (await query(conn, """
+                SELECT
+                  COALESCE(SUM(stars) FILTER (WHERE charge_id IS NOT NULL), 0) AS stars_all,
+                  COALESCE(SUM(amount) FILTER (WHERE charge_id IS NOT NULL), 0) AS sold_all,
+                  COALESCE(SUM(stars) FILTER (WHERE charge_id IS NOT NULL AND created_at > now() - interval '24 hours'), 0) AS stars_24h,
+                  COALESCE(SUM(amount) FILTER (WHERE charge_id IS NOT NULL AND created_at > now() - interval '24 hours'), 0) AS sold_24h,
+                  COALESCE(SUM(api_usd), 0) AS api_usd_all,
+                  COALESCE(SUM(api_usd) FILTER (WHERE created_at > now() - interval '24 hours'), 0) AS api_usd_24h
+                FROM ledger
+            """)).mappings().one()
+            wallets = (await query(conn, """
+                SELECT (SELECT COUNT(*) FROM users) AS users,
+                       COALESCE(SUM(bonus_credits), 0) AS bonus_credits,
+                       COUNT(*) AS bonus_holders
+                FROM wallets WHERE bonus_credits>0 AND (bonus_expires_at IS NULL OR bonus_expires_at>now())
+            """)).mappings().one()
+            return {**ledger, **wallets}
 
     async def image_trial_used(self, *, allow_retry=False):
         async with self.engine.connect() as conn:

@@ -143,6 +143,7 @@ class StarsLedgerTests(unittest.IsolatedAsyncioTestCase):
         async with self.db.engine.begin() as conn:
             await query(conn, "TRUNCATE messages, preferences, dialogs, image_retry, image_trial, ai_attempts, ledger, wallets, users RESTART IDENTITY")
         await self.db.ensure_user(7, "t")
+        await self.db.claim_welcome_bonus(7)
 
     async def test_credits_paid_once_per_charge_id(self):
         self.assertTrue(await self.db.credit_stars_payment(7, 100, 75, "ch1"))
