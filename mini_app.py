@@ -121,6 +121,14 @@ def parse_payload(raw):
             if model:
                 out["model"] = model
             return out
+    if action == "generate" and set(data) == {"action", "type", "model", "prompt"} | auth_fields:
+        from models_catalog import IMAGE, VIDEO
+        kind, model, prompt = data["type"], data["model"], data["prompt"]
+        pool = {"photo": IMAGE, "video": VIDEO}.get(kind) if isinstance(kind, str) else None
+        if (pool and isinstance(model, str) and model in {s.key for s in pool}
+                and isinstance(prompt, str) and 1 <= len(prompt.strip()) <= 1000):
+            return {"action": action, "type": kind, "model": model, "prompt": prompt.strip(),
+                    **{key: data[key] for key in auth_fields}}
     raise ValueError("Unsupported mini app action")
 
 

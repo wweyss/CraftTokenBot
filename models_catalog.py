@@ -110,13 +110,19 @@ class Quote:
     rates: tuple | None = None   # text: (USD/prompt token, USD/completion token)
 
 
+def effective_usd(api_usd, fallback_usd):
+    """Fixed-price categories never go below the model's fallback: OpenRouter reports 0 for many multimodal image models."""
+    api = Decimal(api_usd) if api_usd is not None and Decimal(api_usd) > 0 else Decimal(0)
+    return max(api, Decimal(fallback_usd))
+
+
 async def quote(spec: ModelSpec, catalog=None, cbr=None) -> Quote:
     """Resolve the model against the live OpenRouter catalog and price it dynamically."""
     if catalog is None:
         catalog = await openrouter_pricing.get_catalog()
     cbr = cbr if cbr is not None else await get_usd_rub()
     if spec.kind == "music":
-        usd, model, rates = spec.fallback_usd, spec.model, None
+        usd, model, rates = effective_usd(None, spec.fallback_usd), spec.model, None
     else:
         model = openrouter_pricing.pick_model(catalog, spec.model, spec.reserves)
         if spec.kind == "text":
@@ -124,8 +130,8 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None) -> Quote:
             usd = start_cost_usd(rates)
         else:
             rates = None
-            usd = openrouter_pricing.flat_usd(catalog, model) if model in (catalog or {}) else None
-            usd = usd or spec.fallback_usd
+            api_usd = openrouter_pricing.flat_usd(catalog, model) if model in (catalog or {}) else None
+            usd = effective_usd(api_usd, spec.fallback_usd)
     price = text_price if spec.kind == "text" else fixed_price
     return Quote(spec, model, Decimal(usd), price(usd, cbr, spec.category), rates)
 

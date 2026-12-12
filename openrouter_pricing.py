@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 import aiohttp
 
 MODELS_URL = "https://openrouter.ai/api/v1/models"
-CACHE_KEY = "openrouter:models:v1"
+CACHE_KEY = "openrouter:models:v2"  # v2: drops cached zero image prices
 CACHE_TTL = 6 * 3600
 PRICE_FIELDS = ("prompt", "completion", "image", "request")
 

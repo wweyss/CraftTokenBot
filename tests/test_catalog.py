@@ -79,11 +79,27 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
     async def test_live_api_price_and_reserve_model(self):
         cat = orp.parse_models(API)
         q = await mc.quote(mc.IMAGE[1], cat, Decimal(90))
-        self.assertEqual(q.api_usd, Decimal("0.04"))
-        self.assertEqual(q.credits, calc_credits("0.04", 90, "0.68"))
+        # API says 0.04 but fallback is 0.067: never price below the fallback.
+        self.assertEqual(q.api_usd, Decimal("0.067"))
+        self.assertEqual(q.credits, calc_credits("0.067", 90, "0.68"))
         video = await mc.quote(mc.VIDEO[0], cat, Decimal(90))
         self.assertEqual(video.model, "alibaba/happywan")
         self.assertEqual(video.credits, calc_credits("0.2", 90, "0.48"))
+
+    async def test_zero_image_price_is_ignored(self):
+        for zero in ("0", 0.0):
+            cat = orp.parse_models({"data": [{"id": "google/gemini-2.5-flash-image", "pricing": {"image": zero}}]})
+            q = await mc.quote(mc.IMAGE[1], cat, Decimal(90))
+            self.assertEqual(q.api_usd, Decimal("0.067"))
+            self.assertGreater(q.credits, 40)
+
+    async def test_higher_api_price_wins(self):
+        cat = orp.parse_models({"data": [{"id": "google/gemini-2.5-flash-image", "pricing": {"image": "0.5"}}]})
+        q = await mc.quote(mc.IMAGE[1], cat, Decimal(90))
+        self.assertEqual(q.api_usd, Decimal("0.5"))
+
+    def test_cache_key_is_v2(self):
+        self.assertTrue(orp.CACHE_KEY.endswith(":v2"))
 
     async def test_text_start_price_is_dynamic_and_from(self):
         cat = orp.parse_models(API)
@@ -208,3 +224,74 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StudioGenerateTests(unittest.IsolatedAsyncioTestCase):
+    """Mini App web_app_data {"action": "generate"} -> Reserve -> API -> Capture / Refund."""
+
+    def setUp(self):
+        from test_mini_app import TOKEN
+        self.db = FakeDB()
+        self.msg = MagicMock()
+        self.msg.from_user.id = 7
+        for name in ("answer", "answer_video", "answer_photo"):
+            setattr(self.msg, name, AsyncMock())
+        patches = [patch.object(main, "db", self.db, create=True), patch.object(main, "ai_config", AIConfig("k")),
+                   patch.object(main, "menu", lambda: None), patch.object(main, "register", AsyncMock()),
+                   patch.object(main, "navigate", AsyncMock()), patch.object(main, "refresh_balance", AsyncMock()),
+                   patch.object(mc.openrouter_pricing, "get_catalog", AsyncMock(return_value=None)),
+                   patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))),
+                   patch.dict(os.environ, {"BOT_TOKEN": TOKEN})]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        main.busy.clear()
+
+    def send(self, **fields):
+        from test_mini_app import signed
+        body = {"action": "generate", "init_data": signed(), **fields}
+        self.msg.web_app_data = MagicMock(data=body if isinstance(body, str) else json.dumps(body))
+
+    async def test_valid_photo_request(self):
+        from ai_provider import ImageResult
+        price = (await mc.quote(mc.IMAGE[1])).credits
+        key = mc.IMAGE[1].key
+        self.send(type="photo", model=key, prompt=" cat ")
+        result = ImageResult(b"png")
+        with patch.object(main, "generate_image", AsyncMock(return_value=result)) as gen:
+            await main.mini_app_data(self.msg)
+        gen.assert_awaited_once()
+        self.assertEqual(gen.await_args.args[2], "cat")
+        self.msg.answer_photo.assert_awaited_once()
+        self.assertIn("Принял задачу из студии", self.msg.answer.await_args_list[0].args[0])
+        self.assertIn(f"списано {price} 🪙", self.msg.answer.await_args_list[0].args[0])
+        self.assertEqual([e[0] for e in self.db.events], ["reserve", "capture"])
+
+    async def test_valid_video_request(self):
+        self.send(type="video", model="wan", prompt="sea")
+        with patch.object(main, "generate_video", AsyncMock(return_value=VideoResult(b"mp4", Decimal("0.11")))):
+            await main.mini_app_data(self.msg)
+        self.msg.answer_video.assert_awaited_once()
+        self.assertIn("видео", self.msg.answer.await_args_list[0].args[0])
+        self.assertEqual([e[0] for e in self.db.events], ["reserve", "capture"])
+
+    async def test_insufficient_paid_credits(self):
+        self.db.ok = False
+        self.send(type="video", model="wan", prompt="sea")
+        with patch.object(main, "generate_video", AsyncMock()) as gen:
+            await main.mini_app_data(self.msg)
+        gen.assert_not_awaited()
+        self.msg.answer_video.assert_not_awaited()
+        self.assertEqual([e[0] for e in self.db.events], ["reserve"])
+        self.assertTrue(self.msg.answer.await_args.args[0])
+
+    async def test_invalid_json_and_bad_fields_rejected(self):
+        for raw in ("{not json", json.dumps([1])):
+            self.msg.web_app_data = MagicMock(data=raw)
+            await main.mini_app_data(self.msg)
+        for fields in ({"type": "video", "model": "nope", "prompt": "x"}, {"type": "photo", "model": "wan", "prompt": "x"},
+                       {"type": "audio", "model": "wan", "prompt": "x"}, {"type": "photo", "model": mc.IMAGE[0].key, "prompt": "  "}):
+            self.send(**fields)
+            await main.mini_app_data(self.msg)
+        self.assertEqual(self.db.events, [])
+        self.assertIn("не приняты", self.msg.answer.await_args.args[0])
