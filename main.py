@@ -12,8 +12,10 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.storage.memory import SimpleEventIsolation
 
 from database import Database
-from ai_provider import AIConfig, AIError, IMAGE_PRICE_CT, MODEL_NAMES, generate, generate_image
-from mini_app import build_profile_url, credits_text, parse_payload, verify_init_data
+from ai_provider import AIConfig, AIError, IMAGE_PRICE_CT, MODEL_NAMES, generate_image, generate_with_usage
+from cbr_rate import get_usd_rub
+from mini_app import build_profile_url, credits, credits_text, parse_payload, verify_init_data
+from pricing import actual_api_usd, text_price
 
 logging.basicConfig(level=logging.INFO)
 router = Router()
@@ -92,12 +94,17 @@ async def register(user):
     return balance
 
 
-async def charge(uid, amount, reason):
-    """db.change_balance + refresh the balance cached for the Mini App button."""
-    ok = await db.change_balance(uid, amount, reason)
-    if ok and uid in profiles:
-        profiles[uid]["balance"] = await db.ensure_user(uid, profiles[uid]["username"] or None)
-    return ok
+async def refresh_balance(uid):
+    """Refresh the balance cached for the Mini App button; returns the balances row."""
+    row = await db.balances(uid)
+    if row and uid in profiles:
+        profiles[uid]["balance"] = row["balance"]
+    return row
+
+
+def top_up_message(needed):
+    return (f"Недостаточно кредитов на основном балансе 🪙. Для этой функции (Claude Sonnet, фото, видео) нужно {credits_text(needed)} "
+            "из купленных кредитов — бонусные не подходят. Пополни основной баланс или выбери другую модель.")
 
 
 async def navigate(uid, section):
@@ -311,24 +318,27 @@ async def run_image(message: types.Message, uid: int, prompt: str, ratio: str):
         await message.answer("Подожди, предыдущий запрос ещё выполняется.")
         return
     busy.add(uid)  # no await since the check: concurrent taps cannot double-charge
-    charged = False
+    reservation = None
     try:
-        if not await charge(uid, -IMAGE_PRICE_CT, "Генерация изображения"):
-            await message.answer(f"Недостаточно кредитов 🪙. Нужно {credits_text(IMAGE_PRICE_CT)}, проверь /balance.", reply_markup=menu())
+        reservation = await db.reserve_credits(uid, IMAGE_PRICE_CT, "Генерация изображения", paid_only=True)
+        if reservation is None:
+            await message.answer(top_up_message(IMAGE_PRICE_CT), reply_markup=menu())
             return
-        charged = True
         await message.answer("⏳ Создаю изображение…")
         result = await generate_image(ai_config, prompt, ratio)
         await message.answer_photo(photo=types.BufferedInputFile(result.data, filename=result.filename),
                                    caption=f"🎨 {prompt[:200]}", reply_markup=menu())
-        charged = False
+        done, reservation = reservation, None  # delivered: capture the flat price
+        await db.capture_credits(uid, done, IMAGE_PRICE_CT, "Генерация изображения", model=ai_config.image_model, paid_only=True)
+        await refresh_balance(uid)
     except AIError as error:
         await message.answer(str(error) + " Кредиты 🪙 возвращены.", reply_markup=menu())
     except TelegramAPIError:
         await message.answer("Не удалось доставить картинку. Кредиты 🪙 возвращены.", reply_markup=menu())
     finally:
-        if charged:
-            await charge(uid, IMAGE_PRICE_CT, "Возврат: ошибка генерации изображения")
+        if reservation is not None:
+            await db.refund_credits(uid, reservation, "Возврат: ошибка генерации изображения")
+            await refresh_balance(uid)
         busy.discard(uid)
 
 
@@ -359,9 +369,12 @@ async def wallet(message: types.Message):
     balance = await register(message.from_user)
     await navigate(message.from_user.id, "wallet")
     entries = await db.ledger(message.from_user.id)
+    split = await db.balances(message.from_user.id)
     operations = "\n".join(f"{credits_text(r['amount'], sign=True)} — {r['reason']}" for r in entries)
     await message.answer(
-        f"💎 Мой баланс\n\nДоступно: {credits_text(balance)}\nTelegram ID: {message.from_user.id}\n"
+        f"💎 Мой баланс\n\nДоступно: {credits_text(balance)}\n"
+        f"Основные: {credits_text(split['paid_credits'])} · Бонусные: {credits_text(split['bonus_credits'])}\n"
+        "Бонусные кредиты не тратятся на Claude Sonnet, фото и видео.\nTelegram ID: {message.from_user.id}\n"
         "Тестовые кредиты. Пополнение за деньги отключено.\n\n"
         "Последние операции:\n" + (operations or "Нет новых операций."),
         reply_markup=menu(),
@@ -498,26 +511,49 @@ async def chat_message(message: types.Message):
         return
     # Mark busy before the first await so parallel messages cannot both charge.
     busy.add(user_id)
-    price = config.price()
-    charged = False
+    paid_only = config.paid_only()
+    minimum = config.price()
+    reservation = None
     try:
-        if not await charge(user_id, -price, f"AI-запрос · {model_name(config)}"):
-            await message.answer(f"Недостаточно кредитов 🪙. Нужно {credits_text(price)}, проверь /balance.", reply_markup=menu())
+        # Reserve -> API -> Capture / Refund
+        reservation = await db.reserve_credits(user_id, minimum, f"AI-запрос · {model_name(config)}", paid_only=paid_only)
+        if reservation is None:
+            if paid_only:
+                await message.answer(top_up_message(minimum), reply_markup=menu())
+            else:
+                await message.answer(f"Недостаточно кредитов 🪙. Нужно {credits_text(minimum)}, проверь /balance.", reply_markup=menu())
             return
-        charged = True
         await message.answer(f"⏳ {model_name(config)} готовит ответ…")
         context = await db.ai_context(user_id)
-        answer = await generate(config, mode, context, message.text)
+        result = await generate_with_usage(config, mode, context, message.text)
+        api_usd = actual_api_usd(config.model, result.usage)
+        final = text_price(api_usd, await get_usd_rub(), config.category())
+        wallet_row = await db.balances(user_id)
+        spare = wallet_row["paid_credits"] if paid_only else wallet_row["balance"]
+        final = min(final, reservation.total + spare)  # shortfall beyond the balance is absorbed
+        balance_after = wallet_row["balance"] + reservation.total - final
+        word = credits(final)[1]
+        bal_word = credits(balance_after)[1]
+        footer = f"\n\n🪙 Списано: {final} {word} • Баланс: {balance_after} {bal_word}"
+        answer = result.text
         # Telegram's 4096-unit message limit; split conservatively for emoji.
-        for i in range(0, len(answer), 1800):
-            await message.answer(answer[i:i+1800], reply_markup=menu())
-        charged = False  # answer delivered: the charge stands
+        chunks = [answer[i:i+1800] for i in range(0, len(answer), 1800)]
+        chunks[-1] += footer
+        for chunk in chunks:
+            await message.answer(chunk, reply_markup=menu())
+        done, reservation = reservation, None  # answer delivered: capture the exact price
+        await db.capture_credits(user_id, done, final, f"AI-запрос · {model_name(config)}",
+                                 api_usd=api_usd, model=config.model, paid_only=paid_only)
+        await refresh_balance(user_id)
         await db.save_exchange(user_id, message.text, answer, kind="ai")
     except AIError as error:
         await message.answer(str(error) + " Кредиты 🪙 возвращены.", reply_markup=menu())
+    except TelegramAPIError:
+        logging.getLogger(__name__).warning("answer delivery failed; reservation refunded")
     finally:
-        if charged:
-            await charge(user_id, price, "Возврат: ошибка AI-запроса")
+        if reservation is not None:
+            await db.refund_credits(user_id, reservation, "Возврат: ошибка AI-запроса")
+            await refresh_balance(user_id)
         busy.discard(user_id)
 
 

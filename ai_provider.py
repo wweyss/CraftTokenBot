@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
+from pricing import MIN_CREDITS
+
 URL = "https://openrouter.ai/api/v1/chat/completions"
 HTTP_REFERER = "https://gptstudio.local/"
 
@@ -21,9 +23,9 @@ CLAUDE_MODEL = "anthropic/claude-sonnet-4.6"
 IMAGE_MODEL = "google/gemini-2.5-flash-image"
 MAX_IMAGE = 10 * 1024 * 1024
 MAX_JSON = 14 * 1024 * 1024
-DEFAULT_TEXT_PRICE_CT = 1
-TEXT_PRICES_CT = {CLAUDE_MODEL: 5, "openai/gpt-4o": 3, "google/gemini-2.5-pro": 3}
-IMAGE_PRICE_CT = 10
+FLAGSHIP_MODELS = {CLAUDE_MODEL, "openai/gpt-4o", "google/gemini-2.5-pro"}
+# Reserve (and minimum price) for one text request, in credits; see pricing.MIN_CREDITS.
+IMAGE_PRICE_CT = 10  # flat image price (paid_credits only)
 MODEL_ALIASES = {
     "mistral-nemo": MISTRAL_MODEL,
     "gpt-oss-20b": GPT_OSS_MODEL,
@@ -80,9 +82,16 @@ class AIConfig:
             "claude": replace(self, model=CLAUDE_MODEL),
         }
 
+    def category(self) -> str:
+        return "flagship_text" if model_id(self.model).split(":", 1)[0] in FLAGSHIP_MODELS else "mass_text"
+
+    def paid_only(self) -> bool:
+        """Flagship models cannot be paid with bonus_credits."""
+        return self.category() == "flagship_text"
+
     def price(self) -> int:
-        """Local CT charged per text request."""
-        return TEXT_PRICES_CT.get(model_id(self.model).split(":", 1)[0], DEFAULT_TEXT_PRICE_CT)
+        """Minimum credits for a text request; this amount is reserved before the call."""
+        return MIN_CREDITS[self.category()]
 
     @classmethod
     def from_env(cls):
@@ -127,6 +136,7 @@ def request_body(config: AIConfig, mode: str, context: list[dict], prompt: str):
         "messages": [{"role": "system", "content": instruction}, *context, {"role": "user", "content": prompt}],
         "max_tokens": 1000,
         "stream": False,
+        "usage": {"include": True},  # ask OpenRouter for the real usage.cost
     }
     if config.providers:
         body["provider"] = {"only": list(config.providers), "allow_fallbacks": False}
@@ -159,11 +169,21 @@ def headers(config: AIConfig):
     return {"Authorization": f"Bearer {config.api_key}", "HTTP-Referer": HTTP_REFERER}
 
 
+@dataclass(frozen=True)
+class TextResult:
+    text: str
+    usage: dict
+
+
 async def generate(config: AIConfig, mode: str, context: list[dict], prompt: str) -> str:
+    return (await generate_with_usage(config, mode, context, prompt)).text
+
+
+async def generate_with_usage(config: AIConfig, mode: str, context: list[dict], prompt: str) -> TextResult:
     return await with_retry(lambda: _generate_once(config, mode, context, prompt))
 
 
-async def _generate_once(config: AIConfig, mode: str, context: list[dict], prompt: str) -> str:
+async def _generate_once(config: AIConfig, mode: str, context: list[dict], prompt: str) -> TextResult:
     try:
         async with client_session(60) as session:
             async with session.post(
@@ -186,7 +206,8 @@ async def _generate_once(config: AIConfig, mode: str, context: list[dict], promp
                 result = choice["message"]["content"]
                 if not isinstance(result, str) or not result.strip():
                     raise AIError("Модель вернула пустой ответ.")
-                return result.strip()
+                usage = data.get("usage")
+                return TextResult(result.strip(), usage if isinstance(usage, dict) else {})
     except (aiohttp.ClientError, TimeoutError):
         raise TransientError("Не удалось получить ответ от AI. Попробуй позже.") from None
     except (ValueError, KeyError, IndexError, TypeError):

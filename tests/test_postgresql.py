@@ -2,6 +2,7 @@
 import asyncio
 import os
 import unittest
+from decimal import Decimal
 
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
@@ -31,14 +32,14 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_registration_is_idempotent_under_concurrency(self):
         balances = await asyncio.gather(*(self.db.ensure_user(123, "test") for _ in range(10)))
-        self.assertEqual(balances, [100] * 10)
+        self.assertEqual(balances, [50] * 10)
         rows = await self.db.ledger(123)
-        self.assertEqual([r["amount"] for r in rows], [100])
+        self.assertEqual([r["amount"] for r in rows], [50])
 
     async def test_concurrent_debits_never_overdraw(self):
         await self.db.ensure_user(123, "test")
-        results = await asyncio.gather(*(self.db.change_balance(123, -30, "test") for _ in range(10)))
-        self.assertEqual(sum(results), 3)
+        results = await asyncio.gather(*(self.db.change_balance(123, -20, "test") for _ in range(10)))
+        self.assertEqual(sum(results), 2)
         self.assertEqual(await self.db.ensure_user(123, "test"), 10)
         self.assertEqual(sum(r["amount"] for r in await self.db.ledger(123)), 10)
 
@@ -46,7 +47,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         await self.db.ensure_user(123, "test")
         with self.assertRaises(IntegrityError):
             await self.db.change_balance(123, -10, None)
-        self.assertEqual(await self.db.ensure_user(123, "test"), 100)
+        self.assertEqual(await self.db.ensure_user(123, "test"), 50)
         self.assertEqual(len(await self.db.ledger(123)), 1)
 
     async def test_model_switch_requires_new_consent(self):
@@ -57,7 +58,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await self.db.ai_enabled(123))
         self.assertEqual(await self.db.model_slot(123), "claude")
         self.assertEqual(await self.db.ai_context(123), [])
-        self.assertEqual(await self.db.ensure_user(123, "test"), 100)
+        self.assertEqual(await self.db.ensure_user(123, "test"), 50)
         self.assertFalse(await self.db.select_model(123, "claude"))
         await self.db.set_ai_enabled(123, True)
         self.assertTrue(await self.db.select_model(123, "primary"))
@@ -119,3 +120,38 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         rows = await self.db.ledger(123)
         self.assertEqual(rows[0]["amount"], 50)
         self.assertIn("admin 1", rows[0]["reason"])
+
+    async def test_starter_bonus_is_bonus_credits(self):
+        await self.db.ensure_user(123, "test")
+        self.assertEqual(await self.db.balances(123), {"paid_credits": 0, "bonus_credits": 50, "balance": 50})
+
+    async def test_spend_bonus_first_then_paid(self):
+        await self.db.ensure_user(123, "test")
+        await self.db.admin_credit(1, 123, 20)  # -> paid_credits
+        self.assertTrue(await self.db.change_balance(123, -60, "x"))
+        self.assertEqual(await self.db.balances(123), {"paid_credits": 10, "bonus_credits": 0, "balance": 10})
+
+    async def test_paid_only_ignores_bonus(self):
+        await self.db.ensure_user(123, "test")
+        self.assertIsNone(await self.db.reserve_credits(123, 7, "claude", paid_only=True))
+        await self.db.admin_credit(1, 123, 10)
+        res = await self.db.reserve_credits(123, 7, "claude", paid_only=True)
+        self.assertEqual((res.paid, res.bonus), (7, 0))
+        self.assertEqual((await self.db.balances(123))["bonus_credits"], 50)
+
+    async def test_reserve_capture_returns_rest_and_records_api_usd(self):
+        await self.db.ensure_user(123, "test")
+        res = await self.db.reserve_credits(123, 7, "m")
+        self.assertEqual(await self.db.capture_credits(123, res, 3, "m", api_usd=Decimal("0.001"), model="a/b"), 3)
+        self.assertEqual((await self.db.balances(123))["balance"], 47)
+        async with self.db.engine.connect() as conn:
+            row = (await query(conn, "SELECT amount, api_usd, model FROM ledger WHERE id=:i", i=res.ledger_id)).one()
+        self.assertEqual((row[0], row[1], row[2]), (-3, Decimal("0.00100000"), "a/b"))
+
+    async def test_refund_restores_exact_split(self):
+        await self.db.ensure_user(123, "test")
+        await self.db.admin_credit(1, 123, 10)
+        res = await self.db.reserve_credits(123, 55, "m")
+        self.assertEqual((res.bonus, res.paid), (50, 5))
+        await self.db.refund_credits(123, res, "refund")
+        self.assertEqual(await self.db.balances(123), {"paid_credits": 10, "bonus_credits": 50, "balance": 60})

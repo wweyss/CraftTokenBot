@@ -1,15 +1,28 @@
 """PostgreSQL-only storage for GPT Studio; async SQLAlchemy Core."""
 import os
+from dataclasses import dataclass
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0001_postgresql"
+SCHEMA_REVISION = "0002_split_balances"
 # Transaction-scoped lock shared by every bot process for the global AI quota.
 AI_QUOTA_LOCK = 817263041
 # Namespace for per-user locks: pg_advisory_xact_lock(AI_USER_LOCK_NS, hashtext(user_id)).
 AI_USER_LOCK_NS = 817263042
-STARTER_CT = 100  # Non-monetary beta credits; not a commercial wallet.
+STARTER_CT = 50  # Welcome bonus, stored as bonus_credits.
+
+
+@dataclass(frozen=True)
+class Reservation:
+    """Credits frozen before an API call: ledger row plus the split they were taken from."""
+    ledger_id: int
+    paid: int
+    bonus: int
+
+    @property
+    def total(self):
+        return self.paid + self.bonus
 
 
 def database_url(value=None):
@@ -47,7 +60,7 @@ class Database:
                 ON CONFLICT (user_id) DO NOTHING RETURNING user_id
             """, uid=user_id, name=username)).scalar_one_or_none()
             if inserted is not None:
-                await query(conn, "INSERT INTO wallets(user_id, balance) VALUES (:uid, :amount)",
+                await query(conn, "INSERT INTO wallets(user_id, balance, bonus_credits) VALUES (:uid, :amount, :amount)",
                             uid=user_id, amount=STARTER_CT)
                 await query(conn, """
                     INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, 'Стартовый бонус')
@@ -59,18 +72,92 @@ class Database:
             """, uid=user_id)
             return (await query(conn, "SELECT balance FROM wallets WHERE user_id=:uid", uid=user_id)).scalar_one()
 
-    async def change_balance(self, user_id, amount, reason):
+    async def _spend(self, conn, user_id, amount, paid_only):
+        """Debit bonus first, then paid (paid only for premium). Returns (paid, bonus) or None."""
+        row = (await query(conn, "SELECT paid_credits, bonus_credits FROM wallets WHERE user_id=:uid FOR UPDATE",
+                           uid=user_id)).one_or_none()
+        if row is None:
+            return None
+        paid_have, bonus_have = row
+        bonus = 0 if paid_only else min(bonus_have, amount)
+        paid = amount - bonus
+        if paid > paid_have:
+            return None
+        await query(conn, """
+            UPDATE wallets SET paid_credits=paid_credits-:p, bonus_credits=bonus_credits-:b, balance=balance-:t
+            WHERE user_id=:uid
+        """, p=paid, b=bonus, t=amount, uid=user_id)
+        return paid, bonus
+
+    async def change_balance(self, user_id, amount, reason, *, paid_only=False):
+        """Credit (amount>0 -> paid_credits) or debit (bonus first, then paid)."""
         if not isinstance(amount, int) or isinstance(amount, bool) or amount == 0:
             return False
         async with self.engine.begin() as conn:
-            updated = (await query(conn, """
-                UPDATE wallets SET balance=balance+:amount
-                WHERE user_id=:uid AND balance+:amount >= 0 RETURNING user_id
-            """, amount=amount, uid=user_id)).scalar_one_or_none()
-            if updated is not None:
+            if amount > 0:
+                ok = (await query(conn, """
+                    UPDATE wallets SET paid_credits=paid_credits+:a, balance=balance+:a
+                    WHERE user_id=:uid RETURNING user_id
+                """, a=amount, uid=user_id)).scalar_one_or_none() is not None
+            else:
+                ok = await self._spend(conn, user_id, -amount, paid_only) is not None
+            if ok:
                 await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason)",
                             uid=user_id, amount=amount, reason=reason)
-            return updated is not None
+            return ok
+
+    async def balances(self, user_id):
+        async with self.engine.connect() as conn:
+            row = (await query(conn, "SELECT paid_credits, bonus_credits, balance FROM wallets WHERE user_id=:uid",
+                               uid=user_id)).mappings().one_or_none()
+            return dict(row) if row else None
+
+    async def reserve_credits(self, user_id, amount, reason, *, paid_only=False):
+        """Freeze `amount` credits before the API call. None if the allowed balance is too small."""
+        if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
+            raise ValueError("amount must be a positive int")
+        async with self.engine.begin() as conn:
+            split = await self._spend(conn, user_id, amount, paid_only)
+            if split is None:
+                return None
+            ledger_id = (await query(conn, """
+                INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason) RETURNING id
+            """, uid=user_id, amount=-amount, reason=f"Резерв: {reason}")).scalar_one()
+            return Reservation(ledger_id, *split)
+
+    async def capture_credits(self, user_id, reservation, final, reason, *, api_usd=None, model=None, paid_only=False):
+        """Settle a reservation at `final` credits: return the unused rest or charge the shortfall
+        (capped by what the allowed balance still holds). Records the real API_USD. Returns charged amount."""
+        if not isinstance(final, int) or isinstance(final, bool) or final <= 0:
+            raise ValueError("final must be a positive int")
+        async with self.engine.begin() as conn:
+            charged = final
+            if final < reservation.total:
+                back = reservation.total - final
+                back_paid = min(reservation.paid, back)  # restore paid first: bonus is spent first
+                await query(conn, """
+                    UPDATE wallets SET paid_credits=paid_credits+:p, bonus_credits=bonus_credits+:b, balance=balance+:t
+                    WHERE user_id=:uid
+                """, p=back_paid, b=back - back_paid, t=back, uid=user_id)
+            elif final > reservation.total:
+                extra = final - reservation.total
+                while extra and await self._spend(conn, user_id, extra, paid_only) is None:
+                    extra -= 1  # never fail a delivered answer: charge what is available
+                charged = reservation.total + extra
+            await query(conn, """
+                UPDATE ledger SET amount=:amount, reason=:reason, api_usd=:api, model=:model WHERE id=:id AND user_id=:uid
+            """, amount=-charged, reason=reason, api=api_usd, model=model, id=reservation.ledger_id, uid=user_id)
+            return charged
+
+    async def refund_credits(self, user_id, reservation, reason):
+        """Return a whole reservation to the exact balances it was taken from."""
+        async with self.engine.begin() as conn:
+            await query(conn, """
+                UPDATE wallets SET paid_credits=paid_credits+:p, bonus_credits=bonus_credits+:b, balance=balance+:t
+                WHERE user_id=:uid
+            """, p=reservation.paid, b=reservation.bonus, t=reservation.total, uid=user_id)
+            await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason)",
+                        uid=user_id, amount=reservation.total, reason=reason)
 
     async def ledger(self, user_id):
         async with self.engine.connect() as conn:
