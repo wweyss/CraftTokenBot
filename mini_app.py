@@ -95,17 +95,44 @@ def parse_payload(raw):
     if not isinstance(data, dict):
         raise ValueError("Invalid mini app payload")
     action = data.get("action")
-    if action in ("open_chat", "open_profile") and set(data) == {"action", "init_data"}:
+    auth_fields = {"init_data"}
+    if "profile_data" in data or "profile_sig" in data:
+        if not isinstance(data.get("profile_data"), str) or not isinstance(data.get("profile_sig"), str):
+            raise ValueError("Invalid signed profile")
+        if not 0 < len(data["profile_data"]) <= 6500 or len(data["profile_sig"]) != 32:
+            raise ValueError("Invalid signed profile size")
+        auth_fields |= {"profile_data", "profile_sig"}
+    if not isinstance(data.get("init_data"), str):
+        raise ValueError("Invalid initData")
+    if action in ("open_chat", "open_profile") and set(data) == {"action"} | auth_fields:
         return data
-    if action == "topup" and set(data) == {"action", "package", "init_data"}:
+    if action == "topup" and set(data) == {"action", "package"} | auth_fields:
         from payments import PACKAGES
         if isinstance(data["package"], str) and data["package"] in PACKAGES:
             return data
-    if action == "preview" and set(data) == {"action", "prompt", "ratio", "init_data"}:
+    if action == "preview" and set(data) == {"action", "prompt", "ratio"} | auth_fields:
         prompt, ratio = data["prompt"], data["ratio"]
         if isinstance(prompt, str) and 1 <= len(prompt.strip()) <= 1000 and ratio in ("1:1", "16:9", "9:16"):
-            return {"action": action, "prompt": prompt.strip(), "ratio": ratio, "init_data": data["init_data"]}
+            return {"action": action, "prompt": prompt.strip(), "ratio": ratio, **{key: data[key] for key in auth_fields}}
     raise ValueError("Unsupported mini app action")
+
+
+def verify_webapp_sender(payload, sender_id, bot_token, *, now=None):
+    """Authenticate private-chat web_app_data; sender_id comes from Telegram, not JSON.
+    
+    KeyboardButton launches may have empty initData. Only in that case accept
+    a fresh bot-signed profile bound to the authenticated Telegram sender.
+    The profile authorizes no price, balance, or payment result.
+    """
+    if payload["init_data"]:
+        uid = verify_init_data(payload["init_data"], bot_token, now=now)
+    else:
+        body = verify_profile_payload(payload.get("profile_data"), payload.get("profile_sig"),
+                                      bot_token, max_age=3600, now=now)
+        uid = body.get("id")
+    if type(uid) is not int or uid != sender_id:
+        raise ValueError("Mini App sender mismatch")
+    return uid
 
 
 def verify_init_data(init_data, bot_token, *, max_age=3600, now=None):
