@@ -85,12 +85,12 @@ function creditValue(v){return Number.isSafeInteger(v)&&v>=0}
 // from the signed bot payload: d.c = [[key, price, flags]] (flags: 1 soon, 2 unavailable). The old d.catalog format still works.
 function profileModels(d){
   let rows;
-  if(Array.isArray(d?.c))rows=d.c.map(r=>Array.isArray(r)?{key:r[0],price:r[1],flags:r[2]|0}:null);
+  if(Array.isArray(d?.c))rows=d.c.map(r=>Array.isArray(r)?{key:r[0],price:r[1],flags:r[2]|0,actual:typeof r[3]==='string'&&/^[\w.:-]{1,60}$/.test(r[3])?r[3]:''}:null);
   else if(Array.isArray(d?.catalog))rows=d.catalog.map(x=>x&&typeof x==='object'?{key:x.key,price:x.price,flags:(x.soon?1:0)|(x.unavailable?2:0)}:null);
   else return;
   catalogItems=rows.filter(r=>r&&typeof r.key==='string'&&has(META,r.key)&&creditValue(r.price));
   models=catalogItems.map(r=>{const m=META[r.key],soon=(r.flags&1)===1,off=(r.flags&2)===2;
-    return {name:m.n,glyph:m.g,brand:m.b,category:cats[m.k],kind:m.k,desc:m.d,tool:toolOf[m.k],slot:r.key,price:r.price>0?r.price:null,from:m.k==='text',soon,unavail:off,paidOnly:m.p===1,bonusOk:m.bn===1,status:soon?'Скоро':off?'Недоступна':'Подключено',state:soon||off?'gray':''}});
+    return {name:r.actual?m.n+' ('+r.actual+')':m.n,glyph:m.g,brand:m.b,category:cats[m.k],kind:m.k,desc:m.d,tool:toolOf[m.k],slot:r.key,price:r.price>0?r.price:null,from:m.k==='text',soon,unavail:off,paidOnly:m.p===1,bonusOk:m.bn===1,status:soon?'Скоро':off?'Недоступна':'Подключено',state:soon||off?'gray':''}});
   genKeys={image:null,video:null};textKey=null;
 }
 function priceLabel(m){return m.soon?'Скоро':m.unavail?'Недоступна':creditValue(m.price)&&m.price>0?(m.from?'от ':'')+m.price+' 🪙':'Цена уточняется в боте'}

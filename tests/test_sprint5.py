@@ -80,6 +80,12 @@ class SchemaTests(unittest.TestCase):
             dict(action="enhance_prompt", target_type="photo", target_model="flux", text_model="primary", idea="x", request_id=RID, user_id=1),
             dict(action="enhance_prompt", target_type="photo", target_model="flux", text_model="primary", idea="x", request_id=RID, paid_only=False),
             dict(action="generate", type="photo", model="flux", prompt="x", request_id="bad id!"),
+            dict(action="generate", type="photo", model="flux", prompt="x"),                    # replay key is mandatory
+            dict(action="generate", type="photo", model="flux", prompt="x", request_id=None),
+            dict(action="text_request", model="primary", prompt="x", request_id=None),         # null is not an id
+            dict(action="enhance_prompt", target_type="photo", target_model="flux", text_model="primary", idea="x", request_id=None),
+            dict(action="text_request", model="primary", prompt="x", request_id=12345678),
+            dict(action="text_request", model="primary", prompt="x", request_id=""),
         ]
         for fields in bad:
             with self.assertRaises(ValueError, msg=fields):
@@ -87,7 +93,7 @@ class SchemaTests(unittest.TestCase):
 
     def test_all_new_models_are_accepted_by_generate(self):
         for key in ("seedream", "recraft", "flux_pro"):
-            self.assertEqual(parse_payload(raw(action="generate", type="photo", model=key, prompt="x"))["model"], key)
+            self.assertEqual(parse_payload(raw(action="generate", type="photo", model=key, prompt="x", request_id=RID))["model"], key)
         for key in ("kling", "seedance"):
             self.assertEqual(parse_payload(raw(action="generate", type="video", model=key, prompt="x", request_id=RID))["model"], key)
 
@@ -133,11 +139,6 @@ class StoreTests(unittest.IsolatedAsyncioTestCase):
         ident = await request_store.put("draft", 7, {"a": 1})
         results = await asyncio.gather(*(request_store.take("draft", 7, ident) for _ in range(5)))
         self.assertEqual(sum(r is not None for r in results), 1)
-
-    async def test_request_replay_guard(self):
-        self.assertTrue(await request_store.claim_request(7, RID))
-        self.assertFalse(await request_store.claim_request(7, RID))
-        self.assertTrue(await request_store.claim_request(8, RID))
 
 
 def turns(n, size=10):
@@ -211,3 +212,111 @@ def Decimal_(value):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------- review fixes (PR #17)
+import importlib.util
+from decimal import Decimal
+from pathlib import Path
+
+import database
+import models_catalog as mc
+import openrouter_pricing as orp
+from pricing import api_cost
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def load_migration(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "migrations" / "versions" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class MigrationTests(unittest.TestCase):
+    def test_0006_allows_every_text_slot_and_chains_from_0005(self):
+        migration = load_migration("0006_sprint5_slots_claims")
+        self.assertEqual(migration.down_revision, "0005_antifraud_referrals")
+        self.assertEqual(database.SCHEMA_REVISION, migration.revision)
+        self.assertTrue(set(mc.TEXT_BY_KEY) <= set(migration.SLOTS))
+        self.assertIn("gpt", migration.SLOTS)  # legacy slot still valid for old rows
+        check = next(x for x in migration.STATEMENTS if "ADD CONSTRAINT preferences_model_slot_check" in x)
+        for slot in mc.TEXT_BY_KEY:
+            self.assertIn(f"'{slot}'", check)
+        text = " ".join(migration.STATEMENTS)
+        self.assertIn("request_claims", text)
+        self.assertIn("api_usd_estimated", text)
+        self.assertIn("PRIMARY KEY (user_id, request_id)", text)
+        with self.assertRaises(RuntimeError):
+            migration.downgrade()
+
+    def test_alembic_has_single_head(self):
+        revisions = {}
+        for path in (ROOT / "migrations" / "versions").glob("0*.py"):
+            module = load_migration(path.stem)
+            revisions[module.revision] = module.down_revision
+        heads = set(revisions) - set(revisions.values())
+        self.assertEqual(heads, {database.SCHEMA_REVISION})
+
+    def test_app_role_may_use_claims_table(self):
+        import deploy_db
+        self.assertEqual(set(deploy_db.TABLES["request_claims"]), {"SELECT", "INSERT", "DELETE"})
+
+    def test_claim_retention_outlives_every_credential(self):
+        self.assertGreater(database.CLAIM_RETENTION_HOURS * 3600, 3600)  # initData / token / profile max age
+        from mini_app import TOKEN_TTL
+        self.assertGreater(database.CLAIM_RETENTION_HOURS * 3600, TOKEN_TTL)
+
+
+class CostAndWindowTests(unittest.TestCase):
+    def test_api_cost_separates_actual_from_estimate(self):
+        rates = (Decimal("0.000003"), Decimal("0.000015"))
+        self.assertEqual(api_cost({"cost": 0.002}, rates, Decimal("0.014")), (Decimal("0.002"), False))
+        usd, estimated = api_cost({"prompt_tokens": 1000, "completion_tokens": 100}, rates, Decimal("0.014"))
+        self.assertTrue(estimated)
+        self.assertEqual(usd, Decimal("0.003") + Decimal("0.0015") + Decimal("0.014"))  # search surcharge included
+        self.assertEqual(api_cost({"cost": -1, "prompt_tokens": 1}, rates)[1], True)
+        self.assertEqual(api_cost(None, rates, 0), (Decimal(0), True))
+
+    def test_ceiling_uses_cache_write_reasoning_and_context(self):
+        cat = orp.parse_models({"data": [{"id": "a/b", "context_length": 200000, "pricing": {
+            "prompt": "0.000003", "completion": "0.000015", "input_cache_write": "0.00000375",
+            "internal_reasoning": "0.00002", "request": "0.001", "web_search": "0.005"}}]})
+        inp, out, request, window, search = orp.ceiling(cat, "a/b")
+        self.assertEqual((inp, out, request, window, search), (Decimal("0.00000375"), Decimal("0.00002"), Decimal("0.001"), 200000, Decimal("0.005")))
+        self.assertIsNone(orp.ceiling(cat, "x/y"))
+        self.assertIsNone(orp.ceiling({"a/b": {"prompt": "1"}}, "a/b"))
+
+    def test_worst_case_tokens_never_below_bytes(self):
+        for text in ("hello", "привет", "🎬" * 50, "漢字" * 40):
+            self.assertGreaterEqual(cc.worst_tokens(text), len(text.encode()))
+            self.assertGreaterEqual(cc.worst_tokens(text), cc.estimate_tokens(text) - 4)
+
+    def test_max_cost_includes_request_fee_and_dominates_estimate(self):
+        rates = (Decimal("0.000004"), Decimal("0.00002"))
+        ctx = turns(20, size=400)
+        plain = cc.max_cost_usd(rates, ctx, "q")
+        with_fee = cc.max_cost_usd(rates, ctx, "q", request_usd=Decimal("0.014"))
+        self.assertEqual(with_fee - plain, Decimal("0.014"))
+        estimate = rates[0] * (cc.history_tokens(ctx) + cc.estimate_tokens("q")) + rates[1] * cc.MAX_OUTPUT_TOKENS
+        self.assertGreater(plain, estimate)
+
+    def test_window_trims_oldest_pairs_and_never_overflows(self):
+        ctx = turns(40, size=2000)  # ~2 KB per message
+        window = 20000
+        fitted, trimmed = cc.fit_window(ctx, "вопрос", window)
+        self.assertTrue(trimmed)
+        self.assertEqual(len(fitted) % 2, 0)
+        self.assertLessEqual(cc.SYSTEM_TOKENS + cc.worst_history_tokens(fitted) + cc.worst_tokens("вопрос") + cc.MAX_OUTPUT_TOKENS, window)
+        self.assertEqual(cc.fit_window(ctx, "q", None), (ctx, False))
+        self.assertEqual(cc.fit_window(ctx, "q", 100)[0], [])  # window too small even for one pair
+
+    def test_small_window_forces_choice_and_blocks_pointless_extension(self):
+        ctx = turns(10, size=1000)
+        plan = cc.plan(ctx, "mass_text", extension_priceable=True, window=12000, prompt="q")
+        self.assertTrue(plan.over_base)  # base limits alone would fit 10 messages, the window does not
+        self.assertLess(len(plan.base), 10)
+        self.assertIsNone(plan.extended)  # the extended selection cannot be larger than what the window allows
+        roomy = cc.plan(ctx, "mass_text", extension_priceable=True, window=200000, prompt="q")
+        self.assertFalse(roomy.over_base)

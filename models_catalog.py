@@ -24,7 +24,9 @@ class ModelSpec:
     fallback_usd: Decimal | None = None   # flat USD per generation
     fallback_rates: tuple | None = None   # text: USD per 1M tokens (prompt, completion)
     brand: str = ""               # local SVG icon id in the Mini App
-    request_usd: Decimal = Decimal(0)     # text: per-request surcharge (e.g. search) added to the token cost
+    request_usd: Decimal = Decimal(0)     # text: per-request search surcharge (conservative tier) added to the cost
+    window: int = 32000           # text: context window used only when the live list has none (deliberately small)
+    legacy_media: bool = False    # photo/video sold before Sprint 5: stays sellable without a specialised-catalog entry
 
     @property
     def paid_only(self):
@@ -70,30 +72,30 @@ TEXT = (
 # that must be re-checked against real provider invoices before launch (see docs/tasks/SPRINT_5.md).
 IMAGE = (
     ModelSpec("flux", "image", "black-forest-labs/flux.1-schnell", "FLUX Schnell", "image",
-              "FLUX.1 Schnell • Мгновенные арты, аватарки и концепты", "F", brand="flux", fallback_usd=Decimal("0.018")),
-    ModelSpec("seedream", "image", "bytedance-seed/seedream-5.0-flash", "Seedream 5.0", "image",
+              "FLUX.1 Schnell • Мгновенные арты, аватарки и концепты", "F", brand="flux", fallback_usd=Decimal("0.018"), legacy_media=True),
+    ModelSpec("seedream", "image", "bytedance-seed/seedream-5-0-flash", "Seedream 5.0", "image",
               "ByteDance Seedream • Яркий арт, аниме и стилизованные портреты", "S", brand="bytedance", fallback_usd=Decimal("0.020")),
     ModelSpec("recraft", "image", "recraft/recraft-v3", "Recraft V3 Дизайн", "image",
               "Recraft V3 • Логотипы, иконки и графический дизайн (растровый результат)", "Rc", brand="recraft", fallback_usd=Decimal("0.040")),
     ModelSpec("flux_pro", "image", "black-forest-labs/flux-1.1-pro", "FLUX 1.1 Pro", "image",
               "FLUX Pro • Фотодетализация и кинокадр", "FP", brand="flux", fallback_usd=Decimal("0.050")),
     ModelSpec("gemini_image", "image", "google/gemini-2.5-flash-image", "Nano Banana", "image",
-              "Google Gemini Image • Фотореализм и чёткие надписи", "G", brand="google", fallback_usd=Decimal("0.067")),
+              "Google Gemini Image • Фотореализм и чёткие надписи", "G", brand="google", fallback_usd=Decimal("0.067"), legacy_media=True),
     ModelSpec("gpt_image", "image", "openai/gpt-5-image-mini", "GPT Image", "image",
-              "OpenAI GPT Image • Рекламные креативы и обложки", "P", brand="openai", fallback_usd=Decimal("0.080")),
+              "OpenAI GPT Image • Рекламные креативы и обложки", "P", brand="openai", fallback_usd=Decimal("0.080"), legacy_media=True),
 )
 
 VIDEO = (
     ModelSpec("wan", "video", "alibaba/wan-2.1", "Wan 2.1 Быстрое", "video",
-              "Alibaba Wan • Быстрая генерация роликов и анимация идей", "W", brand="qwen", fallback_usd=Decimal("0.15")),
+              "Alibaba Wan • Быстрая генерация роликов и анимация идей", "W", brand="qwen", fallback_usd=Decimal("0.15"), legacy_media=True),
     ModelSpec("kling", "video", "kuaishou/kling-v1.6", "Kling 1.6 Движение", "video",
               "Kling AI • Реалистичная мимика, люди и сложная динамика", "K", brand="kling", fallback_usd=Decimal("0.45")),
     ModelSpec("seedance", "video", "bytedance/seedance-1", "Seedance Reels", "video",
               "ByteDance Seedance • Динамичные клипы для Shorts/Reels", "Sd", brand="bytedance", fallback_usd=Decimal("0.50")),
     ModelSpec("hailuo", "video", "minimax/hailuo-01", "Hailuo Кино", "video",
-              "MiniMax Hailuo • Плавные движения камеры, физика и киноатмосфера", "H", brand="camera", fallback_usd=Decimal("0.60")),
+              "MiniMax Hailuo • Плавные движения камеры, физика и киноатмосфера", "H", brand="camera", fallback_usd=Decimal("0.60"), legacy_media=True),
     ModelSpec("veo", "video", "google/veo-2", "Veo HD Флагман", "video",
-              "Google Veo • Фотореализм и кинематографичное качество", "V", brand="google", fallback_usd=Decimal("1.00")),
+              "Google Veo • Фотореализм и кинематографичное качество", "V", brand="google", fallback_usd=Decimal("1.00"), legacy_media=True),
 )
 
 FAL_MODEL = "fal-ai/ace-step"
@@ -139,9 +141,18 @@ class Quote:
     model: str          # effective model ID (reserve family member if the preferred slug is gone)
     api_usd: Decimal    # USD behind the price (start estimate for text)
     credits: int
-    rates: tuple | None = None   # text: (USD/prompt token, USD/completion token)
+    rates: tuple | None = None   # text: worst-case (USD/input token, USD/output token): cache write / reasoning included
     live_rates: bool = False     # text: rates come from the live API (not the fallback estimate)
-    available: bool = True       # False: model is not sellable right now (never silently replaced)
+    available: bool = True       # False: not sellable right now (never silently replaced by another model)
+    extra_usd: Decimal = Decimal(0)   # text: flat per-request fees (search, per-request tariff)
+    window: int | None = None    # text: context window in tokens
+
+    @property
+    def display(self) -> str:
+        """Name shown to users: the real version when a reserve of the same family is serving the slot."""
+        if self.model == self.spec.model:
+            return self.spec.title
+        return f"{self.spec.title} ({self.model.split('/')[-1]})"
 
 
 def effective_usd(api_usd, fallback_usd):
@@ -150,38 +161,59 @@ def effective_usd(api_usd, fallback_usd):
     return max(api, Decimal(fallback_usd))
 
 
-async def quote(spec: ModelSpec, catalog=None, cbr=None) -> Quote:
-    """Resolve the model against the live OpenRouter catalog and price it dynamically."""
+def media_state(spec: ModelSpec, media) -> tuple[bool, Decimal]:
+    """(sellable, USD floor from the specialised catalog). Photo/video need an entry in the specialised image/video
+    list (listing in /models is irrelevant) unless they were sold before Sprint 5; a listed video must support
+    5 seconds, and a new video model also needs a computable per-second cost (token-priced ones have no safe bound)."""
+    row = (media or {}).get(spec.model)
+    if row is None:
+        return spec.legacy_media, Decimal(0)
+    if row.get("kind") != spec.kind or row.get("ok5") is False:
+        return False, Decimal(0)
+    usd5 = row.get("usd5")
+    if spec.kind == "video" and usd5 is None and not spec.legacy_media:
+        return False, Decimal(0)
+    return True, Decimal(usd5) if usd5 else Decimal(0)
+
+
+async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None) -> Quote:
+    """Resolve the model against the live OpenRouter catalogs and price it dynamically."""
     if catalog is None:
         catalog = await openrouter_pricing.get_catalog()
     cbr = cbr if cbr is not None else await get_usd_rub()
     if spec.kind == "music":
-        usd, model, rates = effective_usd(None, spec.fallback_usd), spec.model, None
-    else:
-        # Text may fall back to a same-family reserve; media models are never swapped.
-        model = openrouter_pricing.pick_model(catalog, spec.model, spec.reserves) if spec.kind == "text" else spec.model
-        if spec.kind == "text":
-            live = openrouter_pricing.token_rates(catalog, model)
-            rates = live or tuple(_m(x) for x in spec.fallback_rates)
-            usd = start_cost_usd(rates) + spec.request_usd
-            available = catalog is None or model in catalog
-            return Quote(spec, model, Decimal(usd), text_price(usd, cbr, spec.category), rates, live is not None, available)
+        usd = effective_usd(None, spec.fallback_usd)
+        return Quote(spec, spec.model, usd, fixed_price(usd, cbr, spec.category))
+    if spec.kind == "text":
+        # Text may fall back to a same-family reserve (shown to the user by name); media models are never swapped.
+        model = openrouter_pricing.pick_model(catalog, spec.model, spec.reserves)
+        live = openrouter_pricing.ceiling(catalog, model)
+        if live:
+            inp, out, request, window, search = live
+            rates, extra = (inp, out), request + (max(spec.request_usd, search) if spec.request_usd else Decimal(0))
         else:
-            rates = None
-            api_usd = openrouter_pricing.flat_usd(catalog, model) if model in (catalog or {}) else None
-            usd = effective_usd(api_usd, spec.fallback_usd)
-    price = text_price if spec.kind == "text" else fixed_price
-    return Quote(spec, model, Decimal(usd), price(usd, cbr, spec.category), rates)
+            rates, extra, window = tuple(_m(x) for x in spec.fallback_rates), spec.request_usd, None
+        usd = start_cost_usd(rates) + extra
+        available = catalog is None or model in catalog
+        return Quote(spec, model, usd, text_price(usd, cbr, spec.category), rates, live is not None, available, extra,
+                     window or spec.window)
+    if media is None:
+        media = await openrouter_pricing.get_media_catalog()
+    sellable, floor = media_state(spec, media)
+    api_usd = openrouter_pricing.flat_usd(catalog, spec.model) if spec.model in (catalog or {}) else None
+    usd = max(effective_usd(api_usd, spec.fallback_usd), floor)
+    return Quote(spec, spec.model, usd, fixed_price(usd, cbr, spec.category), available=sellable)
 
 
 async def storefront() -> list[dict]:
     """Compact, display-only price list embedded in the signed Mini App payload."""
     catalog = await openrouter_pricing.get_catalog()
+    media = await openrouter_pricing.get_media_catalog()
     cbr = await get_usd_rub()
     music_on = fal_enabled()
     items = []
     for spec in (*TEXT, *IMAGE, *VIDEO, *MUSIC):
-        q = await quote(spec, catalog, cbr)
+        q = await quote(spec, catalog, cbr, media)
         item = {"key": spec.key, "kind": spec.kind, "name": spec.title, "desc": spec.desc, "glyph": spec.glyph,
                 "price": q.credits, "paid_only": spec.paid_only, "bonus_ok": spec.bonus_ok and not spec.paid_only,
                 "from": spec.kind == "text", "brand": spec.brand}
@@ -189,10 +221,13 @@ async def storefront() -> list[dict]:
             item["soon"] = True
         elif not q.available:
             item["unavailable"] = True
+        if spec.kind == "text" and q.model != spec.model:
+            item["actual"] = q.model.split("/")[-1]
         items.append(item)
-    edit = await quote(EDITOR_SPEC, catalog, cbr)
+    edit = await quote(EDITOR_SPEC, catalog, cbr, media)
     items.append({"key": "edit", "kind": "edit", "name": "Фоторедактор", "desc": "Фон · HD · стиль · правка по описанию",
-                  "glyph": "🪄", "brand": "editor", "price": edit.credits, "paid_only": True, "bonus_ok": False, "from": False})
+                  "glyph": "🪄", "brand": "editor", "price": edit.credits, "paid_only": True, "bonus_ok": False, "from": False,
+                  **({} if edit.available else {"unavailable": True})})
     return items
 
 
@@ -208,8 +243,14 @@ def static_meta() -> dict:
 
 
 def compact_catalog(items: list[dict]) -> list[list]:
-    """[[key, price, flags]] for the signed URL; flags: 1 = soon, 2 = unavailable. Names/icons live in the page."""
-    return [[i["key"], i["price"], int(bool(i.get("soon"))) | (2 if i.get("unavailable") else 0)] for i in items]
+    """[[key, price, flags]] for the signed URL; flags: 1 = soon, 2 = unavailable, optional 4th item = real version of a reserve. Names/icons live in the page."""
+    rows = []
+    for i in items:
+        row = [i["key"], i["price"], int(bool(i.get("soon"))) | (2 if i.get("unavailable") else 0)]
+        if i.get("actual"):
+            row.append(i["actual"])  # reserve version actually serving the slot
+        rows.append(row)
+    return rows
 
 
 META_MARK = ("/*META*/", "/*END*/")

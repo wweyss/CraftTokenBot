@@ -91,24 +91,60 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(video.credits, calc_credits("0.15", 90, "0.48"))
         self.assertTrue(video.available)
 
-    async def test_media_absent_from_text_catalog_is_sellable_text_is_not(self):
-        cat = orp.parse_models(API)
-        for key in ("kling", "recraft", "seedance"):
-            q = await mc.quote(mc.ALL[key], cat, Decimal(90))
+    async def test_media_availability_comes_from_specialised_catalogs_not_from_models_list(self):
+        cat = orp.parse_models(API)  # plain /models list: none of the media slugs are in it
+        media = {"recraft/recraft-v3": {"kind": "image"}, "bytedance-seed/seedream-5-0-flash": {"kind": "image"}}
+        for key in ("recraft", "seedream"):      # new models listed in the specialised image catalog
+            q = await mc.quote(mc.ALL[key], cat, Decimal(90), media)
             self.assertTrue(q.available)
             self.assertEqual(q.model, mc.ALL[key].model)
-        for key in ("qwen", "sonar", "grok"):  # text slug missing from the live list and no same-family reserve
-            self.assertFalse((await mc.quote(mc.ALL[key], cat, Decimal(90))).available)
-        with patch.object(orp, "get_catalog", AsyncMock(return_value=None)):  # price list down: fallback estimate
-            self.assertTrue((await mc.quote(mc.ALL["qwen"], None, Decimal(90))).available)
+        for key in ("wan", "hailuo", "veo", "flux", "gpt_image"):   # sold before Sprint 5: not blocked by absence
+            self.assertTrue((await mc.quote(mc.ALL[key], cat, Decimal(90), media)).available, key)
+        for key in ("kling", "seedance", "flux_pro"):               # new and not found anywhere: never sold
+            self.assertFalse((await mc.quote(mc.ALL[key], cat, Decimal(90), media)).available, key)
+        self.assertTrue((await mc.quote(mc.ALL["wan"], cat, Decimal(90), None)).available)   # catalog fetch failed
+        self.assertFalse((await mc.quote(mc.ALL["kling"], cat, Decimal(90), None)).available)
+
+    async def test_video_cost_floor_and_5_second_support(self):
+        media = {"alibaba/wan-2.1": {"kind": "video", "usd5": "1.0", "ok5": True},
+                 "kuaishou/kling-v1.6": {"kind": "video", "usd5": "0.9", "ok5": True},
+                 "bytedance/seedance-1": {"kind": "video", "usd5": None, "ok5": True},
+                 "minimax/hailuo-01": {"kind": "video", "usd5": "0.5", "ok5": False}}
+        wan = await mc.quote(mc.ALL["wan"], None, Decimal(90), media)
+        self.assertEqual(wan.api_usd, Decimal("1.0"))                    # catalog floor beats the cheaper fallback
+        self.assertEqual(wan.credits, calc_credits("1.0", 90, "0.48"))
+        kling = await mc.quote(mc.ALL["kling"], None, Decimal(90), media)
+        self.assertTrue(kling.available)
+        self.assertEqual(kling.api_usd, Decimal("0.9"))
+        self.assertFalse((await mc.quote(mc.ALL["seedance"], None, Decimal(90), media)).available)  # token-priced: no safe bound
+        self.assertFalse((await mc.quote(mc.ALL["hailuo"], None, Decimal(90), media)).available)    # 5 s not supported
+        wrong_kind = {"alibaba/wan-2.1": {"kind": "image"}}
+        self.assertFalse((await mc.quote(mc.ALL["wan"], None, Decimal(90), wrong_kind)).available)
+
+    def test_video_usd_parsing_of_real_sku_shapes(self):
+        row = {"pricing_skus": {"duration_seconds_480p": "0.05", "duration_seconds_1080p": "0.2", "input_video_seconds_1080p": "9"}}
+        self.assertEqual(orp.video_usd(row), Decimal("1.00"))
+        cents = {"pricing_skus": {"cents_per_video_output_second_720p": "14", "cents_per_image_input": "1"}}
+        self.assertEqual(orp.video_usd(cents), Decimal("0.70"))
+        self.assertIsNone(orp.video_usd({"pricing_skus": {"video_tokens": "0.000007"}}))
+        self.assertIsNone(orp.video_usd({}))
+
+    async def test_new_image_fallbacks_cover_verified_endpoint_prices(self):
+        # Prices read from OpenRouter /images/models/<id>/endpoints on the review day (USD per image).
+        verified = {"recraft": Decimal("0.04"), "seedream": Decimal("0.018")}
+        for key, observed in verified.items():
+            self.assertGreaterEqual(mc.ALL[key].fallback_usd, observed)
+        self.assertEqual(mc.ALL["seedream"].model, "bytedance-seed/seedream-5-0-flash")  # the 5.0-flash slug does not exist
 
     async def test_storefront_marks_unavailable_text(self):
         with patch.object(mc.openrouter_pricing, "get_catalog", AsyncMock(return_value=orp.parse_models(API))), \
+             patch.object(mc.openrouter_pricing, "get_media_catalog", AsyncMock(return_value=None)), \
              patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))):
             items = {i["key"]: i for i in await mc.storefront()}
         self.assertTrue(items["grok"]["unavailable"])
         self.assertEqual(mc.price_label(items["grok"]), "Временно недоступна")
-        self.assertNotIn("unavailable", items["kling"])
+        self.assertNotIn("unavailable", items["wan"])
+        self.assertTrue(items["kling"]["unavailable"])  # new video model without a specialised-catalog entry
 
     async def test_zero_image_price_is_ignored(self):
         for zero in ("0", 0.0):
@@ -122,8 +158,8 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         q = await mc.quote(mc.ALL["gemini_image"], cat, Decimal(90))
         self.assertEqual(q.api_usd, Decimal("0.5"))
 
-    def test_cache_key_is_v2(self):
-        self.assertTrue(orp.CACHE_KEY.endswith(":v2"))
+    def test_cache_key_is_v3(self):
+        self.assertTrue(orp.CACHE_KEY.endswith(":v3"))
 
     async def test_text_start_price_is_dynamic_and_from(self):
         cat = orp.parse_models(API)
@@ -174,8 +210,15 @@ class FakeDB:
         self.events.append(("reserve", amount, paid_only))
         return object() if self.ok else None
 
-    async def capture_credits(self, uid, res, final, reason, *, api_usd=None, model=None, paid_only=False):
+    async def capture_credits(self, uid, res, final, reason, *, api_usd=None, model=None, paid_only=False, api_estimated=False):
         self.events.append(("capture", final, api_usd, model))
+        self.estimated = api_estimated
+
+    async def claim_request(self, uid, rid):
+        seen = self.__dict__.setdefault("claims", set())
+        first = (uid, rid) not in seen
+        seen.add((uid, rid))
+        return first
 
     async def refund_credits(self, uid, res, reason):
         self.events.append(("refund",))
@@ -195,6 +238,7 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         patches = [patch.object(main, "db", self.db, create=True), patch.object(main, "ai_config", AIConfig("k")),
                    patch.object(main, "menu", lambda: None),
                    patch.object(mc.openrouter_pricing, "get_catalog", AsyncMock(return_value=None)),
+                   patch.object(mc.openrouter_pricing, "get_media_catalog", AsyncMock(return_value=None)),
                    patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90)))]
         for p in patches:
             p.start()
@@ -252,6 +296,7 @@ if __name__ == "__main__":
 
 class StudioGenerateTests(unittest.IsolatedAsyncioTestCase):
     """Mini App web_app_data {"action": "generate"} -> Reserve -> API -> Capture / Refund."""
+    counter = 0
 
     def setUp(self):
         from test_mini_app import TOKEN
@@ -264,6 +309,7 @@ class StudioGenerateTests(unittest.IsolatedAsyncioTestCase):
                    patch.object(main, "menu", lambda: None), patch.object(main, "register", AsyncMock()),
                    patch.object(main, "navigate", AsyncMock()), patch.object(main, "refresh_balance", AsyncMock()),
                    patch.object(mc.openrouter_pricing, "get_catalog", AsyncMock(return_value=None)),
+                   patch.object(mc.openrouter_pricing, "get_media_catalog", AsyncMock(return_value=None)),
                    patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))),
                    patch.dict(os.environ, {"BOT_TOKEN": TOKEN})]
         for p in patches:
@@ -273,7 +319,8 @@ class StudioGenerateTests(unittest.IsolatedAsyncioTestCase):
 
     def send(self, **fields):
         from test_mini_app import signed
-        body = {"action": "generate", "init_data": signed(), **fields}
+        StudioGenerateTests.counter += 1
+        body = {"action": "generate", "init_data": signed(), "request_id": f"req-{StudioGenerateTests.counter:08d}", **fields}
         self.msg.web_app_data = MagicMock(data=body if isinstance(body, str) else json.dumps(body))
 
     async def test_valid_photo_request(self):

@@ -9,7 +9,7 @@ from decimal import Decimal
 
 from pricing import text_price
 
-SYSTEM_TOKENS = 250        # system instruction + framing, counted on top of history and prompt
+SYSTEM_TOKENS = 1500       # worst case for the system instruction + framing (~1.2 KB of Russian text)
 MAX_OUTPUT_TOKENS = 1000   # matches ai_provider.request_body max_tokens
 
 
@@ -69,6 +69,27 @@ def history_tokens(messages) -> int:
     return sum(estimate_tokens(m["content"]) for m in messages)
 
 
+def worst_tokens(text: str) -> int:
+    """Hard upper bound for any tokenizer: byte-level BPE never emits more than one token per UTF-8 byte
+    (+ per-message framing). Used for prices and context windows; estimate_tokens() only drives the soft limits."""
+    return len(text.encode("utf-8")) + 8
+
+
+def worst_history_tokens(messages) -> int:
+    return sum(worst_tokens(m["content"]) for m in messages)
+
+
+def fit_window(context, prompt: str, window):
+    """Drop the oldest whole pairs until system + history + prompt + the full output allowance fits the model's
+    context window. Returns (context, trimmed)."""
+    if not window:
+        return list(context), False
+    context, trimmed = list(context), False
+    while context and SYSTEM_TOKENS + worst_history_tokens(context) + worst_tokens(prompt) + MAX_OUTPUT_TOKENS > window:
+        context, trimmed = context[2:], True
+    return context, trimmed
+
+
 @dataclass(frozen=True)
 class Plan:
     base: list                 # context for the regular variant
@@ -76,22 +97,26 @@ class Plan:
     over_base: bool            # history did not fit the base limits -> user must choose
 
 
-def plan(rows, category: str, *, extension_priceable: bool) -> Plan:
+def plan(rows, category: str, *, extension_priceable: bool, window=None, prompt: str = "") -> Plan:
     policy = POLICIES[category]
     base, over = select(rows, policy.base)
+    base, cut = fit_window(base, prompt, window)
+    over = over or cut
     extended = None
     if over and extension_priceable:
         ext, _ = select(rows, policy.extended)
+        ext, _ = fit_window(ext, prompt, window)
         if len(ext) > len(base):
             extended = ext
     return Plan(base, extended, over)
 
 
 def max_cost_usd(rates, context, prompt: str, *, request_usd=Decimal(0)) -> Decimal:
-    """Upper bound: every input token billed at the full prompt rate (cache miss), full output allowance."""
-    tokens_in = SYSTEM_TOKENS + history_tokens(context) + estimate_tokens(prompt)
+    """Upper bound: worst-case tokenization, every input token at the highest input tariff (cache miss / cache
+    write), the full output allowance at the highest output tariff (incl. reasoning), plus flat per-request fees."""
+    tokens_in = SYSTEM_TOKENS + worst_history_tokens(context) + worst_tokens(prompt)
     inp, out = rates
-    return Decimal(str(inp)) * tokens_in + Decimal(str(out)) * MAX_OUTPUT_TOKENS + request_usd
+    return Decimal(str(inp)) * tokens_in + Decimal(str(out)) * MAX_OUTPUT_TOKENS + Decimal(str(request_usd))
 
 
 def max_credits(rates, context, prompt, cbr, category, *, request_usd=Decimal(0)) -> int:

@@ -176,8 +176,9 @@ def parse_payload(raw):
             if model:
                 out["model"] = model
             return out
+    # Paid actions need a real request id (never null / missing / non-string): it is the replay-protection key.
     rid = data.get("request_id")
-    if rid is not None and not (isinstance(rid, str) and REQUEST_ID.fullmatch(rid)):
+    if "request_id" in data and not (isinstance(rid, str) and REQUEST_ID.fullmatch(rid)):
         raise ValueError("Invalid request id")
     if action == "text_request" and set(data) == {"action", "model", "prompt", "request_id"} | auth_fields:
         from models_catalog import TEXT_BY_KEY
@@ -195,18 +196,14 @@ def parse_payload(raw):
             return {"action": action, "target_type": data["target_type"], "target_model": data["target_model"],
                     "text_model": data["text_model"], "idea": idea.strip(), "request_id": rid,
                     **{key: data[key] for key in auth_fields}}
-    if action == "generate" and set(data) in ({"action", "type", "model", "prompt"} | auth_fields,
-                                              {"action", "type", "model", "prompt", "request_id"} | auth_fields):
+    if action == "generate" and set(data) == {"action", "type", "model", "prompt", "request_id"} | auth_fields:
         from models_catalog import IMAGE, VIDEO
         kind, model, prompt = data["type"], data["model"], data["prompt"]
         pool = {"photo": IMAGE, "video": VIDEO}.get(kind) if isinstance(kind, str) else None
         if (pool and isinstance(model, str) and model in {s.key for s in pool}
                 and isinstance(prompt, str) and 1 <= len(prompt.strip()) <= 1000):
-            out = {"action": action, "type": kind, "model": model, "prompt": prompt.strip(),
-                   **{key: data[key] for key in auth_fields}}
-            if rid:
-                out["request_id"] = rid
-            return out
+            return {"action": action, "type": kind, "model": model, "prompt": prompt.strip(), "request_id": rid,
+                    **{key: data[key] for key in auth_fields}}
     raise ValueError("Unsupported mini app action")
 
 

@@ -14,7 +14,7 @@ from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.storage.memory import SimpleEventIsolation
 
-from database import BONUS_TTL_DAYS, REFERRAL_BONUS, WELCOME_BONUS, Database
+from database import BONUS_TTL_DAYS, CLAIM_RETENTION_HOURS, REFERRAL_BONUS, WELCOME_BONUS, Database
 import chat_context as cc
 import models_catalog as mc
 import music_provider
@@ -25,7 +25,7 @@ from ai_provider import (AIConfig, AIError, VideoUnsupported, edit_image, genera
 from cbr_rate import get_usd_rub
 from mini_app import build_profile_url, credits, credits_text, parse_payload, verify_webapp_sender
 from payments import PACKAGES, invoice_kwargs, payment_valid, stars_label
-from pricing import NET_RUB_PER_CREDIT, SPREAD, actual_api_usd, bonus_risk_usd, text_price
+from pricing import NET_RUB_PER_CREDIT, SPREAD, api_cost, bonus_risk_usd, text_price
 
 logging.basicConfig(level=logging.INFO)
 router = Router()
@@ -96,6 +96,11 @@ def keyboard(*rows):
     )
 
 
+def database_claim_window():
+    """Seconds a Mini App request id stays replay-protected (must outlive every auth credential)."""
+    return CLAIM_RETENTION_HOURS * 3600
+
+
 def web_profile(p):
     """Compact signed display snapshot (names/icons/descriptions live in the static page): keeps the URL < 4000 bytes."""
     if not p:
@@ -118,6 +123,11 @@ def available_routes(user_id):
     return {spec.key: spec for spec in mc.TEXT} if ai_config else {}
 
 
+def actual_suffix(item):
+    """' (deepseek-r1-0528)' when a reserve version of the same family is serving the slot."""
+    return f" ({item['actual']})" if item.get("actual") else ""
+
+
 def model_name(spec):
     return spec.title
 
@@ -132,7 +142,7 @@ async def chat_buttons(mode, user_id):
     slot = mc.text_spec(await db.model_slot(user_id))
     prices = await price_map() if routes else {}
     rows = [[types.InlineKeyboardButton(
-        text=("✓ " if slot and slot.key == key else "") + f"{spec.title} — {mc.price_label(prices[key])}",
+        text=("✓ " if slot and slot.key == key else "") + f"{spec.title}{actual_suffix(prices[key])} — {mc.price_label(prices[key])}",
         callback_data=f"model:{key}")] for key, spec in routes.items()]
     return types.InlineKeyboardMarkup(inline_keyboard=rows + [
         [types.InlineKeyboardButton(text=("✓ " if mode == key else "") + label, callback_data=f"mode:{key}") for key, label in MODES.items()],
@@ -324,7 +334,7 @@ async def select_model(callback: types.CallbackQuery):
     if not changed:
         return
     await callback.message.edit_text(
-        f"💬 AI-диалоги\nМодель: {model_name(config)}\nРежим: {MODES[await db.mode(user_id)]}\n\n"
+        f"💬 AI-диалоги\nМодель: {model_name(config)}{actual_suffix((await price_map())[config.key])}\nРежим: {MODES[await db.mode(user_id)]}\n\n"
         + f"Новый диалог. Стоимость запроса: {mc.price_label((await price_map())[config.key])}. Отправь сообщение.",
         reply_markup=await chat_buttons(await db.mode(user_id), user_id),
     )
@@ -508,10 +518,12 @@ async def run_paid(message, uid, q, label, progress, work, deliver):
             return
         await message.answer(progress)
         result = await work()
-        api_usd = getattr(result, "api_usd", None) or q.api_usd
+        reported = getattr(result, "api_usd", None)
+        api_usd = reported or q.api_usd  # without a provider-reported cost the figure is only our estimate
         await deliver(result)
         done, reservation = reservation, None  # delivered: capture the dynamic price
-        await db.capture_credits(uid, done, q.credits, label, api_usd=api_usd, model=q.model, paid_only=True)
+        await db.capture_credits(uid, done, q.credits, label, api_usd=api_usd, model=q.model, paid_only=True,
+                                 api_estimated=not reported)
         await refresh_balance(uid)
     except AIError as error:
         await message.answer(str(error) + " Кредиты 🪙 возвращены.", reply_markup=menu())
@@ -536,6 +548,9 @@ async def run_image(message: types.Message, uid: int, prompt: str, ratio: str, k
     if spec is None or spec.kind != "image":
         spec = mc.ALL[DEFAULT_IMAGE]
     q = await mc.quote(spec)
+    if not q.available:
+        await message.answer("Эта модель сейчас недоступна. Выбери другую.", reply_markup=menu())
+        return
     if max_credits is not None and q.credits > max_credits:
         await message.answer("Стоимость изменилась. Составь запрос заново.", reply_markup=menu())
         return
@@ -552,6 +567,9 @@ async def run_edit(message: types.Message, uid: int, action: str, photo: bytes, 
     if action == "custom":
         system += "\n\nUser instruction: " + instruction
     q = await mc.quote(mc.EDITOR_SPEC)
+    if not q.available:
+        await message.answer("Фоторедактор временно недоступен.", reply_markup=menu())
+        return
 
     async def deliver(result):
         await message.answer_photo(photo=types.BufferedInputFile(result.data, filename=result.filename),
@@ -564,6 +582,9 @@ async def run_video(message: types.Message, uid: int, key: str, prompt: str, stu
                     max_credits: int | None = None):
     spec = mc.ALL[key]
     q = await mc.quote(spec)
+    if not q.available:
+        await message.answer("Эта модель сейчас недоступна. Выбери другую.", reply_markup=menu())
+        return
     if max_credits is not None and q.credits > max_credits:
         await message.answer("Стоимость изменилась. Составь запрос заново.", reply_markup=menu())
         return
@@ -842,9 +863,11 @@ def format_stats(stats, usd_rub, openrouter_usd):
         f"💰 Выручка (Stars → чистыми по {NET_RUB_PER_CREDIT} ₽/🪙)\n"
         f"• 24 ч: {stats['stars_24h']} ⭐ · {net(stats['sold_24h']):.2f} ₽\n"
         f"• Всё время: {stats['stars_all']} ⭐ · {net(stats['sold_all']):.2f} ₽\n\n"
-        f"🔌 Расход API (факт, ledger)\n"
+        f"🔌 Расход API (ledger: факт провайдера + оценка)\n"
         f"• 24 ч: ${float(stats['api_usd_24h']):.4f} (≈ {cost_24h:.2f} ₽)\n"
-        f"• Всё время: ${float(stats['api_usd_all']):.4f} (≈ {cost_all:.2f} ₽)\n\n"
+        f"• Всё время: ${float(stats['api_usd_all']):.4f} (≈ {cost_all:.2f} ₽)\n"
+        f"• из них оценочно (без данных провайдера): ${float(stats.get('api_usd_est_24h', 0)):.4f} за 24 ч, "
+        f"${float(stats.get('api_usd_est_all', 0)):.4f} всего\n\n"
         f"📈 Расчётная чистая маржа (выручка − API по курсу ЦБ ×{SPREAD})\n"
         f"• 24 ч: {margin_24h:.2f} ₽\n• Всё время: {margin_all:.2f} ₽\n\n"
         f"🏦 Остаток на счёте AI-провайдера: {balance} (курс ЦБ {float(usd_rub):.2f} ₽/$)\n"
@@ -912,8 +935,14 @@ async def mini_app_data(message: types.Message):
             await message.answer_invoice(**invoice_kwargs(message.from_user.id, package))
             return
         uid = message.from_user.id
-        if action in ("generate", "text_request", "enhance_prompt") and payload.get("request_id"):
-            if not await request_store.claim_request(uid, payload["request_id"]):
+        if action in ("generate", "text_request", "enhance_prompt"):
+            try:
+                first = await db.claim_request(uid, payload["request_id"])  # durable: valid for the whole auth lifetime
+            except Exception:
+                logging.getLogger(__name__).exception("request claim failed")
+                await message.answer("Сейчас не удалось принять запрос. Ничего не списано, попробуй позже.", reply_markup=menu())
+                return
+            if not first:
                 await message.answer("Этот запрос уже принят.")  # redelivered web_app_data: never run twice
                 return
         if action == "text_request":
@@ -1006,9 +1035,9 @@ async def paid_text(message, uid, config, q, label, cap, call, deliver, after=No
             else:
                 await message.answer(f"Недостаточно кредитов 🪙. Нужно {credits_text(need)}, проверь /balance.", reply_markup=menu())
             return
-        await message.answer(f"⏳ {model_name(config)} готовит ответ…")
+        await message.answer(f"⏳ {q.display} готовит ответ…")
         result = await call()
-        api_usd = actual_api_usd(result.usage, q.rates)
+        api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)  # actual usage.cost, else a flagged estimate
         final = text_price(api_usd, await get_usd_rub(), config.category)
         if cap:
             final = min(final, cap)
@@ -1018,7 +1047,8 @@ async def paid_text(message, uid, config, q, label, cap, call, deliver, after=No
         balance_after = wallet_row["balance"] + reservation.total - final
         await deliver(result, final, balance_after)
         done, reservation = reservation, None  # delivered: capture the exact price
-        await db.capture_credits(uid, done, final, label, api_usd=api_usd, model=q.model, paid_only=paid_only)
+        await db.capture_credits(uid, done, final, label, api_usd=api_usd, model=q.model, paid_only=paid_only,
+                                 api_estimated=estimated)
         await refresh_balance(uid)
         if after:
             await after(result)
@@ -1037,7 +1067,7 @@ def balance_footer(final, balance_after):
 
 
 async def run_text(message, uid, config, q, prompt, mode, context, cap=None):
-    label = f"AI-запрос · {model_name(config)}"
+    label = f"AI-запрос · {q.display}"
 
     async def deliver(result, final, balance_after):
         # Telegram's 4096-unit message limit; split conservatively for emoji.
@@ -1075,7 +1105,7 @@ async def handle_text(message, uid, config, prompt):
             await db.new_dialog(uid)
             rows = []
             await message.answer("🆕 Начат новый диалог")
-        plan = cc.plan(rows, config.category, extension_priceable=q.live_rates)
+        plan = cc.plan(rows, config.category, extension_priceable=q.live_rates, window=q.window, prompt=prompt)
         if plan.over_base:
             await offer_context_choice(message, uid, config, q, prompt, mode, rows, plan)
             return
@@ -1092,7 +1122,7 @@ async def offer_context_choice(message, uid, config, q, prompt, mode, rows, plan
     """History exceeded the base limit: ask before any paid call. Nothing is reserved or charged here."""
     cbr = await get_usd_rub()
     def ceiling(context):
-        return cc.max_credits(q.rates, context, prompt, cbr, config.category, request_usd=config.request_usd)
+        return cc.max_credits(q.rates, context, prompt, cbr, config.category, request_usd=q.extra_usd)
     normal_max = ceiling(plan.base)
     ext_max = ceiling(plan.extended) if plan.extended else None
     ident = await request_store.put("ctx", uid, {
@@ -1154,13 +1184,13 @@ async def context_choice(callback: types.CallbackQuery):
         if history_snapshot(rows) != data["snap"]:
             await callback.message.answer("История диалога изменилась. Отправь сообщение заново.", reply_markup=menu())
             return
-        plan = cc.plan(rows, config.category, extension_priceable=q.live_rates)
+        plan = cc.plan(rows, config.category, extension_priceable=q.live_rates, window=q.window, prompt=data["prompt"])
         context = plan.extended if choice == "x" else plan.base
         shown = data["ext_max"] if choice == "x" else data["normal_max"]
         if not context or shown is None:
             await callback.message.answer("Расширенный контекст недоступен. Отправь сообщение заново.", reply_markup=menu())
             return
-        cap = cc.max_credits(q.rates, context, data["prompt"], await get_usd_rub(), config.category, request_usd=config.request_usd)
+        cap = cc.max_credits(q.rates, context, data["prompt"], await get_usd_rub(), config.category, request_usd=q.extra_usd)
         if cap > shown:  # price went up since it was shown: a new explicit confirmation is required
             await callback.message.answer("Стоимость изменилась с момента показа. Подтверди заново.")
             await offer_context_choice(callback.message, uid, config, q, data["prompt"], data["mode"], rows, plan)
@@ -1197,7 +1227,7 @@ async def run_enhance(message, uid, p):
             await message.answer("Эта модель сейчас недоступна. Выбери другую.", reply_markup=menu())
             return
         system = ENHANCE_SYSTEM[p["target_type"]]
-        cap = cc.max_credits(q.rates, [], system + p["idea"], await get_usd_rub(), config.category, request_usd=config.request_usd)
+        cap = cc.max_credits(q.rates, [], system + p["idea"], await get_usd_rub(), config.category, request_usd=q.extra_usd)
         kind = "фото" if p["target_type"] == "photo" else "видео"
 
         async def call():
@@ -1210,11 +1240,11 @@ async def run_enhance(message, uid, p):
             ident = await request_store.put("draft", uid, {
                 "type": p["target_type"], "model": target.key, "prompt": result.text, "idea": p["idea"], "price": tq.credits})
             await message.answer(
-                f"✨ Помощник: {model_name(config)}\n\nПромпт для {kind} · {target.title}:\n\n{result.text}\n\n"
+                f"✨ Помощник: {q.display}\n\nПромпт для {kind} · {target.title}:\n\n{result.text}\n\n"
                 f"Генерация: {tq.credits} 🪙 (оплачивается отдельно, пока не нажата кнопка — не запускается)"
                 + balance_footer(final, balance_after),
                 reply_markup=draft_buttons(ident, tq.credits))
-        await paid_text(message, uid, config, q, f"Помощник промптов · {model_name(config)}", cap, call, deliver)
+        await paid_text(message, uid, config, q, f"Помощник промптов · {q.display}", cap, call, deliver)
     finally:
         busy.discard(uid)
 

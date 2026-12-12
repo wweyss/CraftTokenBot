@@ -30,14 +30,20 @@ def rows(n, age_hours=0.0, size=40):
 
 class DB:
     def __init__(self, history=None, ok=True, balance=10_000):
-        self.history, self.ok, self.balance, self.events = history or [], ok, balance, []
+        self.history, self.ok, self.balance, self.events, self.claims = history or [], ok, balance, [], set()
 
     async def reserve_credits(self, uid, amount, reason, *, paid_only=False):
         self.events.append(("reserve", amount, paid_only))
         return SimpleNamespace(total=amount) if self.ok else None
 
-    async def capture_credits(self, uid, res, final, reason, *, api_usd=None, model=None, paid_only=False):
+    async def capture_credits(self, uid, res, final, reason, *, api_usd=None, model=None, paid_only=False, api_estimated=False):
         self.events.append(("capture", final))
+        self.captured = {"api_usd": api_usd, "estimated": api_estimated, "model": model}
+
+    async def claim_request(self, uid, rid):
+        first = (uid, rid) not in self.claims
+        self.claims.add((uid, rid))
+        return first
 
     async def refund_credits(self, uid, res, reason):
         self.events.append(("refund",))
@@ -82,6 +88,7 @@ def buttons(msg):
 
 class Base(unittest.IsolatedAsyncioTestCase):
     catalog = LIVE
+    media = {"recraft/recraft-v3": {"kind": "image"}, "kuaishou/kling-v1.6": {"kind": "video", "usd5": "0.4", "ok5": True}}
     history = ()
 
     def setUp(self):
@@ -93,6 +100,7 @@ class Base(unittest.IsolatedAsyncioTestCase):
                    patch.object(main, "navigate", AsyncMock()), patch.object(main, "refresh_balance", AsyncMock()),
                    patch.object(main, "generate_with_usage", self.api),
                    patch.object(orp, "get_catalog", AsyncMock(return_value=self.catalog)),
+                   patch.object(orp, "get_media_catalog", AsyncMock(return_value=self.media)),
                    patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))),
                    patch.object(main, "get_usd_rub", AsyncMock(return_value=Decimal(90))),
                    patch.dict(os.environ, {"BOT_TOKEN": TOKEN})]
@@ -432,3 +440,117 @@ class ProfileUrlTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------- review fixes (PR #17)
+SONAR_LIVE = {**LIVE,
+              "perplexity/sonar-pro": {"prompt": "0.000003", "completion": "0.000015", "web_search": "0.005", "context": "200000"},
+              "deepseek/deepseek-r1-0528": {"prompt": "0.0000005", "completion": "0.00000215"}}
+
+
+class SonarCostTests(Base):
+    catalog = SONAR_LIVE
+
+    async def test_missing_usage_cost_is_an_estimate_with_search_surcharge(self):
+        self.api.return_value = TextResult("факты", {"prompt_tokens": 100, "completion_tokens": 100})
+        await self.ask("sonar")
+        self.assertTrue(self.db.captured["estimated"])
+        tokens_only = Decimal("0.000003") * 100 + Decimal("0.000015") * 100
+        self.assertEqual(self.db.captured["api_usd"], tokens_only + Decimal("0.014"))  # conservative search tier, not the 0.005 list value
+
+    async def test_reported_cost_is_actual_not_estimated(self):
+        self.api.return_value = TextResult("факты", {"cost": 0.02})
+        await self.ask("sonar")
+        self.assertFalse(self.db.captured["estimated"])
+        self.assertEqual(self.db.captured["api_usd"], Decimal("0.02"))
+
+    async def test_start_price_and_ceiling_include_the_search_fee(self):
+        q = await mc.quote(mc.ALL["sonar"])
+        self.assertEqual(q.extra_usd, Decimal("0.014"))
+        self.assertGreaterEqual(q.api_usd, Decimal("0.014"))
+        self.assertEqual(q.window, 200000)
+
+    async def test_media_estimates_are_flagged(self):
+        with patch.object(main, "generate_image", AsyncMock(return_value=ImageResult(b"png"))):
+            await main.run_image(self.msg, 7, "кот", "1:1", "recraft")
+        self.assertTrue(self.db.captured["estimated"])  # image APIs report no cost
+        from ai_provider import VideoResult
+        with patch.object(main, "generate_video", AsyncMock(return_value=VideoResult(b"mp4", Decimal("0.4")))):
+            await main.run_video(self.msg, 7, "kling", "волна")
+        self.assertFalse(self.db.captured["estimated"])
+        self.assertEqual(self.db.captured["api_usd"], Decimal("0.4"))
+
+
+class ReserveVersionTests(Base):
+    catalog = {"deepseek/deepseek-r1-0528": {"prompt": "0.0000005", "completion": "0.00000215"}}
+
+    async def test_quote_names_the_real_version(self):
+        q = await mc.quote(mc.ALL["r1"])
+        self.assertEqual(q.model, "deepseek/deepseek-r1-0528")
+        self.assertEqual(q.display, "DeepSeek R1 Логика (deepseek-r1-0528)")
+        self.assertTrue(q.available)
+        self.assertEqual((await mc.quote(mc.ALL["primary"], {"deepseek/deepseek-chat": {"prompt": "1", "completion": "1"}})).display, "DeepSeek V4")
+
+    async def test_user_sees_the_actual_version_while_it_works(self):
+        await self.ask("r1")
+        self.assertIn("deepseek-r1-0528", self.msg.answer.await_args_list[0].args[0])
+        self.assertIn("deepseek-r1-0528", self.msg.answer.await_args_list[-1].args[0] + self.msg.answer.await_args_list[0].args[0])
+
+    async def test_storefront_and_signed_payload_carry_the_version(self):
+        items = {i["key"]: i for i in await mc.storefront()}
+        self.assertEqual(items["r1"]["actual"], "deepseek-r1-0528")
+        self.assertNotIn("actual", items["gpt4o"])
+        row = next(r for r in mc.compact_catalog(list(items.values())) if r[0] == "r1")
+        self.assertEqual(row[3], "deepseek-r1-0528")
+        self.assertEqual(len(next(r for r in mc.compact_catalog(list(items.values())) if r[0] == "gpt4o")), 3)
+
+    async def test_enhance_helper_shows_the_actual_version(self):
+        self.api.return_value = TextResult("промпт", {"cost": 0.0001})
+        await main.run_enhance(self.msg, 7, dict(target_type="photo", target_model="recraft", text_model="r1", idea="кот"))
+        self.assertIn("deepseek-r1-0528", self.msg.answer.await_args.args[0])
+
+
+class ReplayProtectionTests(Base):
+    def web_message(self, **fields):
+        msg = message()
+        msg.web_app_data = SimpleNamespace(data=json.dumps({"init_data": signed(), **fields}))
+        return msg
+
+    async def test_claim_is_taken_through_the_durable_database_for_every_paid_action(self):
+        bodies = (dict(action="text_request", model="primary", prompt="привет", request_id="rid-text-0001"),
+                  dict(action="generate", type="photo", model="recraft", prompt="кот", request_id="rid-gen-00001"),
+                  dict(action="enhance_prompt", target_type="photo", target_model="recraft", text_model="primary", idea="кот",
+                       request_id="rid-enh-00001"))
+        with patch.object(main, "generate_image", AsyncMock(return_value=ImageResult(b"png"))):
+            for body in bodies:
+                await main.mini_app_data(self.web_message(**body))
+        self.assertEqual(self.db.claims, {(7, b["request_id"]) for b in bodies})
+
+    async def test_replay_is_blocked_after_a_process_restart_and_redis_loss(self):
+        body = dict(action="text_request", model="primary", prompt="привет", request_id="rid-text-0002")
+        await main.mini_app_data(self.web_message(**body))
+        self.api.reset_mock()
+        request_store._memory.clear()  # Redis flushed / in-memory state lost by a restart
+        main.busy.clear()
+        replay = self.web_message(**body)
+        await main.mini_app_data(replay)
+        self.api.assert_not_awaited()
+        self.assertIn("уже принят", replay.answer.await_args.args[0])
+
+    async def test_replay_just_before_the_credential_expires_is_still_blocked(self):
+        from mini_app import TOKEN_TTL
+        self.assertGreater(main.database_claim_window(), TOKEN_TTL)
+
+    async def test_claim_failure_fails_closed(self):
+        self.db.claim_request = AsyncMock(side_effect=RuntimeError("db down"))
+        msg = self.web_message(action="text_request", model="primary", prompt="x", request_id="rid-text-0003")
+        await main.mini_app_data(msg)
+        self.api.assert_not_awaited()
+        self.assertEqual(self.db.events, [])
+
+    async def test_null_request_id_is_rejected_before_any_claim(self):
+        for action in (dict(action="text_request", model="primary", prompt="x"),
+                       dict(action="enhance_prompt", target_type="photo", target_model="recraft", text_model="primary", idea="x")):
+            await main.mini_app_data(self.web_message(**action, request_id=None))
+        self.assertEqual(self.db.claims, set())
+        self.api.assert_not_awaited()
