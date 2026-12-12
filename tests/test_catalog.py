@@ -56,14 +56,17 @@ class OpenRouterPricingTests(unittest.IsolatedAsyncioTestCase):
 
 class CatalogTests(unittest.IsolatedAsyncioTestCase):
     def test_registry_matches_spec(self):
-        self.assertEqual([s.model for s in mc.TEXT], ["deepseek/deepseek-chat", "google/gemini-2.5-flash", "deepseek/deepseek-r1",
-                                                      "openai/gpt-4o", "anthropic/claude-sonnet-4.6"])
-        self.assertEqual([s.bonus_ok for s in mc.TEXT], [True, True, True, False, False])
-        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal("0.018"), Decimal("0.067"), Decimal("0.080")])
-        self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal("0.15"), Decimal("0.60"), Decimal("1.00")])
+        self.assertEqual([s.key for s in mc.TEXT], ["primary", "gemini", "r1", "qwen", "sonar", "gpt4o", "o3mini", "gemini_pro", "grok", "claude"])
+        self.assertEqual([s.model for s in mc.TEXT][:3], ["deepseek/deepseek-chat", "google/gemini-2.5-flash", "deepseek/deepseek-r1"])
+        self.assertEqual([s.bonus_ok for s in mc.TEXT], [True] * 4 + [False] * 6)
+        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.018", "0.020", "0.040", "0.050", "0.067", "0.080")])
+        self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.15", "0.45", "0.50", "0.60", "1.00")])
         self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.05"), Decimal("0.035")])
-        self.assertEqual(mc.IMAGE[0].reserves, ("bytedance-seed/seedream-5.0-flash",))
-        self.assertEqual(mc.VIDEO[1].reserves, ("minimax/hailuo-3",))
+        self.assertEqual(len(mc.ALL) + 1, 24)  # 21 models + 2 music modes + photo editor
+        for legacy in ("primary", "gemini", "r1", "gpt4o", "claude", "flux", "gemini_image", "gpt_image", "wan", "hailuo", "veo", "song", "beat"):
+            self.assertIn(legacy, mc.ALL)
+        self.assertEqual(mc.EDITOR_SPEC.key, "gemini_image")
+        self.assertNotIn("Nano Banana 2", " ".join(s.title for s in mc.ALL.values()))
         for s in (*mc.IMAGE, *mc.VIDEO, *mc.MUSIC):
             self.assertTrue(s.paid_only)
         self.assertEqual([s.category for s in mc.MUSIC], ["music", "music"])
@@ -72,30 +75,51 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_fallback_price_when_api_down(self):
         with patch.object(orp, "get_catalog", AsyncMock(return_value=None)):
-            q = await mc.quote(mc.IMAGE[1], None, Decimal(90))
+            q = await mc.quote(mc.ALL["gemini_image"], None, Decimal(90))
         self.assertEqual(q.credits, calc_credits("0.067", 90, "0.68"))
         self.assertEqual(q.model, "google/gemini-2.5-flash-image")
 
     async def test_live_api_price_and_reserve_model(self):
         cat = orp.parse_models(API)
-        q = await mc.quote(mc.IMAGE[1], cat, Decimal(90))
+        q = await mc.quote(mc.ALL["gemini_image"], cat, Decimal(90))
         # API says 0.04 but fallback is 0.067: never price below the fallback.
         self.assertEqual(q.api_usd, Decimal("0.067"))
         self.assertEqual(q.credits, calc_credits("0.067", 90, "0.68"))
+        # Media models are never silently swapped for a reserve: wan stays wan and is priced by its fallback.
         video = await mc.quote(mc.VIDEO[0], cat, Decimal(90))
-        self.assertEqual(video.model, "alibaba/happywan")
-        self.assertEqual(video.credits, calc_credits("0.2", 90, "0.48"))
+        self.assertEqual(video.model, "alibaba/wan-2.1")
+        self.assertEqual(video.credits, calc_credits("0.15", 90, "0.48"))
+        self.assertTrue(video.available)
+
+    async def test_media_absent_from_text_catalog_is_sellable_text_is_not(self):
+        cat = orp.parse_models(API)
+        for key in ("kling", "recraft", "seedance"):
+            q = await mc.quote(mc.ALL[key], cat, Decimal(90))
+            self.assertTrue(q.available)
+            self.assertEqual(q.model, mc.ALL[key].model)
+        for key in ("qwen", "sonar", "grok"):  # text slug missing from the live list and no same-family reserve
+            self.assertFalse((await mc.quote(mc.ALL[key], cat, Decimal(90))).available)
+        with patch.object(orp, "get_catalog", AsyncMock(return_value=None)):  # price list down: fallback estimate
+            self.assertTrue((await mc.quote(mc.ALL["qwen"], None, Decimal(90))).available)
+
+    async def test_storefront_marks_unavailable_text(self):
+        with patch.object(mc.openrouter_pricing, "get_catalog", AsyncMock(return_value=orp.parse_models(API))), \
+             patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))):
+            items = {i["key"]: i for i in await mc.storefront()}
+        self.assertTrue(items["grok"]["unavailable"])
+        self.assertEqual(mc.price_label(items["grok"]), "Временно недоступна")
+        self.assertNotIn("unavailable", items["kling"])
 
     async def test_zero_image_price_is_ignored(self):
         for zero in ("0", 0.0):
             cat = orp.parse_models({"data": [{"id": "google/gemini-2.5-flash-image", "pricing": {"image": zero}}]})
-            q = await mc.quote(mc.IMAGE[1], cat, Decimal(90))
+            q = await mc.quote(mc.ALL["gemini_image"], cat, Decimal(90))
             self.assertEqual(q.api_usd, Decimal("0.067"))
             self.assertGreater(q.credits, 40)
 
     async def test_higher_api_price_wins(self):
         cat = orp.parse_models({"data": [{"id": "google/gemini-2.5-flash-image", "pricing": {"image": "0.5"}}]})
-        q = await mc.quote(mc.IMAGE[1], cat, Decimal(90))
+        q = await mc.quote(mc.ALL["gemini_image"], cat, Decimal(90))
         self.assertEqual(q.api_usd, Decimal("0.5"))
 
     def test_cache_key_is_v2(self):
@@ -254,8 +278,8 @@ class StudioGenerateTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_valid_photo_request(self):
         from ai_provider import ImageResult
-        price = (await mc.quote(mc.IMAGE[1])).credits
-        key = mc.IMAGE[1].key
+        price = (await mc.quote(mc.ALL["gemini_image"])).credits
+        key = mc.ALL["gemini_image"].key
         self.send(type="photo", model=key, prompt=" cat ")
         result = ImageResult(b"png")
         with patch.object(main, "generate_image", AsyncMock(return_value=result)) as gen:

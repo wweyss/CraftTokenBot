@@ -1,0 +1,434 @@
+"""Sprint 5 bot flows: adaptive history, paid context confirmation, prompt assistant drafts. Paid APIs are mocked."""
+import json
+import os
+import unittest
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import chat_context as cc
+import main
+import models_catalog as mc
+import openrouter_pricing as orp
+import request_store
+from ai_provider import AIConfig, AIError, ImageResult, TextResult
+from test_mini_app import TOKEN, signed
+
+LIVE = {
+    "deepseek/deepseek-chat": {"prompt": "0.0000003", "completion": "0.0000012"},
+    "google/gemini-2.5-pro": {"prompt": "0.00000125", "completion": "0.00001"},
+    "qwen/qwen-max": {"prompt": "0.0000016", "completion": "0.0000064"},
+}
+NOW = datetime.now(timezone.utc)
+
+
+def rows(n, age_hours=0.0, size=40):
+    return [{"id": i + 1, "role": "user" if i % 2 == 0 else "assistant", "content": "я" * size,
+             "created_at": NOW - timedelta(hours=age_hours)} for i in range(n)]
+
+
+class DB:
+    def __init__(self, history=None, ok=True, balance=10_000):
+        self.history, self.ok, self.balance, self.events = history or [], ok, balance, []
+
+    async def reserve_credits(self, uid, amount, reason, *, paid_only=False):
+        self.events.append(("reserve", amount, paid_only))
+        return SimpleNamespace(total=amount) if self.ok else None
+
+    async def capture_credits(self, uid, res, final, reason, *, api_usd=None, model=None, paid_only=False):
+        self.events.append(("capture", final))
+
+    async def refund_credits(self, uid, res, reason):
+        self.events.append(("refund",))
+
+    async def balances(self, uid):
+        return {"balance": self.balance, "paid_credits": self.balance, "bonus_credits": 0}
+
+    async def ai_history(self, uid, limit=200):
+        return list(self.history)
+
+    async def mode(self, uid):
+        return "fast"
+
+    async def new_dialog(self, uid):
+        self.events.append(("new_dialog",))
+        self.history = []
+
+    async def save_exchange(self, uid, prompt, answer, *, kind="demo"):
+        self.events.append(("save", prompt))
+
+    def names(self):
+        return [e[0] for e in self.events]
+
+
+def message(uid=7):
+    msg = MagicMock()
+    msg.from_user = SimpleNamespace(id=uid, username=None, full_name="x")
+    for name in ("answer", "answer_photo", "answer_video", "edit_reply_markup"):
+        setattr(msg, name, AsyncMock())
+    return msg
+
+
+def callback(data, uid=7, msg=None):
+    return SimpleNamespace(data=data, from_user=SimpleNamespace(id=uid, username=None, full_name="x"),
+                           message=msg or message(uid), answer=AsyncMock())
+
+
+def buttons(msg):
+    markup = msg.answer.await_args.kwargs["reply_markup"]
+    return [b.callback_data for row in markup.inline_keyboard for b in row]
+
+
+class Base(unittest.IsolatedAsyncioTestCase):
+    catalog = LIVE
+    history = ()
+
+    def setUp(self):
+        request_store._memory.clear()
+        self.db = DB(list(self.history))
+        self.api = AsyncMock(return_value=TextResult("ответ", {"cost": 0.0004}))
+        patches = [patch.object(main, "db", self.db, create=True), patch.object(main, "ai_config", AIConfig("k")),
+                   patch.object(main, "menu", lambda: None), patch.object(main, "register", AsyncMock()),
+                   patch.object(main, "navigate", AsyncMock()), patch.object(main, "refresh_balance", AsyncMock()),
+                   patch.object(main, "generate_with_usage", self.api),
+                   patch.object(orp, "get_catalog", AsyncMock(return_value=self.catalog)),
+                   patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))),
+                   patch.object(main, "get_usd_rub", AsyncMock(return_value=Decimal(90))),
+                   patch.dict(os.environ, {"BOT_TOKEN": TOKEN})]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        main.busy.clear()
+        self.msg = message()
+
+    async def ask(self, key="primary", prompt="вопрос"):
+        await main.handle_text(self.msg, 7, mc.TEXT_BY_KEY[key], prompt)
+
+    async def tap(self, data, uid=7):
+        cb = callback(data, uid, self.msg)
+        await main.context_choice(cb) if data.startswith("ctx:") else await main.draft_action(cb)
+        return cb
+
+
+class RegularHistoryTests(Base):
+    history = rows(16)  # exactly the base message limit for mass_text
+
+    async def test_history_at_limit_runs_without_confirmation(self):
+        await self.ask()
+        self.assertEqual(len(self.api.await_args.args[3]), 16)
+        self.assertEqual(self.db.names(), ["reserve", "capture", "save"])
+
+
+class OverLimitTests(Base):
+    history = rows(20)
+
+    async def offer(self):
+        await self.ask()
+        return buttons(self.msg)
+
+    async def test_offer_is_shown_before_any_charge_or_api_call(self):
+        data = await self.offer()
+        self.api.assert_not_awaited()
+        self.assertEqual(self.db.events, [])
+        self.assertEqual([d.split(":")[2] for d in data], ["n", "x", "new", "c"])
+        text = self.msg.answer.await_args.args[0]
+        for part in ("История диалога превысила обычный лимит", "16 сообщ.", "20 сообщ.", "доплата до"):
+            self.assertIn(part, text)
+        self.assertNotIn(1, [b for b in main.busy if b == 7])  # busy released while waiting
+        self.assertTrue(all(len(d.encode()) <= 64 for d in data))
+
+    async def test_extended_choice_charges_actual_cost_under_confirmed_cap(self):
+        ident = (await self.offer())[1].split(":")[1]
+        pending = await request_store.peek("ctx", 7, ident)
+        self.api.return_value = TextResult("ответ", {"cost": 50})  # absurd provider cost -> must be capped
+        await self.tap(f"ctx:{ident}:x")
+        self.assertEqual(len(self.api.await_args.args[3]), 20)
+        self.assertEqual(self.db.events[0], ("reserve", pending["ext_max"], False))
+        self.assertEqual(self.db.events[1], ("capture", pending["ext_max"]))  # never above the confirmed maximum
+        self.assertGreaterEqual(pending["ext_max"], pending["normal_max"])
+
+    async def test_normal_choice_uses_trimmed_context_and_normal_cap(self):
+        ident = (await self.offer())[0].split(":")[1]
+        pending = await request_store.peek("ctx", 7, ident)
+        await self.tap(f"ctx:{ident}:n")
+        self.assertEqual(len(self.api.await_args.args[3]), 16)
+        self.assertEqual(self.db.events[0][1], pending["normal_max"])
+        self.assertLessEqual(self.db.events[1][1], pending["normal_max"])
+
+    async def test_actual_cost_below_cap_refunds_the_rest(self):
+        ident = (await self.offer())[1].split(":")[1]
+        pending = await request_store.peek("ctx", 7, ident)
+        await self.tap(f"ctx:{ident}:x")
+        self.assertLess(self.db.events[1][1], pending["ext_max"])
+
+    async def test_cancel_and_new_dialog(self):
+        ident = (await self.offer())[3].split(":")[1]
+        await self.tap(f"ctx:{ident}:c")
+        self.assertEqual(self.db.events, [])
+        self.api.assert_not_awaited()
+        ident = (await self.offer())[2].split(":")[1]
+        await self.tap(f"ctx:{ident}:new")
+        self.assertEqual(self.db.names(), ["new_dialog", "reserve", "capture", "save"])
+        self.assertEqual(self.api.await_args.args[3], [])
+
+    async def test_foreign_repeated_and_expired_taps_do_nothing(self):
+        ident = (await self.offer())[1].split(":")[1]
+        cb = await self.tap(f"ctx:{ident}:x", uid=8)  # someone else's button
+        self.assertTrue(cb.answer.await_args.kwargs["show_alert"])
+        self.assertEqual(self.db.events, [])
+        await self.tap(f"ctx:{ident}:x")
+        self.db.events.clear()
+        self.api.reset_mock()
+        cb = await self.tap(f"ctx:{ident}:x")  # redelivered / double tap
+        self.assertTrue(cb.answer.await_args.kwargs["show_alert"])
+        self.assertEqual(self.db.events, [])
+        self.api.assert_not_awaited()
+        ident = (await self.offer())[1].split(":")[1]
+        request_store._memory[f"gs:ctx:7:{ident}"] = (request_store._memory[f"gs:ctx:7:{ident}"][0], 0)  # TTL passed
+        cb = await self.tap(f"ctx:{ident}:x")
+        self.assertTrue(cb.answer.await_args.kwargs["show_alert"])
+        self.assertEqual(self.db.events, [])
+
+    async def test_changed_history_requires_new_request(self):
+        ident = (await self.offer())[1].split(":")[1]
+        self.db.history = self.db.history + rows(2)
+        await self.tap(f"ctx:{ident}:x")
+        self.assertEqual(self.db.events, [])
+        self.api.assert_not_awaited()
+        self.assertIn("изменилась", self.msg.answer.await_args.args[0])
+
+    async def test_price_increase_asks_again_without_charging(self):
+        ident = (await self.offer())[1].split(":")[1]
+        real = cc.max_credits
+        with patch.object(cc, "max_credits", lambda *a, **k: real(*a, **k) + 5):
+            await self.tap(f"ctx:{ident}:x")
+        self.assertEqual(self.db.events, [])
+        self.api.assert_not_awaited()
+        self.assertTrue(any(d.startswith("ctx:") for d in buttons(self.msg)))
+        self.assertNotIn(ident, "".join(buttons(self.msg)))  # a fresh id is required
+
+    async def test_insufficient_balance_stops_before_api(self):
+        ident = (await self.offer())[1].split(":")[1]
+        self.db.ok = False
+        await self.tap(f"ctx:{ident}:x")
+        self.api.assert_not_awaited()
+        self.assertEqual(self.db.names(), ["reserve"])
+
+    async def test_api_error_refunds_reservation(self):
+        ident = (await self.offer())[1].split(":")[1]
+        self.api.side_effect = AIError("Сбой.")
+        await self.tap(f"ctx:{ident}:x")
+        self.assertEqual(self.db.names(), ["reserve", "refund"])
+
+
+class UnpriceableTests(Base):
+    catalog = None  # price list unreachable: only fallback estimates -> no paid extension
+    history = rows(20)
+
+    async def test_extension_is_not_offered_without_live_rates(self):
+        await self.ask()
+        data = buttons(self.msg)
+        self.assertNotIn("x", [d.split(":")[2] for d in data])
+        self.assertIn("недоступно", self.msg.answer.await_args.args[0])
+
+
+class FlagshipHistoryTests(Base):
+    history = rows(30)
+
+    async def test_flagship_base_is_30_messages(self):
+        await self.ask("gemini_pro")
+        self.assertEqual(len(self.api.await_args.args[3]), 30)
+        self.db.history = rows(32)
+        self.api.reset_mock()
+        await self.ask("gemini_pro")
+        self.api.assert_not_awaited()
+
+
+class IdleResetTests(Base):
+    history = rows(20, age_hours=24.5)
+
+    async def test_mass_text_resets_after_24h(self):
+        await self.ask()
+        self.assertEqual(self.db.names()[0], "new_dialog")
+        self.assertEqual(self.api.await_args.args[3], [])
+        self.assertEqual(self.msg.answer.await_args_list[0].args[0], "🆕 Начат новый диалог")
+
+    async def test_flagship_survives_30_hours(self):
+        self.db.history = rows(4, age_hours=30)
+        await self.ask("gemini_pro")
+        self.assertNotIn("new_dialog", self.db.names())
+        self.assertEqual(len(self.api.await_args.args[3]), 4)
+        self.db.history = rows(4, age_hours=49)
+        await self.ask("gemini_pro")
+        self.assertIn("new_dialog", self.db.names())
+
+
+class UnavailableModelTests(Base):
+    async def test_missing_text_slug_blocks_paid_start(self):
+        await self.ask("grok")
+        self.assertEqual(self.db.events, [])
+        self.api.assert_not_awaited()
+        self.assertIn("недоступна", self.msg.answer.await_args.args[0])
+
+
+class AssistantTests(Base):
+    def payload(self, **kw):
+        base = dict(target_type="photo", target_model="flux", text_model="primary", idea="кот в космосе")
+        return {**base, **kw}
+
+    async def enhance(self, **kw):
+        await main.run_enhance(self.msg, 7, self.payload(**kw))
+
+    async def test_enhance_is_isolated_charged_and_creates_one_time_draft(self):
+        self.api.return_value = TextResult("Кот-астронавт, мягкий свет", {"cost": 0.0002})
+        self.db.history = rows(4)
+        await self.enhance()
+        args, kwargs = self.api.await_args.args, self.api.await_args.kwargs
+        self.assertEqual(args[3], [])  # no dialog history
+        self.assertIn("промпт", kwargs["system"])
+        self.assertEqual(self.db.names(), ["reserve", "capture"])  # nothing saved to the dialog
+        text = self.msg.answer.await_args.args[0]
+        for part in ("Помощник: DeepSeek V4", "Кот-астронавт", "Списано", "Баланс", "FLUX Schnell"):
+            self.assertIn(part, text)
+        data = buttons(self.msg)
+        self.assertEqual([d.split(":")[2] for d in data], ["go", "cp", "x"])
+        self.assertTrue(all(len(d.encode()) <= 64 for d in data))
+        self.assertNotIn("Кот", "".join(data))
+
+    async def test_too_long_prompt_is_refused_not_truncated(self):
+        self.api.return_value = TextResult("я" * 1001, {})
+        await self.enhance()
+        self.assertEqual(self.db.names(), ["reserve", "refund"])
+
+    async def test_failures_and_no_balance(self):
+        self.api.side_effect = AIError("Сбой.")
+        await self.enhance()
+        self.assertEqual(self.db.names(), ["reserve", "refund"])
+        self.api.side_effect = None
+        self.db.events.clear()
+        self.db.ok = False
+        self.api.reset_mock()
+        await self.enhance()
+        self.api.assert_not_awaited()
+
+    async def test_unavailable_helper_model_does_not_charge(self):
+        await self.enhance(text_model="grok")
+        self.assertEqual(self.db.events, [])
+
+    async def make_draft(self, target="flux", kind="photo"):
+        self.api.return_value = TextResult("готовый промпт", {"cost": 0.0001})
+        await self.enhance(target_model=target, target_type=kind)
+        self.db.events.clear()
+        return buttons(self.msg)[0].split(":")[1]
+
+    async def test_go_generates_once_with_shown_price(self):
+        ident = await self.make_draft()
+        price = (await mc.quote(mc.ALL["flux"])).credits
+        with patch.object(main, "generate_image", AsyncMock(return_value=ImageResult(b"png"))) as gen:
+            await self.tap(f"dg:{ident}:go")
+            self.assertEqual(gen.await_args.args[2], "готовый промпт")
+            self.assertEqual(self.db.events[0], ("reserve", price, True))
+            cb = await self.tap(f"dg:{ident}:go")  # double tap / redelivery
+            self.assertTrue(cb.answer.await_args.kwargs["show_alert"])
+            gen.assert_awaited_once()
+        self.msg.answer_photo.assert_awaited_once()
+
+    async def test_video_draft_uses_video_pipeline(self):
+        ident = await self.make_draft("kling", "video")
+        from ai_provider import VideoResult
+        with patch.object(main, "generate_video", AsyncMock(return_value=VideoResult(b"mp4", Decimal("0.4")))) as gen:
+            await self.tap(f"dg:{ident}:go")
+        self.assertEqual(gen.await_args.args[1:3], ("готовый промпт", "kuaishou/kling-v1.6"))
+        self.msg.answer_video.assert_awaited_once()
+
+    async def test_foreign_cancelled_and_expired_drafts(self):
+        ident = await self.make_draft()
+        with patch.object(main, "generate_image", AsyncMock()) as gen:
+            cb = await self.tap(f"dg:{ident}:go", uid=8)
+            self.assertTrue(cb.answer.await_args.kwargs["show_alert"])
+            await self.tap(f"dg:{ident}:x")
+            await self.tap(f"dg:{ident}:go")
+            ident = await self.make_draft()
+            request_store._memory[f"gs:draft:7:{ident}"] = (request_store._memory[f"gs:draft:7:{ident}"][0], 0)
+            await self.tap(f"dg:{ident}:go")
+            gen.assert_not_awaited()
+        self.assertEqual(self.db.events, [])
+
+    async def test_price_increase_requires_new_confirmation(self):
+        ident = await self.make_draft()
+        shown = (await mc.quote(mc.ALL["flux"])).credits
+        with patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(900))), patch.object(main, "generate_image", AsyncMock()) as gen:
+            await self.tap(f"dg:{ident}:go")
+            gen.assert_not_awaited()
+        self.assertEqual(self.db.events, [])
+        new_buttons = buttons(self.msg)
+        self.assertNotEqual(new_buttons[0].split(":")[1], ident)
+        self.assertGreater(int(self.msg.answer.await_args.kwargs["reply_markup"].inline_keyboard[0][0].text.split("(")[1].split()[0]), shown)
+
+    async def test_copy_does_not_consume_the_draft(self):
+        ident = await self.make_draft()
+        await self.tap(f"dg:{ident}:cp")
+        self.assertIn("готовый промпт", self.msg.answer.await_args.args[0])
+        self.assertIsNotNone(await request_store.peek("draft", 7, ident))
+
+    async def test_busy_user_cannot_start_second_generation(self):
+        ident = await self.make_draft()
+        main.busy.add(7)
+        cb = await self.tap(f"dg:{ident}:go")
+        self.assertTrue(cb.answer.await_args.kwargs["show_alert"])
+        self.assertIsNotNone(await request_store.peek("draft", 7, ident))  # not consumed
+
+
+class WebAppRequestTests(Base):
+    def web_message(self, **fields):
+        msg = message()
+        msg.web_app_data = SimpleNamespace(data=json.dumps({"init_data": signed(), **fields}))
+        return msg
+
+    async def test_text_request_runs_once_and_replay_is_ignored(self):
+        fields = dict(action="text_request", model="qwen", prompt="привет", request_id="rid-12345678")
+        msg = self.web_message(**fields)
+        await main.mini_app_data(msg)
+        self.assertEqual(self.api.await_args.args[1], "qwen/qwen-max")
+        self.assertEqual(self.db.names(), ["reserve", "capture", "save"])
+        self.api.reset_mock()
+        replay = self.web_message(**fields)
+        await main.mini_app_data(replay)
+        self.api.assert_not_awaited()
+        self.assertIn("уже принят", replay.answer.await_args.args[0])
+
+    async def test_enhance_request_via_web_app(self):
+        msg = self.web_message(action="enhance_prompt", target_type="photo", target_model="flux", text_model="primary",
+                               idea="закат", request_id="rid-87654321")
+        self.api.return_value = TextResult("промпт про закат", {"cost": 0.0001})
+        await main.mini_app_data(msg)
+        self.assertEqual(self.db.names(), ["reserve", "capture"])
+
+    async def test_unknown_model_and_bad_json_are_rejected_without_charge(self):
+        for fields in (dict(action="text_request", model="nope", prompt="x", request_id="rid-12345678"),
+                       dict(action="text_request", model="primary", prompt="x", request_id="rid-12345678", balance=10 ** 9)):
+            msg = self.web_message(**fields)
+            await main.mini_app_data(msg)
+            self.assertIn("не приняты", msg.answer.await_args.args[0])
+        msg = message()
+        msg.web_app_data = SimpleNamespace(data="{not json")
+        await main.mini_app_data(msg)
+        self.assertEqual(self.db.events, [])
+
+
+class ProfileUrlTests(Base):
+    async def test_menu_url_is_compact_and_under_budget(self):
+        items = await mc.storefront()
+        main.profiles[7] = {"id": 7, "name": "Я" * 64, "username": "u" * 32, "balance": 5, "paid_credits": 3, "bonus_credits": 2,
+                            "packages": [{"key": k.key, "credits": k.credits, "stars": k.stars} for k in main.PACKAGES.values()],
+                            "catalog": items}
+        profile = main.web_profile(main.profiles[7])
+        self.assertEqual(len(profile["c"]), 24)
+        from mini_app import build_profile_url
+        url = build_profile_url("https://wweyss.github.io/CraftTokenBot/index.html", profile, TOKEN)
+        self.assertLessEqual(len(url.encode()), 4000)
+
+
+if __name__ == "__main__":
+    unittest.main()

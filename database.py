@@ -356,7 +356,8 @@ class Database:
             await query(conn, "DELETE FROM dialogs WHERE user_id=:uid", uid=user_id)
 
     async def select_model(self, user_id, slot):
-        if slot not in ("primary", "gemini", "r1", "gpt4o", "claude"):
+        from models_catalog import TEXT_BY_KEY
+        if slot not in TEXT_BY_KEY:
             raise ValueError("Unknown model slot")
         async with self.engine.begin() as conn:
             row = await self._lock_preferences(conn, user_id)
@@ -376,6 +377,16 @@ class Database:
                 ORDER BY id DESC LIMIT 6
             """, uid=user_id)).mappings().all()
             return [{"role": row["role"], "content": row["content"][:3000]} for row in reversed(rows)]
+
+    async def ai_history(self, user_id, limit=200):
+        """Chronological AI turns of the current dialog (newest `limit`), with the id of the last one."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT id, role, content, created_at FROM messages
+                WHERE dialog_id=(SELECT dialog_id FROM preferences WHERE user_id=:uid) AND kind='ai'
+                ORDER BY id DESC LIMIT :lim
+            """, uid=user_id, lim=limit)).mappings().all()
+            return [dict(row) for row in reversed(rows)]
 
     async def reserve_ai_attempt(self, user_id, *, total_limit=40, personal_limit=10):
         async with self.engine.begin() as conn:
