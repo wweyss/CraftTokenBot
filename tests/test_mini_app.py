@@ -39,6 +39,18 @@ class MiniAppTests(unittest.TestCase):
             parse_payload('{"action": "open_chat"}')
         self.assertEqual(parse_payload('{"action": "open_chat", "init_data": "x"}')["action"], "open_chat")
 
+    def test_topup_accepts_only_known_package_and_existing_auth_field(self):
+        for key in ("p100", "p300", "p650", "p1400", "p2800"):
+            data = {"action": "topup", "package": key, "init_data": signed()}
+            self.assertEqual(parse_payload(json.dumps(data)), data)
+        for key in ("p999", None, [], {}, 100):
+            with self.assertRaises(ValueError):
+                parse_payload(json.dumps({"action": "topup", "package": key, "init_data": "x"}))
+        for bad in ({"action": "topup", "package": "p100"},
+                    {"action": "topup", "package": "p100", "init_data": "x", "stars": 1}):
+            with self.assertRaises(ValueError):
+                parse_payload(json.dumps(bad))
+
     def test_webapp_url_rejects_local(self):
         self.assertIsNone(safe_webapp_url("https://app.local/"))
         self.assertTrue(safe_webapp_url("https://example.com/app"))
