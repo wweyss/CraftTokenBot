@@ -156,6 +156,7 @@ class StarsLedgerTests(unittest.IsolatedAsyncioTestCase):
     async def test_concurrent_duplicate_credits_once(self):
         import asyncio
         res = await asyncio.gather(*(self.db.credit_stars_payment(7, 100, 75, "same") for _ in range(8)))
+        self.assertEqual(sum(bool(r) for r in res), 1)
         self.assertEqual(sum(res), 1)
         self.assertEqual((await self.db.balances(7))["paid_credits"], 100)
 

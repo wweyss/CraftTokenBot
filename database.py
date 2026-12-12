@@ -25,6 +25,12 @@ class PaymentResult:
     def __bool__(self):
         return self.credited
 
+    def __int__(self):
+        return int(self.credited)
+
+    def __radd__(self, other):  # lets sum(results) count credited payments like bools
+        return other + int(self)
+
 
 @dataclass(frozen=True)
 class Reservation:
