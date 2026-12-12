@@ -1,0 +1,210 @@
+import json
+import os
+import unittest
+from decimal import Decimal
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import main
+import models_catalog as mc
+import music_provider
+import openrouter_pricing as orp
+from ai_provider import AIConfig, AIError, VideoResult, VideoUnsupported
+from pricing import calc_credits
+
+API = {"data": [
+    {"id": "deepseek/deepseek-chat", "pricing": {"prompt": "0.0000003", "completion": "0.0000012"}},
+    {"id": "google/gemini-2.5-flash-image", "pricing": {"prompt": "0.0000003", "completion": "0.0000025", "image": "0.04"}},
+    {"id": "alibaba/happywan", "pricing": {"prompt": "0", "completion": "0", "request": "0.2"}},
+    {"id": "bad", "pricing": "x"}, {"pricing": {}}, "junk",
+]}
+
+
+class OpenRouterPricingTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        orp._memory.update(data=None, at=0.0)
+
+    def test_parse_models(self):
+        cat = orp.parse_models(API)
+        self.assertEqual(set(cat), {"deepseek/deepseek-chat", "google/gemini-2.5-flash-image", "alibaba/happywan", "bad"})
+        self.assertEqual(orp.token_rates(cat, "deepseek/deepseek-chat"), (Decimal("0.0000003"), Decimal("0.0000012")))
+        self.assertEqual(orp.flat_usd(cat, "google/gemini-2.5-flash-image"), Decimal("0.04"))
+        self.assertEqual(orp.flat_usd(cat, "alibaba/happywan"), Decimal("0.2"))
+        self.assertIsNone(orp.flat_usd(cat, "deepseek/deepseek-chat"))
+
+    def test_missing_slug_switches_to_family_reserve(self):
+        cat = orp.parse_models(API)
+        self.assertEqual(orp.pick_model(cat, "alibaba/wan-2.1", ("alibaba/happywan",)), "alibaba/happywan")
+        self.assertEqual(orp.pick_model(cat, "deepseek/deepseek-chat", ("x/y",)), "deepseek/deepseek-chat")
+        self.assertEqual(orp.pick_model(cat, "a/b", ("c/d",)), "a/b")
+        self.assertEqual(orp.pick_model(None, "a/b", ("c/d",)), "a/b")
+
+    async def test_cache_hit_skips_network_and_miss_stores_6h(self):
+        redis = AsyncMock()
+        redis.get.return_value = json.dumps({"a/b": {"prompt": "1"}})
+        with patch.object(orp, "_client", return_value=redis), patch.object(orp, "_fetch", AsyncMock(side_effect=AssertionError)):
+            self.assertEqual(await orp.get_catalog(), {"a/b": {"prompt": "1"}})
+        redis = AsyncMock()
+        redis.get.return_value = None
+        with patch.object(orp, "_client", return_value=redis), patch.object(orp, "_fetch", AsyncMock(return_value={"c/d": {}})):
+            await orp.get_catalog()
+        self.assertEqual(redis.set.await_args.kwargs["ex"], 21600)
+
+    async def test_api_down_returns_none_without_cache(self):
+        with patch.object(orp, "_client", return_value=None), patch.object(orp, "_fetch", AsyncMock(side_effect=OSError)):
+            self.assertIsNone(await orp.get_catalog())
+
+
+class CatalogTests(unittest.IsolatedAsyncioTestCase):
+    def test_registry_matches_spec(self):
+        self.assertEqual([s.model for s in mc.TEXT], ["deepseek/deepseek-chat", "google/gemini-2.5-flash", "deepseek/deepseek-r1",
+                                                      "openai/gpt-4o", "anthropic/claude-sonnet-4.6"])
+        self.assertEqual([s.bonus_ok for s in mc.TEXT], [True, True, True, False, False])
+        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal("0.018"), Decimal("0.067"), Decimal("0.080")])
+        self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal("0.15"), Decimal("0.60"), Decimal("1.00")])
+        self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.05"), Decimal("0.035")])
+        self.assertEqual(mc.IMAGE[0].reserves, ("bytedance-seed/seedream-5.0-flash",))
+        self.assertEqual(mc.VIDEO[1].reserves, ("minimax/hailuo-3",))
+        for s in (*mc.IMAGE, *mc.VIDEO, *mc.MUSIC):
+            self.assertTrue(s.paid_only)
+        self.assertEqual([s.category for s in mc.MUSIC], ["music", "music"])
+        self.assertEqual(set(mc.EDIT_ACTIONS), {"rmbg", "hd", "anime", "custom"})
+        self.assertEqual(mc.text_spec("gpt").key, "primary")  # legacy slot
+
+    async def test_fallback_price_when_api_down(self):
+        with patch.object(orp, "get_catalog", AsyncMock(return_value=None)):
+            q = await mc.quote(mc.IMAGE[1], None, Decimal(90))
+        self.assertEqual(q.credits, calc_credits("0.067", 90, "0.68"))
+        self.assertEqual(q.model, "google/gemini-2.5-flash-image")
+
+    async def test_live_api_price_and_reserve_model(self):
+        cat = orp.parse_models(API)
+        q = await mc.quote(mc.IMAGE[1], cat, Decimal(90))
+        self.assertEqual(q.api_usd, Decimal("0.04"))
+        self.assertEqual(q.credits, calc_credits("0.04", 90, "0.68"))
+        video = await mc.quote(mc.VIDEO[0], cat, Decimal(90))
+        self.assertEqual(video.model, "alibaba/happywan")
+        self.assertEqual(video.credits, calc_credits("0.2", 90, "0.48"))
+
+    async def test_text_start_price_is_dynamic_and_from(self):
+        cat = orp.parse_models(API)
+        q = await mc.quote(mc.TEXT[0], cat, Decimal(90))
+        self.assertEqual(q.rates, (Decimal("0.0000003"), Decimal("0.0000012")))
+        self.assertEqual(q.credits, max(1, calc_credits(Decimal("0.0000003") * 400 + Decimal("0.0000012") * 400, 90, "0.80")))
+
+    async def test_storefront_labels(self):
+        with patch.object(orp, "get_catalog", AsyncMock(return_value=None)), \
+             patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))), \
+             patch.dict(os.environ, {}, clear=True):
+            items = await mc.storefront()
+        by = {i["key"]: i for i in items}
+        self.assertTrue(mc.price_label(by["claude"]).startswith("от "))
+        self.assertTrue(mc.price_label(by["claude"]).endswith(" 🪙"))
+        self.assertFalse(mc.price_label(by["veo"]).startswith("от"))
+        self.assertEqual(mc.price_label(by["song"]), "Скоро")
+        self.assertEqual(by["edit"]["price"], by["gemini_image"]["price"])
+        with patch.object(orp, "get_catalog", AsyncMock(return_value=None)), \
+             patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))), \
+             patch.dict(os.environ, {"FAL_KEY": "k"}, clear=True):
+            on = {i["key"]: i for i in await mc.storefront()}
+        self.assertEqual(mc.price_label(on["beat"]), f"{on['beat']['price']} 🪙")
+
+
+class MusicTests(unittest.TestCase):
+    def test_bodies(self):
+        song = music_provider.music_request_body("song", "pop", "la la")
+        self.assertEqual((song["tags"], song["lyrics"]), ("pop", "la la"))
+        beat = music_provider.music_request_body("beat", "lo-fi")
+        self.assertIn("instrumental", beat["tags"])
+        for bad in (("x", "a"), ("song", ""), ("beat", "a" * 501)):
+            with self.assertRaises(AIError):
+                music_provider.music_request_body(*bad)
+
+    def test_enabled_only_with_key(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(music_provider.enabled())
+        with patch.dict(os.environ, {"FAL_KEY": "k"}, clear=True):
+            self.assertTrue(music_provider.enabled())
+
+
+class FakeDB:
+    def __init__(self, ok=True):
+        self.ok, self.events = ok, []
+
+    async def reserve_credits(self, uid, amount, reason, *, paid_only=False):
+        self.events.append(("reserve", amount, paid_only))
+        return object() if self.ok else None
+
+    async def capture_credits(self, uid, res, final, reason, *, api_usd=None, model=None, paid_only=False):
+        self.events.append(("capture", final, api_usd, model))
+
+    async def refund_credits(self, uid, res, reason):
+        self.events.append(("refund",))
+
+    async def balances(self, uid):
+        return {"balance": 0, "paid_credits": 0, "bonus_credits": 0}
+
+
+class FlowTests(unittest.IsolatedAsyncioTestCase):
+    """Reserve -> API -> Capture / Refund for video, music and the photo editor."""
+
+    def setUp(self):
+        self.db = FakeDB()
+        self.msg = MagicMock()
+        for name in ("answer", "answer_video", "answer_audio", "answer_photo"):
+            setattr(self.msg, name, AsyncMock())
+        patches = [patch.object(main, "db", self.db, create=True), patch.object(main, "ai_config", AIConfig("k")),
+                   patch.object(main, "menu", lambda: None),
+                   patch.object(mc.openrouter_pricing, "get_catalog", AsyncMock(return_value=None)),
+                   patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90)))]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        main.busy.clear()
+
+    async def test_video_success_captures_real_cost(self):
+        expected = (await mc.quote(mc.VIDEO[0])).credits
+        with patch.object(main, "generate_video", AsyncMock(return_value=VideoResult(b"mp4", Decimal("0.11")))) as gen:
+            await main.run_video(self.msg, 1, "wan", "sea")
+        gen.assert_awaited_once()
+        self.msg.answer_video.assert_awaited_once()
+        self.assertEqual(self.db.events[0], ("reserve", expected, True))
+        self.assertEqual(self.db.events[1], ("capture", expected, Decimal("0.11"), "alibaba/wan-2.1"))
+
+    async def test_video_unsupported_endpoint_refunds_and_tells_user(self):
+        with patch.object(main, "generate_video", AsyncMock(side_effect=VideoUnsupported("Видео-генерация сейчас недоступна у провайдера."))):
+            await main.run_video(self.msg, 1, "veo", "sea")
+        self.assertEqual([e[0] for e in self.db.events], ["reserve", "refund"])
+        self.assertIn("Кредиты 🪙 возвращены", self.msg.answer.await_args.args[0])
+        self.assertNotIn(1, main.busy)
+
+    async def test_editor_uses_hidden_prompt_and_fallback_usd(self):
+        result = MagicMock(data=b"p", filename="x.png", api_usd=None)
+        with patch.object(main, "edit_image", AsyncMock(return_value=result)) as edit:
+            await main.run_edit(self.msg, 1, "custom", b"photo", "сделай красным")
+        self.assertIn("сделай красным", edit.await_args.args[2])
+        self.assertEqual(self.db.events[1][2], Decimal("0.067"))
+
+    async def test_music_requires_fal_key(self):
+        with patch.dict(os.environ, {}, clear=True):
+            await main.run_music(self.msg, 1, "beat", "lo-fi")
+        self.assertEqual(self.db.events, [])
+        self.assertIn("скоро", self.msg.answer.await_args.args[0].lower())
+
+    async def test_music_success_sends_audio(self):
+        with patch.dict(os.environ, {"FAL_KEY": "k"}, clear=True), \
+             patch.object(main.music_provider, "generate_music", AsyncMock(return_value=music_provider.MusicResult(b"mp3"))):
+            await main.run_music(self.msg, 1, "song", "pop\nla la")
+        self.msg.answer_audio.assert_awaited_once()
+        self.assertEqual(self.db.events[1][0], "capture")
+
+    async def test_insufficient_paid_balance_never_calls_api(self):
+        self.db.ok = False
+        gen = AsyncMock()
+        with patch.object(main, "generate_video", gen):
+            await main.run_video(self.msg, 1, "wan", "sea")
+        gen.assert_not_awaited()
+        self.assertEqual(len(self.db.events), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

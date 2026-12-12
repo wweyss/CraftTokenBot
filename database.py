@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0003_stars_payments"
+SCHEMA_REVISION = "0004_model_slots"
 # Transaction-scoped lock shared by every bot process for the global AI quota.
 AI_QUOTA_LOCK = 817263041
 # Namespace for per-user locks: pg_advisory_xact_lock(AI_USER_LOCK_NS, hashtext(user_id)).
@@ -277,7 +277,7 @@ class Database:
             await query(conn, "DELETE FROM dialogs WHERE user_id=:uid", uid=user_id)
 
     async def select_model(self, user_id, slot):
-        if slot not in ("primary", "gpt", "claude"):
+        if slot not in ("primary", "gemini", "r1", "gpt4o", "claude"):
             raise ValueError("Unknown model slot")
         async with self.engine.begin() as conn:
             row = await self._lock_preferences(conn, user_id)

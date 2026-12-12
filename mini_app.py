@@ -110,10 +110,17 @@ def parse_payload(raw):
         from payments import PACKAGES
         if isinstance(data["package"], str) and data["package"] in PACKAGES:
             return data
-    if action == "preview" and set(data) == {"action", "prompt", "ratio"} | auth_fields:
+    if action == "preview" and set(data) in ({"action", "prompt", "ratio"} | auth_fields,
+                                             {"action", "prompt", "ratio", "model"} | auth_fields):
         prompt, ratio = data["prompt"], data["ratio"]
-        if isinstance(prompt, str) and 1 <= len(prompt.strip()) <= 1000 and ratio in ("1:1", "16:9", "9:16"):
-            return {"action": action, "prompt": prompt.strip(), "ratio": ratio, **{key: data[key] for key in auth_fields}}
+        from models_catalog import IMAGE
+        model = data.get("model")
+        if (isinstance(prompt, str) and 1 <= len(prompt.strip()) <= 1000 and ratio in ("1:1", "16:9", "9:16")
+                and (model is None or model in {s.key for s in IMAGE})):
+            out = {"action": action, "prompt": prompt.strip(), "ratio": ratio, **{key: data[key] for key in auth_fields}}
+            if model:
+                out["model"] = model
+            return out
     raise ValueError("Unsupported mini app action")
 
 

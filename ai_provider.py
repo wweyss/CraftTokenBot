@@ -7,56 +7,28 @@ import logging
 import os
 import random
 import re
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
+from decimal import Decimal
 from urllib.parse import urlsplit
 
 import aiohttp
 
-from pricing import MIN_CREDITS
-
 URL = "https://openrouter.ai/api/v1/chat/completions"
+VIDEO_URL = "https://openrouter.ai/api/v1/videos"
 HTTP_REFERER = "https://gptstudio.local/"
 
-MISTRAL_MODEL = "mistralai/mistral-nemo"
-GPT_OSS_MODEL = "openai/gpt-oss-20b"
-CLAUDE_MODEL = "anthropic/claude-sonnet-4.6"
-IMAGE_MODEL = "google/gemini-2.5-flash-image"
 MAX_IMAGE = 10 * 1024 * 1024
 MAX_JSON = 14 * 1024 * 1024
-FLAGSHIP_MODELS = {CLAUDE_MODEL, "openai/gpt-4o", "google/gemini-2.5-pro"}
-# Reserve (and minimum price) for one text request, in credits; see pricing.MIN_CREDITS.
-IMAGE_PRICE_CT = 10  # flat image price (paid_credits only)
-MODEL_ALIASES = {
-    "mistral-nemo": MISTRAL_MODEL,
-    "gpt-oss-20b": GPT_OSS_MODEL,
-    "claude": CLAUDE_MODEL,
-    "claude-sonnet": CLAUDE_MODEL,
-    "claude-sonnet-4.6": CLAUDE_MODEL,
-    "gpt-4o": "openai/gpt-4o",
-    "gemini-2.5-pro": "google/gemini-2.5-pro",
-    "deepseek-chat": "deepseek/deepseek-chat",
-}
-MODEL_NAMES = {
-    MISTRAL_MODEL: "Mistral Nemo",
-    GPT_OSS_MODEL: "GPT-OSS-20B",
-    CLAUDE_MODEL: "Claude Sonnet 4.6",
-    "openai/gpt-4o": "GPT-4o",
-    "google/gemini-2.5-pro": "Gemini 2.5 Pro",
-    "deepseek/deepseek-chat": "DeepSeek V3",
-    IMAGE_MODEL: "Gemini 2.5 Flash Image",
-}
+MAX_VIDEO = 49 * 1024 * 1024  # Telegram bots may upload up to 50 MB
 MODEL_PATTERN = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.:-]+"
 
 
 def model_id(value: str) -> str:
-    """Translate short IDs to OpenRouter IDs; retain explicit variants."""
-    base, sep, variant = value.strip().partition(":")
-    if base.lower() in {"claude-3.7-sonnet", "anthropic/claude-3.7-sonnet"}:
-        raise ValueError("Claude 3.7 Sonnet is unavailable on OpenRouter; choose anthropic/claude-sonnet-4.6 explicitly")
-    normalized = MODEL_ALIASES.get(base.lower(), base) + (sep + variant if sep else "")
-    if not re.fullmatch(MODEL_PATTERN, normalized) or len(normalized) > 150:
-        raise ValueError("OPENROUTER_MODEL must be an explicit OpenRouter model ID or supported alias")
-    return normalized
+    """Validate an explicit OpenRouter model ID."""
+    value = (value or "").strip()
+    if not re.fullmatch(MODEL_PATTERN, value) or len(value) > 150:
+        raise ValueError("Model must be an explicit OpenRouter model ID")
+    return value
 
 
 class AIError(Exception):
@@ -70,40 +42,15 @@ class TransientError(AIError):
 @dataclass(frozen=True)
 class AIConfig:
     api_key: str = field(repr=False)
-    model: str
     providers: tuple[str, ...] = ()
-    image_model: str = IMAGE_MODEL
-
-    def routes(self):
-        """Model slots offered to every user (slot names are stored in the DB)."""
-        return {
-            "primary": self,
-            "gpt": replace(self, model=GPT_OSS_MODEL),
-            "claude": replace(self, model=CLAUDE_MODEL),
-        }
-
-    def category(self) -> str:
-        return "flagship_text" if model_id(self.model).split(":", 1)[0] in FLAGSHIP_MODELS else "mass_text"
-
-    def paid_only(self) -> bool:
-        """Flagship models cannot be paid with bonus_credits."""
-        return self.category() == "flagship_text"
-
-    def price(self) -> int:
-        """Minimum credits for a text request; this amount is reserved before the call."""
-        return MIN_CREDITS[self.category()]
 
     @classmethod
     def from_env(cls):
         key = os.getenv("OPENROUTER_API_KEY", "").strip()
         if not key:
             return None
-        model = model_id(os.getenv("OPENROUTER_MODEL", "").strip() or MISTRAL_MODEL)
         providers = tuple(x.strip() for x in os.getenv("OPENROUTER_PROVIDERS", "").split(",") if x.strip())
-        image_model = os.getenv("OPENROUTER_IMAGE_MODEL", "").strip() or IMAGE_MODEL
-        if not re.fullmatch(MODEL_PATTERN, image_model):
-            raise ValueError("OPENROUTER_IMAGE_MODEL must be an explicit OpenRouter model ID")
-        return cls(key, model, providers, image_model)
+        return cls(key, providers)
 
 
 def proxy_url() -> str | None:
@@ -116,7 +63,7 @@ def proxy_url() -> str | None:
     return value
 
 
-def request_body(config: AIConfig, mode: str, context: list[dict], prompt: str):
+def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str):
     identity = (
         "Ты универсальный текстовый AI-ассистент в Telegram-сервисе GPT Studio. "
         "GPT Studio — название сервиса, а не конкретной модели или разработчика нейросети. "
@@ -130,7 +77,7 @@ def request_body(config: AIConfig, mode: str, context: list[dict], prompt: str):
         if mode == "fast" else
         identity + "Предлагай оригинальные идеи и варианты, когда это полезно."
     )
-    model = model_id(config.model)
+    model = model_id(model)
     body = {
         "model": model,
         "messages": [{"role": "system", "content": instruction}, *context, {"role": "user", "content": prompt}],
@@ -140,8 +87,6 @@ def request_body(config: AIConfig, mode: str, context: list[dict], prompt: str):
     }
     if config.providers:
         body["provider"] = {"only": list(config.providers), "allow_fallbacks": False}
-    if model.split(":", 1)[0] == GPT_OSS_MODEL:
-        body["reasoning"] = {"effort": "low"}
     return body
 
 
@@ -175,22 +120,18 @@ class TextResult:
     usage: dict
 
 
-async def generate(config: AIConfig, mode: str, context: list[dict], prompt: str) -> str:
-    return (await generate_with_usage(config, mode, context, prompt)).text
+async def generate_with_usage(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str) -> TextResult:
+    return await with_retry(lambda: _generate_once(config, model, mode, context, prompt))
 
 
-async def generate_with_usage(config: AIConfig, mode: str, context: list[dict], prompt: str) -> TextResult:
-    return await with_retry(lambda: _generate_once(config, mode, context, prompt))
-
-
-async def _generate_once(config: AIConfig, mode: str, context: list[dict], prompt: str) -> TextResult:
+async def _generate_once(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str) -> TextResult:
     try:
         async with client_session(60) as session:
             async with session.post(
                 URL,
                 proxy=proxy_url(),
                 headers=headers(config),
-                json=request_body(config, mode, context, prompt),
+                json=request_body(config, model, mode, context, prompt),
                 allow_redirects=False,
             ) as response:
                 if response.status in RETRY_STATUSES:
@@ -220,14 +161,14 @@ class ImageResult:
     filename: str = "gpt-studio.png"
 
 
-def image_request_body(config: AIConfig, prompt: str, ratio: str = "1:1"):
+def image_request_body(model: str, prompt: str, ratio: str = "1:1"):
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
         raise AIError("Описание должно содержать от 1 до 1000 символов.")
     if ratio not in ("1:1", "16:9", "9:16"):
         raise AIError("Неподдерживаемый формат изображения.")
-    image_only = config.image_model.startswith(("black-forest-labs/", "sourceful/"))
+    image_only = model.startswith(("black-forest-labs/", "sourceful/"))
     return {
-        "model": config.image_model,
+        "model": model_id(model),
         "messages": [{"role": "user", "content": prompt.strip()}],
         "modalities": ["image"] if image_only else ["image", "text"],
         "image_config": {"aspect_ratio": ratio},
@@ -263,8 +204,8 @@ def parse_image(payload) -> ImageResult:
     raise AIError("Сервис вернул неподдерживаемый формат изображения.")
 
 
-async def generate_image(config: AIConfig, prompt: str, ratio: str = "1:1") -> ImageResult:
-    body = image_request_body(config, prompt, ratio)
+async def generate_image(config: AIConfig, model: str, prompt: str, ratio: str = "1:1") -> ImageResult:
+    body = image_request_body(model, prompt, ratio)
     return await with_retry(lambda: _image_once(config, body), attempts=2)
 
 
@@ -289,3 +230,132 @@ async def _image_once(config: AIConfig, body) -> ImageResult:
         raise TransientError("Не удалось создать изображение. Попробуй позже.") from None
     except (ValueError, TypeError):
         raise AIError("GPTStudio не смог создать изображение. Попробуй позже.") from None
+
+
+def edit_request_body(model: str, instruction: str, image: bytes, mime: str):
+    """Photo editor: hidden system prompt + the user's photo as a data URL."""
+    if not image or len(image) > MAX_IMAGE:
+        raise AIError("Фото слишком большое или пустое (до 10 МБ).")
+    if mime not in ("image/jpeg", "image/png", "image/webp"):
+        raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
+    url = f"data:{mime};base64," + base64.b64encode(image).decode()
+    return {
+        "model": model_id(model),
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": instruction},
+            {"type": "image_url", "image_url": {"url": url}},
+        ]}],
+        "modalities": ["image", "text"],
+        "stream": False,
+    }
+
+
+async def edit_image(config: AIConfig, model: str, instruction: str, image: bytes, mime: str = "image/jpeg") -> ImageResult:
+    body = edit_request_body(model, instruction, image, mime)
+    return await with_retry(lambda: _image_once(config, body), attempts=2)
+
+
+# ---------------------------------------------------------------- video
+
+@dataclass(frozen=True)
+class VideoResult:
+    data: bytes
+    api_usd: Decimal | None = None   # real cost if the provider reports it
+    filename: str = "gpt-studio.mp4"
+
+
+class VideoUnsupported(AIError):
+    """The provider has no video endpoint / model for us: refund and tell the user."""
+
+
+def video_request_body(model: str, prompt: str, duration: int = 5):
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
+        raise AIError("Описание должно содержать от 1 до 1000 символов.")
+    return {"model": model_id(model), "prompt": prompt.strip(), "duration": int(duration)}
+
+
+def _video_url(payload) -> str | None:
+    for key in ("unsigned_urls", "urls"):
+        urls = payload.get(key)
+        if isinstance(urls, list) and urls and isinstance(urls[0], str):
+            return urls[0]
+    for key in ("video_url", "url"):
+        if isinstance(payload.get(key), str):
+            return payload[key]
+    return None
+
+
+def _usd(payload) -> Decimal | None:
+    usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
+    for value in (usage.get("cost"), payload.get("cost")):
+        if isinstance(value, (int, float, str)) and not isinstance(value, bool):
+            try:
+                number = Decimal(str(value))
+            except ArithmeticError:
+                continue
+            if number > 0:
+                return number
+    return None
+
+
+async def generate_video(config: AIConfig, prompt: str, model: str, duration: int = 5, *,
+                         poll_interval: float = 5.0, max_wait: float = 420.0) -> VideoResult:
+    """POST /api/v1/videos, poll until completed, download the MP4."""
+    body = video_request_body(model, prompt, duration)
+    log = logging.getLogger(__name__)
+    try:
+        async with client_session(max_wait + 120) as session:
+            async with session.post(VIDEO_URL, proxy=proxy_url(), headers=headers(config), json=body,
+                                    allow_redirects=False) as response:
+                if response.status in (400, 404, 405, 410, 501):
+                    log.warning("video endpoint unsupported: HTTP %s", response.status)
+                    raise VideoUnsupported("Видео-генерация сейчас недоступна у провайдера.")
+                if response.status in RETRY_STATUSES:
+                    raise TransientError("GPTStudio временно перегружен. Попробуй позже.")
+                if response.status not in (200, 201, 202):
+                    raise AIError("GPTStudio не смог создать видео. Попробуй позже.")
+                job = await response.json()
+            job_id = job.get("id") if isinstance(job, dict) else None
+            poll_url = job.get("polling_url") if isinstance(job, dict) else None
+            if not isinstance(poll_url, str) and isinstance(job_id, str) and re.fullmatch(r"[A-Za-z0-9_.:-]+", job_id):
+                poll_url = f"{VIDEO_URL}/{job_id}"
+            if not isinstance(poll_url, str) or not poll_url.startswith("https://openrouter.ai/"):
+                raise AIError("GPTStudio не смог создать видео. Попробуй позже.")
+            waited = 0.0
+            status = job
+            while True:
+                state = str(status.get("status", "")).lower()
+                if state in ("completed", "succeeded", "success"):
+                    break
+                if state in ("failed", "error", "cancelled", "canceled", "expired"):
+                    raise AIError("Не удалось создать видео. Попробуй позже.")
+                if waited >= max_wait:
+                    raise AIError("Видео не успело создаться. Попробуй позже.")
+                await asyncio.sleep(poll_interval)
+                waited += poll_interval
+                async with session.get(poll_url, proxy=proxy_url(), headers=headers(config), allow_redirects=False) as r:
+                    if r.status in RETRY_STATUSES:
+                        continue
+                    if r.status != 200:
+                        raise AIError("GPTStudio не смог создать видео. Попробуй позже.")
+                    status = await r.json()
+            url = _video_url(status)
+            if not url or not url.startswith("https://"):
+                raise AIError("Сервис не вернул видео. Попробуй позже.")
+            same_host = urlsplit(url).hostname == "openrouter.ai"
+            async with session.get(url, proxy=proxy_url(), headers=headers(config) if same_host else None,
+                                   allow_redirects=False) as r:
+                if r.status != 200:
+                    raise AIError("Сервис не вернул видео. Попробуй позже.")
+                data = bytearray()
+                async for chunk in r.content.iter_chunked(65536):
+                    data.extend(chunk)
+                    if len(data) > MAX_VIDEO:
+                        raise AIError("Видео слишком большое для отправки.")
+            if not data:
+                raise AIError("Сервис вернул пустое видео.")
+            return VideoResult(bytes(data), _usd(status))
+    except (aiohttp.ClientError, TimeoutError):
+        raise TransientError("Не удалось создать видео. Попробуй позже.") from None
+    except (ValueError, TypeError, AttributeError):
+        raise AIError("GPTStudio не смог создать видео. Попробуй позже.") from None

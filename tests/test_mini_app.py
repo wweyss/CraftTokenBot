@@ -51,6 +51,14 @@ class MiniAppTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse_payload(json.dumps(bad))
 
+    def test_preview_accepts_known_image_model_only(self):
+        base = {"action": "preview", "prompt": " cat ", "ratio": "1:1", "init_data": "x"}
+        self.assertEqual(parse_payload(json.dumps(base))["prompt"], "cat")
+        self.assertEqual(parse_payload(json.dumps({**base, "model": "flux"}))["model"], "flux")
+        for bad in ({**base, "model": "claude"}, {**base, "model": "x/y"}, {**base, "price": 1}):
+            with self.assertRaises(ValueError):
+                parse_payload(json.dumps(bad))
+
     def test_keyboard_auth_signed_snapshot(self):
         q = parse_qs(urlsplit(build_profile_url("https://example.com/app", {"id": 7}, TOKEN, now=1000)).query)
         payload = {"action": "topup", "package": "p100", "init_data": "",
@@ -74,12 +82,13 @@ class MiniAppTests(unittest.TestCase):
         self.assertIsNone(safe_webapp_url("https://app.local/"))
         self.assertTrue(safe_webapp_url("https://example.com/app"))
 
-    def test_profile_url_roundtrip(self):
-        profile = {"id": 7, "name": "Иван", "username": "ivan", "balance": 100, "tariffs": {"image": 10, "primary": 1}, "models": ["Mistral Nemo"]}
+
+    def test_profile_url_roundtrip(self):
+        profile = {"id": 7, "name": "Иван", "username": "ivan", "balance": 100, "catalog": [{"key": "primary", "kind": "text", "name": "DeepSeek V4", "price": 2, "from": True}]}
         url = build_profile_url("https://example.github.io/app/", profile, TOKEN, now=1000)
         q = parse_qs(urlsplit(url).query)
         body = verify_profile_payload(q["data"][0], q["sig"][0], TOKEN, max_age=60, now=1030)
-        self.assertEqual((body["name"], body["balance"], body["tariffs"]["image"], body["models"]), ("Иван", 100, 10, ["Mistral Nemo"]))
+        self.assertEqual((body["name"], body["balance"], body["catalog"][0]["price"], body["catalog"][0]["from"]), ("Иван", 100, 2, True))
         self.assertEqual(urlsplit(url).fragment, "")
 
     def test_profile_url_rejects_tampering_and_bad_base(self):
