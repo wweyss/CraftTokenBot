@@ -566,6 +566,7 @@ class MiniAppUrlRegressionTests(unittest.IsolatedAsyncioTestCase):
         self.env = patch.dict(os.environ, {"MINI_APP_URL": self.BASE, "BOT_TOKEN": "1:TESTTOKEN"})
         self.env.start()
         main.profiles.clear()
+        main._catalog_snapshot.update(at=None, items=[])
         self.addCleanup(self.env.stop)
         self.addCleanup(main.profiles.clear)
 
@@ -680,6 +681,46 @@ class MiniAppUrlRegressionTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertIsNone(await main.profile_middleware(handler, SimpleNamespace(from_user=None), {}))
         self.assertIsNone(await main.profile_middleware(handler, SimpleNamespace(from_user=SimpleNamespace(id=5, is_bot=True)), {}))
+
+
+    async def _update(self, balances_row, clock):
+        user = SimpleNamespace(id=7, is_bot=False, username="ivan", full_name="Ivan")
+
+        async def handler(event, data):
+            return None
+
+        with patch.object(main, "db", SimpleNamespace(balances=AsyncMock(return_value=balances_row)), create=True), \
+                patch.object(main, "ai_config", object()), patch.object(main.time, "monotonic", return_value=clock):
+            await main.profile_middleware(handler, SimpleNamespace(from_user=user), {})
+
+    async def test_catalog_snapshot_is_shared_and_refreshed_after_ttl(self):
+        row = {"balance": 5, "paid_credits": 5, "bonus_credits": 0}
+        store = AsyncMock(side_effect=[[{"key": "primary", "price": 3}], [{"key": "primary", "price": 9}]])
+        with patch.object(main.mc, "storefront", store):
+            await self._update(row, 1000.0)
+            await self._update(row, 1010.0)  # inside TTL: no recomputation, no extra upstream reads
+            self.assertEqual(store.await_count, 1)
+            self.assertEqual(main.profiles[7]["catalog"][0]["price"], 3)
+            await self._update(row, 1000.0 + main.CATALOG_SNAPSHOT_TTL + 1)
+            self.assertEqual(store.await_count, 2)
+            self.assertEqual(main.profiles[7]["catalog"][0]["price"], 9)
+
+    async def test_catalog_refresh_failure_keeps_stale_briefly_then_drops_it(self):
+        row = {"balance": 5, "paid_credits": 5, "bonus_credits": 0}
+        store = AsyncMock(side_effect=[[{"key": "primary", "price": 3}], RuntimeError("down"), RuntimeError("down")])
+        with patch.object(main.mc, "storefront", store):
+            await self._update(row, 1000.0)
+            with self.assertLogs("main", "WARNING"):
+                await self._update(row, 1000.0 + main.CATALOG_SNAPSHOT_TTL + 1)
+            self.assertEqual(main.profiles[7]["catalog"][0]["price"], 3)  # short outage: last known tariffs
+            with self.assertLogs("main", "WARNING"):
+                await self._update(row, 1000.0 + main.CATALOG_SNAPSHOT_TTL * 31)
+            self.assertEqual(main.profiles[7]["catalog"], [])  # long outage: page shows unconfirmed prices
+
+    async def test_catalog_not_built_without_ai_config(self):
+        with patch.object(main, "ai_config", None), patch.object(main.mc, "storefront", AsyncMock()) as store:
+            self.assertEqual(await main.mini_app_catalog(), [])
+        store.assert_not_awaited()
 
 
 class JsBehaviourTests(unittest.TestCase):

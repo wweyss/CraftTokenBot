@@ -3,10 +3,17 @@ const fs = require('fs'), vm = require('vm'), assert = require('assert');
 const html = fs.readFileSync(process.argv[2] || 'index.html', 'utf8');
 const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
 
+// Initial text / hidden state of every element with an id, taken from the real markup (the page relies on them: balance dash, hidden notices).
+const initial = {};
+for (const m of html.slice(0, html.indexOf('<script>')).matchAll(/<(\w+)([^>]*?)\bid="([^"]+)"([^>]*)>([^<]*)/g)) {
+  initial[m[3]] = {hidden: /(^|\s)hidden(\s|=|$)/.test(m[2] + ' ' + m[4]), text: m[5].replace(/&amp;/g, '&').trim()};
+}
+
 function load({search = '', initData = 'init', platform = 'tdesktop'} = {}) {
   const els = {};
-  const mk = () => {
-    const e = {textContent: '', hidden: false, value: '', disabled: false, placeholder: '', dataset: {}, style: {}, children: [], attrs: {}, handlers: {},
+  const mk = id => {
+    const init = initial[id] || {hidden: false, text: ''};
+    const e = {textContent: init.text, hidden: init.hidden, value: '', disabled: false, placeholder: '', dataset: {}, style: {}, children: [], attrs: {}, handlers: {},
       classList: {add() {}, remove() {}, toggle() {}, contains: () => false},
       append(...a) { this.children.push(...a) }, replaceChildren(...a) { this.children = a }, setAttribute(k, v) { this.attrs[k] = v },
       removeAttribute(k) { delete this.attrs[k] }, addEventListener(t, f) { this.handlers[t] = f }, focus() {}, dispatchEvent() {}, closest: () => null,
@@ -16,15 +23,16 @@ function load({search = '', initData = 'init', platform = 'tdesktop'} = {}) {
   const sent = [];
   const sandbox = {
     console, TextEncoder, TextDecoder, URLSearchParams, atob, Event, setTimeout, clearTimeout, Date, JSON, Uint8Array, Math, Number, Object, Array, String, Set, RegExp, Error,
-    document: {getElementById: id => els[id] || (els[id] = mk()), createElement: mk, createElementNS: mk, querySelectorAll: () => [], addEventListener() {}},
+    document: {getElementById: id => els[id] || (els[id] = mk(id)), createElement: () => mk(), createElementNS: () => mk(), querySelectorAll: () => [], addEventListener() {}},
     location: {search},
     crypto: {getRandomValues: a => a.fill(7)},
   };
-  sandbox.window = sandbox; sandbox.scrollTo = () => {};
+  const winHandlers = {};
+  sandbox.window = sandbox; sandbox.scrollTo = () => {}; sandbox.addEventListener = (t, f) => { winHandlers[t] = f };
   sandbox.Telegram = {WebApp: {platform, initData, initDataUnsafe: {}, sendData: b => sent.push(b), ready() {}, expand() {}, close() {}, isVersionAtLeast: () => false}};
   const ctx = vm.createContext(sandbox);
   vm.runInContext(script, ctx);
-  return {ctx, els, sent, run: code => vm.runInContext(code, ctx)};
+  return {ctx, els, sent, winHandlers, run: code => vm.runInContext(code, ctx)};
 }
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const profile = c => ({v: 2, id: 7, name: 'Иван', username: 'ivan', paid_credits: 100, bonus_credits: 5, pk: [['p1', 100, 50]], c});

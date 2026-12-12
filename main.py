@@ -154,9 +154,35 @@ async def chat_buttons(mode, user_id):
     ])
 
 
+CATALOG_SNAPSHOT_TTL = 60  # seconds; the underlying OpenRouter/CBR data is cached in Redis for 6 hours
+_catalog_snapshot = {"at": None, "items": []}
+
+
+async def mini_app_catalog():
+    """Display-only storefront for the Mini App URL, shared by all users and recomputed at most once a minute.
+
+    storefront() reads the Redis-cached OpenRouter tariffs and CBR rate, so this never adds an OpenRouter request per
+    message. On failure the last snapshot is kept for at most CATALOG_SNAPSHOT_TTL * 30 (30 min), then [] (the page
+    shows unconfirmed prices). Real prices are still re-validated on the server at purchase.
+    """
+    if not ai_config:
+        return []
+    now = time.monotonic()
+    at = _catalog_snapshot["at"]
+    if at is not None and now - at < CATALOG_SNAPSHOT_TTL:
+        return _catalog_snapshot["items"]
+    try:
+        items = await mc.storefront()
+    except Exception:
+        logging.getLogger(__name__).warning("Mini App catalog refresh failed", exc_info=True)
+        return _catalog_snapshot["items"] if at is not None and now - at < CATALOG_SNAPSHOT_TTL * 30 else []
+    _catalog_snapshot.update(at=now, items=items)
+    return items
+
+
 async def remember_profile(user, row):
     """Cache what the Mini App shows; menu() embeds it (signed) into the WebAppInfo URL."""
-    items = await mc.storefront() if ai_config else []
+    items = await mini_app_catalog()
     profiles[user.id] = {
         "id": user.id,
         "name": (user.full_name or "")[:64],
@@ -173,7 +199,8 @@ async def profile_middleware(handler, event, data):
     """Bind the sender to this update's context and keep its Mini App snapshot fresh.
 
     aiogram runs every update in its own task, so the ContextVar never leaks between users. The balance is re-read on
-    each update (bonus expiry, referral and payment credits can change it outside this chat); on a DB error the stale
+    each update (bonus expiry, referral and payment credits can change it outside this chat) and the catalog from the
+    shared minute-long snapshot (tariffs move with OpenRouter/CBR); on a DB error the stale
     snapshot is dropped so menu() falls back to the plain page instead of showing an outdated balance.
     """
     user = getattr(event, "from_user", None)
@@ -184,7 +211,8 @@ async def profile_middleware(handler, event, data):
             if not row:
                 profiles.pop(user.id, None)
             elif user.id in profiles:
-                profiles[user.id].update({key: row[key] for key in ("balance", "paid_credits", "bonus_credits")})
+                profiles[user.id].update({key: row[key] for key in ("balance", "paid_credits", "bonus_credits")},
+                                         catalog=await mini_app_catalog())
             else:
                 await remember_profile(user, row)
         except Exception:
