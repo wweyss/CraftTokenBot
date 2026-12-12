@@ -72,3 +72,18 @@ def bonus_risk_usd(bonus_credits, usd_rub) -> Decimal:
     category): each credit then costs 0.50 RUB x (1 - margin) of API cost, converted back through the reserves."""
     reserves = Decimal(str(usd_rub)) * SPREAD * GATEWAY_FEE * VOLATILITY_BUFFER
     return Decimal(int(bonus_credits)) * NET_RUB_PER_CREDIT * (1 - MARGINS["mass_text"]) / reserves
+
+
+def api_cost(usage, rates, extra_usd=0):
+    """(usd, estimated). A provider-reported usage.cost is an actual cost; without it the cost is an ESTIMATE:
+    tokens x the worst-case live rates plus the flat per-request surcharge (e.g. Sonar web search)."""
+    usage = usage if isinstance(usage, dict) else {}
+    cost = usage.get("cost")
+    if isinstance(cost, (int, float, str)) and not isinstance(cost, bool):
+        try:
+            value = Decimal(str(cost))
+            if value >= 0:
+                return value, False
+        except ArithmeticError:
+            pass
+    return tokens_cost_usd(rates, usage.get("prompt_tokens") or 0, usage.get("completion_tokens") or 0) + Decimal(str(extra_usd)), True

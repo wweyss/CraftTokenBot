@@ -5,7 +5,9 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0005_antifraud_referrals"
+SCHEMA_REVISION = "0006_sprint5_slots_claims"
+# Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
+CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
 AI_QUOTA_LOCK = 817263041
 # Namespace for per-user locks: pg_advisory_xact_lock(AI_USER_LOCK_NS, hashtext(user_id)).
@@ -227,7 +229,8 @@ class Database:
             """, uid=user_id, amount=-amount, reason=f"Резерв: {reason}")).scalar_one()
             return Reservation(ledger_id, *split)
 
-    async def capture_credits(self, user_id, reservation, final, reason, *, api_usd=None, model=None, paid_only=False):
+    async def capture_credits(self, user_id, reservation, final, reason, *, api_usd=None, model=None, paid_only=False,
+                              api_estimated=False):
         """Settle a reservation at `final` credits: return the unused rest or charge the shortfall
         (capped by what the allowed balance still holds). Records the real API_USD. Returns charged amount."""
         if not isinstance(final, int) or isinstance(final, bool) or final <= 0:
@@ -247,8 +250,9 @@ class Database:
                     extra -= 1  # never fail a delivered answer: charge what is available
                 charged = reservation.total + extra
             await query(conn, """
-                UPDATE ledger SET amount=:amount, reason=:reason, api_usd=:api, model=:model WHERE id=:id AND user_id=:uid
-            """, amount=-charged, reason=reason, api=api_usd, model=model, id=reservation.ledger_id, uid=user_id)
+                UPDATE ledger SET amount=:amount, reason=:reason, api_usd=:api, model=:model, api_usd_estimated=:est
+                WHERE id=:id AND user_id=:uid
+            """, amount=-charged, reason=reason, api=api_usd, model=model, est=bool(api_estimated), id=reservation.ledger_id, uid=user_id)
             return charged
 
     async def refund_credits(self, user_id, reservation, reason):
@@ -356,7 +360,8 @@ class Database:
             await query(conn, "DELETE FROM dialogs WHERE user_id=:uid", uid=user_id)
 
     async def select_model(self, user_id, slot):
-        if slot not in ("primary", "gemini", "r1", "gpt4o", "claude"):
+        from models_catalog import TEXT_BY_KEY
+        if slot not in TEXT_BY_KEY:
             raise ValueError("Unknown model slot")
         async with self.engine.begin() as conn:
             row = await self._lock_preferences(conn, user_id)
@@ -376,6 +381,27 @@ class Database:
                 ORDER BY id DESC LIMIT 6
             """, uid=user_id)).mappings().all()
             return [{"role": row["role"], "content": row["content"][:3000]} for row in reversed(rows)]
+
+    async def claim_request(self, user_id, request_id) -> bool:
+        """True only for the first claim of this (user, request id); durable across restarts and Redis loss."""
+        async with self.engine.begin() as conn:
+            await query(conn, "DELETE FROM request_claims WHERE created_at < now() - make_interval(hours => :h)",
+                        h=CLAIM_RETENTION_HOURS)
+            row = (await query(conn, """
+                INSERT INTO request_claims(user_id, request_id) VALUES (:uid, :rid)
+                ON CONFLICT DO NOTHING RETURNING 1
+            """, uid=user_id, rid=request_id)).first()
+            return row is not None
+
+    async def ai_history(self, user_id, limit=200):
+        """Chronological AI turns of the current dialog (newest `limit`), with the id of the last one."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT id, role, content, created_at FROM messages
+                WHERE dialog_id=(SELECT dialog_id FROM preferences WHERE user_id=:uid) AND kind='ai'
+                ORDER BY id DESC LIMIT :lim
+            """, uid=user_id, lim=limit)).mappings().all()
+            return [dict(row) for row in reversed(rows)]
 
     async def reserve_ai_attempt(self, user_id, *, total_limit=40, personal_limit=10):
         async with self.engine.begin() as conn:
@@ -430,7 +456,9 @@ class Database:
                   COALESCE(SUM(stars) FILTER (WHERE charge_id IS NOT NULL AND created_at > now() - interval '24 hours'), 0) AS stars_24h,
                   COALESCE(SUM(amount) FILTER (WHERE charge_id IS NOT NULL AND created_at > now() - interval '24 hours'), 0) AS sold_24h,
                   COALESCE(SUM(api_usd), 0) AS api_usd_all,
-                  COALESCE(SUM(api_usd) FILTER (WHERE created_at > now() - interval '24 hours'), 0) AS api_usd_24h
+                  COALESCE(SUM(api_usd) FILTER (WHERE created_at > now() - interval '24 hours'), 0) AS api_usd_24h,
+                  COALESCE(SUM(api_usd) FILTER (WHERE api_usd_estimated), 0) AS api_usd_est_all,
+                  COALESCE(SUM(api_usd) FILTER (WHERE api_usd_estimated AND created_at > now() - interval '24 hours'), 0) AS api_usd_est_24h
                 FROM ledger
             """)).mappings().one()
             wallets = (await query(conn, """

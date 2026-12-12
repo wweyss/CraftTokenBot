@@ -13,9 +13,11 @@ from urllib.parse import urlsplit
 import aiohttp
 
 MODELS_URL = "https://openrouter.ai/api/v1/models"
-CACHE_KEY = "openrouter:models:v2"  # v2: drops cached zero image prices
+CACHE_KEY = "openrouter:models:v3"  # v3: + cache-write/reasoning/search tariffs and context length
 CACHE_TTL = 6 * 3600
-PRICE_FIELDS = ("prompt", "completion", "image", "request")
+PRICE_FIELDS = ("prompt", "completion", "image", "request", "web_search", "input_cache_write", "internal_reasoning")
+MEDIA_CACHE_KEY = "openrouter:media:v1"
+MEDIA_URLS = {"image": "https://openrouter.ai/api/v1/images/models", "video": "https://openrouter.ai/api/v1/videos/models"}
 
 _redis = None
 _memory = {"data": None, "at": 0.0}
@@ -54,6 +56,9 @@ def parse_models(payload) -> dict:
             continue
         pricing = row.get("pricing") if isinstance(row.get("pricing"), dict) else {}
         out[row["id"]] = {f: str(v) for f in PRICE_FIELDS if (v := _usd(pricing.get(f))) is not None}
+        window = row.get("context_length")
+        if isinstance(window, int) and not isinstance(window, bool) and window > 0:
+            out[row["id"]]["context"] = str(window)
     return out
 
 
@@ -127,3 +132,104 @@ def flat_usd(catalog, slug):
         if value:
             return value
     return None
+
+
+def ceiling(catalog, slug):
+    """Worst-case per-token tariffs for a text model, or None when the live prompt/completion rates are unknown.
+
+    Input is priced at max(prompt, cache write) and output at max(completion, internal reasoning), so a cache miss,
+    a cache write or reasoning tokens can never push the real bill above the quoted ceiling.
+    Returns (usd/input token, usd/output token, flat usd per request, context window or None, web-search usd or 0).
+    """
+    row = (catalog or {}).get(slug)
+    if not row or "prompt" not in row or "completion" not in row:
+        return None
+    prompt, completion = Decimal(row["prompt"]), Decimal(row["completion"])
+    inp = max(prompt, Decimal(row.get("input_cache_write", "0")))
+    out = max(completion, Decimal(row.get("internal_reasoning", "0")))
+    window = int(row["context"]) if row.get("context", "").isdigit() else None
+    return inp, out, Decimal(row.get("request", "0")), window, Decimal(row.get("web_search", "0"))
+
+
+# ----------------------------------------------------------- specialised media catalogs (images / videos)
+_media_memory = {"data": None, "at": 0.0}
+_PER_SECOND_USD = ("duration_seconds",)
+_PER_SECOND_CENTS = ("cents_per_second_output", "cents_per_video_output_second")
+_NOT_OUTPUT = ("input_", "reference", "continuation", "minimum", "upscale", "edit")
+
+
+def video_usd(row, seconds=5):
+    """Conservative USD for `seconds` of output: the most expensive per-second SKU (any resolution) x seconds.
+    None when the model is priced another way (tokens, per megapixel...) and no safe bound exists."""
+    skus = row.get("pricing_skus") if isinstance(row.get("pricing_skus"), dict) else {}
+    best = None
+    for key, raw in skus.items():
+        if not isinstance(key, str) or any(mark in key for mark in _NOT_OUTPUT):
+            continue
+        unit = Decimal(1) if key.startswith(_PER_SECOND_USD) else Decimal("0.01") if key.startswith(_PER_SECOND_CENTS) else None
+        value = _usd(raw)
+        if unit is not None and value is not None:
+            best = max(best or Decimal(0), value * unit)
+    return None if best is None else best * seconds
+
+
+def parse_media(images, videos) -> dict:
+    """{model_id: {"kind": "image"|"video", "usd5": str|None, "ok5": bool}} from the two specialised lists."""
+    out = {}
+    for row in images.get("data", []) if isinstance(images, dict) else []:
+        if isinstance(row, dict) and isinstance(row.get("id"), str):
+            out[row["id"]] = {"kind": "image"}
+    for row in videos.get("data", []) if isinstance(videos, dict) else []:
+        if isinstance(row, dict) and isinstance(row.get("id"), str):
+            durations = row.get("supported_durations")
+            usd = video_usd(row)
+            out[row["id"]] = {"kind": "video", "usd5": None if usd is None else str(usd),
+                              "ok5": not isinstance(durations, list) or 5 in durations}
+    return out
+
+
+async def _fetch_media() -> dict:
+    timeout = aiohttp.ClientTimeout(total=20, connect=10)
+    payloads = {}
+    async with aiohttp.ClientSession(timeout=timeout, trust_env=False) as session:
+        for kind, url in MEDIA_URLS.items():
+            async with session.get(url, proxy=_proxy(), allow_redirects=False) as response:
+                if response.status != 200:
+                    raise ValueError(f"OpenRouter {kind} models HTTP {response.status}")
+                payloads[kind] = json.loads(await response.text())
+    data = parse_media(payloads["image"], payloads["video"])
+    if not data:
+        raise ValueError("OpenRouter returned empty media catalogs")
+    return data
+
+
+async def get_media_catalog() -> dict | None:
+    """Specialised image/video model lists (separate from /models). Redis -> live -> stale memory -> None. Never raises."""
+    log = logging.getLogger(__name__)
+    redis = None
+    try:
+        redis = _client()
+        if redis is not None:
+            cached = await redis.get(MEDIA_CACHE_KEY)
+            if cached:
+                data = json.loads(cached)
+                if isinstance(data, dict) and data:
+                    _media_memory["data"] = data
+                    return data
+    except Exception:
+        log.warning("redis unavailable for OpenRouter media cache")
+    if redis is None and _media_memory["data"] and time.monotonic() - _media_memory["at"] < CACHE_TTL:
+        return _media_memory["data"]
+    try:
+        data = await _fetch_media()
+    except Exception as error:
+        log.warning("OpenRouter media catalog fetch failed: %s", type(error).__name__)
+        return _media_memory["data"]
+    _media_memory["data"] = data
+    _media_memory["at"] = time.monotonic()
+    try:
+        if redis is not None:
+            await redis.set(MEDIA_CACHE_KEY, json.dumps(data), ex=CACHE_TTL)
+    except Exception:
+        log.warning("redis unavailable for OpenRouter media cache")
+    return data

@@ -27,7 +27,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
                 self.fail("Unexpected test database or role")
             await query(conn, """
                 TRUNCATE messages, preferences, dialogs, image_retry, image_trial,
-                ai_attempts, ledger, wallets, users RESTART IDENTITY
+                ai_attempts, ledger, wallets, request_claims, users RESTART IDENTITY
             """)
 
     async def user(self, uid=123, *, bonus=True, referrer=None):
@@ -151,6 +151,52 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         await self.db.set_ai_enabled(123, True)
         self.assertTrue(await self.db.select_model(123, "primary"))
         self.assertFalse(await self.db.ai_enabled(123))
+
+    async def test_every_catalog_text_model_can_be_selected(self):
+        """Regression: the preferences_model_slot_check constraint must accept every Sprint 5 slot (migration 0006)."""
+        import models_catalog as mc
+        await self.user()
+        current = "primary"
+        for key in mc.TEXT_BY_KEY:
+            changed = await self.db.select_model(123, key)
+            self.assertEqual(changed, key != current, key)
+            self.assertEqual(await self.db.model_slot(123), key)
+            current = key
+        with self.assertRaises(ValueError):
+            await self.db.select_model(123, "nope")
+
+    async def test_request_claim_is_once_per_user_and_expires_only_after_retention(self):
+        import asyncio
+        from database import CLAIM_RETENTION_HOURS
+        await self.user(123)
+        await self.user(124)
+        self.assertTrue(await self.db.claim_request(123, "rid-12345678"))
+        self.assertFalse(await self.db.claim_request(123, "rid-12345678"))
+        self.assertTrue(await self.db.claim_request(124, "rid-12345678"))  # ids are per user
+        results = await asyncio.gather(*(self.db.claim_request(123, "rid-parallel1") for _ in range(8)))
+        self.assertEqual(sum(results), 1)
+        async with self.db.engine.begin() as conn:
+            await query(conn, "UPDATE request_claims SET created_at=now() - make_interval(hours => :h) WHERE request_id='rid-12345678' AND user_id=123",
+                        h=CLAIM_RETENTION_HOURS - 1)
+        self.assertFalse(await self.db.claim_request(123, "rid-12345678"))  # still inside the retention window
+        async with self.db.engine.begin() as conn:
+            await query(conn, "UPDATE request_claims SET created_at=now() - make_interval(hours => :h) WHERE request_id='rid-12345678' AND user_id=123",
+                        h=CLAIM_RETENTION_HOURS + 1)
+        self.assertTrue(await self.db.claim_request(123, "rid-12345678"))  # purged
+
+    async def test_capture_records_whether_cost_is_estimated(self):
+        await self.user()
+        first = await self.db.reserve_credits(123, 5, "m")
+        await self.db.capture_credits(123, first, 3, "m", api_usd=Decimal("0.01"), model="a/b", api_estimated=True)
+        second = await self.db.reserve_credits(123, 5, "m")
+        await self.db.capture_credits(123, second, 3, "m", api_usd=Decimal("0.02"), model="a/b")
+        async with self.db.engine.connect() as conn:
+            flags = [r[0] for r in (await query(conn, "SELECT api_usd_estimated FROM ledger WHERE id IN (:a,:b) ORDER BY id",
+                                                a=first.ledger_id, b=second.ledger_id)).all()]
+        self.assertEqual(flags, [True, False])
+        stats = await self.db.admin_stats()
+        self.assertEqual(stats["api_usd_est_all"], Decimal("0.01"))
+        self.assertEqual(stats["api_usd_all"], Decimal("0.03"))
 
     async def test_history_preferences_and_user_isolation(self):
         for uid in (123, 456):

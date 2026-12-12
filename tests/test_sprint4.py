@@ -273,35 +273,47 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(items), {*mc.ALL, "edit"})
         for key, spec in mc.ALL.items():
             item = items[key]
-            self.assertEqual((item["name"], item["desc"], item["glyph"], item["kind"]), (spec.title, spec.desc, spec.glyph, spec.kind))
+            self.assertEqual((item["name"], item["desc"], item["glyph"], item["kind"], item["brand"]), (spec.title, spec.desc, spec.glyph, spec.kind, spec.brand))
             self.assertEqual(item["paid_only"], spec.paid_only)
             self.assertEqual(item["bonus_ok"], not spec.paid_only)
             self.assertIsInstance(item["price"], int)
-        self.assertEqual([k for k, i in items.items() if i["bonus_ok"]], ["primary", "gemini", "r1"])
+        self.assertEqual([k for k, i in items.items() if i["bonus_ok"]], ["primary", "gemini", "r1", "qwen"])
         self.assertTrue(all(i["from"] for i in items.values() if i["kind"] == "text"))
         self.assertFalse(any(i["from"] for i in items.values() if i["kind"] != "text"))
         self.assertTrue(items["edit"]["paid_only"])
 
-    async def test_catalog_travels_in_signed_payload(self):
+    async def test_compact_payload_is_signed_and_small(self):
         items = await self.storefront()
-        url = build_profile_url("https://example.com/app/", {"id": 7, "catalog": items}, "1:T")
+        packages = [["p100", 100, 75], ["p300", 300, 199], ["p650", 650, 399], ["p1400", 1400, 799], ["p2800", 2800, 1499]]
+        profile = {"v": 2, "id": 7_000_000_000, "name": "Я" * 32, "username": "u" * 32, "paid_credits": 123456,
+                   "bonus_credits": 654321, "pk": packages, "c": mc.compact_catalog(items)}
+        url = build_profile_url("https://wweyss.github.io/CraftTokenBot/index.html", profile, "1234567890:" + "A" * 35)
         q = parse_qs(urlsplit(url).query)
-        body = verify_profile_payload(q["data"][0], q["sig"][0], "1:T")
-        self.assertEqual(body["catalog"], json.loads(json.dumps(items)))
-        self.assertLess(len(q["data"][0]), 6500)
+        body = verify_profile_payload(q["data"][0], q["sig"][0], "1234567890:" + "A" * 35)
+        self.assertEqual(body["c"], json.loads(json.dumps(profile["c"])))
+        self.assertEqual(len(body["c"]), 24)
+        self.assertLessEqual(len(url.encode("utf-8")), 4000)
+        print("measured Mini App URL bytes:", len(url.encode("utf-8")))
 
-    def test_html_has_no_hardcoded_models_or_prices(self):
+    def test_html_static_meta_matches_registry_and_pages_identical(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertEqual(html, (ROOT / "docs" / "index.html").read_text(encoding="utf-8"))
-        for stale in ("Mistral", "GPT-OSS", "Claude Sonnet 4.6", "Gemini 2.5 Flash Image", "demoModels", "plannedModels", "В разработке"):
+        meta = html[html.index("/*META*/") + 8:html.index("/*END*/")]
+        self.assertEqual(json.loads(meta), mc.static_meta())
+
+    def test_html_has_no_hardcoded_prices_cdn_or_aggregator(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        for stale in ("Mistral", "GPT-OSS", "Nano Banana 2", "demoModels", "plannedModels", "В разработке", "OpenRouter", "openrouter"):
             self.assertNotIn(stale, html)
-        for spec in mc.ALL.values():
-            self.assertNotIn(spec.title, html)  # titles are rendered from the payload only
-        script = html[html.index("<script>\n"):]
-        self.assertIsNone(re.search(r"\b\d+\s*🪙", script.split("function credits")[0].replace("' 🪙'", "")))
+        script = html[html.rindex("<script>\n"):]
+        self.assertIsNone(re.search(r"\b\d+\s*🪙", script.split("function credits")[0].replace("' 🪙'", "").replace("/*META*/", "").split("/*END*/", 1)[1]))
         self.assertNotIn("model:'", script)
-        for need in ("d?.catalog", "x.desc", "x.bonus_ok", "x.paid_only", "Доступно с бонусного счёта", "genKeys"):
+        self.assertEqual(re.findall(r"""(?:src|href)=["'](https?://[^"']+)""", html), ["https://telegram.org/js/telegram-web-app.js"])
+        self.assertNotIn("innerHTML", html)
+        for need in ("d?.c", "d.catalog", "Доступно с бонусного счёта", "genKeys", "TextEncoder", "enhance_prompt", "text_request", "request_id", "✨ Сначала составить идеальный промпт"):
             self.assertIn(need, html)
+        for brand in ("openai", "anthropic", "google", "deepseek", "qwen", "perplexity", "grok", "flux", "kling", "camera", "editor", "music"):
+            self.assertIn(f'id="b-{brand}"', html)
 
 
 if __name__ == "__main__":

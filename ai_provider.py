@@ -63,7 +63,7 @@ def proxy_url() -> str | None:
     return value
 
 
-def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str):
+def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000):
     identity = (
         "Ты универсальный текстовый AI-ассистент в Telegram-сервисе GPT Studio. "
         "GPT Studio — название сервиса, а не конкретной модели или разработчика нейросети. "
@@ -80,8 +80,8 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
     model = model_id(model)
     body = {
         "model": model,
-        "messages": [{"role": "system", "content": instruction}, *context, {"role": "user", "content": prompt}],
-        "max_tokens": 1000,
+        "messages": [{"role": "system", "content": system or instruction}, *context, {"role": "user", "content": prompt}],
+        "max_tokens": max_tokens,
         "stream": False,
         "usage": {"include": True},  # ask OpenRouter for the real usage.cost
     }
@@ -120,18 +120,18 @@ class TextResult:
     usage: dict
 
 
-async def generate_with_usage(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str) -> TextResult:
-    return await with_retry(lambda: _generate_once(config, model, mode, context, prompt))
+async def generate_with_usage(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, **options) -> TextResult:
+    return await with_retry(lambda: _generate_once(config, model, mode, context, prompt, **options))
 
 
-async def _generate_once(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str) -> TextResult:
+async def _generate_once(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, **options) -> TextResult:
     try:
         async with client_session(60) as session:
             async with session.post(
                 URL,
                 proxy=proxy_url(),
                 headers=headers(config),
-                json=request_body(config, model, mode, context, prompt),
+                json=request_body(config, model, mode, context, prompt, **options),
                 allow_redirects=False,
             ) as response:
                 if response.status in RETRY_STATUSES:

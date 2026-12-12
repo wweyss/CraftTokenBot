@@ -21,6 +21,7 @@ TABLES = {
     "ai_attempts": ("SELECT", "INSERT", "DELETE"),
     "image_trial": ("SELECT", "INSERT"),
     "image_retry": ("SELECT", "INSERT"),
+    "request_claims": ("SELECT", "INSERT", "DELETE"),
     "alembic_version": ("SELECT",),
 }
 

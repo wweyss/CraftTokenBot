@@ -26,11 +26,13 @@ class OpenRouterTests(unittest.TestCase):
 
     def test_text_registry_rules(self):
         by = {s.key: s for s in mc.TEXT}
-        self.assertEqual(set(by), {"primary", "gemini", "r1", "gpt4o", "claude"})
+        self.assertEqual(set(by), {"primary", "gemini", "r1", "qwen", "sonar", "gpt4o", "o3mini", "gemini_pro", "grok", "claude"})
         self.assertEqual(by["claude"].model, "anthropic/claude-sonnet-4.6")
         self.assertTrue(by["claude"].paid_only and by["gpt4o"].paid_only)
-        for key in ("primary", "gemini", "r1"):
+        for key in ("primary", "gemini", "r1", "qwen"):
             self.assertFalse(by[key].paid_only)
+        for key in ("sonar", "o3mini", "gemini_pro", "grok"):
+            self.assertTrue(by[key].paid_only)
 
     def test_text_body(self):
         body = request_body(self.config(), "deepseek/deepseek-chat", "fast", [], "hi")
@@ -40,7 +42,7 @@ class OpenRouterTests(unittest.TestCase):
         self.assertEqual(body["messages"][-1], {"role": "user", "content": "hi"})
 
     def test_providers_restrict_routing(self):
-        body = request_body(self.config(OPENROUTER_PROVIDERS="anthropic"), mc.TEXT[4].model, "fast", [], "hi")
+        body = request_body(self.config(OPENROUTER_PROVIDERS="anthropic"), mc.TEXT_BY_KEY["claude"].model, "fast", [], "hi")
         self.assertEqual(body["provider"], {"only": ["anthropic"], "allow_fallbacks": False})
 
     def test_model_id_validation(self):

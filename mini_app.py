@@ -1,6 +1,11 @@
 """Validate untrusted Telegram Mini App messages and signed display snapshots."""
 import json
+import re
 from urllib.parse import urlsplit
+
+MAX_SENDDATA_BYTES = 4096   # Telegram WebApp.sendData limit (UTF-8)
+TOKEN_TTL = 3600
+REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{8,40}")
 
 
 def safe_webapp_url(raw):
@@ -38,6 +43,50 @@ def _payload_key(bot_token):
     return hmac.new(b"MiniAppProfile", bot_token.encode(), hashlib.sha256).digest()
 
 
+def _token_key(bot_token):
+    import hashlib
+    import hmac
+    return hmac.new(b"MiniAppSendDataToken", bot_token.encode(), hashlib.sha256).digest()
+
+
+def build_token(user_id, bot_token, *, now=None, ttl=TOKEN_TTL):
+    """Compact (~120 B) HMAC token for KeyboardButton launches: version, purpose, user id, issued-at, expiry."""
+    import base64
+    import hashlib
+    import hmac
+    import time
+    iat = int(time.time() if now is None else now)
+    body = json.dumps({"v": 1, "aud": "sd", "id": int(user_id), "iat": iat, "exp": iat + ttl}, separators=(",", ":"))
+    data = base64.urlsafe_b64encode(body.encode()).decode().rstrip("=")
+    return f"v1.{data}.{hmac.new(_token_key(bot_token), data.encode(), hashlib.sha256).hexdigest()[:32]}"
+
+
+def verify_token(token, bot_token, *, now=None):
+    """Return the user id bound to a valid, unexpired token; raises ValueError otherwise."""
+    import base64
+    import hashlib
+    import hmac
+    import time
+    if not isinstance(token, str) or not bot_token or not 0 < len(token) <= 300:
+        raise ValueError("Invalid token")
+    parts = token.split(".")
+    if len(parts) != 3 or parts[0] != "v1":
+        raise ValueError("Invalid token")
+    expected = hmac.new(_token_key(bot_token), parts[1].encode(), hashlib.sha256).hexdigest()[:32]
+    if not hmac.compare_digest(expected, parts[2]):
+        raise ValueError("Bad token signature")
+    try:
+        body = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+    except (ValueError, UnicodeError):
+        raise ValueError("Invalid token")
+    current = time.time() if now is None else now
+    if (not isinstance(body, dict) or body.get("v") != 1 or body.get("aud") != "sd" or type(body.get("id")) is not int
+            or type(body.get("iat")) is not int or type(body.get("exp")) is not int
+            or not body["iat"] - 60 <= current < body["exp"] or body["exp"] - body["iat"] > TOKEN_TTL):
+        raise ValueError("Expired or malformed token")
+    return body["id"]
+
+
 def build_profile_url(base_url, profile, bot_token, *, now=None):
     """Return base_url with a signed ?data=<b64url json>&sig=<hmac> profile payload.
 
@@ -62,6 +111,8 @@ def build_profile_url(base_url, profile, bot_token, *, now=None):
     parts = urlsplit(base)
     query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in ("data", "sig")]
     query += [("data", data), ("sig", sig)]
+    if type(profile.get("id")) is int:
+        query.append(("tok", build_token(profile["id"], bot_token, now=body["ts"])))
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), ""))
 
 
@@ -89,14 +140,18 @@ def verify_profile_payload(data, sig, bot_token, *, max_age=None, now=None):
 
 
 def parse_payload(raw):
-    if not isinstance(raw, str) or len(raw.encode("utf-8")) > 8192:
+    if not isinstance(raw, str) or len(raw.encode("utf-8")) > MAX_SENDDATA_BYTES:
         raise ValueError("Invalid mini app payload size")
     data = json.loads(raw)
     if not isinstance(data, dict):
         raise ValueError("Invalid mini app payload")
     action = data.get("action")
     auth_fields = {"init_data"}
-    if "profile_data" in data or "profile_sig" in data:
+    if "token" in data:
+        if not isinstance(data["token"], str) or not 0 < len(data["token"]) <= 300:
+            raise ValueError("Invalid token")
+        auth_fields |= {"token"}
+    elif "profile_data" in data or "profile_sig" in data:
         if not isinstance(data.get("profile_data"), str) or not isinstance(data.get("profile_sig"), str):
             raise ValueError("Invalid signed profile")
         if not 0 < len(data["profile_data"]) <= 6500 or len(data["profile_sig"]) != 32:
@@ -121,13 +176,33 @@ def parse_payload(raw):
             if model:
                 out["model"] = model
             return out
-    if action == "generate" and set(data) == {"action", "type", "model", "prompt"} | auth_fields:
+    # Paid actions need a real request id (never null / missing / non-string): it is the replay-protection key.
+    rid = data.get("request_id")
+    if "request_id" in data and not (isinstance(rid, str) and REQUEST_ID.fullmatch(rid)):
+        raise ValueError("Invalid request id")
+    if action == "text_request" and set(data) == {"action", "model", "prompt", "request_id"} | auth_fields:
+        from models_catalog import TEXT_BY_KEY
+        prompt = data["prompt"]
+        if isinstance(data["model"], str) and data["model"] in TEXT_BY_KEY and isinstance(prompt, str) and 1 <= len(prompt.strip()) <= 3000:
+            return {"action": action, "model": data["model"], "prompt": prompt.strip(), "request_id": rid,
+                    **{key: data[key] for key in auth_fields}}
+    if action == "enhance_prompt" and set(data) == {"action", "target_type", "target_model", "text_model", "idea", "request_id"} | auth_fields:
+        from models_catalog import IMAGE, TEXT_BY_KEY, VIDEO
+        pool = {"photo": IMAGE, "video": VIDEO}.get(data["target_type"]) if isinstance(data["target_type"], str) else None
+        idea = data["idea"]
+        if (pool and isinstance(data["target_model"], str) and data["target_model"] in {m.key for m in pool}
+                and isinstance(data["text_model"], str) and data["text_model"] in TEXT_BY_KEY
+                and isinstance(idea, str) and 1 <= len(idea.strip()) <= 1000):
+            return {"action": action, "target_type": data["target_type"], "target_model": data["target_model"],
+                    "text_model": data["text_model"], "idea": idea.strip(), "request_id": rid,
+                    **{key: data[key] for key in auth_fields}}
+    if action == "generate" and set(data) == {"action", "type", "model", "prompt", "request_id"} | auth_fields:
         from models_catalog import IMAGE, VIDEO
         kind, model, prompt = data["type"], data["model"], data["prompt"]
         pool = {"photo": IMAGE, "video": VIDEO}.get(kind) if isinstance(kind, str) else None
         if (pool and isinstance(model, str) and model in {s.key for s in pool}
                 and isinstance(prompt, str) and 1 <= len(prompt.strip()) <= 1000):
-            return {"action": action, "type": kind, "model": model, "prompt": prompt.strip(),
+            return {"action": action, "type": kind, "model": model, "prompt": prompt.strip(), "request_id": rid,
                     **{key: data[key] for key in auth_fields}}
     raise ValueError("Unsupported mini app action")
 
@@ -141,6 +216,8 @@ def verify_webapp_sender(payload, sender_id, bot_token, *, now=None):
     """
     if payload["init_data"]:
         uid = verify_init_data(payload["init_data"], bot_token, now=now)
+    elif "token" in payload:
+        uid = verify_token(payload["token"], bot_token, now=now)
     else:
         body = verify_profile_payload(payload.get("profile_data"), payload.get("profile_sig"),
                                       bot_token, max_age=3600, now=now)
