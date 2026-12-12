@@ -566,6 +566,7 @@ class MiniAppUrlRegressionTests(unittest.IsolatedAsyncioTestCase):
         self.env = patch.dict(os.environ, {"MINI_APP_URL": self.BASE, "BOT_TOKEN": "1:TESTTOKEN"})
         self.env.start()
         main.profiles.clear()
+        main._catalog_snapshot.update(at=None, items=[])
         self.addCleanup(self.env.stop)
         self.addCleanup(main.profiles.clear)
 
@@ -621,9 +622,116 @@ class MiniAppUrlRegressionTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(main, "db", SimpleNamespace(balances=AsyncMock(return_value=None)), create=True):
             self.assertEqual(await main.profile_middleware(handler, SimpleNamespace(from_user=user), {}), self.BASE)
 
-    def test_page_falls_back_to_static_catalog_without_prices(self):
+    def test_html_markers_only_static_sanity(self):
+        # String checks only: behaviour is covered by tests/miniapp_behavior.js (see JsBehaviourTests).
         html = open("index.html", encoding="utf-8").read()
         self.assertEqual(html, open("docs/index.html", encoding="utf-8").read())
-        self.assertIn("if(!d){profileModels(null);refreshCatalog();", html)
-        self.assertIn("rows=Object.keys(META).map(k=>({key:k,price:0,flags:0,actual:''}))", html)
-        self.assertNotIn("else return;\n  catalogItems", html)
+        self.assertIn("Доступность уточняется", html)
+        self.assertIn('id="no-profile"', html)
+
+    async def test_middleware_refreshes_cached_balance(self):
+        user = SimpleNamespace(id=7, is_bot=False, username="ivan", full_name="Ivan")
+        main.profiles[7] = self.profile()
+        row = {"balance": 50, "paid_credits": 50, "bonus_credits": 0}
+
+        async def handler(event, data):
+            return main.profiles[7]["balance"]
+
+        with patch.object(main, "db", SimpleNamespace(balances=AsyncMock(return_value=row)), create=True):
+            self.assertEqual(await main.profile_middleware(handler, SimpleNamespace(from_user=user), {}), 50)
+
+    async def test_middleware_db_error_drops_stale_profile_and_continues(self):
+        user = SimpleNamespace(id=7, is_bot=False, username="ivan", full_name="Ivan")
+        main.profiles[7] = self.profile()
+
+        async def handler(event, data):
+            return self.keyboard_url()
+
+        with patch.object(main, "db", SimpleNamespace(balances=AsyncMock(side_effect=RuntimeError("db down"))), create=True), \
+                self.assertLogs("main", "WARNING"):
+            self.assertEqual(await main.profile_middleware(handler, SimpleNamespace(from_user=user), {}), self.BASE)
+        self.assertNotIn(7, main.profiles)
+
+    async def test_middleware_isolates_current_uid_between_concurrent_updates(self):
+        import asyncio
+        users = [SimpleNamespace(id=i, is_bot=False, username=f"u{i}", full_name=f"U{i}") for i in (1, 2, 3)]
+        rows = {i: {"balance": i, "paid_credits": i, "bonus_credits": 0} for i in (1, 2, 3)}
+
+        async def balances(uid):
+            await asyncio.sleep(0.01 * (4 - uid))
+            return rows[uid]
+
+        async def handler(event, data):
+            await asyncio.sleep(0.02)
+            return main.current_uid.get(), self.parse(self.keyboard_url())
+
+        with patch.object(main, "db", SimpleNamespace(balances=balances), create=True), \
+                patch.object(main.mc, "storefront", AsyncMock(return_value=[{"key": "primary", "price": 3}])), \
+                patch.object(main, "ai_config", object()):
+            results = await asyncio.gather(*(asyncio.create_task(main.profile_middleware(handler, SimpleNamespace(from_user=u), {})) for u in users))
+        for user, (uid, q) in zip(users, results):
+            self.assertEqual(uid, user.id)
+            body = verify_profile_payload(q["data"][0], q["sig"][0], "1:TESTTOKEN")
+            self.assertEqual(body["id"], user.id)
+        self.assertIsNone(main.current_uid.get())
+
+    async def test_middleware_ignores_bots_and_missing_sender(self):
+        async def handler(event, data):
+            return main.current_uid.get()
+
+        self.assertIsNone(await main.profile_middleware(handler, SimpleNamespace(from_user=None), {}))
+        self.assertIsNone(await main.profile_middleware(handler, SimpleNamespace(from_user=SimpleNamespace(id=5, is_bot=True)), {}))
+
+
+    async def _update(self, balances_row, clock):
+        user = SimpleNamespace(id=7, is_bot=False, username="ivan", full_name="Ivan")
+
+        async def handler(event, data):
+            return None
+
+        with patch.object(main, "db", SimpleNamespace(balances=AsyncMock(return_value=balances_row)), create=True), \
+                patch.object(main, "ai_config", object()), patch.object(main.time, "monotonic", return_value=clock):
+            await main.profile_middleware(handler, SimpleNamespace(from_user=user), {})
+
+    async def test_catalog_snapshot_is_shared_and_refreshed_after_ttl(self):
+        row = {"balance": 5, "paid_credits": 5, "bonus_credits": 0}
+        store = AsyncMock(side_effect=[[{"key": "primary", "price": 3}], [{"key": "primary", "price": 9}]])
+        with patch.object(main.mc, "storefront", store):
+            await self._update(row, 1000.0)
+            await self._update(row, 1010.0)  # inside TTL: no recomputation, no extra upstream reads
+            self.assertEqual(store.await_count, 1)
+            self.assertEqual(main.profiles[7]["catalog"][0]["price"], 3)
+            await self._update(row, 1000.0 + main.CATALOG_SNAPSHOT_TTL + 1)
+            self.assertEqual(store.await_count, 2)
+            self.assertEqual(main.profiles[7]["catalog"][0]["price"], 9)
+
+    async def test_catalog_refresh_failure_keeps_stale_briefly_then_drops_it(self):
+        row = {"balance": 5, "paid_credits": 5, "bonus_credits": 0}
+        store = AsyncMock(side_effect=[[{"key": "primary", "price": 3}], RuntimeError("down"), RuntimeError("down")])
+        with patch.object(main.mc, "storefront", store):
+            await self._update(row, 1000.0)
+            with self.assertLogs("main", "WARNING"):
+                await self._update(row, 1000.0 + main.CATALOG_SNAPSHOT_TTL + 1)
+            self.assertEqual(main.profiles[7]["catalog"][0]["price"], 3)  # short outage: last known tariffs
+            with self.assertLogs("main", "WARNING"):
+                await self._update(row, 1000.0 + main.CATALOG_SNAPSHOT_TTL * 31)
+            self.assertEqual(main.profiles[7]["catalog"], [])  # long outage: page shows unconfirmed prices
+
+    async def test_catalog_not_built_without_ai_config(self):
+        with patch.object(main, "ai_config", None), patch.object(main.mc, "storefront", AsyncMock()) as store:
+            self.assertEqual(await main.mini_app_catalog(), [])
+        store.assert_not_awaited()
+
+
+class JsBehaviourTests(unittest.TestCase):
+    """Runs tests/miniapp_behavior.js against both HTML files; skipped when Node.js is not installed."""
+
+    def test_node_behaviour(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node.js is not installed: JS behaviour tests were NOT run")
+        for page in ("index.html", "docs/index.html"):
+            run = subprocess.run([node, "tests/miniapp_behavior.js", page], capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
