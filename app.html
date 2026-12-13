@@ -15,7 +15,8 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash)) { location.replace('/
 button{font:inherit;color:inherit;cursor:pointer}.coin{width:1.15em;height:1.15em;vertical-align:-.2em}
 .top{position:fixed;inset:0 0 auto 0;height:56px;z-index:30;display:flex;align-items:center;gap:12px;padding:0 14px;background:rgba(13,13,15,.85);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
 .ib{background:none;border:1px solid var(--line);border-radius:10px;padding:7px 11px}
-.logo{font-weight:800;color:var(--copper2);text-decoration:none;white-space:nowrap}.sp{flex:1}.bal{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 12px}
+.logo{font-weight:700;color:#0B0B0E;background:linear-gradient(135deg,#F59E0B,#EA580C);padding:6px 12px;border-radius:10px;text-decoration:none;white-space:nowrap;transition:all .2s ease}.logo:hover{filter:brightness(1.1);transform:translateY(-1px)}
+.back{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--copper);color:var(--copper2);border-radius:10px;padding:6px 12px;font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer;transition:all .2s ease}.back:hover,.back:focus-visible{background:rgba(255,146,63,.15);color:var(--text);transform:translateX(-2px)}.sp{flex:1}.bal{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 12px}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 14px;font-weight:600}.btn.main{background:linear-gradient(135deg,var(--copper),var(--copper2));color:#1a0f05;border:0}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 aside{position:fixed;top:56px;bottom:0;left:0;width:var(--side);background:var(--panel);border-right:1px solid var(--line);z-index:25;overflow:auto;overflow-x:hidden;transition:width 240ms var(--ease-premium),transform 240ms var(--ease-premium);padding:10px 8px;display:flex;flex-direction:column;gap:2px}
@@ -36,7 +37,8 @@ h1{font-size:clamp(26px,3.2vw,38px);margin:0 0 6px}.muted{color:var(--muted)}
 .feed{display:flex;flex-direction:column;gap:12px;margin-top:16px}.st{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line)}
 .st.succeeded{color:#7ddc9a}.st.failed{color:#ff8a80}.st.running,.st.queued,.st.reconciliation{color:var(--copper2)}
 .note{border:1px dashed var(--line);border-radius:14px;padding:16px;margin-top:16px;color:var(--muted)}
-dialog{border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);padding:24px;width:min(420px,92vw)}dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog{border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);padding:24px;width:min(420px,92vw);animation:dlg .22s ease}dialog::backdrop{background:rgba(0,0,0,.6);animation:bd .22s ease}
+@keyframes dlg{from{opacity:0;transform:scale(.94)}}@keyframes bd{from{opacity:0}}.abtn .lbl{transition:opacity .2s ease}.abtn .lbl.sw{opacity:0}
 dialog#auth{position:relative;text-align:center;padding:28px 24px 22px}#auth h2{margin:0 0 6px;font-size:22px}#auth .sub{color:var(--muted);margin:0 0 20px;font-size:14px}
 #auth-x{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:none;font-size:15px;line-height:1;padding:0}
 .abtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:46px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:#101013;color:var(--text);font-weight:600;text-decoration:none;position:relative}
@@ -55,8 +57,13 @@ select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid
 footer.legal{margin:40px 0 0;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);display:flex;gap:16px;flex-wrap:wrap}footer.legal a{color:var(--muted)}
 body.collapsed #legal-footer{margin-left:var(--side-c)!important}@media (max-width:899px){#legal-footer,body.collapsed #legal-footer{margin-left:0!important}}
 @media (min-width:900px){.studio{grid-template-columns:minmax(340px,400px) 1fr}}
-@media (hover:hover) and (pointer:fine){.card:hover{transform:translateY(-3px);border-color:rgba(255,146,63,.5)}.card:hover::before{opacity:1}aside a:hover{color:var(--text);background:rgba(255,255,255,.04)}}
+.ib,.btn,.abtn,#auth-x,.thumbs button,.drop,select,textarea,input,aside a,.card,.st{transition:all .2s ease}
+@media (hover:hover) and (pointer:fine){.ib:hover{border-color:var(--copper);color:var(--copper2)}.btn:not(:disabled):hover{border-color:var(--copper);transform:translateY(-1px)}.btn.main:not(:disabled):hover{filter:brightness(1.08)}.bal:hover{border-color:var(--copper)}
+.abtn:not([aria-disabled=true]):hover{border-color:var(--copper);transform:translateY(-1px)}.abtn.tg:hover{filter:brightness(1.1)}#auth-x:hover{border-color:var(--copper);color:var(--copper2)}
+.thumbs button:hover{border-color:#ff8a80;color:#ff8a80}.drop:hover{border-color:var(--copper)}select:hover,textarea:hover,input:hover{border-color:var(--copper)}footer.legal a:hover{color:var(--copper2)}.logo:hover{filter:brightness(1.1)}
+.card:hover{transform:translateY(-3px);border-color:rgba(255,146,63,.5)}.card:hover::before{opacity:1}aside a:hover{color:var(--text);background:rgba(255,255,255,.04)}}
 :focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
+@media (max-width:640px){#section-title{display:none}}
 @media (max-width:899px){aside{transform:translateX(-100%);width:var(--side)!important}body.drawer aside{transform:none}body.drawer .backdrop{display:block;position:fixed;inset:56px 0 0 0;background:rgba(0,0,0,.55);z-index:20}main,body.collapsed main{margin-left:0}.cards{grid-template-columns:1fr}body.collapsed aside .lb{opacity:1;transform:none;pointer-events:auto}}
 @media (min-width:900px) and (max-width:1100px){.cards{grid-template-columns:repeat(2,1fr)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -66,7 +73,7 @@ body.collapsed #legal-footer{margin-left:var(--side-c)!important}@media (max-wid
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-gcoin" viewBox="0 0 24 24"><defs><linearGradient id="gc-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset=".55" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient><linearGradient id="gc-b" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FDE68A"/><stop offset=".5" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient></defs><circle cx="12" cy="12" r="11.2" fill="url(#gc-a)" stroke="#92400E" stroke-width=".6"/><circle cx="12" cy="12" r="9.6" fill="none" stroke="url(#gc-b)" stroke-width="1.1"/><circle cx="12" cy="12" r="8.3" fill="url(#gc-a)" stroke="#FDE68A" stroke-width=".4" stroke-opacity=".7"/><polygon points="12.00,6.60 13.41,10.06 17.14,10.33 14.28,12.74 15.17,16.37 12.00,14.40 8.83,16.37 9.72,12.74 6.86,10.33 10.59,10.06" fill="#FEF3C7" stroke="#B45309" stroke-width=".5" stroke-linejoin="round"/><polygon points="12,12 12.00,6.60 13.41,10.06" fill="#92400E" opacity=".28"/><polygon points="12,12 17.14,10.33 14.28,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 15.17,16.37 12.00,14.40" fill="#92400E" opacity=".28"/><polygon points="12,12 8.83,16.37 9.72,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 6.86,10.33 10.59,10.06" fill="#92400E" opacity=".28"/><path d="M5.2 8.6A8.3 8.3 0 0 1 12 3.7c-3.2.9-5.4 2.9-6.8 4.9Z" fill="#fff" opacity=".45"/><ellipse cx="8.2" cy="6.6" rx="2.6" ry="1.2" transform="rotate(-35 8.2 6.6)" fill="#fff" opacity=".35"/></symbol></svg>
 <header class="top">
  <button class="ib" id="side-toggle" aria-label="Меню" aria-expanded="true" aria-controls="side">☰</button>
- <a href="/" class="logo" aria-label="GPT Studio — на главную">GPT Studio</a><strong id="section-title">Главная</strong><span class="sp"></span>
+ <a href="/" class="logo" aria-label="GPT Studio — на главную">GPT Studio</a><a href="/" class="back" id="back-home">← На главную</a><strong id="section-title">Главная</strong><span class="sp"></span>
  <div class="bal" id="balance-chip" title="Основной и бонусный баланс"><svg class="coin" role="img" aria-label="кредиты"><use href="#i-gcoin"/></svg><span id="balance">—</span></div>
  <button class="btn" id="topup">Пополнить</button>
  <button class="btn main" id="login-btn">Войти</button>
@@ -79,7 +86,7 @@ body.collapsed #legal-footer{margin-left:var(--side-c)!important}@media (max-wid
  <button id="auth-x" type="button" aria-label="Закрыть">✕</button>
  <h2 id="auth-title">Вход в GPT Studio</h2>
  <p class="sub">Выберите удобный способ входа, чтобы сохранить баланс и историю генераций</p>
- <a class="abtn tg" id="tg-btn" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#fff"/><path fill="#229ED9" d="M5.4 11.9l11.5-4.4c.5-.2 1 .1.8.9l-2 9.2c-.1.7-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2-.1-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.1-.9z"/></svg><span>Войти через Telegram</span></a>
+ <a class="abtn tg" id="tg-btn" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#fff"/><path fill="#229ED9" d="M5.4 11.9l11.5-4.4c.5-.2 1 .1.8.9l-2 9.2c-.1.7-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2-.1-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.1-.9z"/></svg><span class="lbl" id="tg-label">Войти через Telegram</span></a>
  <div class="or">или</div>
  <div class="astack" id="auth-methods">
   <a class="abtn" id="ya-btn" href="#" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#FC3F1D"/><path fill="#fff" d="M13.6 18.5h2.2V5.5h-3.2c-3 0-4.5 1.5-4.5 3.8 0 1.8.9 2.9 2.5 4l-2.8 5.2h2.4l2.9-5.6-1-.6c-1.2-.8-1.8-1.5-1.8-2.9 0-1.2.8-2 2.3-2h1z"/></svg><span>Яндекс ID</span><span class="soon">Скоро</span></a>
@@ -122,12 +129,13 @@ $('topup').onclick=()=>{if(!state.user)openAuth();else location.hash='#wallet'};
 let opener=null;
 function setSoon(b,on){b.setAttribute('aria-disabled',on?'true':'false');const t=b.querySelector('.soon');if(t)t.hidden=!on}
 async function openAuth(){opener=document.activeElement;const m=(await api('/api/auth/methods')).methods||{};state.methods=m;
- const tg=$('tg-btn'),ya=$('ya-btn'),em=$('em-btn');tg.href='#';tg.hidden=!m.telegram;document.querySelector('#auth .or').hidden=!m.telegram;
+ const tg=$('tg-btn'),ya=$('ya-btn'),em=$('em-btn');tg.href='#';$('tg-label').textContent='Войти через Telegram';tg.hidden=!m.telegram;document.querySelector('#auth .or').hidden=!m.telegram;
  setSoon(ya,!m.yandex);ya.href=m.yandex?'/api/auth/yandex/start':'#';setSoon(em,!m.email);$('email-form').hidden=true;
  $('auth-msg').textContent=(m.email||m.yandex||m.telegram)?'':'Вход на сайте временно недоступен. Попробуйте позже.';
  if(m.telegram)tgFlow('/api/auth/telegram','auth-msg',afterLogin);
  $('auth').showModal()}
-$('tg-btn').onclick=e=>{if($('tg-btn').getAttribute('href')==='#'){e.preventDefault();if(state.methods.telegram)tgFlow('/api/auth/telegram','auth-msg',afterLogin)}};
+function setTgLabel(t){const l=$('tg-label');if(l.textContent===t)return;l.classList.add('sw');setTimeout(()=>{l.textContent=t;l.classList.remove('sw')},200)}
+$('tg-btn').onclick=e=>{const b=$('tg-btn');if(b.getAttribute('href')==='#'){e.preventDefault();if(state.methods.telegram)tgFlow('/api/auth/telegram','auth-msg',afterLogin);return}setTgLabel('⏳ Ожидаем подтверждение в Telegram...')};
 $('ya-btn').onclick=e=>{if($('ya-btn').getAttribute('aria-disabled')==='true')e.preventDefault()};
 $('em-btn').onclick=()=>{if($('em-btn').getAttribute('aria-disabled')==='true')return;$('email-form').hidden=false;$('email').focus()};
 $('auth-x').onclick=()=>$('auth').close();
@@ -156,8 +164,8 @@ let tgTimer=0;function stopTg(){clearInterval(tgTimer);tgTimer=0}
 async function tgFlow(base,msgId,done){stopTg();const msg=$(msgId);const d=await api(base+'/start',{method:'POST',body:'{}'});
  if(!d.ok){msg.textContent=d.error||'Ошибка';return}
  const tb=$('tg-btn');if(tb&&base==='/api/auth/telegram')tb.href=d.link;
- msg.textContent='';msg.append(el('a',{href:d.link,target:'_blank',rel:'noopener',textContent:'Открыть бота и нажать Start',style:'color:var(--copper2)'}),' — затем вернитесь сюда.');
- const until=Date.now()+600000;tgTimer=setInterval(async()=>{if(Date.now()>until){stopTg();msg.textContent='Код устарел. Начните заново.';return}
+ msg.textContent='';if(base!=='/api/auth/telegram')msg.append(el('a',{href:d.link,target:'_blank',rel:'noopener',textContent:'Открыть бота и нажать Start',style:'color:var(--copper2)'}),' — затем вернитесь сюда.');
+ const until=Date.now()+600000;tgTimer=setInterval(async()=>{if(Date.now()>until){stopTg();msg.textContent='Код устарел. Начните заново.';if(tb&&base==='/api/auth/telegram'){tb.href='#';setTgLabel('Войти через Telegram')}return}
   const r=await api(base+'/verify',{method:'POST',body:'{}'});if(r.status===409){stopTg();msg.textContent=r.error;return}if(r.ok&&!r.pending){stopTg();msg.textContent='Готово.';await done()}else if(!r.ok){stopTg();msg.textContent=r.error||'Ошибка'}},2500)}
 async function afterLogin(){const had=state.pending;$('auth').close();codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';await refresh();
  if(had){state.pending=null;await loadCatalog();const draft=state.drafts[had.k]||{};const m=state.catalog.find(i=>i.key===had.model);

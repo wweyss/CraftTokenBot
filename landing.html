@@ -21,45 +21,51 @@ a{color:inherit;text-decoration:none}
 .coin{width:1.1em;height:1.1em;vertical-align:-.18em}
 header{position:sticky;top:0;z-index:20;background:rgba(11,11,13,.78);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
 .bar{display:flex;align-items:center;gap:28px;height:68px}
-.logo{font-weight:800;letter-spacing:.02em;font-size:20px}.logo b{color:var(--copper)}
+.logo{display:inline-block;font-weight:700;letter-spacing:.02em;font-size:18px;padding:6px 12px;border-radius:10px;background:linear-gradient(135deg,#F59E0B,#EA580C);color:#0B0B0E;transition:all .2s ease}.logo:hover{filter:brightness(1.1);transform:translateY(-1px)}
 nav{display:flex;gap:22px;margin-left:12px}
 nav a{position:relative;color:var(--muted);padding:6px 0}
 nav a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--copper);transform:scaleX(0);transform-origin:left;transition:transform var(--motion-normal) var(--ease-premium)}
 nav a:hover::after,nav a:focus-visible::after{transform:scaleX(1)}nav a:hover{color:var(--text)}
 .sp{flex:1}
-.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px 18px;font-weight:600;background:transparent;color:var(--text);cursor:pointer;font:inherit;font-weight:600;transition:transform var(--motion-fast) var(--ease-premium),border-color var(--motion-fast),box-shadow var(--motion-normal)}
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px 18px;font-weight:600;background:transparent;color:var(--text);cursor:pointer;font:inherit;font-weight:600;transition:all .2s ease}
 .btn.main{background:linear-gradient(135deg,var(--copper),var(--copper2));color:#1a0f05;border:0;position:relative;overflow:hidden}
 .btn .arr{transition:transform var(--motion-fast) var(--ease-premium)}
 .btn:active{transform:scale(.98)}
-.menu{display:none;background:none;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:8px 12px;font:inherit}
-.hero{position:relative;padding:clamp(48px,7vw,96px) 0 clamp(48px,6vw,88px);overflow:hidden;background:radial-gradient(50% 60% at 85% 30%,rgba(255,146,63,.16),transparent 70%)}
-.hero .wrap{max-width:1200px;margin:0 auto;padding:0 24px;display:grid;grid-template-columns:1.15fr .85fr;align-items:center;gap:40px}
+.menu{display:none;background:none;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:8px 12px;font:inherit;cursor:pointer;transition:all .2s ease}.menu:hover{border-color:var(--copper);color:var(--copper2)}
+.bal{display:none;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-weight:600}.bal.on{display:inline-flex}
+.hero{position:relative;padding:clamp(48px,7vw,96px) 0 clamp(48px,6vw,88px);overflow:hidden;background:radial-gradient(50% 60% at 15% 30%,rgba(255,146,63,.16),transparent 70%)}
+.hero .wrap{max-width:1200px;margin:0 auto;padding:0 24px;display:grid;grid-template-columns:.85fr 1.15fr;align-items:center;gap:48px}
 .hero-l{min-width:0;text-align:left}.hero h1{font-size:clamp(36px,5.2vw,68px);line-height:1.05;margin:0 0 18px;letter-spacing:-.02em}
 .hero h1 em{font-style:normal;color:var(--copper)}
 .hero p{color:var(--muted);font-size:clamp(16px,1.4vw,19px);max-width:34em;margin:0 0 24px}
 .hero-r{position:relative;min-width:0}.hero-r img{display:block;width:100%;height:auto;border-radius:24px}
-.hero-r::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:24px;background:linear-gradient(90deg,#0b0b0e 0%,rgba(11,11,14,.85) 18%,rgba(11,11,14,0) 60%)}
+.hero-r::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:24px;background:linear-gradient(270deg,#0b0b0e 0%,rgba(11,11,14,.85) 18%,rgba(11,11,14,0) 60%)}
 .pbox{border:1px solid rgba(255,146,63,.35);background:linear-gradient(160deg,#1a140d,#100d09);border-radius:20px;padding:16px;box-shadow:0 18px 40px rgba(0,0,0,.4)}
 .pmodes{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-.pmodes button{font:inherit;font-size:14px;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer}
+.pmodes button{font:inherit;font-size:14px;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;transition:all .2s ease}
 .pmodes button[aria-pressed=true]{color:#1a0f05;background:linear-gradient(135deg,var(--copper),var(--copper2));border-color:transparent;font-weight:600}
 .pbox select,.pbox textarea{width:100%;font:inherit;color:var(--text);background:#0b0907;border:1px solid #3a2c1c;border-radius:12px;padding:10px 12px}
 .pbox textarea{min-height:92px;resize:vertical;margin-top:10px}
-.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.chips button{font:inherit;font-size:13px;color:var(--copper2);background:rgba(255,146,63,.08);border:1px solid rgba(255,146,63,.25);border-radius:999px;padding:5px 11px;cursor:pointer;text-align:left}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.chips button{font:inherit;font-size:13px;color:var(--copper2);background:rgba(255,146,63,.08);border:1px solid rgba(255,146,63,.25);border-radius:999px;padding:5px 11px;cursor:pointer;text-align:left;transition:all .2s ease}
+.chips button:hover,.chips button:focus-visible{border-color:#F59E0B;color:#fff;transform:translateY(-2px)}
 .pbox .btn.main{width:100%;justify-content:center}
 .cta{display:flex;gap:14px;flex-wrap:wrap}
 section{padding:clamp(56px,7vw,100px) 0}
 h2{font-size:clamp(28px,3.4vw,46px);margin:0 0 12px;letter-spacing:-.01em}
 .lead{color:var(--muted);max-width:40em;margin:0 0 36px}
 .grid{display:grid;gap:18px;grid-template-columns:repeat(3,1fr)}
-.card{position:relative;border:1px solid var(--line);border-radius:20px;background:var(--panel);padding:26px;overflow:hidden;transition:transform var(--motion-normal) var(--ease-premium),border-color var(--motion-normal),box-shadow var(--motion-normal)}
+.card{position:relative;border:1px solid var(--line);border-radius:20px;background:var(--panel);padding:26px;overflow:hidden;transition:all .2s ease}
 .card::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(260px circle at var(--mouse-x,50%) var(--mouse-y,50%),rgba(255,146,63,.16),transparent 70%);transition:opacity var(--motion-normal)}
 .card h3{margin:0 0 6px;font-size:20px}.card p{margin:0;color:var(--muted)}
 .tag{display:inline-block;margin-top:14px;font-size:13px;color:var(--copper2);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
 .big .card{min-height:170px}
 .price{display:flex;justify-content:space-between;align-items:center;margin-top:16px;color:var(--text);font-weight:600}
 .steps{counter-reset:s}.steps .card::after{counter-increment:s;content:counter(s);position:absolute;right:20px;top:8px;font-size:64px;font-weight:800;color:rgba(255,146,63,.12)}
-details{border-bottom:1px solid var(--line);padding:18px 0}summary{cursor:pointer;font-weight:600;font-size:18px}details p{color:var(--muted);margin:10px 0 0;max-width:46em}
+details{border-bottom:1px solid var(--line);padding:18px 0;transition:all .2s ease}summary{cursor:pointer;font-weight:600;font-size:18px;transition:all .2s ease}
+details:hover{border-bottom-color:rgba(255,146,63,.5)}summary:hover{color:var(--copper2)}
+.pbox select,.pbox textarea{transition:all .2s ease}.pbox select:hover,.pbox textarea:hover{border-color:var(--copper)}
+footer a{transition:all .2s ease}footer a:hover{color:var(--copper2)}
+.pmodes button:not([aria-pressed=true]):hover{color:var(--text);border-color:var(--copper)}details p{color:var(--muted);margin:10px 0 0;max-width:46em}
 footer{border-top:1px solid var(--line);padding:40px 0 60px;color:var(--muted);font-size:14px}
 footer .cols{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:16px}footer a{color:var(--text)}
 .reveal{opacity:1}.js .reveal{opacity:0;transform:translateY(16px);transition:opacity var(--motion-slow) var(--ease-premium),transform var(--motion-slow) var(--ease-premium)}
@@ -74,24 +80,37 @@ footer .cols{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:16px}footer a{co
  .btn.main:hover::after{content:"";position:absolute;top:0;bottom:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);animation:shine .8s var(--ease-premium) 1}
 }
 :focus-visible{outline:2px solid var(--copper2);outline-offset:3px}
-@media (max-width:900px){nav,.hide-m{display:none}.menu{display:inline-block}.grid{grid-template-columns:1fr}.hero .wrap{grid-template-columns:1fr}.hero-r{order:-1;max-height:220px;overflow:hidden}.hero-r::before{background:linear-gradient(0deg,#0b0b0e,rgba(11,11,14,0) 70%)}
+@media (max-width:900px){nav,.hide-m{display:none}.menu{display:inline-block}.grid{grid-template-columns:1fr}.hero .wrap{grid-template-columns:1fr}.hero-r{order:2;max-height:260px;overflow:hidden}.hero-r::before{background:linear-gradient(0deg,#0b0b0e,rgba(11,11,14,0) 70%)}
  header.open nav{display:flex;position:absolute;top:68px;left:0;right:0;flex-direction:column;background:var(--bg);padding:16px 24px;border-bottom:1px solid var(--line);gap:14px}}
 @media (min-width:901px) and (max-width:1100px){.grid{grid-template-columns:repeat(2,1fr)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}.js .reveal{opacity:1;transform:none}}
+dialog{border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);padding:28px 24px 22px;width:min(420px,92vw);text-align:center;animation:dlg .22s ease}dialog::backdrop{background:rgba(0,0,0,.6);animation:bd .22s ease}
+@keyframes dlg{from{opacity:0;transform:scale(.94)}}@keyframes bd{from{opacity:0}}
+dialog h2{margin:0 0 6px;font-size:22px}dialog .sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+#auth-x{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--text);font-size:15px;line-height:1;padding:0;cursor:pointer;transition:all .2s ease}#auth-x:hover{border-color:var(--copper);color:var(--copper2)}
+.abtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:46px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:#101013;color:var(--text);font:inherit;font-weight:600;position:relative;cursor:pointer;transition:all .2s ease}
+.abtn:hover{border-color:var(--copper);transform:translateY(-1px)}.abtn svg{width:22px;height:22px;flex:none}.abtn.tg{min-height:56px;font-size:17px;background:#229ED9;border:0;color:#fff}.abtn.tg:hover{filter:brightness(1.1)}.abtn.tg svg{width:28px;height:28px}
+.abtn[aria-disabled=true]{opacity:.55;cursor:not-allowed}.abtn .soon{font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(255,146,63,.18);color:var(--copper2);position:absolute;right:12px}
+.abtn .lbl{transition:opacity .2s ease}.abtn .lbl.sw{opacity:0}
+.or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px;margin:16px 0}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.astack{display:flex;flex-direction:column;gap:10px}.err{color:#ff8a80;min-height:1.4em;font-size:14px;margin-top:10px}
+#email-form{text-align:left;margin-top:12px}#email-form input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#0d0d0f;color:var(--text);font:inherit;margin:6px 0 10px}
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-gcoin" viewBox="0 0 24 24"><defs><linearGradient id="gc-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset=".55" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient><linearGradient id="gc-b" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FDE68A"/><stop offset=".5" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient></defs><circle cx="12" cy="12" r="11.2" fill="url(#gc-a)" stroke="#92400E" stroke-width=".6"/><circle cx="12" cy="12" r="9.6" fill="none" stroke="url(#gc-b)" stroke-width="1.1"/><circle cx="12" cy="12" r="8.3" fill="url(#gc-a)" stroke="#FDE68A" stroke-width=".4" stroke-opacity=".7"/><polygon points="12.00,6.60 13.41,10.06 17.14,10.33 14.28,12.74 15.17,16.37 12.00,14.40 8.83,16.37 9.72,12.74 6.86,10.33 10.59,10.06" fill="#FEF3C7" stroke="#B45309" stroke-width=".5" stroke-linejoin="round"/><polygon points="12,12 12.00,6.60 13.41,10.06" fill="#92400E" opacity=".28"/><polygon points="12,12 17.14,10.33 14.28,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 15.17,16.37 12.00,14.40" fill="#92400E" opacity=".28"/><polygon points="12,12 8.83,16.37 9.72,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 6.86,10.33 10.59,10.06" fill="#92400E" opacity=".28"/><path d="M5.2 8.6A8.3 8.3 0 0 1 12 3.7c-3.2.9-5.4 2.9-6.8 4.9Z" fill="#fff" opacity=".45"/><ellipse cx="8.2" cy="6.6" rx="2.6" ry="1.2" transform="rotate(-35 8.2 6.6)" fill="#fff" opacity=".35"/></symbol></svg>
 <header id="top"><div class="wrap bar">
- <a class="logo" href="/">GPT <b>Studio</b></a>
+ <a class="logo" href="/">GPT Studio</a>
  <nav id="nav" aria-label="Разделы"><a href="#features">Возможности</a><a href="#models">Нейросети</a><a href="#lab">Примеры работ</a><a href="#models">Тарифы</a><a href="#faq">FAQ</a></nav>
  <span class="sp"></span>
- <a class="btn hide-m" href="/app" id="login-link">Войти</a>
- <a class="btn main" href="/app">Начать создавать <span class="arr" aria-hidden="true">→</span></a>
+ <span class="bal hide-m" id="bal" title="Баланс"><svg class="coin" role="img" aria-label="кредиты"><use href="#i-gcoin"/></svg><span id="bal-n">—</span></span>
+ <button class="btn hide-m" type="button" id="login-link">Войти</button>
+ <a class="btn main" href="/app" id="cta-main">Начать создавать <span class="arr" aria-hidden="true">→</span></a>
  <button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Меню</button>
 </div></header>
 <main>
 <section class="hero"><div class="wrap">
+ <div class="hero-r"><img src="/hero.webp" alt="" width="760" height="520" fetchpriority="high"></div>
  <div class="hero-l">
  <h1 class="reveal">Все нейросети. <em>Одна платформа.</em></h1>
  <p class="reveal">Тексты, изображения, видео и редактор фото в одном кабинете. Единый баланс кредитов и понятная цена каждой операции.</p>
@@ -105,7 +124,6 @@ footer .cols{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:16px}footer a{co
   <button class="btn main" type="submit">Сгенерировать <span class="arr" aria-hidden="true">→</span></button>
  </form>
  </div>
- <div class="hero-r"><img src="/hero.webp" alt="" width="760" height="520" fetchpriority="high"></div>
 </div></section>
 
 <section id="features"><div class="wrap">
@@ -160,6 +178,24 @@ footer .cols{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:16px}footer a{co
 <footer><div class="wrap"><div class="cols">
  <a href="https://t.me/" rel="noopener">Поддержка</a></div>
  <p>GPT Studio. Юридические документы находятся в подготовке; реквизиты продавца будут добавлены владельцем сервиса.</p></div></footer>
+<dialog id="auth" aria-modal="true" aria-labelledby="auth-title">
+ <button id="auth-x" type="button" aria-label="Закрыть">✕</button>
+ <h2 id="auth-title">Вход в GPT Studio</h2>
+ <p class="sub">Выберите удобный способ входа, чтобы сохранить баланс и историю генераций</p>
+ <a class="abtn tg" id="tg-btn" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#fff"/><path fill="#229ED9" d="M5.4 11.9l11.5-4.4c.5-.2 1 .1.8.9l-2 9.2c-.1.7-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2-.1-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.1-.9z"/></svg><span class="lbl" id="tg-label">Войти через Telegram</span></a>
+ <div class="or">или</div>
+ <div class="astack" id="auth-methods">
+  <a class="abtn" id="ya-btn" href="#" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#FC3F1D"/><path fill="#fff" d="M13.6 18.5h2.2V5.5h-3.2c-3 0-4.5 1.5-4.5 3.8 0 1.8.9 2.9 2.5 4l-2.8 5.2h2.4l2.9-5.6-1-.6c-1.2-.8-1.8-1.5-1.8-2.9 0-1.2.8-2 2.3-2h1z"/></svg><span>Яндекс ID</span><span class="soon">Скоро</span></a>
+  <button class="abtn" id="em-btn" type="button" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#ffb87f" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><span>Войти по Email</span><span class="soon">Скоро</span></button>
+ </div>
+ <form id="email-form" hidden>
+  <label>E-mail<input id="email" type="email" autocomplete="email" required></label>
+  <label id="code-label" hidden>Код из письма<input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+  <div class="err" id="auth-err" role="alert"></div>
+  <button class="btn main" id="email-go" type="submit">Получить код</button>
+ </form>
+ <div class="err" id="auth-msg" role="status"></div>
+</dialog>
 <script>
 document.documentElement.classList.add('js');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -181,14 +217,51 @@ fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{
 }).catch(()=>{document.getElementById('model-grid').textContent='';document.getElementById('model-note').hidden=false});
 // hero prompt box: remembers mode/model/text in sessionStorage and continues in /app
 (()=>{let items=[],mode='text';const sel=document.getElementById('pmodel'),ta=document.getElementById('pprompt'),chips=document.getElementById('pchips');
- const EX={text:['Объясни блокчейн простыми словами','Напиши пост для блога про кофе'],image:['Золотой дракон над ночным городом','Уютная кофейня в стиле акварели'],video:['Волны разбиваются о скалы на закате','Робот идёт по неоновой улице'],edit:['Замени фон на студийный','Улучши качество фото']};
+ const EX={text:['Объясни блокчейн простыми словами','Напиши пост для блога про кофе','Составь план поездки в Токио на 5 дней','Перепиши письмо клиенту вежливее'],image:['Золотой дракон над ночным городом','Уютная кофейня в стиле акварели','Космонавт на коне в стиле ретро-постера','Минималистичный логотип лисы'],video:['Волны разбиваются о скалы на закате','Робот идёт по неоновой улице','Дрон летит над осенним лесом','Капля молока падает в чашку кофе'],edit:['Замени фон на студийный','Улучши качество фото','Удали фон и оставь объект','Сделай фото в стиле киноплёнки']};
  function fill(){sel.textContent='';items.filter(i=>i.kind===mode&&!i.unavailable&&!i.soon).forEach(i=>sel.append(new Option(i.name+' — '+(i.from?'от ':'')+'🪙 '+i.price,i.key)));
   chips.textContent='';EX[mode].forEach(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>{ta.value=t;ta.focus()};chips.append(b)})}
  document.querySelectorAll('#pmodes button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('#pmodes button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));fill()});
  fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{items=d.items||[];fill()}).catch(fill);fill();
  document.getElementById('pbox').onsubmit=e=>{e.preventDefault();try{sessionStorage.setItem('gs.hero',JSON.stringify({mode,model:sel.value,prompt:ta.value.slice(0,1000)}))}catch(x){}
   location.href='/app?from=hero#'+({text:'chat',image:'images',video:'video',edit:'editor'}[mode])}})();
-fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.json()).then(d=>{if(d.user){const l=document.getElementById('login-link');l.textContent='Кабинет'}}).catch(()=>{});
+// ---- login modal (same endpoints as /app)
+(()=>{const $=id=>document.getElementById(id);let csrf='',methods={},tgTimer=0,opener=null,codeSent=false;
+ async function api(path,o={}){const h={};if(o.method==='POST'){h['Content-Type']='application/json';if(csrf)h['X-CSRF-Token']=csrf}
+  const r=await fetch(path,{credentials:'same-origin',...o,headers:h});let d={};try{d=await r.json()}catch(e){}return {status:r.status,...d}}
+ function setLabel(t){const l=$('tg-label');if(l.textContent===t)return;l.classList.add('sw');setTimeout(()=>{l.textContent=t;l.classList.remove('sw')},200)}
+ function stopTg(){clearInterval(tgTimer);tgTimer=0}
+ function setSoon(b,on){b.setAttribute('aria-disabled',on?'true':'false');const t=b.querySelector('.soon');if(t)t.hidden=!on}
+ function showUser(u){const b=$('bal');b.classList.toggle('on',!!u);if(u)$('bal-n').textContent=String(u.balance);
+  const l=$('login-link');l.hidden=!!u;const c=$('cta-main');c.firstChild.textContent=u?'В кабинет ':'Начать создавать ';}
+ async function refresh(){const d=await api('/api/auth/me');csrf=d.csrf||'';showUser(d.user||null);return d.user||null}
+ async function tgStart(){stopTg();const msg=$('auth-msg'),d=await api('/api/auth/telegram/start',{method:'POST',body:'{}'});
+  if(!d.ok){msg.textContent=d.error||'Ошибка';return}
+  $('tg-btn').href=d.link;const until=Date.now()+600000;
+  tgTimer=setInterval(async()=>{if(!$('tg-btn').classList.contains('wait'))return;
+   if(Date.now()>until){stopTg();setLabel('Войти через Telegram');$('tg-btn').classList.remove('wait');$('tg-btn').href='#';msg.textContent='Код устарел. Начните заново.';return}
+   const r=await api('/api/auth/telegram/verify',{method:'POST',body:'{}'});
+   if(r.status===409){stopTg();msg.textContent=r.error;return}
+   if(r.ok&&!r.pending){stopTg();msg.textContent='Готово.';await done()}else if(!r.ok){stopTg();msg.textContent=r.error||'Ошибка'}},2500)}
+ async function done(){$('auth').close();await refresh()}
+ async function openAuth(){opener=document.activeElement;const d=await api('/api/auth/methods');const m=methods=d.methods||{};
+  const tg=$('tg-btn');tg.href='#';tg.classList.remove('wait');$('tg-label').textContent='Войти через Telegram';tg.hidden=!m.telegram;document.querySelector('#auth .or').hidden=!m.telegram;
+  setSoon($('ya-btn'),!m.yandex);$('ya-btn').href=m.yandex?'/api/auth/yandex/start':'#';setSoon($('em-btn'),!m.email);$('email-form').hidden=true;
+  $('auth-msg').textContent=(m.email||m.yandex||m.telegram)?'':'Вход на сайте временно недоступен. Попробуйте позже.';
+  $('auth').showModal();if(m.telegram)tgStart()}
+ $('login-link').onclick=openAuth;
+ $('tg-btn').onclick=e=>{const b=$('tg-btn');if(b.getAttribute('href')==='#'){e.preventDefault();if(methods.telegram)tgStart();return}
+  b.classList.add('wait');setLabel('⏳ Ожидаем подтверждение в Telegram...')};
+ $('ya-btn').onclick=e=>{if($('ya-btn').getAttribute('aria-disabled')==='true')e.preventDefault()};
+ $('em-btn').onclick=()=>{if($('em-btn').getAttribute('aria-disabled')==='true')return;$('email-form').hidden=false;$('email').focus()};
+ $('auth-x').onclick=()=>$('auth').close();
+ $('auth').addEventListener('click',e=>{if(e.target===$('auth'))$('auth').close()});
+ $('auth').addEventListener('close',()=>{stopTg();if(opener&&opener.focus)opener.focus()});
+ $('email-form').onsubmit=async e=>{e.preventDefault();const err=$('auth-err');err.textContent='';const email=$('email').value.trim();
+  if(!codeSent){const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email})});if(d.ok){codeSent=true;$('code-label').hidden=false;$('code').focus();$('email-go').textContent='Войти';err.textContent=d.message||''}else err.textContent=d.error||'Ошибка'}
+  else{const d=await api('/api/auth/email/verify-code',{method:'POST',body:JSON.stringify({email,code:$('code').value.trim()})});
+   if(d.ok){codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';await done()}else err.textContent=d.error||'Ошибка'}};
+ refresh().catch(()=>{});
+})();
 </script>
 </body>
 </html>
