@@ -65,19 +65,29 @@ main,footer{position:relative;z-index:1}
 .hero h1{font-size:clamp(36px,5.2vw,64px);line-height:1.06;margin:0 0 18px;letter-spacing:-.02em}
 .hero h1 span{display:block}.hero h1 em{display:block;font-style:normal;background:linear-gradient(180deg,#FBBF24 0%,#EA580C 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
 .hero p{color:var(--muted);font-size:clamp(16px,1.4vw,19px);max-width:36em;margin:0 auto 30px}
-.pbox{text-align:left;border:1px solid rgba(255,146,63,.35);background:linear-gradient(160deg,#1a140d,#100d09);border-radius:20px;padding:16px;box-shadow:0 18px 40px rgba(0,0,0,.4)}
-.sortbar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.sortbar button{font:inherit;font-size:13px;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:999px;padding:5px 11px;cursor:pointer;transition:all .2s ease}
-.sortbar button[aria-pressed=true]{color:#1a0f05;background:linear-gradient(135deg,var(--copper),var(--copper2));border-color:transparent;font-weight:600}.sortbar button:not([aria-pressed=true]):hover{color:var(--text);border-color:var(--copper)}
+.pbox{text-align:center;margin-top:8px}
+.pq{font-size:clamp(24px,3.4vw,36px);margin:0 0 20px;letter-spacing:-.01em}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .mbs{display:inline-flex;gap:5px;flex-wrap:wrap}.mb{font-size:10px;font-weight:700;letter-spacing:.03em;border-radius:6px;padding:2px 6px;line-height:1.3;white-space:nowrap}.mb.new{color:#1a0f05;background:#FBBF24}.mb.rec{color:var(--copper2);border:1px solid rgba(255,146,63,.4);background:rgba(255,146,63,.08)}
-.pmodes{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-.pmodes button{font:inherit;font-size:14px;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;transition:all .2s ease}
+.pmodes{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:22px}
+.pmodes button{display:inline-flex;align-items:center;gap:8px;font:inherit;font-size:15px;font-weight:500;color:var(--text);background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:999px;padding:11px 20px;cursor:pointer;transition:all .2s ease}
+.pmodes button:hover{border-color:var(--copper)}
 .pmodes button[aria-pressed=true]{color:#1a0f05;background:linear-gradient(135deg,var(--copper),var(--copper2));border-color:transparent;font-weight:600}
-.tbox{margin-top:10px;background:#0b0907;border:1px solid #3a2c1c;border-radius:12px;transition:border-color .2s ease}.tbox:hover,.tbox:focus-within{border-color:var(--copper)}.tbox textarea{border:0!important;background:transparent!important;margin-top:0!important;border-radius:12px 12px 0 0}.tbox textarea:focus{outline:none}.tbox .chips{margin:0;padding:2px 10px 10px;justify-content:flex-start}
-.pbox select,.pbox textarea{width:100%;font:inherit;color:var(--text);background:#0b0907;border:1px solid #3a2c1c;border-radius:12px;padding:10px 12px}
-.pbox textarea{min-height:92px;resize:vertical;margin-top:10px}
-.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;justify-content:center}.chips button{font:inherit;font-size:13px;color:var(--copper2);background:rgba(255,146,63,.08);border:1px solid rgba(255,146,63,.25);border-radius:999px;padding:5px 11px;cursor:pointer;text-align:left;transition:all .2s ease}
-.chips button:hover,.chips button:focus-visible{border-color:#F59E0B;color:#fff;transform:translateX(2px)}
-.pbox .btn.main{width:100%;justify-content:center}
+.pbar{display:flex;align-items:center;gap:10px;background:#0f0d0b;border:1px solid var(--line);border-radius:999px;padding:8px 8px 8px 22px;text-align:left;transition:border-color .2s ease,box-shadow .2s ease}
+.pbar:focus-within{border-color:var(--copper);box-shadow:0 0 0 4px rgba(245,158,11,.12),0 0 32px rgba(245,158,11,.14)}
+.pmsel{flex:0 1 190px;min-width:0}.pmsel select{width:100%;font:inherit;font-size:13px;color:var(--muted);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:999px;padding:8px 10px;text-overflow:ellipsis}
+.pfield{position:relative;flex:1;min-width:0}
+.pfield textarea{display:block;width:100%;font:inherit;font-size:17px;line-height:24px;height:24px;max-height:120px;color:var(--text);background:transparent;border:0;outline:0;resize:none;padding:0;margin:0;overflow:hidden}
+.pph{position:absolute;left:0;top:0;right:0;line-height:24px;font-size:17px;color:var(--muted);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.pph[hidden]{display:none}.pcur{display:inline-block;width:2px;height:1.1em;margin-left:2px;vertical-align:text-bottom;background:var(--copper2);animation:pblink 1s steps(1) infinite}
+@keyframes pblink{50%{opacity:0}}
+.psend{flex:0 0 44px;width:44px;height:44px;border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;color:#1a0f05;background:linear-gradient(135deg,var(--copper),#EA580C);transition:transform .2s ease,filter .2s ease}
+.psend:hover,.psend:focus-visible{transform:scale(1.07);filter:brightness(1.1)}
+.pbox .thint{margin-top:10px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 0;justify-content:center}.chips button{font:inherit;font-size:13px;color:var(--muted);background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer;text-align:left;transition:all .2s ease}
+.chips button:hover,.chips button:focus-visible{border-color:#F59E0B;color:#fff}
+@media (max-width:640px){.pbar{flex-wrap:wrap;border-radius:28px;padding:10px 10px 10px 16px}.pmsel{order:3;flex:1 1 100%}.pfield{flex:1 1 0}.pmodes button{padding:9px 14px;font-size:14px}}
+@media (prefers-reduced-motion:reduce){.pcur{animation:none}}
 .cta{display:flex;gap:14px;flex-wrap:wrap}
 section{padding:clamp(56px,7vw,100px) 0}
 h2{font-size:clamp(28px,3.4vw,46px);margin:0 0 12px;letter-spacing:-.01em}
@@ -170,14 +180,15 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
  <h1 class="reveal"><span>Все нейросети.</span><em>Одна платформа.</em></h1>
  <p class="reveal">Тексты, изображения, видео и редактор фото в одном кабинете. Единый баланс кредитов и понятная цена каждой операции.</p>
  <form class="pbox reveal" id="pbox" aria-label="Быстрый запрос">
+  <h2 class="pq">Что вы хотите создать?</h2>
   <div class="pmodes" id="pmodes" role="group" aria-label="Режим">
-   <button type="button" data-m="text" aria-pressed="true">💬 Текст</button><button type="button" data-m="image" aria-pressed="false">🎨 Фото</button><button type="button" data-m="video" aria-pressed="false">🎬 Видео</button><button type="button" data-m="edit" aria-pressed="false">🪄 Редактор фото</button>
+   <button type="button" data-m="text" aria-pressed="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Текст</button><button type="button" data-m="image" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg>Картинка</button><button type="button" data-m="video" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2.5"/><path d="M16 10l6-3v10l-6-3"/></svg>Видео</button><button type="button" data-m="edit" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8L19 13M17.8 6.2L19 5M3 21l9-9M12.2 6.2L11 5"/></svg>Редактор фото</button>
   </div>
-  <select id="pmodel" aria-label="Модель"></select>
+  <div class="pbar"><label class="pmsel"><span class="sr">Модель</span><select id="pmodel" aria-label="Модель"></select></label>
+   <div class="pfield"><span class="pph" id="pph" aria-hidden="true"><span id="pphx"></span><i class="pcur"></i></span><textarea id="pprompt" rows="1" maxlength="1000" aria-label="Запрос"></textarea></div>
+   <button class="psend" type="submit" aria-label="Сгенерировать"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
   <div class="thint" id="phint" hidden></div>
-  <div class="tbox"><textarea id="pprompt" maxlength="1000" aria-label="Запрос" placeholder="Опишите, что создать"></textarea>
-  <div class="chips" id="pchips"></div></div>
-  <button class="btn main" type="submit">Сгенерировать <span class="arr" aria-hidden="true">→</span></button>
+  <div class="chips" id="pchips"></div>
  </form>
 </div></section>
 
@@ -343,11 +354,29 @@ fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{a
 // hero prompt box: remembers mode/model/text in sessionStorage and continues in /app
 (()=>{let items=[],mode='text';const sel=document.getElementById('pmodel'),ta=document.getElementById('pprompt'),chips=document.getElementById('pchips');
  const EX=EXAMPLES;
+ const ph=document.getElementById('pph'),phx=document.getElementById('pphx'),rm=matchMedia('(prefers-reduced-motion: reduce)');let tm=0,pi=0;
+ function grow(){ta.style.height='24px';ta.style.height=Math.min(ta.scrollHeight,120)+'px';ta.style.overflow=ta.scrollHeight>120?'auto':'hidden'}
+ function idle(){return !ta.value&&document.activeElement!==ta&&!document.hidden}
+ function stop(){clearTimeout(tm);tm=0}
+ function restart(){stop();pi=0;phx.textContent='';ph.hidden=!!ta.value;if(!ta.value)run()}
+ function run(){stop();const L=EX[mode];if(!L||!L.length)return;const t=L[pi%L.length];
+  if(rm.matches){phx.textContent=t;ph.hidden=!!ta.value;tm=setTimeout(()=>{if(idle()){pi++;run()}},3500);return}
+  let n=0,dir=1;(function step(){if(!idle()){tm=0;return}
+   n+=dir;phx.textContent=t.slice(0,n);
+   if(dir>0&&n>=t.length){dir=-1;tm=setTimeout(step,2250);return}
+   if(dir<0&&n<=0){pi++;tm=setTimeout(run,350);return}
+   tm=setTimeout(step,dir>0?55:22)})()}
+ function resume(){if(idle()&&!tm){ph.hidden=false;run()}}
+ ta.addEventListener('focus',()=>{stop();ph.hidden=true});
+ ta.addEventListener('blur',()=>{if(!ta.value){ph.hidden=false;resume()}});
+ ta.addEventListener('input',()=>{grow();ph.hidden=!!ta.value;if(ta.value)stop()});
+ ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();document.getElementById('pbox').requestSubmit()}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else resume()});
  const TH={edit_speed:'⚡ Скорость — быстрая правка и замена фона (~5–8 сек, Nano Banana Lite).',edit_quality:'💎 Качество — максимальная детализация, сохранение черт лица и сложная ретушь (GPT Image / Nano Banana Pro).'};
  function hint(){const h=document.getElementById('phint');h.textContent=mode==='edit'?(TH[sel.value]||''):'';h.hidden=!h.textContent}
  sel.addEventListener('change',hint);
  function fill(){const keep=sel.value;sel.textContent='';sortItems(items.filter(i=>i.kind===mode&&!i.unavailable&&!i.soon),sortMode()).forEach(i=>sel.append(new Option(i.name+' — '+(i.from?'от ':'')+i.price+' 🪙'+badgeTag(i),i.key)));if(keep&&[...sel.options].some(o=>o.value===keep))sel.value=keep;
-  hint();chips.textContent='';EX[mode].forEach(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>{ta.value=t;ta.focus()};chips.append(b)})}
+  hint();chips.textContent='';EX[mode].forEach(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>{ta.value=t;grow();ph.hidden=true;ta.focus()};chips.append(b)});restart()}
  document.querySelectorAll('#pmodes button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('#pmodes button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));fill()});
  fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{items=d.items||[];fill()}).catch(fill);fill();
  window.addEventListener('gs-sort',fill);
