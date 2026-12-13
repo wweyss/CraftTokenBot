@@ -159,6 +159,31 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 .ny-snow-btn[aria-pressed=false]{color:#6b7280;opacity:.7}
 #ny-snow-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999}
 /* === NEW YEAR THEME END === */
+/* hero levitating backdrop + trends showcase */
+.hbg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;-webkit-mask-image:radial-gradient(ellipse 46% 62% at 50% 50%,transparent 55%,#000 100%);mask-image:radial-gradient(ellipse 46% 62% at 50% 50%,transparent 55%,#000 100%)}
+.hbg .fc{position:absolute;width:150px;height:200px;border-radius:18px;opacity:.27;filter:blur(1.5px);overflow:hidden;will-change:transform;animation:flo var(--d,16s) ease-in-out var(--dl,0s) infinite alternate}
+.hbg.paused .fc{animation-play-state:paused}
+@keyframes flo{from{transform:translate3d(0,0,0) rotate(var(--r,0deg))}to{transform:translate3d(var(--dx,10px),var(--dy,-22px),0) rotate(calc(var(--r,0deg) + 2deg))}}
+.tp{position:relative;width:100%;height:100%;display:flex;flex-direction:column;justify-content:flex-end;padding:14px;color:#fff;text-align:left;background:var(--g);overflow:hidden}
+.tp video,.tp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tp .tt{position:relative;font-weight:800;line-height:1.05;letter-spacing:-.01em;font-size:var(--fs,22px);text-shadow:0 2px 14px rgba(0,0,0,.35)}
+.tp .tm{position:relative;font-size:11px;opacity:.85;margin-bottom:6px}
+.tp::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 25% 15%,rgba(255,255,255,.28),transparent 55%)}
+#trends .trow{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:26px 0 18px}
+#trends .trow.top{perspective:900px}
+#trends .trow.top .tc{aspect-ratio:16/10;transform:perspective(900px) rotateX(14deg) rotateY(var(--ry,0deg));transform-origin:50% 100%}
+#trends .trow.top .tc:hover,#trends .trow.top .tc:focus-visible{transform:perspective(900px) rotateX(4deg) translate3d(0,-6px,0)}
+#trends .trow.main .tc{aspect-ratio:3/4}
+.tc{position:relative;display:block;padding:0;border:1px solid var(--line);border-radius:20px;overflow:hidden;cursor:pointer;background:#111;color:inherit;font:inherit;text-align:left;transition:transform .35s var(--ease-premium,ease),box-shadow .25s ease,border-color .2s ease}
+.tc:hover,.tc:focus-visible{border-color:rgba(245,158,11,.55);box-shadow:0 18px 40px rgba(0,0,0,.45)}
+.tc .tp{--fs:clamp(20px,2.2vw,30px)}
+.tc .tov{position:absolute;left:0;right:0;bottom:0;padding:12px 14px;background:linear-gradient(0deg,rgba(0,0,0,.82),transparent);font-size:12px;color:#e4e4e7;transform:translate3d(0,100%,0);transition:transform .25s ease}
+.tc:hover .tov,.tc:focus-visible .tov{transform:none}
+.tc .tov b{display:block;color:#FBBF24;margin-top:6px}
+.tmb{position:absolute;top:12px;left:12px;z-index:1;padding:3px 10px;border-radius:999px;font-size:11px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.2);color:#fff;backdrop-filter:blur(4px)}
+@media(max-width:900px){#trends .trow{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:700px){.hbg .fc{animation:none;opacity:.18}.hbg .fc:nth-child(n+5){display:none}#trends .trow.top .tc{transform:none}}
+@media(prefers-reduced-motion:reduce){.hbg .fc{animation:none}#trends .trow.top .tc,.tc .tov{transition:none}}
 </style>
 </head>
 <body>
@@ -177,7 +202,7 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
  <button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Меню</button>
 </div></header>
 <main>
-<section class="hero"><div class="wrap">
+<section class="hero"><div class="hbg" id="hbg" aria-hidden="true"></div><div class="wrap">
   <div class="badge reveal">✨ Все топовые нейросети в едином окне</div>
  <h1 class="reveal"><span>Все нейросети.</span><em>Одна платформа.</em></h1>
  <p class="reveal">Тексты, изображения, видео и редактор фото в одном кабинете. Единый баланс кредитов и понятная цена каждой операции.</p>
@@ -190,6 +215,20 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
    <div class="pfield"><span class="pph" id="pph" aria-hidden="true"><span id="pphx"></span><i class="pcur"></i></span><textarea id="pprompt" rows="1" maxlength="1000" aria-label="Запрос"></textarea></div>
    <button class="psend" type="submit" aria-label="Сгенерировать"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
  </form>
+ <div class="mtiles" id="mtiles">
+  <button type="button" class="mtile" data-model="astra" data-mode="text" data-icon="astra"><span class="mi"></span><span class="mt"><b><span class="nm">GPT Astra 6.3</span><span class="mbi rec" title="Выбор GPT Studio" role="img" data-crown></span></b><small>Флагман для сложных задач и рассуждений</small></span></button>
+  <button type="button" class="mtile" data-model="banana3" data-mode="image" data-icon="banana"><span class="mi"></span><span class="mt"><b><span class="nm">Nano Banana 3</span><span class="mbi rec" title="Выбор GPT Studio" role="img" data-crown></span><span class="mbi new">NEW</span></b><small>Фотореализм и ретушь изображений</small></span></button>
+  <button type="button" class="mtile" data-model="primary" data-mode="text" data-icon="deepseek"><span class="mi"></span><span class="mt"><b><span class="nm">DeepSeek V4</span></b><small>Быстрый код, логика и диалоги</small></span></button>
+  <button type="button" class="mtile" data-model="claude" data-mode="text" data-icon="anthropic"><span class="mi"></span><span class="mt"><b><span class="nm">Claude Sonnet 4.6</span></b><small>Сильный русский язык, тексты и редактура</small></span></button>
+  <button type="button" class="mtile" data-model="veo" data-mode="video" data-icon="google"><span class="mi"></span><span class="mt"><b><span class="nm">Veo 3.1 Lite</span><span class="mbi new" title="Новинка">NEW</span></b><small>Кинематографичные видео со звуком</small></span></button>
+  <button type="button" class="mtile" id="mtile-all"><span class="mi" data-icon="all"></span><span class="mt"><b><span class="nm">Выбрать нейросеть →</span></b><small>Полный список моделей с фильтрами</small></span></button>
+</div>
+</div></section>
+
+<section id="trends"><div class="wrap">
+ <h2 class="reveal">Тренды и примеры работ</h2><p class="lead reveal">Нажмите на карточку — промпт и модель подставятся в студию. Результат зависит от модели и запроса.</p>
+ <div class="trow top" id="trends-top"></div>
+ <div class="trow main" id="trends-main"></div>
 </div></section>
 
 <section id="features"><div class="wrap">
@@ -383,6 +422,49 @@ fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{a
   const go='/app?from=hero#'+({text:'chat',image:'images',video:'video',edit:'editor'}[mode]);
   if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(go);return}
   location.href=go}})();
+// ---- showcase: floating hero backdrop + trends. Swap `media` for real files later, e.g. {webp:'/static/trends/restore.webp',mp4:'/static/trends/restore.mp4'}
+const HERO_AND_TRENDS_SHOWCASE=[
+ {id:'restore',row:'main',title:'Реставрация фото',model:'banana3',mode:'image',label:'Nano Banana 3',g:'linear-gradient(145deg,#78350f,#d97706 55%,#fde68a)',prompt:'Восстанови старое чёрно-белое фото: убери царапины и пятна, аккуратно раскрась в естественные цвета, сохрани лица без изменений',media:null,float:true},
+ {id:'poster',row:'main',title:'Плакат «Лето в городе»',model:'banana3',mode:'image',label:'Nano Banana 3',g:'linear-gradient(160deg,#be123c,#f97316 60%,#fbbf24)',prompt:'Афиша фестиваля «Лето в городе»: крупная русская типографика, яркие градиенты, геометрические фигуры, вертикальный формат',media:null,float:true},
+ {id:'interior',row:'main',title:'Интерьер',model:'banana3',mode:'image',label:'Nano Banana 3',g:'linear-gradient(150deg,#134e4a,#0f766e 50%,#d6d3d1)',prompt:'Светлая гостиная в скандинавском стиле, дубовый пол, большие окна, мягкий утренний свет, фотореализм',media:null,float:true},
+ {id:'product',row:'main',title:'Предметная съёмка',model:'banana3',mode:'image',label:'Nano Banana 3',g:'linear-gradient(150deg,#1e1b4b,#4338ca 55%,#a5b4fc)',prompt:'Флакон парфюма на тёмном стеклянном постаменте, студийный свет, отражения, рекламная съёмка',media:null,float:true},
+ {id:'cinema',row:'top',title:'Кинокадр',model:'veo',mode:'video',label:'Veo 3.1 Lite',g:'linear-gradient(120deg,#0c0a09,#7c2d12 60%,#f59e0b)',prompt:'Медленный пролёт камеры над ночным городом после дождя, неоновые отражения, кинематографичный свет',media:null,float:true},
+ {id:'logo',row:'top',title:'Логотип',model:'banana3',mode:'image',label:'Nano Banana 3',g:'linear-gradient(120deg,#312e81,#7c3aed 55%,#f0abfc)',prompt:'Минималистичный логотип кофейни с тёплым медным градиентом, векторный стиль, белый фон',media:null,float:true},
+ {id:'copy',row:'top',title:'Текст для сайта',model:'claude',mode:'text',label:'Claude Sonnet 4.6',g:'linear-gradient(120deg,#0f172a,#1d4ed8 60%,#67e8f9)',prompt:'Напиши продающий текст для главной страницы сервиса доставки здоровой еды: заголовок, 3 преимущества, призыв к действию',media:null,float:true},
+ {id:'anim',row:'top',title:'Оживить сцену',model:'veo',mode:'video',label:'Veo 3.1 Lite',g:'linear-gradient(120deg,#052e16,#16a34a 55%,#bef264)',prompt:'Лес на рассвете: туман между деревьями, лучи света, лёгкий ветер в листве, плавное движение камеры',media:null,float:true}
+];
+(()=>{const SEC={text:'chat',image:'images',video:'video'},rm=matchMedia('(prefers-reduced-motion: reduce)');
+ function poster(t){const d=document.createElement('div');d.className='tp';d.style.setProperty('--g',t.g);
+  if(t.media&&t.media.webp){const im=document.createElement('img');im.loading='lazy';im.alt='';im.src=t.media.webp;d.append(im)}
+  if(t.media&&t.media.mp4){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.dataset.src=t.media.mp4;d.append(v)}
+  const m=document.createElement('div');m.className='tm';m.textContent=t.label;const h=document.createElement('div');h.className='tt';h.textContent=t.title;d.append(m,h);return d}
+ function go(t){try{sessionStorage.setItem('gs.hero',JSON.stringify({mode:t.mode,model:t.model,prompt:t.prompt}))}catch(x){}
+  const to='/app?from=hero#'+SEC[t.mode];if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(to);return}location.href=to}
+ HERO_AND_TRENDS_SHOWCASE.forEach((t,i)=>{
+  const b=document.createElement('button');b.type='button';b.className='tc reveal';b.setAttribute('aria-label','Повторить промпт: '+t.title);
+  if(t.row==='top')b.style.setProperty('--ry',((i%4)-1.5)*5+'deg');
+  const bd=document.createElement('span');bd.className='tmb';bd.textContent=t.label;
+  const ov=document.createElement('div');ov.className='tov';ov.textContent=t.prompt;const cta=document.createElement('b');cta.textContent='Повторить промпт →';ov.append(cta);
+  b.append(poster(t),bd,ov);b.onclick=()=>go(t);document.getElementById(t.row==='top'?'trends-top':'trends-main').append(b)});
+ // levitating backdrop: GPU transforms only, paused when tab hidden, static on reduced motion
+ const bg=document.getElementById('hbg');if(!bg)return;
+ const POS=[[2,8,-6],[10,58,5],[84,6,6],[88,54,-5],[20,30,3],[74,32,-3],[-2,80,4],[92,82,-4]];
+ HERO_AND_TRENDS_SHOWCASE.filter(t=>t.float).slice(0,POS.length).forEach((t,i)=>{const f=document.createElement('div');f.className='fc';
+  const p=POS[i];f.style.cssText='left:'+p[0]+'%;top:'+p[1]+'%;--r:'+p[2]+'deg;--d:'+(14+i*1.7)+'s;--dl:-'+(i*2)+'s;--dx:'+((i%2?-1:1)*(8+i))+'px;--dy:'+(-16-i*2)+'px';
+  f.append(poster(t));bg.append(f)});
+ if(rm.matches)bg.classList.add('paused');
+ document.addEventListener('visibilitychange',()=>bg.classList.toggle('paused',document.hidden||rm.matches));
+ // lazy-load optional looping clips after first paint (desktop only)
+ if(!matchMedia('(max-width:700px)').matches&&!rm.matches)setTimeout(()=>bg.querySelectorAll('video[data-src]').forEach(v=>{v.src=v.dataset.src;v.play().catch(()=>{})}),1500)})();
+// hero model tiles: same hand-off as the prompt box, with the chosen model
+(()=>{const MODE={text:'text',image:'image',video:'video'},SEC={text:'chat',image:'images',video:'video'};
+ document.querySelectorAll('#mtiles [data-crown]').forEach(e=>e.innerHTML=CROWN);
+ document.querySelectorAll('#mtiles .mtile[data-icon]').forEach(b=>{b.querySelector('.mi').innerHTML=PROVIDER_ICONS[b.dataset.icon]||PROVIDER_ICONS.default});
+ document.querySelector('#mtile-all .mi').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';
+ document.querySelectorAll('#mtiles .mtile[data-model]').forEach(b=>b.onclick=()=>{const mode=MODE[b.dataset.mode];
+  try{sessionStorage.setItem('gs.hero',JSON.stringify({mode,model:b.dataset.model,prompt:''}))}catch(x){}
+  const go='/app?from=hero#'+SEC[mode];if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(go);return}location.href=go});
+ document.getElementById('mtile-all').onclick=()=>{const t=document.getElementById('models');t.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})}})();
 // ---- login modal (same endpoints as /app)
 (()=>{const $=id=>document.getElementById(id);let csrf='',methods={},tgTimer=0,opener=null,codeSent=false,goTo='/app';
  window.gsAuth={user:null,open(t){goTo=t||'/app';return openAuth()}};
