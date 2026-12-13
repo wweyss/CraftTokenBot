@@ -273,7 +273,7 @@ MAX_FORM_IMAGES = 2
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt")
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
                 "edit_preset": 20, "prompt": 3000, "request_id": 40}
-STATIC_FILES = {"/hero.webp": "hero.webp"}
+STATIC_FILES = {"/hero.webp": "hero.webp"}  # explicit allowlist: nothing else is ever served from disk
 log = logging.getLogger(__name__)
 
 
@@ -365,7 +365,7 @@ def validate_form(fields, images):
     return out
 
 
-def build_web_app(bot_token, submit, *, root=None, catalog=None):
+def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None):
     """aiohttp application: static page + POST /api/miniapp/generate.
 
     `submit(uid, form)` (supplied by main.py) validates prices/balance, starts the background job and returns
@@ -377,13 +377,29 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None):
     root = root or os.path.dirname(os.path.abspath(__file__))
     headers = {"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
 
-    async def index(request):
+    def page(name, extra=None):
         try:
-            with open(os.path.join(root, "index.html"), "rb") as handle:
+            with open(os.path.join(root, name), "rb") as handle:
                 body = handle.read()
         except OSError:
             return web.Response(status=503, text="Service unavailable", headers=headers)
-        return web.Response(body=body, content_type="text/html", charset="utf-8", headers=headers)
+        return web.Response(body=body, content_type="text/html", charset="utf-8", headers={**headers, **(extra or {})})
+
+    web_on = bool(platform and platform.config.enabled)
+    own_csp = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                                          "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}
+
+    async def index(request):
+        # Telegram launches carry ?data/sig/tok (or a fragment the landing page redirects on): they always get the Mini App.
+        if web_on and request.path != "/index.html" and not any(k in request.query for k in ("data", "sig", "tok")):
+            return page("landing.html", own_csp)
+        return page("index.html")
+
+    async def miniapp(request):
+        return page("index.html")
+
+    async def workspace(request):
+        return page("app.html", own_csp)
 
     async def static_file(request):
         name = STATIC_FILES.get(request.path)
@@ -440,6 +456,10 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None):
     app = web.Application(client_max_size=MAX_UPLOAD)
     app.router.add_get("/", index)
     app.router.add_get("/index.html", index)
+    app.router.add_get("/miniapp", miniapp)
+    if web_on:
+        app.router.add_get("/app", workspace)
+        platform.install(app)
     app.router.add_get("/healthz", health)
     for path in STATIC_FILES:
         app.router.add_get(path, static_file)

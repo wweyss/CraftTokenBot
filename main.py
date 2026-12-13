@@ -23,6 +23,8 @@ import request_store
 from ai_provider import (AIConfig, AIError, VideoUnsupported, edit_image, generate_image, generate_video,
                          generate_with_usage)
 from cbr_rate import get_usd_rub
+from web_auth import WebConfig
+from web_platform import WebPlatform
 from mini_app import build_profile_url, build_web_app, credits_full, credits_text, start_web_server, parse_payload, safe_webapp_url, verify_webapp_sender
 from payments import PACKAGES, invoice_kwargs, payment_valid, stars_label
 from pricing import NET_RUB_PER_CREDIT, SPREAD, api_cost, bonus_risk_usd, text_price
@@ -1515,7 +1517,7 @@ async def main():
             monitor = start_balance_monitor(bot)
             web_runner = None
             try:
-                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog), os.getenv("WEB_HOST", "0.0.0.0"),
+                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, platform=WebPlatform(db, WebConfig())), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")

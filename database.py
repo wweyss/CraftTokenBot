@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0007_haiku_slot"
+SCHEMA_REVISION = "0008_web_platform"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -491,3 +491,155 @@ class Database:
                 INSERT INTO image_retry(id,user_id,at) VALUES (1,:uid,:now)
                 ON CONFLICT (id) DO NOTHING RETURNING id
             """, uid=user_id, now=now)).scalar_one_or_none() is not None
+
+    # ------------------------------------------------------------------ Sprint 6: web accounts, sessions, OTP, history
+    async def _new_web_account(self, conn, display_name):
+        """Account without Telegram: id from web_account_seq (above the Telegram id range). Never gets the welcome bonus
+        (welcome_bonus_at is pre-set), so signing in through more methods cannot multiply it. users+wallet+preferences are atomic."""
+        uid = (await query(conn, "SELECT nextval('web_account_seq')")).scalar_one()
+        await query(conn, "INSERT INTO users(user_id, display_name, welcome_bonus_at) VALUES (:uid, :name, now())",
+                    uid=uid, name=display_name[:80] if display_name else None)
+        await query(conn, "INSERT INTO wallets(user_id, balance) VALUES (:uid, 0)", uid=uid)
+        await query(conn, "INSERT INTO preferences(user_id) VALUES (:uid)", uid=uid)
+        return uid
+
+    async def login_identity(self, provider, subject, display_name=None):
+        """Account id for a verified (provider, subject); creates account + identity atomically on first sight.
+        Never merges by e-mail: a different provider means a different account until an explicit, two-sided link."""
+        if provider not in ("email", "yandex") or not subject:
+            raise ValueError("Unsupported identity provider")
+        async with self.engine.begin() as conn:
+            found = (await query(conn, "SELECT user_id FROM auth_identities WHERE provider=:p AND provider_subject=:s",
+                                 p=provider, s=subject)).scalar_one_or_none()
+            if found is not None:
+                return found
+            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))",
+                        ns=AI_USER_LOCK_NS + 1, key=f"{provider}:{subject}")
+            found = (await query(conn, "SELECT user_id FROM auth_identities WHERE provider=:p AND provider_subject=:s",
+                                 p=provider, s=subject)).scalar_one_or_none()
+            if found is not None:
+                return found
+            uid = await self._new_web_account(conn, display_name)
+            await query(conn, "INSERT INTO auth_identities(user_id, provider, provider_subject) VALUES (:uid, :p, :s)",
+                        uid=uid, p=provider, s=subject)
+            return uid
+
+    async def create_session(self, user_id, token_hash, ttl_seconds):
+        async with self.engine.begin() as conn:
+            await query(conn, "DELETE FROM web_sessions WHERE expires_at < now() - interval '1 day'")
+            await query(conn, """
+                INSERT INTO web_sessions(user_id, token_hash, expires_at) VALUES (:uid, :h, now() + make_interval(secs => :ttl))
+            """, uid=user_id, h=token_hash, ttl=int(ttl_seconds))
+
+    async def session_user(self, token_hash):
+        """Account id of a live (not revoked, not expired) session, else None."""
+        async with self.engine.connect() as conn:
+            return (await query(conn, """
+                SELECT user_id FROM web_sessions WHERE token_hash=:h AND revoked_at IS NULL AND expires_at > now()
+            """, h=token_hash)).scalar_one_or_none()
+
+    async def revoke_session(self, token_hash):
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE web_sessions SET revoked_at=now() WHERE token_hash=:h AND revoked_at IS NULL", h=token_hash)
+
+    async def revoke_user_sessions(self, user_id):
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE web_sessions SET revoked_at=now() WHERE user_id=:uid AND revoked_at IS NULL", uid=user_id)
+
+    async def issue_otp(self, subject_hash, code_hmac, ip_hash, *, ttl=300, cooldown=60, per_hour=5, per_ip_hour=20):
+        """Store a fresh code. 'ok' | 'cooldown' | 'limited'. Rate limits per subject and per IP; an older code is invalidated."""
+        async with self.engine.begin() as conn:
+            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))",
+                        ns=AI_USER_LOCK_NS + 2, key=subject_hash)
+            await query(conn, "DELETE FROM auth_challenges WHERE created_at < now() - interval '1 day'")
+            recent, hourly = (await query(conn, """
+                SELECT COUNT(*) FILTER (WHERE created_at > now() - make_interval(secs => :cd)),
+                       COUNT(*) FILTER (WHERE created_at > now() - interval '1 hour')
+                FROM auth_challenges WHERE kind='email_otp' AND subject_hash=:s
+            """, cd=cooldown, s=subject_hash)).one()
+            if recent:
+                return "cooldown"
+            by_ip = (await query(conn, """
+                SELECT COUNT(*) FROM auth_challenges WHERE ip_hash=:ip AND created_at > now() - interval '1 hour'
+            """, ip=ip_hash)).scalar_one() if ip_hash else 0
+            if hourly >= per_hour or by_ip >= per_ip_hour:
+                return "limited"
+            await query(conn, "UPDATE auth_challenges SET consumed_at=now() WHERE kind='email_otp' AND subject_hash=:s AND consumed_at IS NULL",
+                        s=subject_hash)
+            await query(conn, """
+                INSERT INTO auth_challenges(kind, subject_hash, code_hmac, ip_hash, expires_at)
+                VALUES ('email_otp', :s, :c, :ip, now() + make_interval(secs => :ttl))
+            """, s=subject_hash, c=code_hmac, ip=ip_hash, ttl=ttl)
+            return "ok"
+
+    async def consume_otp(self, subject_hash, code_hmac, *, max_attempts=5):
+        """True only for the right, unexpired code, once. Wrong guesses count; after max_attempts the code is dead."""
+        import hmac as _hmac
+        async with self.engine.begin() as conn:
+            row = (await query(conn, """
+                SELECT id, code_hmac, attempts FROM auth_challenges
+                WHERE kind='email_otp' AND subject_hash=:s AND consumed_at IS NULL AND expires_at > now()
+                ORDER BY id DESC LIMIT 1 FOR UPDATE
+            """, s=subject_hash)).mappings().one_or_none()
+            if row is None or row["attempts"] >= max_attempts:
+                return False
+            if _hmac.compare_digest(row["code_hmac"], code_hmac):
+                await query(conn, "UPDATE auth_challenges SET consumed_at=now(), attempts=attempts+1 WHERE id=:id", id=row["id"])
+                return True
+            await query(conn, "UPDATE auth_challenges SET attempts=attempts+1 WHERE id=:id", id=row["id"])
+            return False
+
+    async def link_telegram(self, user_id, telegram_id):
+        """Attach a bot-verified Telegram id to a web-only account. 'linked' | 'already' | 'conflict'.
+        'conflict' = that Telegram already owns another account/wallet: nothing is overwritten and nothing is merged
+        automatically (manual procedure in deploy/web-platform.md)."""
+        async with self.engine.begin() as conn:
+            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))",
+                        ns=AI_USER_LOCK_NS + 3, key=str(telegram_id))
+            owner = (await query(conn, "SELECT user_id FROM auth_identities WHERE provider='telegram' AND provider_subject=:s",
+                                 s=str(telegram_id))).scalar_one_or_none()
+            if owner == user_id:
+                return "already"
+            mine = (await query(conn, "SELECT telegram_id FROM users WHERE user_id=:uid FOR UPDATE", uid=user_id)).scalar_one_or_none()
+            if owner is not None or mine is not None:
+                return "conflict"
+            await query(conn, "UPDATE users SET telegram_id=:t WHERE user_id=:uid", t=telegram_id, uid=user_id)
+            await query(conn, "INSERT INTO auth_identities(user_id, provider, provider_subject) VALUES (:uid, 'telegram', :s)",
+                        uid=user_id, s=str(telegram_id))
+            return "linked"
+
+    async def account_profile(self, user_id):
+        async with self.engine.connect() as conn:
+            user = (await query(conn, "SELECT display_name, username, telegram_id FROM users WHERE user_id=:uid", uid=user_id)).mappings().one_or_none()
+            if user is None:
+                return None
+            ids = (await query(conn, "SELECT provider FROM auth_identities WHERE user_id=:uid ORDER BY provider", uid=user_id)).scalars().all()
+        balances = await self.balances(user_id) or {"paid_credits": 0, "bonus_credits": 0, "balance": 0}
+        return {"name": user["display_name"] or user["username"], "telegram_linked": user["telegram_id"] is not None,
+                "providers": list(ids), "paid": balances["paid_credits"], "bonus": balances["bonus_credits"], "balance": balances["balance"]}
+
+    HISTORY_COLUMNS = "id, action, model_slot, actual_model, prompt, status, charged_credits, refunded, result, error, created_at"
+
+    async def list_generations(self, user_id, limit=20, cursor=None):
+        """Newest first, only this account. cursor = (created_at ISO, id) of the last row of the previous page."""
+        limit = max(1, min(int(limit), 50))
+        where, params = "user_id=:uid", {"uid": user_id, "lim": limit + 1}
+        if cursor:
+            where += " AND (created_at, id) < (CAST(:c AS TIMESTAMPTZ), CAST(:i AS UUID))"
+            params.update(c=cursor[0], i=cursor[1])
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, f"SELECT {self.HISTORY_COLUMNS} FROM generation_jobs WHERE {where} "
+                                      "ORDER BY created_at DESC, id DESC LIMIT :lim", **params)).mappings().all()
+        return [dict(r) for r in rows[:limit]], len(rows) > limit
+
+    async def get_generation(self, user_id, generation_id):
+        """One job of THIS account (a foreign or malformed id is simply None -> 404)."""
+        import uuid
+        try:
+            uuid.UUID(str(generation_id))
+        except ValueError:
+            return None
+        async with self.engine.connect() as conn:
+            row = (await query(conn, f"SELECT {self.HISTORY_COLUMNS} FROM generation_jobs WHERE user_id=:uid AND id=CAST(:id AS UUID)",
+                               uid=user_id, id=str(generation_id))).mappings().one_or_none()
+        return dict(row) if row else None

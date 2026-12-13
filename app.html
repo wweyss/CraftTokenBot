@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<script>
+if (/tgWebApp(Data|Platform|Version)/.test(location.hash)) { location.replace('/miniapp' + location.search + location.hash); }
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>GPT Studio — кабинет</title>
+<style>
+:root{--bg:#0d0d0f;--panel:#151518;--line:#26262a;--text:#f4efe9;--muted:#a39a90;--copper:#ff923f;--copper2:#ffb87f;--side:248px;--side-c:68px;--motion-fast:150ms;--motion-normal:240ms;--ease-premium:cubic-bezier(.22,1,.36,1)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
+button{font:inherit;color:inherit;cursor:pointer}.coin{width:1.15em;height:1.15em;vertical-align:-.2em}
+.top{position:fixed;inset:0 0 auto 0;height:56px;z-index:30;display:flex;align-items:center;gap:12px;padding:0 14px;background:rgba(13,13,15,.85);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.ib{background:none;border:1px solid var(--line);border-radius:10px;padding:7px 11px}
+.sp{flex:1}.bal{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 12px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 14px;font-weight:600}.btn.main{background:linear-gradient(135deg,var(--copper),var(--copper2));color:#1a0f05;border:0}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+aside{position:fixed;top:56px;bottom:0;left:0;width:var(--side);background:var(--panel);border-right:1px solid var(--line);z-index:25;overflow:auto;overflow-x:hidden;transition:width 240ms var(--ease-premium),transform 240ms var(--ease-premium);padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+body.collapsed aside{width:var(--side-c)}
+aside a{display:flex;align-items:center;gap:12px;height:42px;padding:0 14px;border-radius:10px;color:var(--muted);text-decoration:none;white-space:nowrap;position:relative}
+aside a .ic{width:22px;text-align:center;flex:none}aside a .lb{transition:opacity 200ms,transform 200ms}
+body.collapsed aside .lb{opacity:0;transform:translateX(-6px);pointer-events:none}
+aside a.active{color:var(--text);background:rgba(255,146,63,.1)}aside a.active::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--copper)}
+aside .gap{flex:1}
+main{margin:56px 0 0 var(--side);padding:28px clamp(16px,3vw,40px);transition:margin 240ms var(--ease-premium);max-width:calc(1440px + var(--side))}
+body.collapsed main{margin-left:var(--side-c)}
+.backdrop{display:none}
+h1{font-size:clamp(26px,3.2vw,38px);margin:0 0 6px}.muted{color:var(--muted)}
+.cards{display:grid;gap:16px;grid-template-columns:repeat(3,1fr);margin-top:20px}
+.card{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:18px;transition:transform 240ms var(--ease-premium),border-color 240ms}
+.card::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(220px circle at var(--mouse-x,50%) var(--mouse-y,50%),rgba(255,146,63,.14),transparent 70%);transition:opacity 240ms}
+.card h3{margin:0 0 4px;font-size:17px}.row{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+.feed{display:flex;flex-direction:column;gap:12px;margin-top:16px}.st{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line)}
+.st.succeeded{color:#7ddc9a}.st.failed{color:#ff8a80}.st.running,.st.queued,.st.reconciliation{color:var(--copper2)}
+.note{border:1px dashed var(--line);border-radius:14px;padding:16px;margin-top:16px;color:var(--muted)}
+dialog{border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);padding:24px;width:min(420px,92vw)}dialog::backdrop{background:rgba(0,0,0,.6)}
+input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#0d0d0f;color:var(--text);font:inherit;margin:6px 0 10px}
+.err{color:#ff8a80;min-height:1.4em;font-size:14px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+@media (hover:hover) and (pointer:fine){.card:hover{transform:translateY(-3px);border-color:rgba(255,146,63,.5)}.card:hover::before{opacity:1}aside a:hover{color:var(--text);background:rgba(255,255,255,.04)}}
+:focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
+@media (max-width:899px){aside{transform:translateX(-100%);width:var(--side)!important}body.drawer aside{transform:none}body.drawer .backdrop{display:block;position:fixed;inset:56px 0 0 0;background:rgba(0,0,0,.55);z-index:20}main,body.collapsed main{margin-left:0}.cards{grid-template-columns:1fr}body.collapsed aside .lb{opacity:1;transform:none;pointer-events:auto}}
+@media (min-width:900px) and (max-width:1100px){.cards{grid-template-columns:repeat(2,1fr)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body data-mode="browser">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-gcoin" viewBox="0 0 24 24"><defs><linearGradient id="gc-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset=".55" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient><linearGradient id="gc-b" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FDE68A"/><stop offset=".5" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient></defs><circle cx="12" cy="12" r="11.2" fill="url(#gc-a)" stroke="#92400E" stroke-width=".6"/><circle cx="12" cy="12" r="9.6" fill="none" stroke="url(#gc-b)" stroke-width="1.1"/><circle cx="12" cy="12" r="8.3" fill="url(#gc-a)" stroke="#FDE68A" stroke-width=".4" stroke-opacity=".7"/><polygon points="12.00,6.60 13.41,10.06 17.14,10.33 14.28,12.74 15.17,16.37 12.00,14.40 8.83,16.37 9.72,12.74 6.86,10.33 10.59,10.06" fill="#FEF3C7" stroke="#B45309" stroke-width=".5" stroke-linejoin="round"/><polygon points="12,12 12.00,6.60 13.41,10.06" fill="#92400E" opacity=".28"/><polygon points="12,12 17.14,10.33 14.28,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 15.17,16.37 12.00,14.40" fill="#92400E" opacity=".28"/><polygon points="12,12 8.83,16.37 9.72,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 6.86,10.33 10.59,10.06" fill="#92400E" opacity=".28"/><path d="M5.2 8.6A8.3 8.3 0 0 1 12 3.7c-3.2.9-5.4 2.9-6.8 4.9Z" fill="#fff" opacity=".45"/><ellipse cx="8.2" cy="6.6" rx="2.6" ry="1.2" transform="rotate(-35 8.2 6.6)" fill="#fff" opacity=".35"/></symbol></svg>
+<header class="top">
+ <button class="ib" id="side-toggle" aria-label="Меню" aria-expanded="true" aria-controls="side">☰</button>
+ <strong id="section-title">Главная</strong><span class="sp"></span>
+ <div class="bal" id="balance-chip" title="Основной и бонусный баланс"><svg class="coin" role="img" aria-label="кредиты"><use href="#i-gcoin"/></svg><span id="balance">—</span></div>
+ <button class="btn" id="topup">Пополнить</button>
+ <button class="btn main" id="login-btn">Войти</button>
+</header>
+<aside id="side" aria-label="Разделы кабинета"></aside>
+<div class="backdrop" id="backdrop"></div>
+<main id="view" tabindex="-1"></main>
+<dialog id="auth" aria-modal="true" aria-labelledby="auth-title">
+ <h2 id="auth-title" style="margin-top:0">Вход в GPT Studio</h2>
+ <div id="auth-methods" class="tabs"></div>
+ <form id="email-form" hidden>
+  <label>E-mail<input id="email" type="email" autocomplete="email" required></label>
+  <label id="code-label" hidden>Код из письма<input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+  <div class="err" id="auth-err" role="alert"></div>
+  <button class="btn main" id="email-go" type="submit">Получить код</button>
+ </form>
+ <div class="err" id="auth-msg" role="status"></div>
+ <button class="btn" id="auth-close" type="button" style="margin-top:8px">Закрыть</button>
+</dialog>
+<script>
+const SECTIONS=[['home','⌂','Главная'],['chat','💬','AI-чат'],['images','🖼','Изображения'],['video','🎬','Видео'],['music','♪','Музыка'],['editor','✂','Фоторедактор'],['models','▦','Все модели'],['history','🗂','Мои генерации']];
+const BOTTOM=[['wallet','＋','Пополнить'],['profile','☺','Личный кабинет'],['support','?','Поддержка']];
+const $=id=>document.getElementById(id);
+let state={user:null,csrf:'',methods:{},catalog:[],pending:null};
+const mq=matchMedia('(max-width:899px)');
+function el(tag,props,...kids){const e=document.createElement(tag);Object.assign(e,props||{});e.append(...kids.filter(k=>k!=null));return e}
+function coin(){const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS('http://www.w3.org/2000/svg','use');s.setAttribute('class','coin');u.setAttribute('href','#i-gcoin');s.append(u);return s}
+// ---- sidebar: only the collapsed flag is stored locally (never credentials)
+function setCollapsed(v){document.body.classList.toggle('collapsed',v);try{localStorage.setItem('gs.sidebar',v?'1':'0')}catch(e){}$('side-toggle').setAttribute('aria-expanded',String(!v))}
+function toggleSide(){if(mq.matches){const o=document.body.classList.toggle('drawer');$('side-toggle').setAttribute('aria-expanded',String(o));if(o)$('side').querySelector('a').focus()}else setCollapsed(!document.body.classList.contains('collapsed'))}
+function closeDrawer(){document.body.classList.remove('drawer');$('side-toggle').setAttribute('aria-expanded','false')}
+$('side-toggle').onclick=toggleSide;$('backdrop').onclick=()=>{closeDrawer();$('side-toggle').focus()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('drawer')){closeDrawer();$('side-toggle').focus()}});
+try{if(localStorage.getItem('gs.sidebar')==='1'&&!mq.matches)setCollapsed(true)}catch(e){}
+function buildSide(){const s=$('side');s.textContent='';const add=l=>l.forEach(([k,i,t])=>{const a=el('a',{href:'#'+k,title:t},el('span',{className:'ic',textContent:i}),el('span',{className:'lb',textContent:t}));a.dataset.k=k;a.onclick=()=>{if(mq.matches)closeDrawer()};s.append(a)});add(SECTIONS);s.append(el('div',{className:'gap'}));add(BOTTOM)}
+// ---- api
+async function api(path,opts={}){const h={...(opts.headers||{})};if(opts.method==='POST'){h['Content-Type']='application/json';if(state.csrf)h['X-CSRF-Token']=state.csrf}
+ const r=await fetch(path,{credentials:'same-origin',...opts,headers:h});let d={};try{d=await r.json()}catch(e){}return {status:r.status,...d}}
+async function refresh(){const d=await api('/api/auth/me');state.user=d.user||null;state.csrf=d.csrf||'';
+ $('balance').textContent=state.user?String(state.user.balance):'—';$('balance-chip').title=state.user?`Основной: ${state.user.paid} · бонусный: ${state.user.bonus}`:'Войдите, чтобы увидеть баланс';
+ $('login-btn').textContent=state.user?'Выйти':'Войти'}
+$('login-btn').onclick=async()=>{if(state.user){await api('/api/auth/logout',{method:'POST',body:'{}'});await refresh();route()}else openAuth()};
+$('topup').onclick=()=>{if(!state.user)openAuth();else location.hash='#wallet'};
+// ---- auth modal (focus returns to the opener; the form is kept on cancel)
+let opener=null;
+async function openAuth(){opener=document.activeElement;const m=(await api('/api/auth/methods')).methods||{};state.methods=m;const box=$('auth-methods');box.textContent='';
+ if(m.email){const b=el('button',{className:'btn',type:'button',textContent:'E-mail'});b.onclick=()=>{$('email-form').hidden=false;$('email').focus()};box.append(b)}
+ if(m.yandex)box.append(el('a',{className:'btn',href:'/api/auth/yandex/start',textContent:'Яндекс ID'}));
+ box.append(el('button',{className:'btn',type:'button',disabled:true,title:'Скоро',textContent:'Telegram — скоро'}));
+ $('auth-msg').textContent=(m.email||m.yandex)?'':'Вход пока не настроен. Откройте GPT Studio в Telegram.';
+ $('auth').showModal()}
+$('auth-close').onclick=()=>$('auth').close();$('auth').addEventListener('close',()=>{if(opener&&opener.focus)opener.focus()});
+let codeSent=false;
+$('email-form').onsubmit=async e=>{e.preventDefault();const err=$('auth-err');err.textContent='';const email=$('email').value.trim();
+ if(!codeSent){const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email})});if(d.ok){codeSent=true;$('code-label').hidden=false;$('code').focus();$('email-go').textContent='Войти';err.textContent=d.message||''}else err.textContent=d.error||'Ошибка'}
+ else{const d=await api('/api/auth/email/verify-code',{method:'POST',body:JSON.stringify({email,code:$('code').value.trim()})});
+  if(d.ok){$('auth').close();codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';await refresh();route()}else err.textContent=d.error||'Ошибка'}};
+// ---- views
+function modelCards(kinds){const g=el('div',{className:'cards'});state.catalog.filter(i=>kinds.includes(i.kind)).forEach(i=>{
+ const p=el('div',{className:'row'},el('span',{className:'muted',textContent:i.hint||''}),i.unavailable?el('span',{textContent:'Недоступна'}):i.soon?el('span',{textContent:'Скоро'}):el('span',{},(i.from?'от ':'')+i.price+' ',coin()));
+ g.append(el('div',{className:'card'},el('h3',{textContent:i.name}),el('div',{className:'muted',textContent:i.desc||''}),p))});
+ if(!g.children.length)g.append(el('div',{className:'note',textContent:'Каталог временно недоступен.'}));return g}
+function relative(s){return new Date(s).toLocaleString('ru-RU')}
+async function loadHistory(box,cursor){const d=await api('/api/miniapp/history?limit=20'+(cursor?'&cursor='+encodeURIComponent(cursor):''));
+ if(d.status===401){box.append(el('div',{className:'note',textContent:'Войдите, чтобы увидеть свои генерации.'}));return}
+ if(!d.items||!d.items.length&&!cursor){box.append(el('div',{className:'note',textContent:'Пока нет генераций.'}));return}
+ d.items.forEach(j=>{const a=el('div',{className:'card'},el('div',{className:'row'},el('strong',{textContent:j.model}),el('span',{className:'st '+j.status,textContent:j.status})),el('div',{className:'muted',textContent:j.prompt}),
+  el('div',{className:'row'},el('span',{className:'muted',textContent:relative(j.created_at)+(j.credits?' · '+j.credits+' кр.':'')+(j.refunded?' · возврат':'')}),
+  j.files.length?el('a',{className:'btn',href:`/api/miniapp/history/${j.id}/download?i=0`,textContent:'Скачать'}):el('span')));
+  if(j.text)a.append(el('pre',{textContent:j.text,style:'white-space:pre-wrap'}));box.append(a)});
+ if(d.next){const more=el('button',{className:'btn',textContent:'Ещё'});more.onclick=()=>{more.remove();loadHistory(box,d.next)};box.append(more)}}
+function studioNote(){return el('div',{className:'note'},'Генерация прямо в браузере включается следующим этапом. Сейчас создавайте в Telegram Mini App: результат и баланс общие после привязки аккаунта. ',el('a',{href:'/miniapp',style:'color:var(--copper2)',textContent:'Открыть Mini App'}))}
+async function route(){const k=(location.hash.slice(1).split('?')[0])||'home';const v=$('view');v.textContent='';
+ const sec=[...SECTIONS,...BOTTOM].find(s=>s[0]===k)||SECTIONS[0];$('section-title').textContent=sec[2];
+ $('side').querySelectorAll('a').forEach(a=>{a.classList.toggle('active',a.dataset.k===sec[0]);a.setAttribute('aria-current',a.dataset.k===sec[0]?'page':'false')});
+ v.append(el('h1',{textContent:k==='home'?'Что создадим сегодня?':sec[2]}));
+ if(k==='home'){v.append(el('p',{className:'muted',textContent:'Выберите инструмент или модель.'}),modelCards(['text','image','video']),studioNote())}
+ else if(k==='chat')v.append(modelCards(['text']),studioNote());
+ else if(k==='images')v.append(modelCards(['image']),studioNote());
+ else if(k==='video')v.append(modelCards(['video']),studioNote());
+ else if(k==='editor')v.append(modelCards(['edit']),studioNote());
+ else if(k==='music')v.append(el('div',{className:'note',textContent:'Музыка появится после подключения провайдера.'}));
+ else if(k==='models')v.append(modelCards(['text','image','video','music','edit']));
+ else if(k==='history'){const f=el('div',{className:'feed'});v.append(f);loadHistory(f)}
+ else if(k==='profile'){v.append(state.user?el('div',{className:'card'},el('h3',{textContent:state.user.name||'Аккаунт'}),el('div',{className:'muted',textContent:`Основной: ${state.user.paid} · бонусный: ${state.user.bonus}`}),el('div',{className:'muted',textContent:'Способы входа: '+(state.user.providers.join(', ')||'—')+(state.user.telegram_linked?'':' · Telegram не привязан')})):el('div',{className:'note',textContent:'Войдите, чтобы увидеть профиль.'}))}
+ else if(k==='wallet')v.append(el('div',{className:'note',textContent:'Пополнение сейчас доступно через Telegram Stars. Оплата другими способами пока не подключена.'}));
+ else if(k==='support')v.append(el('div',{className:'note',textContent:'Поддержка: контакты будут добавлены владельцем сервиса.'}));
+ v.focus({preventScroll:true})}
+if(matchMedia('(hover:hover) and (pointer:fine)').matches&&!matchMedia('(prefers-reduced-motion: reduce)').matches){let raf=0;document.addEventListener('pointermove',e=>{const c=e.target.closest&&e.target.closest('.card');if(!c||raf)return;raf=requestAnimationFrame(()=>{raf=0;const r=c.getBoundingClientRect();c.style.setProperty('--mouse-x',(e.clientX-r.left)+'px');c.style.setProperty('--mouse-y',(e.clientY-r.top)+'px')})})}
+window.addEventListener('hashchange',route);
+buildSide();
+Promise.all([refresh(),fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():{}).then(d=>{state.catalog=d.items||[]}).catch(()=>{})]).then(route);
+</script>
+</body>
+</html>

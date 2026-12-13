@@ -31,3 +31,4 @@ class LedgerPermissionTests(unittest.TestCase):
         self.assertEqual(set(deploy_db.TABLES["ledger"]), {"SELECT", "INSERT", "UPDATE"})  # capture_ledger_entry settles a reserve
         source = inspect.getsource(deploy_db.check)
         self.assertIn('("DELETE", "TRUNCATE")', source)
+        self.assertIn('"ledger", "auth_identities", "generation_jobs"', source)

@@ -22,6 +22,10 @@ TABLES = {
     "image_trial": ("SELECT", "INSERT"),
     "image_retry": ("SELECT", "INSERT"),
     "request_claims": ("SELECT", "INSERT", "DELETE"),
+    "auth_identities": ("SELECT", "INSERT", "UPDATE"),
+    "web_sessions": ("SELECT", "INSERT", "UPDATE", "DELETE"),
+    "auth_challenges": ("SELECT", "INSERT", "UPDATE", "DELETE"),
+    "generation_jobs": ("SELECT", "INSERT", "UPDATE"),
     "alembic_version": ("SELECT",),
 }
 
@@ -62,12 +66,15 @@ async def check(role, *, app_permissions=False):
                         """, table_name="public." + table, privilege=privilege)).scalar_one()
                         if not allowed:
                             raise RuntimeError("Missing application table permission")
-                for privilege in ("DELETE", "TRUNCATE"):
-                    if (await query(conn, """
-                        SELECT has_table_privilege(current_user, 'public.ledger', :privilege)
-                    """, privilege=privilege)).scalar_one():
-                        raise RuntimeError("Application can delete ledger entries")
-                for table in ("ledger", "dialogs", "messages", "ai_attempts"):
+                for protected in ("ledger", "auth_identities", "generation_jobs"):
+                    for privilege in ("DELETE", "TRUNCATE"):
+                        if (await query(conn, """
+                            SELECT has_table_privilege(current_user, :table_name, :privilege)
+                        """, table_name="public." + protected, privilege=privilege)).scalar_one():
+                            raise RuntimeError("Application can delete protected entries")
+                if not (await query(conn, "SELECT has_sequence_privilege(current_user, 'public.web_account_seq', 'USAGE')")).scalar_one():
+                    raise RuntimeError("Missing sequence permission")
+                for table in ("ledger", "dialogs", "messages", "ai_attempts", "auth_identities", "web_sessions", "auth_challenges"):
                     sequence = (await query(conn, """
                         SELECT pg_get_serial_sequence(:table_name, 'id')
                     """, table_name="public." + table)).scalar_one()
