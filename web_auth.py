@@ -47,7 +47,7 @@ class WebConfig:
         on = self.auth_enabled and self.secrets_ok
         return {"email": on and len(self.otp_secret) >= 32 and bool(self.smtp_host and self.email_from),
                 "yandex": on and bool(self.yandex_id and self.yandex_secret and self.yandex_redirect),
-                "telegram": on and re.fullmatch(r"[A-Za-z0-9_]{4,32}", self.bot_username) is not None}
+                "telegram": self.enabled and self.secrets_ok and re.fullmatch(r"[A-Za-z0-9_]{4,32}", self.bot_username) is not None}
 
 
 def _hmac(secret, label, value):

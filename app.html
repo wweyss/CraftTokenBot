@@ -15,7 +15,7 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash)) { location.replace('/
 button{font:inherit;color:inherit;cursor:pointer}.coin{width:1.15em;height:1.15em;vertical-align:-.2em}
 .top{position:fixed;inset:0 0 auto 0;height:56px;z-index:30;display:flex;align-items:center;gap:12px;padding:0 14px;background:rgba(13,13,15,.85);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
 .ib{background:none;border:1px solid var(--line);border-radius:10px;padding:7px 11px}
-.sp{flex:1}.bal{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 12px}
+.logo{font-weight:800;color:var(--copper2);text-decoration:none;white-space:nowrap}.sp{flex:1}.bal{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 12px}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 14px;font-weight:600}.btn.main{background:linear-gradient(135deg,var(--copper),var(--copper2));color:#1a0f05;border:0}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 aside{position:fixed;top:56px;bottom:0;left:0;width:var(--side);background:var(--panel);border-right:1px solid var(--line);z-index:25;overflow:auto;overflow-x:hidden;transition:width 240ms var(--ease-premium),transform 240ms var(--ease-premium);padding:10px 8px;display:flex;flex-direction:column;gap:2px}
@@ -58,7 +58,7 @@ body.collapsed #legal-footer{margin-left:var(--side-c)!important}@media (max-wid
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-gcoin" viewBox="0 0 24 24"><defs><linearGradient id="gc-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset=".55" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient><linearGradient id="gc-b" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FDE68A"/><stop offset=".5" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient></defs><circle cx="12" cy="12" r="11.2" fill="url(#gc-a)" stroke="#92400E" stroke-width=".6"/><circle cx="12" cy="12" r="9.6" fill="none" stroke="url(#gc-b)" stroke-width="1.1"/><circle cx="12" cy="12" r="8.3" fill="url(#gc-a)" stroke="#FDE68A" stroke-width=".4" stroke-opacity=".7"/><polygon points="12.00,6.60 13.41,10.06 17.14,10.33 14.28,12.74 15.17,16.37 12.00,14.40 8.83,16.37 9.72,12.74 6.86,10.33 10.59,10.06" fill="#FEF3C7" stroke="#B45309" stroke-width=".5" stroke-linejoin="round"/><polygon points="12,12 12.00,6.60 13.41,10.06" fill="#92400E" opacity=".28"/><polygon points="12,12 17.14,10.33 14.28,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 15.17,16.37 12.00,14.40" fill="#92400E" opacity=".28"/><polygon points="12,12 8.83,16.37 9.72,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 6.86,10.33 10.59,10.06" fill="#92400E" opacity=".28"/><path d="M5.2 8.6A8.3 8.3 0 0 1 12 3.7c-3.2.9-5.4 2.9-6.8 4.9Z" fill="#fff" opacity=".45"/><ellipse cx="8.2" cy="6.6" rx="2.6" ry="1.2" transform="rotate(-35 8.2 6.6)" fill="#fff" opacity=".35"/></symbol></svg>
 <header class="top">
  <button class="ib" id="side-toggle" aria-label="Меню" aria-expanded="true" aria-controls="side">☰</button>
- <strong id="section-title">Главная</strong><span class="sp"></span>
+ <a href="/" class="logo" aria-label="GPT Studio — на главную">GPT Studio</a><strong id="section-title">Главная</strong><span class="sp"></span>
  <div class="bal" id="balance-chip" title="Основной и бонусный баланс"><svg class="coin" role="img" aria-label="кредиты"><use href="#i-gcoin"/></svg><span id="balance">—</span></div>
  <button class="btn" id="topup">Пополнить</button>
  <button class="btn main" id="login-btn">Войти</button>
@@ -66,7 +66,7 @@ body.collapsed #legal-footer{margin-left:var(--side-c)!important}@media (max-wid
 <aside id="side" aria-label="Разделы кабинета"></aside>
 <div class="backdrop" id="backdrop"></div>
 <main id="view" tabindex="-1"></main>
-<footer class="legal" id="legal-footer" style="margin-left:var(--side);padding:16px 28px"><a href="/legal/offer">Оферта (черновик)</a><a href="/legal/privacy">Политика 152-ФЗ (черновик)</a><a href="/legal/tariffs">Тарифы (черновик)</a><a href="/legal/requisites">Реквизиты (черновик)</a></footer>
+<footer class="legal" id="legal-footer" style="margin-left:var(--side);padding:16px 28px"><a href="#models">Тарифы</a></footer>
 <dialog id="auth" aria-modal="true" aria-labelledby="auth-title">
  <h2 id="auth-title" style="margin-top:0">Вход в GPT Studio</h2>
  <div id="auth-methods" class="tabs"></div>
@@ -94,7 +94,7 @@ function closeDrawer(){document.body.classList.remove('drawer');$('side-toggle')
 $('side-toggle').onclick=toggleSide;$('backdrop').onclick=()=>{closeDrawer();$('side-toggle').focus()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('drawer')){closeDrawer();$('side-toggle').focus()}});
 try{if(localStorage.getItem('gs.sidebar')==='1'&&!mq.matches)setCollapsed(true)}catch(e){}
-function buildSide(){const s=$('side');s.textContent='';const add=l=>l.forEach(([k,i,t])=>{const a=el('a',{href:'#'+k,title:t},el('span',{className:'ic',textContent:i}),el('span',{className:'lb',textContent:t}));a.dataset.k=k;a.onclick=()=>{if(mq.matches)closeDrawer()};s.append(a)});add(SECTIONS);s.append(el('div',{className:'gap'}));add(BOTTOM)}
+function buildSide(){const s=$('side');s.textContent='';const add=l=>l.forEach(([k,i,t])=>{const a=el('a',{href:'#'+k,title:t},el('span',{className:'ic',textContent:i}),el('span',{className:'lb',textContent:t}));a.dataset.k=k;a.onclick=()=>{if(mq.matches)closeDrawer()};s.append(a)});add(SECTIONS);s.append(el('div',{className:'gap'}));add(BOTTOM);s.append(el('a',{href:'/',title:'На главную сайта',id:'to-site'},el('span',{className:'ic',textContent:'←'}),el('span',{className:'lb',textContent:'На главную сайта'})))}
 // ---- api
 async function api(path,opts={}){const h={...(opts.headers||{})};if(opts.method==='POST'){h['Content-Type']='application/json';if(state.csrf)h['X-CSRF-Token']=state.csrf}
  const r=await fetch(path,{credentials:'same-origin',...opts,headers:h});let d={};try{d=await r.json()}catch(e){}return {status:r.status,...d}}
@@ -109,7 +109,8 @@ async function openAuth(){opener=document.activeElement;const m=(await api('/api
  if(m.email){const b=el('button',{className:'btn',type:'button',textContent:'E-mail'});b.onclick=()=>{$('email-form').hidden=false;$('email').focus()};box.append(b)}
  if(m.yandex)box.append(el('a',{className:'btn',href:'/api/auth/yandex/start',textContent:'Яндекс ID'}));
  if(m.telegram){const b=el('button',{className:'btn',type:'button',textContent:'Telegram'});b.onclick=()=>tgFlow('/api/auth/telegram','auth-msg',afterLogin);box.append(b)};
- $('auth-msg').textContent=(m.email||m.yandex||m.telegram)?'':'Вход пока не настроен. Откройте GPT Studio в Telegram.';
+ $('auth-msg').textContent=(m.email||m.yandex||m.telegram)?'':'Вход на сайте временно недоступен. Попробуйте позже.';
+ if(m.telegram&&!m.email&&!m.yandex)tgFlow('/api/auth/telegram','auth-msg',afterLogin);
  $('auth').showModal()}
 $('auth-close').onclick=()=>$('auth').close();$('auth').addEventListener('close',()=>{stopTg();if(opener&&opener.focus)opener.focus()});
 let codeSent=false;
@@ -153,8 +154,8 @@ function studio(v,k){const d=state.drafts[k]||(state.drafts[k]={prompt:'',model:
  if(!models.length){form.append(el('div',{className:'note',textContent:'Модели временно недоступны.'}));v.append(wrap);return}
  const sel=el('select',{id:'st-model','aria-label':'Модель'});models.forEach(m=>sel.append(new Option(`${m.name} — ${m.from?'от ':''}${m.price} кр.`,m.key)));sel.value=(currentModel(k)||models[0]).key;d.model=sel.value;
  const ta=el('textarea',{id:'st-prompt',placeholder:k==='chat'?'Ваш вопрос':'Опишите, что создать',maxLength:k==='chat'?3000:1000,value:d.prompt,'aria-label':'Запрос'});
- const price=el('div',{className:'row'},el('span',{className:'muted',textContent:'Стоимость'}),el('span',{id:'st-price'}));
- const upd=()=>{const m=currentModel(k);const p=$('st-price');p.textContent='';p.append((m.from?'от ':'')+m.price+' ',coin())};
+ const pv=el('span',{id:'st-price'});const price=el('div',{className:'row'},el('span',{className:'muted',textContent:'Стоимость'}),pv);
+ const upd=()=>{const m=currentModel(k);const p=pv;p.textContent='';p.append((m.from?'от ':'')+m.price+' ',coin())};
  sel.onchange=()=>{d.model=sel.value;upd()};ta.oninput=()=>{d.prompt=ta.value};
  form.append(el('label',{},'Модель',sel));
  if(k==='editor'){const ps=el('select',{id:'st-preset','aria-label':'Сценарий'});state.presets.forEach(p=>ps.append(new Option(p.label,p.key)));ps.value=d.preset||(state.presets[0]||{}).key||'';d.preset=ps.value;ps.onchange=()=>{d.preset=ps.value};form.append(el('label',{},'Сценарий',ps));

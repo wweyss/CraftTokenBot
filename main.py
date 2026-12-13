@@ -1567,6 +1567,11 @@ async def main():
             monitor = start_balance_monitor(bot)
             web_runner = None
             web_config = WebConfig()
+            if web_config.enabled and not web_config.bot_username:
+                try:
+                    web_config.bot_username = (await bot.get_me()).username or ""
+                except Exception:
+                    logging.getLogger(__name__).warning("Could not resolve bot username for web Telegram login")
             jobs = None
             if web_config.enabled and web_config.storage_path:
                 jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend())
