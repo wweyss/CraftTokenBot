@@ -78,6 +78,16 @@ main,footer{position:relative;z-index:1}
 .pmodes button:hover{border-color:var(--copper)}
 .pmodes button[aria-pressed=true]{color:#1a0f05;background:linear-gradient(135deg,var(--copper),var(--copper2));border-color:transparent;font-weight:600}
 .pbar{display:flex;align-items:center;gap:10px;background:#0f0d0b;border:1px solid var(--line);border-radius:999px;padding:8px 8px 8px 22px;text-align:left;transition:border-color .2s ease,box-shadow .2s ease}
+.mtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 0;text-align:left}
+.mtile{display:flex;align-items:center;gap:12px;font:inherit;cursor:pointer;background:rgba(20,20,22,.72);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:12px 14px;color:var(--text);text-align:left;transition:border-color .2s ease,background .2s ease}
+.mtile:hover,.mtile:focus-visible{border-color:rgba(255,255,255,.24);background:rgba(30,30,33,.8)}
+.mtile .mi{flex:0 0 36px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:rgba(255,255,255,.06);overflow:hidden}
+.mtile .mi svg,.mtile .mi img{width:20px;height:20px;max-width:20px;max-height:20px;flex:none}
+.mtile .mt{min-width:0;display:flex;flex-direction:column;gap:2px}
+.mtile .mt b{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:14px;font-weight:600}
+.mtile .mt small{color:var(--muted);font-size:12px;line-height:1.35}
+@media (max-width:860px){.mtiles{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:520px){.mtiles{grid-template-columns:1fr}}
 .pbar:focus-within{border-color:var(--copper);box-shadow:0 0 0 4px rgba(245,158,11,.12),0 0 32px rgba(245,158,11,.14)}
 
 .pfield{position:relative;flex:1;min-width:0}
