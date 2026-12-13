@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0011_message_model"
+SCHEMA_REVISION = "0012_history_retention"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -55,6 +55,16 @@ def database_url(value=None):
 
 async def query(conn, sql, **params):
     return await conn.execute(text(sql), params)
+
+
+HISTORY_RETENTION_SECONDS = {"1h": 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
+DEFAULT_RETENTION = "30d"
+MAX_RETENTION_SECONDS = 30 * 86400
+
+
+def retention_seconds(value):
+    """Visible lifetime of history in seconds; unknown/NULL falls back to the 30-day ceiling."""
+    return min(HISTORY_RETENTION_SECONDS.get(value, MAX_RETENTION_SECONDS), MAX_RETENTION_SECONDS)
 
 
 class Database:
@@ -357,15 +367,17 @@ class Database:
         """-> (non-empty dialogs of THIS account, newest activity first; id of the current dialog or None)."""
         limit = max(1, min(int(limit), 100))
         async with self.engine.connect() as conn:
+            secs = await self._retention_secs(conn, user_id)
             rows = (await query(conn, """
                 SELECT d.id, d.created_at,
                        (SELECT m.content FROM messages m WHERE m.dialog_id=d.id AND m.role='user' ORDER BY m.id LIMIT 1) AS first_prompt,
                        (SELECT COUNT(*) FROM messages m WHERE m.dialog_id=d.id) AS total,
                        (SELECT MAX(m.created_at) FROM messages m WHERE m.dialog_id=d.id) AS last_at
                 FROM dialogs d
-                WHERE d.user_id=:uid AND EXISTS (SELECT 1 FROM messages m WHERE m.dialog_id=d.id)
+                WHERE d.user_id=:uid AND d.hidden_at IS NULL AND EXISTS (SELECT 1 FROM messages m WHERE m.dialog_id=d.id)
+                  AND COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.dialog_id=d.id), d.created_at) > now() - make_interval(secs => :secs)
                 ORDER BY last_at DESC, d.id DESC LIMIT :lim
-            """, uid=user_id, lim=limit)).mappings().all()
+            """, uid=user_id, lim=limit, secs=secs)).mappings().all()
             current = (await query(conn, "SELECT dialog_id FROM preferences WHERE user_id=:uid", uid=user_id)).scalar_one_or_none()
         return [dict(r) for r in rows], current
 
@@ -373,7 +385,7 @@ class Database:
         """Chronological newest `limit` messages of a dialog owned by this account; None for a foreign/unknown dialog."""
         limit = max(1, min(int(limit), 500))
         async with self.engine.connect() as conn:
-            if (await query(conn, "SELECT 1 FROM dialogs WHERE id=:d AND user_id=:uid", d=dialog_id, uid=user_id)).first() is None:
+            if (await query(conn, "SELECT 1 FROM dialogs WHERE id=:d AND user_id=:uid AND hidden_at IS NULL", d=dialog_id, uid=user_id)).first() is None:
                 return None
             rows = (await query(conn, """
                 SELECT id, role, content, model_slot, created_at FROM messages WHERE dialog_id=:d ORDER BY id DESC LIMIT :lim
@@ -384,7 +396,7 @@ class Database:
         """Make an owned dialog the current one (the next web/bot AI turn continues it). False for a foreign dialog."""
         async with self.engine.begin() as conn:
             await self._lock_preferences(conn, user_id)
-            if (await query(conn, "SELECT 1 FROM dialogs WHERE id=:d AND user_id=:uid", d=dialog_id, uid=user_id)).first() is None:
+            if (await query(conn, "SELECT 1 FROM dialogs WHERE id=:d AND user_id=:uid AND hidden_at IS NULL", d=dialog_id, uid=user_id)).first() is None:
                 return False
             await query(conn, "UPDATE preferences SET dialog_id=:d WHERE user_id=:uid", d=dialog_id, uid=user_id)
             return True
@@ -667,26 +679,65 @@ class Database:
         async with self.engine.connect() as conn:
             return (await query(conn, "SELECT telegram_id FROM users WHERE user_id=:uid", uid=user_id)).scalar_one_or_none()
 
+    # ------------------------------------------------------------------ history retention (soft-hide only: the app role has no DELETE)
+    async def _retention_secs(self, conn, user_id):
+        value = (await query(conn, "SELECT history_retention FROM users WHERE user_id=:uid", uid=user_id)).scalar_one_or_none()
+        return retention_seconds(value)
+
+    async def history_retention(self, user_id):
+        async with self.engine.connect() as conn:
+            value = (await query(conn, "SELECT history_retention FROM users WHERE user_id=:uid", uid=user_id)).scalar_one_or_none()
+        return value if value in HISTORY_RETENTION_SECONDS else DEFAULT_RETENTION
+
+    async def set_history_retention(self, user_id, value) -> bool:
+        if value not in HISTORY_RETENTION_SECONDS:
+            return False
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE users SET history_retention=:v WHERE user_id=:uid", v=value, uid=user_id)
+        return True
+
+    async def hide_history(self, user_id):
+        """Manual clear: hide finished generations and dialogs of THIS account. Ledger/wallet/jobs rows stay for the billing audit."""
+        async with self.engine.begin() as conn:
+            jobs = await query(conn, "UPDATE generation_jobs SET hidden_at=now() WHERE user_id=:uid AND hidden_at IS NULL "
+                                     "AND status NOT IN ('queued','running','reconciliation')", uid=user_id)
+            dialogs = await query(conn, "UPDATE dialogs SET hidden_at=now() WHERE user_id=:uid AND hidden_at IS NULL", uid=user_id)
+            await query(conn, "UPDATE preferences SET dialog_id=NULL WHERE user_id=:uid", uid=user_id)
+        return jobs.rowcount, dialogs.rowcount
+
+    async def hide_expired_history(self):
+        """Periodic TTL sweep: hide everything older than min(user period, 30 days). Returns (jobs, dialogs) hidden."""
+        age = ("make_interval(secs => LEAST(CASE u.history_retention WHEN '1h' THEN 3600 WHEN '24h' THEN 86400 "
+               f"WHEN '7d' THEN 604800 ELSE {MAX_RETENTION_SECONDS} END, {MAX_RETENTION_SECONDS}))")
+        async with self.engine.begin() as conn:
+            jobs = await query(conn, f"UPDATE generation_jobs j SET hidden_at=now() FROM users u WHERE u.user_id=j.user_id "
+                                     f"AND j.hidden_at IS NULL AND j.status NOT IN ('queued','running','reconciliation') "
+                                     f"AND j.created_at < now() - {age}")
+            dialogs = await query(conn, f"UPDATE dialogs d SET hidden_at=now() FROM users u WHERE u.user_id=d.user_id AND d.hidden_at IS NULL "
+                                        f"AND COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.dialog_id=d.id), d.created_at) < now() - {age}")
+        return jobs.rowcount, dialogs.rowcount
+
     async def account_profile(self, user_id):
         async with self.engine.connect() as conn:
-            user = (await query(conn, "SELECT display_name, username, telegram_id FROM users WHERE user_id=:uid", uid=user_id)).mappings().one_or_none()
+            user = (await query(conn, "SELECT display_name, username, telegram_id, history_retention FROM users WHERE user_id=:uid", uid=user_id)).mappings().one_or_none()
             if user is None:
                 return None
             ids = (await query(conn, "SELECT provider FROM auth_identities WHERE user_id=:uid ORDER BY provider", uid=user_id)).scalars().all()
         balances = await self.balances(user_id) or {"paid_credits": 0, "bonus_credits": 0, "balance": 0}
         return {"name": user["display_name"] or user["username"], "telegram_linked": user["telegram_id"] is not None,
-                "providers": list(ids), "paid": balances["paid_credits"], "bonus": balances["bonus_credits"], "balance": balances["balance"]}
+                "providers": list(ids), "history_retention": user["history_retention"], "paid": balances["paid_credits"], "bonus": balances["bonus_credits"], "balance": balances["balance"]}
 
     HISTORY_COLUMNS = "id, action, model_slot, actual_model, prompt, status, charged_credits, refunded, result, error, created_at"
 
     async def list_generations(self, user_id, limit=20, cursor=None):
         """Newest first, only this account. cursor = (created_at ISO, id) of the last row of the previous page."""
         limit = max(1, min(int(limit), 50))
-        where, params = "user_id=:uid", {"uid": user_id, "lim": limit + 1}
+        where, params = "user_id=:uid AND hidden_at IS NULL AND created_at > now() - make_interval(secs => :secs)", {"uid": user_id, "lim": limit + 1}
         if cursor:
             where += " AND (created_at, id) < (CAST(:c AS TIMESTAMPTZ), CAST(:i AS UUID))"
             params.update(c=cursor[0], i=cursor[1])
         async with self.engine.connect() as conn:
+            params["secs"] = await self._retention_secs(conn, user_id)
             rows = (await query(conn, f"SELECT {self.HISTORY_COLUMNS} FROM generation_jobs WHERE {where} "
                                       "ORDER BY created_at DESC, id DESC LIMIT :lim", **params)).mappings().all()
         return [dict(r) for r in rows[:limit]], len(rows) > limit
@@ -699,8 +750,10 @@ class Database:
         except ValueError:
             return None
         async with self.engine.connect() as conn:
-            row = (await query(conn, f"SELECT {self.HISTORY_COLUMNS} FROM generation_jobs WHERE user_id=:uid AND id=CAST(:id AS UUID)",
-                               uid=user_id, id=str(generation_id))).mappings().one_or_none()
+            secs = await self._retention_secs(conn, user_id)
+            row = (await query(conn, f"SELECT {self.HISTORY_COLUMNS} FROM generation_jobs WHERE user_id=:uid AND id=CAST(:id AS UUID) "
+                                     "AND hidden_at IS NULL AND created_at > now() - make_interval(secs => :secs)",
+                               uid=user_id, id=str(generation_id), secs=secs)).mappings().one_or_none()
         return dict(row) if row else None
 
     # ------------------------------------------------------------------ Sprint 6: durable browser generation jobs

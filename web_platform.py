@@ -466,6 +466,37 @@ class WebPlatform:
             return reply(404, {"ok": False, "error": "Не найдено."})
         return reply(200, {"ok": True, "current": str(did)})
 
+    # ----------------------------------------------------------------- history retention / manual clear (owner only)
+    async def history_settings(self, request):
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы управлять историей."})
+        return reply(200, {"ok": True, "history_retention": await self.db.history_retention(uid)})
+
+    async def history_settings_save(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы управлять историей."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        value = body.get("history_retention") if isinstance(body, dict) else None
+        if not isinstance(value, str) or not await self.db.set_history_retention(uid, value):
+            return reply(400, {"ok": False, "error": "Выберите срок: 1 час, 1 день, 1 неделя или 1 месяц."})
+        return reply(200, {"ok": True, "history_retention": value})
+
+    async def history_clear(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы очистить историю."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        await self.db.hide_history(uid)
+        return reply(200, {"ok": True})
+
     async def download(self, request):
         uid, _ = await self.session(request)
         if uid is None:
@@ -504,6 +535,9 @@ class WebPlatform:
         add("GET", "/api/miniapp/history", self.history)
         add("GET", "/api/miniapp/history/{gid}", self.history_item)
         add("GET", "/api/miniapp/history/{gid}/download", self.download)
+        add("GET", "/api/history/settings", self.history_settings)
+        add("POST", "/api/history/settings", self.history_settings_save)
+        add("POST", "/api/history/clear", self.history_clear)
         add("GET", "/api/web/dialogs", self.dialogs)
         add("POST", "/api/web/dialogs", self.dialog_new)
         add("GET", "/api/web/dialogs/{did}/messages", self.dialog_messages)

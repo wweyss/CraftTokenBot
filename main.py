@@ -1586,6 +1586,21 @@ def start_balance_monitor(bot):
     return asyncio.create_task(openrouter_monitor.monitor_loop(ai_config.api_key, notify))
 
 
+async def history_cleanup_loop(database, interval=3600):
+    """Hourly TTL sweep: soft-hide history older than each user's retention (max 30 days). Never deletes rows."""
+    log = logging.getLogger(__name__)
+    while True:
+        try:
+            jobs, dialogs = await database.hide_expired_history()
+            if jobs or dialogs:
+                log.info("History retention: hid %s generations, %s dialogs", jobs, dialogs)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.warning("History retention sweep failed", exc_info=True)
+        await asyncio.sleep(interval)
+
+
 async def main():
     global db, ai_config, web_bot
     ai_config = AIConfig.from_env()
@@ -1601,6 +1616,7 @@ async def main():
         async with Bot(token=token) as bot:
             web_bot = bot
             monitor = start_balance_monitor(bot)
+            cleanup = asyncio.create_task(history_cleanup_loop(db))
             web_runner = None
             web_config = WebConfig()
             if web_config.enabled and not web_config.bot_username:
@@ -1620,6 +1636,7 @@ async def main():
             try:
                 await dispatcher.start_polling(bot)
             finally:
+                cleanup.cancel()
                 if monitor:
                     monitor.cancel()
                 if jobs:
