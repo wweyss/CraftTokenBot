@@ -347,7 +347,7 @@ class MigrationTests(unittest.TestCase):
     def test_0008_is_additive_and_head(self):
         migration = load_migration("0008_web_platform")
         self.assertEqual(migration.down_revision, "0007_haiku_slot")
-        self.assertEqual(database.SCHEMA_REVISION, migration.revision)
+        self.assertEqual(load_migration("0009_telegram_challenges").down_revision, migration.revision)
         text = " ".join(migration.STATEMENTS)
         for needle in ("telegram_id = user_id", "auth_identities", "web_sessions", "auth_challenges", "generation_jobs",
                        "UNIQUE (user_id, request_id)", "UNIQUE (provider, provider_subject)", "web_account_seq"):

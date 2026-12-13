@@ -39,6 +39,14 @@ h1{font-size:clamp(26px,3.2vw,38px);margin:0 0 6px}.muted{color:var(--muted)}
 dialog{border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);padding:24px;width:min(420px,92vw)}dialog::backdrop{background:rgba(0,0,0,.6)}
 input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#0d0d0f;color:var(--text);font:inherit;margin:6px 0 10px}
 .err{color:#ff8a80;min-height:1.4em;font-size:14px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#0d0d0f;color:var(--text);font:inherit;margin:6px 0 10px}textarea{min-height:120px;resize:vertical}
+.studio{display:grid;gap:20px;grid-template-columns:1fr;margin-top:16px}.sform{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:16px;align-self:start}
+.drop{border:1px dashed var(--line);border-radius:12px;padding:14px;text-align:center;color:var(--muted);margin:6px 0 10px}.drop.over{border-color:var(--copper)}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.thumbs div{position:relative}.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:8px}.thumbs button{position:absolute;top:-6px;right:-6px;border-radius:50%;width:22px;height:22px;padding:0;background:var(--panel);border:1px solid var(--line)}
+.fcard img,.fcard video{max-width:100%;border-radius:10px;margin-top:8px;display:block}.fcard audio{width:100%;margin-top:8px}
+footer.legal{margin:40px 0 0;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);display:flex;gap:16px;flex-wrap:wrap}footer.legal a{color:var(--muted)}
+body.collapsed #legal-footer{margin-left:var(--side-c)!important}@media (max-width:899px){#legal-footer,body.collapsed #legal-footer{margin-left:0!important}}
+@media (min-width:900px){.studio{grid-template-columns:minmax(340px,400px) 1fr}}
 @media (hover:hover) and (pointer:fine){.card:hover{transform:translateY(-3px);border-color:rgba(255,146,63,.5)}.card:hover::before{opacity:1}aside a:hover{color:var(--text);background:rgba(255,255,255,.04)}}
 :focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
 @media (max-width:899px){aside{transform:translateX(-100%);width:var(--side)!important}body.drawer aside{transform:none}body.drawer .backdrop{display:block;position:fixed;inset:56px 0 0 0;background:rgba(0,0,0,.55);z-index:20}main,body.collapsed main{margin-left:0}.cards{grid-template-columns:1fr}body.collapsed aside .lb{opacity:1;transform:none;pointer-events:auto}}
@@ -58,6 +66,7 @@ input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--lin
 <aside id="side" aria-label="Разделы кабинета"></aside>
 <div class="backdrop" id="backdrop"></div>
 <main id="view" tabindex="-1"></main>
+<footer class="legal" id="legal-footer" style="margin-left:var(--side);padding:16px 28px"><a href="/legal/offer">Оферта (черновик)</a><a href="/legal/privacy">Политика 152-ФЗ (черновик)</a><a href="/legal/tariffs">Тарифы (черновик)</a><a href="/legal/requisites">Реквизиты (черновик)</a></footer>
 <dialog id="auth" aria-modal="true" aria-labelledby="auth-title">
  <h2 id="auth-title" style="margin-top:0">Вход в GPT Studio</h2>
  <div id="auth-methods" class="tabs"></div>
@@ -74,7 +83,7 @@ input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--lin
 const SECTIONS=[['home','⌂','Главная'],['chat','💬','AI-чат'],['images','🖼','Изображения'],['video','🎬','Видео'],['music','♪','Музыка'],['editor','✂','Фоторедактор'],['models','▦','Все модели'],['history','🗂','Мои генерации']];
 const BOTTOM=[['wallet','＋','Пополнить'],['profile','☺','Личный кабинет'],['support','?','Поддержка']];
 const $=id=>document.getElementById(id);
-let state={user:null,csrf:'',methods:{},catalog:[],pending:null};
+let state={user:null,csrf:'',methods:{},catalog:[],presets:[],pending:null,drafts:{}};
 const mq=matchMedia('(max-width:899px)');
 function el(tag,props,...kids){const e=document.createElement(tag);Object.assign(e,props||{});e.append(...kids.filter(k=>k!=null));return e}
 function coin(){const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS('http://www.w3.org/2000/svg','use');s.setAttribute('class','coin');u.setAttribute('href','#i-gcoin');s.append(u);return s}
@@ -99,15 +108,15 @@ let opener=null;
 async function openAuth(){opener=document.activeElement;const m=(await api('/api/auth/methods')).methods||{};state.methods=m;const box=$('auth-methods');box.textContent='';
  if(m.email){const b=el('button',{className:'btn',type:'button',textContent:'E-mail'});b.onclick=()=>{$('email-form').hidden=false;$('email').focus()};box.append(b)}
  if(m.yandex)box.append(el('a',{className:'btn',href:'/api/auth/yandex/start',textContent:'Яндекс ID'}));
- box.append(el('button',{className:'btn',type:'button',disabled:true,title:'Скоро',textContent:'Telegram — скоро'}));
- $('auth-msg').textContent=(m.email||m.yandex)?'':'Вход пока не настроен. Откройте GPT Studio в Telegram.';
+ if(m.telegram){const b=el('button',{className:'btn',type:'button',textContent:'Telegram'});b.onclick=()=>tgFlow('/api/auth/telegram','auth-msg',afterLogin);box.append(b)};
+ $('auth-msg').textContent=(m.email||m.yandex||m.telegram)?'':'Вход пока не настроен. Откройте GPT Studio в Telegram.';
  $('auth').showModal()}
-$('auth-close').onclick=()=>$('auth').close();$('auth').addEventListener('close',()=>{if(opener&&opener.focus)opener.focus()});
+$('auth-close').onclick=()=>$('auth').close();$('auth').addEventListener('close',()=>{stopTg();if(opener&&opener.focus)opener.focus()});
 let codeSent=false;
 $('email-form').onsubmit=async e=>{e.preventDefault();const err=$('auth-err');err.textContent='';const email=$('email').value.trim();
  if(!codeSent){const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email})});if(d.ok){codeSent=true;$('code-label').hidden=false;$('code').focus();$('email-go').textContent='Войти';err.textContent=d.message||''}else err.textContent=d.error||'Ошибка'}
  else{const d=await api('/api/auth/email/verify-code',{method:'POST',body:JSON.stringify({email,code:$('code').value.trim()})});
-  if(d.ok){$('auth').close();codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';await refresh();route()}else err.textContent=d.error||'Ошибка'}};
+  if(d.ok){$('auth').close();codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';await afterLogin()}else err.textContent=d.error||'Ошибка'}};
 // ---- views
 function modelCards(kinds){const g=el('div',{className:'cards'});state.catalog.filter(i=>kinds.includes(i.kind)).forEach(i=>{
  const p=el('div',{className:'row'},el('span',{className:'muted',textContent:i.hint||''}),i.unavailable?el('span',{textContent:'Недоступна'}):i.soon?el('span',{textContent:'Скоро'}):el('span',{},(i.from?'от ':'')+i.price+' ',coin()));
@@ -122,27 +131,90 @@ async function loadHistory(box,cursor){const d=await api('/api/miniapp/history?l
   j.files.length?el('a',{className:'btn',href:`/api/miniapp/history/${j.id}/download?i=0`,textContent:'Скачать'}):el('span')));
   if(j.text)a.append(el('pre',{textContent:j.text,style:'white-space:pre-wrap'}));box.append(a)});
  if(d.next){const more=el('button',{className:'btn',textContent:'Ещё'});more.onclick=()=>{more.remove();loadHistory(box,d.next)};box.append(more)}}
-function studioNote(){return el('div',{className:'note'},'Генерация прямо в браузере включается следующим этапом. Сейчас создавайте в Telegram Mini App: результат и баланс общие после привязки аккаунта. ',el('a',{href:'/miniapp',style:'color:var(--copper2)',textContent:'Открыть Mini App'}))}
-async function route(){const k=(location.hash.slice(1).split('?')[0])||'home';const v=$('view');v.textContent='';
+// ---- Telegram login / link through the bot (one-time deep link, confirmed by the real Telegram sender)
+let tgTimer=0;function stopTg(){clearInterval(tgTimer);tgTimer=0}
+async function tgFlow(base,msgId,done){stopTg();const msg=$(msgId);const d=await api(base+'/start',{method:'POST',body:'{}'});
+ if(!d.ok){msg.textContent=d.error||'Ошибка';return}
+ msg.textContent='';msg.append(el('a',{href:d.link,target:'_blank',rel:'noopener',textContent:'Открыть бота и нажать Start',style:'color:var(--copper2)'}),' — затем вернитесь сюда.');
+ const until=Date.now()+600000;tgTimer=setInterval(async()=>{if(Date.now()>until){stopTg();msg.textContent='Код устарел. Начните заново.';return}
+  const r=await api(base+'/verify',{method:'POST',body:'{}'});if(r.status===409){stopTg();msg.textContent=r.error;return}if(r.ok&&!r.pending){stopTg();msg.textContent='Готово.';await done()}else if(!r.ok){stopTg();msg.textContent=r.error||'Ошибка'}},2500)}
+async function afterLogin(){const had=state.pending;$('auth').close();codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';await refresh();
+ if(had){state.pending=null;await loadCatalog();const draft=state.drafts[had.k]||{};const m=state.catalog.find(i=>i.key===had.model);
+  if(m&&m.price===had.price&&!m.unavailable){location.hash='#'+had.k;await route();await send(had.k,true)}else{route();notice('Цена или доступность изменились — проверьте и нажмите «Сгенерировать» ещё раз.')}}else route()}
+async function loadCatalog(){const d=await fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():{}).catch(()=>({}));state.catalog=d.items||[];state.presets=d.edit_presets||[]}
+function notice(t){const n=$('st-note');if(n)n.textContent=t}
+// ---- studio
+const KIND={chat:'text',images:'image',video:'video',editor:'edit'};const ACTION={chat:'text_request',images:'generate',video:'generate',editor:'photo_edit'};
+function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(b=>b.toString(36).padStart(2,'0')).join('')}
+function studioModels(k){return state.catalog.filter(i=>i.kind===KIND[k]&&!i.unavailable&&!i.soon)}
+function currentModel(k){const d=state.drafts[k];return studioModels(k).find(i=>i.key===d.model)||studioModels(k)[0]}
+function studio(v,k){const d=state.drafts[k]||(state.drafts[k]={prompt:'',model:'',preset:'',files:[]});const models=studioModels(k);
+ const form=el('form',{className:'sform'});const wrap=el('div',{className:'studio'},form);
+ if(!models.length){form.append(el('div',{className:'note',textContent:'Модели временно недоступны.'}));v.append(wrap);return}
+ const sel=el('select',{id:'st-model','aria-label':'Модель'});models.forEach(m=>sel.append(new Option(`${m.name} — ${m.from?'от ':''}${m.price} кр.`,m.key)));sel.value=(currentModel(k)||models[0]).key;d.model=sel.value;
+ const ta=el('textarea',{id:'st-prompt',placeholder:k==='chat'?'Ваш вопрос':'Опишите, что создать',maxLength:k==='chat'?3000:1000,value:d.prompt,'aria-label':'Запрос'});
+ const price=el('div',{className:'row'},el('span',{className:'muted',textContent:'Стоимость'}),el('span',{id:'st-price'}));
+ const upd=()=>{const m=currentModel(k);const p=$('st-price');p.textContent='';p.append((m.from?'от ':'')+m.price+' ',coin())};
+ sel.onchange=()=>{d.model=sel.value;upd()};ta.oninput=()=>{d.prompt=ta.value};
+ form.append(el('label',{},'Модель',sel));
+ if(k==='editor'){const ps=el('select',{id:'st-preset','aria-label':'Сценарий'});state.presets.forEach(p=>ps.append(new Option(p.label,p.key)));ps.value=d.preset||(state.presets[0]||{}).key||'';d.preset=ps.value;ps.onchange=()=>{d.preset=ps.value};form.append(el('label',{},'Сценарий',ps));
+  const drop=el('div',{className:'drop'},'Перетащите 1–2 фото (JPG, PNG, WEBP, до 10 МБ) или ');const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',multiple:true,style:'margin:0'});drop.append(fi);const th=el('div',{className:'thumbs'});
+  const draw=()=>{th.textContent='';d.files.forEach((f,i)=>{const u=URL.createObjectURL(f);const b=el('button',{type:'button',textContent:'×','aria-label':'Убрать фото'});b.onclick=()=>{d.files.splice(i,1);draw()};const im=el('img',{src:u,alt:'Фото '+(i+1)});im.onload=()=>URL.revokeObjectURL(u);th.append(el('div',{},im,b))})};
+  const add=list=>{for(const f of list){if(d.files.length>=2){notice('Можно не больше 2 фото.');break}if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>10485760){notice('Только JPG, PNG, WEBP до 10 МБ.');continue}d.files.push(f)}draw()};
+  fi.onchange=()=>{add(fi.files);fi.value=''};drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');add(e.dataTransfer.files)};
+  form.append(drop,th);draw()}
+ form.append(el('label',{},k==='chat'?'Запрос':'Описание',ta),price,el('button',{className:'btn main',id:'st-go',type:'submit',textContent:k==='chat'?'Отправить':'Сгенерировать',style:'width:100%;margin-top:10px'}),el('div',{className:'err',id:'st-note',role:'status'}));upd();
+ form.onsubmit=e=>{e.preventDefault();send(k,false)};
+ const feed=el('div',{className:'feed',id:'st-feed',style:'margin-top:0'});wrap.append(feed);v.append(wrap);startFeed(feed)}
+async function send(k,resumed){const d=state.drafts[k],m=currentModel(k);notice('');
+ if(!state.user){state.pending={k,model:m.key,price:m.price};openAuth();return}
+ d.prompt=($('st-prompt')||{}).value??d.prompt;if(!d.prompt.trim()){notice('Введите запрос.');return}
+ if(k==='editor'&&!d.files.length){notice('Прикрепите 1–2 фото.');return}
+ d.rid=d.rid||rid();const fd=new FormData();fd.append('action',ACTION[k]);fd.append('request_id',d.rid);fd.append('prompt',d.prompt);
+ if(k==='editor'){fd.append('edit_tier',['speed','quality'][Math.max(0,studioModels(k).indexOf(m))]||'speed');fd.append('edit_preset',d.preset);d.files.forEach(f=>fd.append('images[]',f))}else fd.append('model',m.key);
+ const b=$('st-go');if(b)b.disabled=true;
+ try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}
+  if(r.status===202){d.rid=null;d.prompt='';d.files=[];const ta=$('st-prompt');if(ta)ta.value='';await refresh();await loadFeed();if(k==='editor')route()}
+  else if(r.status===401){state.pending={k,model:m.key,price:m.price};openAuth()}
+  else if(r.status===402){notice((j.error||'Недостаточно кредитов.')+' Пополнение — в разделе «Пополнить».')}
+  else notice(j.error||'Не удалось отправить запрос.')}
+ catch(e){notice('Сеть недоступна. Повторите — запрос не будет продублирован.')}
+ finally{if($('st-go'))$('st-go').disabled=false}}
+// ---- live feed (polls only while something is active and the tab is visible)
+let feedEl=null,feedT=0,seen={};
+function startFeed(box){feedEl=box;seen={};loadFeed()}
+function stopFeed(){clearTimeout(feedT);feedT=0;feedEl=null}
+const LBL={queued:'в очереди',running:'выполняется',succeeded:'готово',failed:'ошибка',reconciliation:'проверяется'};
+function card(j){const base=`/api/miniapp/history/${j.id}/download?i=0`;const c=el('div',{className:'card fcard'},el('div',{className:'row'},el('strong',{textContent:j.model}),el('span',{className:'st '+j.status,textContent:LBL[j.status]||j.status})),el('div',{className:'muted',textContent:j.prompt}));
+ const f=j.files[0];if(f){if(f.mime.startsWith('image/'))c.append(el('img',{src:base+'&preview=1',alt:'Результат',loading:'lazy'}));else if(f.mime.startsWith('video/'))c.append(el('video',{src:base+'&preview=1',controls:true,preload:'metadata'}));else if(f.mime.startsWith('audio/'))c.append(el('audio',{src:base+'&preview=1',controls:true}))}
+ if(j.text)c.append(el('pre',{textContent:j.text,style:'white-space:pre-wrap'}));
+ c.append(el('div',{className:'row'},el('span',{className:'muted',textContent:relative(j.created_at)+(j.credits?' · '+j.credits+' кр.':'')+(j.refunded?' · кредиты возвращены':'')}),
+  f?el('a',{className:'btn',href:base,textContent:'Скачать'}):j.text?el('button',{className:'btn',textContent:'Копировать',onclick:()=>navigator.clipboard&&navigator.clipboard.writeText(j.text)}):el('span')));return c}
+async function loadFeed(){clearTimeout(feedT);if(!feedEl)return;const box=feedEl;
+ if(!state.user){box.textContent='';box.append(el('div',{className:'note',textContent:'Здесь появятся ваши результаты после входа.'}));return}
+ const d=await api('/api/miniapp/history?limit=20');if(box!==feedEl)return;let active=false,changed=false;box.textContent='';
+ (d.items||[]).forEach(j=>{if(['queued','running','reconciliation'].includes(j.status))active=true;if(seen[j.id]&&seen[j.id]!==j.status)changed=true;seen[j.id]=j.status;box.append(card(j))});
+ if(!box.children.length)box.append(el('div',{className:'note',textContent:'Пока нет результатов.'}));
+ if(changed)refresh();if(active&&!document.hidden)feedT=setTimeout(loadFeed,d.ok?3500:10000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&feedEl)loadFeed()});
+async function linkTelegram(){await tgFlow('/api/auth/link/telegram','link-msg',async()=>{await refresh();route()})}
+async function route(){stopFeed();stopTg();const k=(location.hash.slice(1).split('?')[0])||'home';const v=$('view');v.textContent='';
  const sec=[...SECTIONS,...BOTTOM].find(s=>s[0]===k)||SECTIONS[0];$('section-title').textContent=sec[2];
  $('side').querySelectorAll('a').forEach(a=>{a.classList.toggle('active',a.dataset.k===sec[0]);a.setAttribute('aria-current',a.dataset.k===sec[0]?'page':'false')});
  v.append(el('h1',{textContent:k==='home'?'Что создадим сегодня?':sec[2]}));
- if(k==='home'){v.append(el('p',{className:'muted',textContent:'Выберите инструмент или модель.'}),modelCards(['text','image','video']),studioNote())}
- else if(k==='chat')v.append(modelCards(['text']),studioNote());
- else if(k==='images')v.append(modelCards(['image']),studioNote());
- else if(k==='video')v.append(modelCards(['video']),studioNote());
- else if(k==='editor')v.append(modelCards(['edit']),studioNote());
+ if(k==='home'){v.append(el('p',{className:'muted',textContent:'Выберите инструмент или модель.'}),modelCards(['text','image','video']))}
+ else if(KIND[k])studio(v,k);
  else if(k==='music')v.append(el('div',{className:'note',textContent:'Музыка появится после подключения провайдера.'}));
  else if(k==='models')v.append(modelCards(['text','image','video','music','edit']));
  else if(k==='history'){const f=el('div',{className:'feed'});v.append(f);loadHistory(f)}
- else if(k==='profile'){v.append(state.user?el('div',{className:'card'},el('h3',{textContent:state.user.name||'Аккаунт'}),el('div',{className:'muted',textContent:`Основной: ${state.user.paid} · бонусный: ${state.user.bonus}`}),el('div',{className:'muted',textContent:'Способы входа: '+(state.user.providers.join(', ')||'—')+(state.user.telegram_linked?'':' · Telegram не привязан')})):el('div',{className:'note',textContent:'Войдите, чтобы увидеть профиль.'}))}
+ else if(k==='profile'){v.append(state.user?el('div',{className:'card'},el('h3',{textContent:state.user.name||'Аккаунт'}),el('div',{className:'muted',textContent:`Основной: ${state.user.paid} · бонусный: ${state.user.bonus}`}),el('div',{className:'muted',textContent:'Способы входа: '+(state.user.providers.join(', ')||'—')+(state.user.telegram_linked?'':' · Telegram не привязан')}),state.user.telegram_linked||!state.methods.telegram?el('span'):el('button',{className:'btn',textContent:'Привязать Telegram',onclick:linkTelegram}),el('div',{className:'err',id:'link-msg',role:'status'})):el('div',{className:'note',textContent:'Войдите, чтобы увидеть профиль.'}))}
  else if(k==='wallet')v.append(el('div',{className:'note',textContent:'Пополнение сейчас доступно через Telegram Stars. Оплата другими способами пока не подключена.'}));
  else if(k==='support')v.append(el('div',{className:'note',textContent:'Поддержка: контакты будут добавлены владельцем сервиса.'}));
  v.focus({preventScroll:true})}
 if(matchMedia('(hover:hover) and (pointer:fine)').matches&&!matchMedia('(prefers-reduced-motion: reduce)').matches){let raf=0;document.addEventListener('pointermove',e=>{const c=e.target.closest&&e.target.closest('.card');if(!c||raf)return;raf=requestAnimationFrame(()=>{raf=0;const r=c.getBoundingClientRect();c.style.setProperty('--mouse-x',(e.clientX-r.left)+'px');c.style.setProperty('--mouse-y',(e.clientY-r.top)+'px')})})}
 window.addEventListener('hashchange',route);
 buildSide();
-Promise.all([refresh(),fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():{}).then(d=>{state.catalog=d.items||[]}).catch(()=>{})]).then(route);
+Promise.all([refresh(),loadCatalog(),api('/api/auth/methods').then(d=>{state.methods=d.methods||{}})]).then(route);
 </script>
 </body>
 </html>

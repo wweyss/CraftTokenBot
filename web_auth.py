@@ -33,6 +33,11 @@ class WebConfig:
         self.smtp_user, self.smtp_password = get("EMAIL_SMTP_USER"), get("EMAIL_SMTP_PASSWORD")
         self.yandex_id, self.yandex_secret, self.yandex_redirect = get("YANDEX_CLIENT_ID"), get("YANDEX_CLIENT_SECRET"), get("YANDEX_REDIRECT_URI")
         self.storage_path = get("GENERATION_STORAGE_PATH")
+        self.bot_username = get("BOT_USERNAME").lstrip("@")
+        try:
+            self.retention_days = max(1, int(get("GENERATION_RETENTION_DAYS", "30") or 30))
+        except ValueError:
+            self.retention_days = 30
 
     @property
     def secrets_ok(self):
@@ -42,7 +47,7 @@ class WebConfig:
         on = self.auth_enabled and self.secrets_ok
         return {"email": on and len(self.otp_secret) >= 32 and bool(self.smtp_host and self.email_from),
                 "yandex": on and bool(self.yandex_id and self.yandex_secret and self.yandex_redirect),
-                "telegram": False}  # bot-confirmed challenge is not implemented yet
+                "telegram": on and re.fullmatch(r"[A-Za-z0-9_]{4,32}", self.bot_username) is not None}
 
 
 def _hmac(secret, label, value):
@@ -75,6 +80,15 @@ def normalize_email(value):
 
 def email_subject_hash(email, otp_secret):
     return _hmac(otp_secret, "email", email)
+
+
+def challenge_code():
+    """One-time deep-link code for the bot-confirmed Telegram challenge (fits Telegram's start parameter)."""
+    return secrets.token_urlsafe(9)
+
+
+def challenge_hmac(code, secret):
+    return _hmac(secret, "tgchallenge", code)
 
 
 def new_code():

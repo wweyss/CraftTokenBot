@@ -109,8 +109,8 @@ def public_job(row):
 
 
 class WebPlatform:
-    def __init__(self, db, config, *, mailer=None, exchange=None):
-        self.db, self.config = db, config
+    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None):
+        self.db, self.config, self.jobs = db, config, jobs
         self.mailer = mailer or (lambda to, code: send_email(config, to, code))
         self.exchange = exchange or (lambda code, verifier: yandex_exchange(config, code, verifier))
 
@@ -259,6 +259,95 @@ class WebPlatform:
         await self.start_session(uid, response)
         return response
 
+    # ----------------------------------------------------------------- Telegram login / link through the bot
+    TG_COOKIE = "gs_tgc"
+
+    def _tg_cookie(self, response, challenge_id):
+        value = f"{challenge_id}.{_sign(self.config, f'tg:{challenge_id}')}"
+        response.set_cookie(self.TG_COOKIE, value, max_age=600, secure=True, httponly=True, samesite="Lax", path="/api/auth")
+
+    def _tg_challenge_id(self, request):
+        raw = request.cookies.get(self.TG_COOKIE, "")
+        ident, _, sig = raw.partition(".")
+        if ident.isdigit() and len(ident) < 18 and hmac.compare_digest(_sign(self.config, f"tg:{ident}"), sig):
+            return int(ident)
+        return None
+
+    async def _tg_start(self, request, kind, uid=None):
+        code = wa.challenge_code()
+        ident = await self.db.issue_telegram_challenge(kind, wa.challenge_hmac(code, self.config.session_secret),
+                                                       wa.ip_hash(client_ip(request), self.config.session_secret), uid)
+        if ident is None:
+            return reply(429, {"ok": False, "error": "Слишком часто. Попробуйте позже."})
+        response = reply(200, {"ok": True, "link": f"https://t.me/{self.config.bot_username}?start=web_{code}", "expires_in": 600})
+        self._tg_cookie(response, ident)
+        return response
+
+    async def telegram_start(self, request):
+        blocked = self.gate()
+        if blocked:
+            return blocked
+        if not self.config.methods()["telegram"]:
+            return reply(503, {"ok": False, "error": "Вход через Telegram пока не настроен."})
+        if not self.writes_ok(request):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        return await self._tg_start(request, "telegram_login")
+
+    async def telegram_verify(self, request):
+        blocked = self.gate()
+        if blocked:
+            return blocked
+        if not self.writes_ok(request):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        ident = self._tg_challenge_id(request)
+        taken = await self.db.take_telegram_challenge(ident, "telegram_login") if ident else None
+        if taken is None:
+            return reply(400, {"ok": False, "error": "Код устарел. Начните вход заново."})
+        if taken == "pending":
+            return reply(200, {"ok": True, "pending": True})
+        uid = await self.db.telegram_account(taken)
+        if uid is None:
+            return reply(400, {"ok": False, "error": "Сначала отправьте боту /start."})
+        response = reply(200, {"ok": True, "pending": False})
+        response.del_cookie(self.TG_COOKIE, path="/api/auth")
+        await self.start_session(uid, response)
+        return response
+
+    async def link_start(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы привязать Telegram."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        if not self.config.methods()["telegram"]:
+            return reply(503, {"ok": False, "error": "Привязка Telegram пока не настроена."})
+        return await self._tg_start(request, "telegram_link", uid)
+
+    async def link_verify(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы привязать Telegram."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        ident = self._tg_challenge_id(request)
+        taken = await self.db.take_telegram_challenge(ident, "telegram_link", uid) if ident else None
+        if taken is None:
+            return reply(400, {"ok": False, "error": "Код устарел. Начните привязку заново."})
+        if taken == "pending":
+            return reply(200, {"ok": True, "pending": True})
+        state = await self.db.link_telegram(uid, taken)
+        if state == "conflict":
+            if await self.db.merge_empty_web_account(uid, taken) != "merged":
+                return reply(409, {"ok": False, "error": "Этот Telegram уже связан с другим аккаунтом, и на веб-аккаунте есть данные. "
+                                                         "Автоматическое объединение небезопасно: напишите в поддержку."})
+            state, uid = "merged", await self.db.telegram_account(taken)
+        response = reply(200, {"ok": True, "pending": False, "state": state})
+        response.del_cookie(self.TG_COOKIE, path="/api/auth")
+        if state in ("linked", "merged"):
+            await self.db.revoke_user_sessions(uid)  # rotate every session of the account that changed
+            await self.start_session(uid, response)
+        return response
+
     # ----------------------------------------------------------------- history (owner only)
     async def history(self, request):
         uid, _ = await self.session(request)
@@ -313,6 +402,10 @@ class WebPlatform:
         add("POST", "/api/auth/logout", self.logout)
         add("POST", "/api/auth/email/send-code", self.email_send)
         add("POST", "/api/auth/email/verify-code", self.email_verify)
+        add("POST", "/api/auth/telegram/start", self.telegram_start)
+        add("POST", "/api/auth/telegram/verify", self.telegram_verify)
+        add("POST", "/api/auth/link/telegram/start", self.link_start)
+        add("POST", "/api/auth/link/telegram/verify", self.link_verify)
         add("GET", "/api/auth/yandex/start", self.yandex_start)
         add("GET", "/api/auth/yandex/callback", self.yandex_callback)
         add("GET", "/api/miniapp/history", self.history)

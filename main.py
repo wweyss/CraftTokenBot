@@ -23,7 +23,10 @@ import request_store
 from ai_provider import (AIConfig, AIError, VideoUnsupported, edit_image, generate_image, generate_video,
                          generate_with_usage)
 from cbr_rate import get_usd_rub
+import web_auth
 from web_auth import WebConfig
+from web_jobs import WebJobs
+from web_storage import ResultStorage
 from web_platform import WebPlatform
 from mini_app import build_profile_url, build_web_app, credits_full, credits_text, start_web_server, parse_payload, safe_webapp_url, verify_webapp_sender
 from payments import PACKAGES, invoice_kwargs, payment_valid, stars_label
@@ -286,10 +289,23 @@ async def welcome(message, referrer_id=None):
     )
 
 
+async def confirm_web_code(message, code):
+    """Bot side of the website's Telegram login/link: the real sender id (from Telegram, never from text) confirms a challenge."""
+    config = WebConfig()
+    await register(message.from_user)
+    ok = config.secrets_ok and len(code) <= 32 and await db.confirm_telegram_challenge(
+        web_auth.challenge_hmac(code, config.session_secret), message.from_user.id)
+    await message.answer("✅ Готово! Вернитесь на сайт — вход подтверждён." if ok else
+                         "Ссылка устарела или уже использована. Начните вход на сайте заново.", reply_markup=menu())
+
+
 @router.message(CommandStart())
 @router.message(Command("menu"))
 @router.message(F.text == HOME)
 async def start(message: types.Message, command: CommandObject | None = None):
+    if command and (command.args or "").startswith("web_") and message.text and message.text.startswith("/start"):
+        await confirm_web_code(message, command.args[4:])
+        return
     await welcome(message, referrer_from_args(command.args) if command else None)
 
 
@@ -1485,6 +1501,40 @@ async def web_submit(uid, form):
     return 202, {"ok": True}
 
 
+class WebBackend:
+    """Provider calls for browser jobs (same providers, proxy and pricing as the Telegram flows; nothing is sent to Telegram)."""
+
+    def available(self):
+        return bool(ai_config)
+
+    async def quote(self, spec):
+        return await mc.quote(spec)
+
+    async def image(self, model, prompt, ratio):
+        return await generate_image(ai_config, model, prompt, ratio)
+
+    async def video(self, model, prompt, duration, resolution):
+        return await generate_video(ai_config, prompt, model, duration, resolution)
+
+    async def edit(self, model, system, photos):
+        return await edit_image(ai_config, model, system, photos)
+
+    async def text(self, uid, spec, q, prompt):
+        """-> (answer, api_usd, estimated, final credits). Uses the account's shared dialog; over-long history -> ask for a new dialog."""
+        mode = await db.mode(uid)
+        rows = await db.ai_history(uid)
+        if rows and cc.is_idle(rows[-1]["created_at"], datetime.now(timezone.utc), spec.category):
+            await db.new_dialog(uid)
+            rows = []
+        plan = cc.plan(rows, spec.category, extension_priceable=q.live_rates, window=q.window, prompt=prompt)
+        if plan.over_base:
+            await db.new_dialog(uid)  # browser has no confirmation step for extended context: start fresh instead of paying more
+            plan = cc.plan([], spec.category, extension_priceable=q.live_rates, window=q.window, prompt=prompt)
+        result = await generate_with_usage(ai_config, q.model, mode, plan.base, prompt)
+        api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
+        return result.text, api_usd, estimated, text_price(api_usd, await get_usd_rub(), spec.category)
+
+
 def start_balance_monitor(bot):
     """Hourly OpenRouter balance check with throttled alerts to ADMIN_IDS; None when nothing to watch."""
     admins = admin_ids()
@@ -1516,8 +1566,13 @@ async def main():
             web_bot = bot
             monitor = start_balance_monitor(bot)
             web_runner = None
+            web_config = WebConfig()
+            jobs = None
+            if web_config.enabled and web_config.storage_path:
+                jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend())
+                await jobs.start()
             try:
-                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, platform=WebPlatform(db, WebConfig())), os.getenv("WEB_HOST", "0.0.0.0"),
+                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, platform=WebPlatform(db, web_config, jobs=jobs)), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")
@@ -1526,6 +1581,8 @@ async def main():
             finally:
                 if monitor:
                     monitor.cancel()
+                if jobs:
+                    await jobs.stop()
                 for task in list(web_tasks):
                     task.cancel()
                 if web_runner:

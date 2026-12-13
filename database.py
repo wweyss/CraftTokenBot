@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0008_web_platform"
+SCHEMA_REVISION = "0009_telegram_challenges"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -79,11 +79,12 @@ class Database:
         referrer_id is stored only for a brand-new user and never overwritten or self-referencing."""
         async with self.engine.begin() as conn:
             inserted = (await query(conn, """
-                INSERT INTO users(user_id, username, referrer_id)
-                VALUES (:uid, :name, (SELECT user_id FROM users WHERE user_id=:ref AND user_id<>:uid))
+                INSERT INTO users(user_id, username, referrer_id, telegram_id)
+                VALUES (:uid, :name, (SELECT user_id FROM users WHERE user_id=:ref AND user_id<>:uid), :uid)
                 ON CONFLICT (user_id) DO NOTHING RETURNING user_id
             """, uid=user_id, name=username, ref=referrer_id)).scalar_one_or_none()
             if inserted is not None:
+                await query(conn, "INSERT INTO auth_identities(user_id, provider, provider_subject) VALUES (:uid, 'telegram', CAST(:uid AS TEXT)) ON CONFLICT DO NOTHING", uid=user_id)
                 await query(conn, "INSERT INTO wallets(user_id, balance) VALUES (:uid, 0)", uid=user_id)
             else:
                 await query(conn, "UPDATE users SET username=:name WHERE user_id=:uid AND username IS DISTINCT FROM :name", uid=user_id, name=username)
@@ -233,37 +234,43 @@ class Database:
                               api_estimated=False):
         """Settle a reservation at `final` credits: return the unused rest or charge the shortfall
         (capped by what the allowed balance still holds). Records the real API_USD. Returns charged amount."""
+        async with self.engine.begin() as conn:
+            return await self._capture(conn, user_id, reservation, final, reason, api_usd, model, paid_only, api_estimated)
+
+    async def _capture(self, conn, user_id, reservation, final, reason, api_usd, model, paid_only, api_estimated):
         if not isinstance(final, int) or isinstance(final, bool) or final <= 0:
             raise ValueError("final must be a positive int")
-        async with self.engine.begin() as conn:
-            charged = final
-            if final < reservation.total:
-                back = reservation.total - final
-                back_paid = min(reservation.paid, back)  # restore paid first: bonus is spent first
-                await query(conn, """
-                    UPDATE wallets SET paid_credits=paid_credits+:p, bonus_credits=bonus_credits+:b, balance=balance+:t
-                    WHERE user_id=:uid
-                """, p=back_paid, b=back - back_paid, t=back, uid=user_id)
-            elif final > reservation.total:
-                extra = final - reservation.total
-                while extra and await self._spend(conn, user_id, extra, paid_only) is None:
-                    extra -= 1  # never fail a delivered answer: charge what is available
-                charged = reservation.total + extra
+        charged = final
+        if final < reservation.total:
+            back = reservation.total - final
+            back_paid = min(reservation.paid, back)  # restore paid first: bonus is spent first
             await query(conn, """
-                UPDATE ledger SET amount=:amount, reason=:reason, api_usd=:api, model=:model, api_usd_estimated=:est
-                WHERE id=:id AND user_id=:uid
-            """, amount=-charged, reason=reason, api=api_usd, model=model, est=bool(api_estimated), id=reservation.ledger_id, uid=user_id)
-            return charged
+                UPDATE wallets SET paid_credits=paid_credits+:p, bonus_credits=bonus_credits+:b, balance=balance+:t
+                WHERE user_id=:uid
+            """, p=back_paid, b=back - back_paid, t=back, uid=user_id)
+        elif final > reservation.total:
+            extra = final - reservation.total
+            while extra and await self._spend(conn, user_id, extra, paid_only) is None:
+                extra -= 1  # never fail a delivered answer: charge what is available
+            charged = reservation.total + extra
+        await query(conn, """
+            UPDATE ledger SET amount=:amount, reason=:reason, api_usd=:api, model=:model, api_usd_estimated=:est
+            WHERE id=:id AND user_id=:uid
+        """, amount=-charged, reason=reason, api=api_usd, model=model, est=bool(api_estimated), id=reservation.ledger_id, uid=user_id)
+        return charged
 
     async def refund_credits(self, user_id, reservation, reason):
         """Return a whole reservation to the exact balances it was taken from."""
         async with self.engine.begin() as conn:
-            await query(conn, """
-                UPDATE wallets SET paid_credits=paid_credits+:p, bonus_credits=bonus_credits+:b, balance=balance+:t
-                WHERE user_id=:uid
-            """, p=reservation.paid, b=reservation.bonus, t=reservation.total, uid=user_id)
-            await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason)",
-                        uid=user_id, amount=reservation.total, reason=reason)
+            await self._refund(conn, user_id, reservation, reason)
+
+    async def _refund(self, conn, user_id, reservation, reason):
+        await query(conn, """
+            UPDATE wallets SET paid_credits=paid_credits+:p, bonus_credits=bonus_credits+:b, balance=balance+:t
+            WHERE user_id=:uid
+        """, p=reservation.paid, b=reservation.bonus, t=reservation.total, uid=user_id)
+        await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason)",
+                    uid=user_id, amount=reservation.total, reason=reason)
 
     async def ledger(self, user_id):
         async with self.engine.connect() as conn:
@@ -643,3 +650,171 @@ class Database:
             row = (await query(conn, f"SELECT {self.HISTORY_COLUMNS} FROM generation_jobs WHERE user_id=:uid AND id=CAST(:id AS UUID)",
                                uid=user_id, id=str(generation_id))).mappings().one_or_none()
         return dict(row) if row else None
+
+    # ------------------------------------------------------------------ Sprint 6: durable browser generation jobs
+    JOB_COLUMNS = ("id, user_id, request_id, fingerprint, action, model_slot, actual_model, prompt, params, status, "
+                   "reservation_ledger_id, reserved_paid, reserved_bonus, charged_credits, refunded, result, error, created_at")
+    MAX_ACTIVE_JOBS = 3
+
+    async def create_job(self, user_id, job, amount, label, *, paid_only):
+        """Atomically: idempotent job row + credit reservation. ('created'|'existing', row) | ('conflict'|'busy'|'funds', None).
+        The same request id with the same fingerprint returns the same job; a different payload is a conflict."""
+        import json
+        async with self.engine.begin() as conn:
+            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))",
+                        ns=AI_USER_LOCK_NS + 4, key=str(user_id))
+            old = (await query(conn, f"SELECT {self.JOB_COLUMNS} FROM generation_jobs WHERE user_id=:uid AND request_id=:rid",
+                               uid=user_id, rid=job["request_id"])).mappings().one_or_none()
+            if old is not None:
+                return ("existing", dict(old)) if old["fingerprint"] == job["fingerprint"] else ("conflict", None)
+            active = (await query(conn, "SELECT COUNT(*) FROM generation_jobs WHERE user_id=:uid AND status IN ('queued','running','reconciliation')",
+                                  uid=user_id)).scalar_one()
+            if active >= self.MAX_ACTIVE_JOBS:
+                return "busy", None
+            split = await self._spend(conn, user_id, amount, paid_only)
+            if split is None:
+                return "funds", None
+            ledger_id = (await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :a, :r) RETURNING id",
+                                     uid=user_id, a=-amount, r=f"Резерв: {label}")).scalar_one()
+            row = (await query(conn, f"""
+                INSERT INTO generation_jobs(id, user_id, request_id, fingerprint, source, action, model_slot, actual_model, prompt, params,
+                                            reservation_ledger_id, reserved_paid, reserved_bonus)
+                VALUES (CAST(:id AS UUID), :uid, :rid, :fp, 'web', :action, :slot, :actual, :prompt, CAST(:params AS JSONB), :lid, :p, :b)
+                RETURNING {self.JOB_COLUMNS}
+            """, id=job["id"], uid=user_id, rid=job["request_id"], fp=job["fingerprint"], action=job["action"], slot=job["model_slot"],
+                                     actual=job.get("actual_model"), prompt=job["prompt"], params=json.dumps(job.get("params") or {}),
+                                     lid=ledger_id, p=split[0], b=split[1])).mappings().one()
+            return "created", dict(row)
+
+    async def claim_job(self, job_id):
+        """queued -> running exactly once (a second worker gets None)."""
+        async with self.engine.begin() as conn:
+            row = (await query(conn, f"UPDATE generation_jobs SET status='running', updated_at=now() WHERE id=CAST(:id AS UUID) "
+                                     f"AND status='queued' RETURNING {self.JOB_COLUMNS}", id=str(job_id))).mappings().one_or_none()
+            return dict(row) if row else None
+
+    async def job_by_id(self, job_id):
+        async with self.engine.connect() as conn:
+            row = (await query(conn, f"SELECT {self.JOB_COLUMNS} FROM generation_jobs WHERE id=CAST(:id AS UUID)", id=str(job_id))).mappings().one_or_none()
+            return dict(row) if row else None
+
+    async def save_job_result(self, job_id, result, *, api_usd=None, estimated=False, actual_model=None):
+        """Persist the provider outcome (files already stored privately) BEFORE the capture, so a failed capture is retried
+        without calling the provider again."""
+        import json
+        async with self.engine.begin() as conn:
+            await query(conn, """
+                UPDATE generation_jobs SET result=CAST(:r AS JSONB), api_usd=:usd, api_usd_estimated=:est, actual_model=COALESCE(:m, actual_model), updated_at=now()
+                WHERE id=CAST(:id AS UUID) AND status IN ('running','reconciliation') AND charged_credits IS NULL
+            """, id=str(job_id), r=json.dumps(result), usd=api_usd, est=bool(estimated), m=actual_model)
+
+    async def finalize_job_success(self, job, final, label, *, paid_only):
+        """Capture + status 'succeeded' in ONE transaction; settles at most once. Returns charged credits or None if already settled."""
+        async with self.engine.begin() as conn:
+            row = (await query(conn, "SELECT status, charged_credits, api_usd, api_usd_estimated, actual_model FROM generation_jobs "
+                                     "WHERE id=CAST(:id AS UUID) FOR UPDATE", id=str(job["id"]))).mappings().one()
+            if row["status"] not in ("running", "reconciliation") or row["charged_credits"] is not None or job["refunded"]:
+                return None
+            reservation = Reservation(job["reservation_ledger_id"], job["reserved_paid"], job["reserved_bonus"])
+            charged = await self._capture(conn, job["user_id"], reservation, final, label, row["api_usd"], row["actual_model"],
+                                          paid_only, row["api_usd_estimated"])
+            await query(conn, "UPDATE generation_jobs SET status='succeeded', charged_credits=:c, updated_at=now() WHERE id=CAST(:id AS UUID)",
+                        c=charged, id=str(job["id"]))
+            return charged
+
+    async def finalize_job_failure(self, job, error, label):
+        """Refund the whole reservation + status 'failed' in one transaction, once. True if this call refunded."""
+        async with self.engine.begin() as conn:
+            row = (await query(conn, "SELECT status, charged_credits, refunded FROM generation_jobs WHERE id=CAST(:id AS UUID) FOR UPDATE",
+                               id=str(job["id"]))).mappings().one()
+            if row["status"] in ("succeeded", "failed") or row["charged_credits"] is not None or row["refunded"]:
+                return False
+            await self._refund(conn, job["user_id"], Reservation(job["reservation_ledger_id"], job["reserved_paid"], job["reserved_bonus"]),
+                               f"Возврат: ошибка · {label}")
+            await query(conn, "UPDATE generation_jobs SET status='failed', refunded=TRUE, error=:e, updated_at=now() WHERE id=CAST(:id AS UUID)",
+                        e=error[:200], id=str(job["id"]))
+            return True
+
+    async def mark_reconciliation(self, job_id, error="unknown provider outcome"):
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE generation_jobs SET status='reconciliation', error=:e, updated_at=now() "
+                              "WHERE id=CAST(:id AS UUID) AND status IN ('queued','running')", id=str(job_id), e=error[:200])
+
+    async def unfinished_jobs(self):
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, f"SELECT {self.JOB_COLUMNS} FROM generation_jobs WHERE source='web' AND status IN ('queued','running','reconciliation') "
+                                      "ORDER BY created_at")).mappings().all()
+            return [dict(r) for r in rows]
+
+    # ------------------------------------------------------------------ Sprint 6: Telegram login / link through the bot
+    async def issue_telegram_challenge(self, kind, code_hmac, ip_hash, user_id=None, *, ttl=600, per_hour=10):
+        """Bot-confirmed challenge. kind 'telegram_login' (no account yet) or 'telegram_link' (bound to user_id). None when rate-limited."""
+        if kind not in ("telegram_login", "telegram_link"):
+            raise ValueError("kind")
+        async with self.engine.begin() as conn:
+            if ip_hash:
+                n = (await query(conn, "SELECT COUNT(*) FROM auth_challenges WHERE ip_hash=:ip AND kind=:k AND created_at > now() - interval '1 hour'",
+                                 ip=ip_hash, k=kind)).scalar_one()
+                if n >= per_hour:
+                    return None
+            if user_id is not None:
+                await query(conn, "UPDATE auth_challenges SET consumed_at=now() WHERE kind=:k AND user_id=:uid AND consumed_at IS NULL", k=kind, uid=user_id)
+            return (await query(conn, """
+                INSERT INTO auth_challenges(kind, subject_hash, code_hmac, ip_hash, user_id, expires_at)
+                VALUES (:k, :s, :c, :ip, :uid, now() + make_interval(secs => :ttl)) RETURNING id
+            """, k=kind, s=code_hmac, c=code_hmac, ip=ip_hash, uid=user_id, ttl=ttl)).scalar_one()
+
+    async def confirm_telegram_challenge(self, code_hmac, telegram_id):
+        """Called by the bot with the REAL sender id: records who pressed Start. True when a live challenge got confirmed."""
+        async with self.engine.begin() as conn:
+            row = (await query(conn, """
+                UPDATE auth_challenges SET telegram_id=:t WHERE id=(
+                    SELECT id FROM auth_challenges WHERE code_hmac=:c AND kind IN ('telegram_login','telegram_link')
+                    AND consumed_at IS NULL AND telegram_id IS NULL AND expires_at > now() ORDER BY id DESC LIMIT 1 FOR UPDATE)
+                RETURNING id
+            """, c=code_hmac, t=telegram_id)).first()
+            return row is not None
+
+    async def take_telegram_challenge(self, challenge_id, kind, user_id=None):
+        """Single-use consume of a confirmed challenge. Returns its telegram_id, 'pending' (not confirmed yet) or None (gone/foreign)."""
+        async with self.engine.begin() as conn:
+            row = (await query(conn, """
+                SELECT telegram_id, user_id FROM auth_challenges WHERE id=:id AND kind=:k AND consumed_at IS NULL AND expires_at > now() FOR UPDATE
+            """, id=challenge_id, k=kind)).mappings().one_or_none()
+            if row is None or (kind == "telegram_link" and row["user_id"] != user_id):
+                return None
+            if row["telegram_id"] is None:
+                return "pending"
+            await query(conn, "UPDATE auth_challenges SET consumed_at=now() WHERE id=:id", id=challenge_id)
+            return row["telegram_id"]
+
+    async def telegram_account(self, telegram_id):
+        async with self.engine.connect() as conn:
+            return (await query(conn, "SELECT user_id FROM auth_identities WHERE provider='telegram' AND provider_subject=:s",
+                                s=str(telegram_id))).scalar_one_or_none()
+
+    async def merge_empty_web_account(self, web_uid, telegram_id):
+        """Link when the Telegram id already owns an account: ONLY if the web account holds nothing that could be lost
+        (zero balances, no unsettled jobs). Moves identities and history to the Telegram account, never touches its wallet.
+        'merged' | 'conflict' (manual procedure in deploy/web-platform.md)."""
+        async with self.engine.begin() as conn:
+            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))", ns=AI_USER_LOCK_NS + 3, key=str(telegram_id))
+            target = (await query(conn, "SELECT user_id FROM auth_identities WHERE provider='telegram' AND provider_subject=:s",
+                                  s=str(telegram_id))).scalar_one_or_none()
+            if target is None or target == web_uid:
+                return "conflict"
+            wallet = (await query(conn, "SELECT paid_credits, bonus_credits FROM wallets WHERE user_id=:u FOR UPDATE", u=web_uid)).one_or_none()
+            if wallet is None or wallet[0] or wallet[1]:
+                return "conflict"
+            if (await query(conn, "SELECT COUNT(*) FROM generation_jobs WHERE user_id=:u AND status IN ('queued','running','reconciliation')", u=web_uid)).scalar_one():
+                return "conflict"
+            if (await query(conn, "SELECT telegram_id FROM users WHERE user_id=:u", u=web_uid)).scalar_one_or_none() is not None:
+                return "conflict"
+            clash = (await query(conn, "SELECT COUNT(*) FROM generation_jobs a JOIN generation_jobs b ON a.request_id=b.request_id "
+                                       "WHERE a.user_id=:w AND b.user_id=:t", w=web_uid, t=target)).scalar_one()
+            if clash:
+                return "conflict"
+            await query(conn, "UPDATE auth_identities SET user_id=:t WHERE user_id=:w AND provider<>'telegram'", t=target, w=web_uid)
+            await query(conn, "UPDATE generation_jobs SET user_id=:t WHERE user_id=:w", t=target, w=web_uid)
+            await query(conn, "UPDATE web_sessions SET revoked_at=now() WHERE user_id=:w AND revoked_at IS NULL", w=web_uid)
+            return "merged"
