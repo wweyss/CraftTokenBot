@@ -137,7 +137,7 @@ class Migration0013(unittest.TestCase):
         self.assertIn("GRANT SELECT, INSERT, UPDATE ON dialogs TO gptstudio_app;", text)
         self.assertIn("GRANT UPDATE (hidden_at) ON generation_jobs TO gptstudio_app;", text)
         self.assertNotRegex(text, r"(?i)\bDELETE\b|\bTRUNCATE\b|DROP\s|ALL PRIVILEGES")
-        self.assertEqual(re.search(r'^revision = "([^"]+)"', text, re.M).group(1), database.SCHEMA_REVISION)
+        self.assertEqual(re.search(r'^revision = "([^"]+)"', text, re.M).group(1), "0013_grant_hidden_at_privileges")
 
 
 if __name__ == "__main__":

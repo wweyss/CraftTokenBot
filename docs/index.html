@@ -59,10 +59,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#2a160c 0,transparent 430px),v
 /* sort buttons: icon-only, label slides out on hover/focus */
 .sortbar button{display:inline-flex;align-items:center;gap:0;padding:7px 10px;line-height:1}
 .sortbar .si{display:inline-flex;flex:none}.sortbar .si svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.sortbar .st{display:inline-block;max-width:0;opacity:0;overflow:hidden;white-space:nowrap;transform:translateX(-6px);margin-left:0;font-size:13px;transition:max-width .28s ease,opacity .2s ease,transform .28s ease,margin-left .28s ease}
-.sortbar button:hover .st,.sortbar button:focus-visible .st{max-width:12em;opacity:1;transform:none;margin-left:7px}
-@media (hover:none){.sortbar button[aria-pressed=true] .st{max-width:12em;opacity:1;transform:none;margin-left:7px}}
-@media (prefers-reduced-motion:reduce){.sortbar .st{transition:none}}
+.sortbar .st{display:inline-block;white-space:nowrap;margin-left:7px;font-size:13px}.sortbar .si.rec{color:#F5B301}.sortbar .si.rec svg{width:18px;height:18px;fill:currentColor;stroke:none}.sortbar .si.new{font-size:9px;font-weight:800;letter-spacing:.04em;color:#1a0f05;background:#FBBF24;border-radius:999px;padding:3px 6px;line-height:1}.sortbar button[aria-pressed=true] .si.rec{color:#7a4a00}.sortbar button[aria-pressed=true] .si.new{background:#1a0f05;color:#FBBF24}
 /* === NEW YEAR THEME START === */
 body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 .ny-snow-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;padding:0;border-radius:50%;border:1px solid var(--line,rgba(255,255,255,.14));background:rgba(255,255,255,.03);color:#bfe0ff;cursor:pointer;transition:all .2s ease}
@@ -112,8 +109,8 @@ const cats={text:'text',image:'image',edit:'image',video:'video',music:'media'},
 let models=[],catalogItems=[],catalogConfirmed=false,genKeys={image:null,video:null},textKey=null,assistKey=null,editTier='speed',editPreset='rmbg',editFiles=[];
 const SVGNS='http://www.w3.org/2000/svg';
 function svgIcon(shapes){const s=document.createElementNS(SVGNS,'svg');s.setAttribute('viewBox','0 0 24 24');for(const [t,a] of shapes){const e=document.createElementNS(SVGNS,t);for(const k in a)e.setAttribute(k,a[k]);s.append(e)}return s}
-const SORT_ICO={rec:[['path',{d:'m12 3 2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.3l6.1-.7z'}]],new:[['path',{d:'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18'}]],cheap:[['circle',{cx:12,cy:12,r:9}],['path',{d:'M12 7.5v9m-3.5-3.5 3.5 3.5 3.5-3.5'}]]};
-function sortBtnFill(b,k,t,hint){const l=t.replace(/^\S+\s+/,'');b.setAttribute('aria-label',l);b.title=l+(hint||'');b.textContent='';const i=document.createElement('span');i.className='si';i.setAttribute('aria-hidden','true');i.append(svgIcon(SORT_ICO[k]||[]));const x=document.createElement('span');x.className='st';x.textContent=l;b.append(i,x)}
+const SORT_ICO={rec:[['path',{d:'M3 7l4.5 4L12 4l4.5 7L21 7l-1.6 10.5H4.6L3 7zm2 12.5h14V21H5v-1.5z'}]],new:[],cheap:[['path',{d:'M8 5v14M4 15l4 4 4-4M16 19V5M12 9l4-4 4 4'}]]};
+function sortBtnFill(b,k,t,hint){const l=t.replace(/^\S+\s+/,'');b.setAttribute('aria-label',l);b.title=l+(hint||'');b.textContent='';const i=document.createElement('span');i.className='si '+k;i.setAttribute('aria-hidden','true');if(k==='new')i.textContent='NEW';else i.append(svgIcon(SORT_ICO[k]||[]));const x=document.createElement('span');x.className='st';x.textContent=l;b.append(i,x)}
 const SORTS=[['rec','👑 Рекомендуем'],['new','🆕 Новинки'],['cheap','💸 Сначала дешёвые']];
 let sortKey=(()=>{try{const v=localStorage.getItem('gs.sort');return SORTS.some(x=>x[0]===v)?v:'rec'}catch(e){return 'rec'}})();
 function sortList(list){const idx=new Map(list.map((m,i)=>[m,i])),c=[...list];
