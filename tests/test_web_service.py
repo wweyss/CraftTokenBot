@@ -86,6 +86,54 @@ class PublicCatalogTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await client.get("/api/miniapp/catalog")).status, 503)
 
 
+class ProfileEndpointTests(unittest.IsolatedAsyncioTestCase):
+    URL = "/api/miniapp/profile"
+
+    async def serve(self, profile):
+        client = TestClient(TestServer(mini_app.build_web_app(TOKEN, AsyncMock(), root=str(ROOT), profile=profile)))
+        await client.start_server()
+        self.addAsyncCleanup(client.close)
+        return client
+
+    async def test_menu_button_launch_without_url_data_gets_live_balance(self):
+        # No ?data/sig/tok in the page URL: only a valid initData proves the user.
+        profile = AsyncMock(return_value={"id": 7, "paid_credits": 120, "bonus_credits": 30, "balance": 150, "pk": [], "c": []})
+        client = await self.serve(profile)
+        response = await client.post(self.URL, json={"initData": signed()})
+        body = await response.json()
+        self.assertEqual((response.status, body["ok"], body["profile"]["balance"]), (200, True, 150))
+        self.assertEqual(profile.await_args.args[0], 7)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+
+    async def test_fresh_token_fallback(self):
+        profile = AsyncMock(return_value={"id": 9, "balance": 1})
+        client = await self.serve(profile)
+        response = await client.post(self.URL, json={"token": mini_app.build_token(9, TOKEN)})
+        self.assertEqual(response.status, 200)
+        self.assertEqual(profile.await_args.args[0], 9)
+
+    async def test_rejects_bad_credentials_and_schema(self):
+        profile = AsyncMock(return_value={"id": 7})
+        client = await self.serve(profile)
+        for payload in ({}, {"initData": ""}, {"initData": signed(age=7200)}, {"initData": signed(token="1:other")},
+                        {"initData": signed() + "x"}, {"token": "v1.a.b"}, {"initData": 5}, {"initData": signed(), "id": 8}, []):
+            response = await client.post(self.URL, json=payload)
+            self.assertEqual(response.status, 401, payload)
+        self.assertEqual((await client.post(self.URL, data="not json")).status, 401)
+        self.assertEqual((await client.get(self.URL)).status, 405)
+        profile.assert_not_awaited()
+
+    async def test_unknown_user_and_failures(self):
+        client = await self.serve(AsyncMock(return_value=None))
+        self.assertEqual((await client.post(self.URL, json={"initData": signed()})).status, 404)
+        client = await self.serve(AsyncMock(side_effect=RuntimeError("db secret")))
+        response = await client.post(self.URL, json={"initData": signed()})
+        self.assertEqual(response.status, 503)
+        self.assertNotIn("secret", await response.text())
+        client = await self.serve(None)
+        self.assertEqual((await client.post(self.URL, json={"initData": signed()})).status, 503)
+
+
 class AuthTests(WebCase):
     async def test_valid_init_data_binds_the_sender(self):
         response = await self.client.post(URL, data=self.edit())

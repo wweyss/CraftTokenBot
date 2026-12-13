@@ -188,6 +188,19 @@ async def mini_app_catalog():
     return items
 
 
+async def mini_app_profile(uid, who):
+    """Fresh PostgreSQL snapshot for POST /api/miniapp/profile (same shape as the signed URL payload, plus total balance)."""
+    row = await db.balances(uid)
+    if not row:
+        return None
+    items = await mini_app_catalog()
+    cached = profiles.get(uid) or {}
+    snap = {"id": uid, "name": who.get("name") or cached.get("name", ""), "username": who.get("username") or cached.get("username", ""),
+            "balance": row["balance"], "paid_credits": row["paid_credits"], "bonus_credits": row["bonus_credits"],
+            "packages": [{"key": p.key, "credits": p.credits, "stars": p.stars} for p in PACKAGES.values()], "catalog": items}
+    return {**web_profile(snap), "balance": row["balance"]}
+
+
 async def remember_profile(user, row):
     """Cache what the Mini App shows; menu() embeds it (signed) into the WebAppInfo URL."""
     items = await mini_app_catalog()
@@ -1600,7 +1613,7 @@ async def main():
                 jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend())
                 await jobs.start()
             try:
-                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar)), os.getenv("WEB_HOST", "0.0.0.0"),
+                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar)), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")
