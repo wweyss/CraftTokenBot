@@ -1490,6 +1490,29 @@ async def web_avatar(telegram_id):
     return buffer.getvalue(), "image/jpeg"
 
 
+WEB_ENHANCE_MODELS = {"fast": "primary", "creative": "claude"}
+WEB_ENHANCE_STYLE = {
+    "fast": "Режим «быстро»: строгая детализация без воды, 2–4 предложения. ",
+    "creative": "Режим «креативно»: художественно опиши свет, композицию, камеру и атмосферу. ",
+}
+
+
+async def web_enhance(mode, kind, prompt):
+    """Light prompt rewrite for the browser: (text, api_usd, estimated, model). The caller bills a flat credit."""
+    if not ai_config:
+        raise AIError("unavailable")
+    spec = mc.TEXT_BY_KEY[WEB_ENHANCE_MODELS[mode]]
+    q = await mc.quote(spec)
+    if not q.available:
+        raise AIError("unavailable")
+    system = WEB_ENHANCE_STYLE[mode] + ENHANCE_SYSTEM["photo" if kind == "image" else "video"]
+    result = await generate_with_usage(ai_config, q.model, "fast", [], prompt, system=system, max_tokens=500)
+    if len(result.text) > MAX_MEDIA_PROMPT:
+        raise AIError("too long")
+    api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
+    return result.text, api_usd, estimated, q.model
+
+
 async def web_submit(uid, form):
     """Validate and start one Mini App job. Prices, availability and balance are checked here on the server and again
     inside Reserve -> API -> Capture / Refund; the client only names a model and a scenario."""
@@ -1629,7 +1652,7 @@ async def main():
                 jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend())
                 await jobs.start()
             try:
-                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar)), os.getenv("WEB_HOST", "0.0.0.0"),
+                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance)), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")

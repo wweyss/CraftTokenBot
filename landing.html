@@ -68,7 +68,8 @@ main,footer{position:relative;z-index:1}
 .pbox{text-align:center;margin-top:8px}
 .pq{font-size:clamp(24px,3.4vw,36px);margin:0 0 20px;letter-spacing:-.01em}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.mbs{display:inline-flex;gap:5px;flex-wrap:wrap}.mb{font-size:10px;font-weight:700;letter-spacing:.03em;border-radius:6px;padding:2px 6px;line-height:1.3;white-space:nowrap}.mb.new{color:#1a0f05;background:#FBBF24}.mb.rec{color:var(--copper2);border:1px solid rgba(255,146,63,.4);background:rgba(255,146,63,.08)}
+.mbi{display:inline-grid;place-items:center;vertical-align:middle}.mbi svg{width:15px;height:15px}.mbi.rec{color:#F5B301}.mbi.new{padding:1px 5px;border-radius:999px;font-size:9px;line-height:1.4;font-weight:800;letter-spacing:.04em;color:#1a0f05;background:#FBBF24}
+.mbs{display:inline-flex;gap:5px;flex-wrap:wrap;align-items:center}.mb{font-size:10px;font-weight:700;letter-spacing:.03em;border-radius:6px;padding:2px 6px;line-height:1.3;white-space:nowrap}.mb.new{color:#1a0f05;background:#FBBF24}.mb.rec{color:var(--copper2);border:1px solid rgba(255,146,63,.4);background:rgba(255,146,63,.08)}
 .pmodes{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:22px}
 .pmodes button{display:inline-flex;align-items:center;gap:8px;font:inherit;font-size:15px;font-weight:500;color:var(--text);background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:999px;padding:11px 20px;cursor:pointer;transition:all .2s ease}
 .pmodes button:hover{border-color:var(--copper)}
@@ -327,7 +328,7 @@ const SVGNS='http://www.w3.org/2000/svg';
 function svgIcon(shapes){const s=document.createElementNS(SVGNS,'svg');s.setAttribute('viewBox','0 0 24 24');for(const [t,a] of shapes){const e=document.createElementNS(SVGNS,t);for(const k in a)e.setAttribute(k,a[k]);s.append(e)}return s}
 const SORT_ICO={rec:[['path',{d:'m12 3 2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.3l6.1-.7z'}]],new:[['path',{d:'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18'}]],cheap:[['circle',{cx:12,cy:12,r:9}],['path',{d:'M12 7.5v9m-3.5-3.5 3.5 3.5 3.5-3.5'}]]};
 function sortBtnFill(b,k,t,hint){const l=t.replace(/^\S+\s+/,'');b.setAttribute('aria-label',l);b.title=l+(hint||'');b.textContent='';const i=document.createElement('span');i.className='si';i.setAttribute('aria-hidden','true');i.append(svgIcon(SORT_ICO[k]||[]));const x=document.createElement('span');x.className='st';x.textContent=l;b.append(i,x)}
-const SORTS=[['rec','⭐ Рекомендуем'],['new','🆕 Новинки'],['cheap','💸 Сначала дешёвые']];
+const SORTS=[['rec','👑 Рекомендуем'],['new','🆕 Новинки'],['cheap','💸 Сначала дешёвые']];
 function sortMode(){try{const s=localStorage.getItem('gs.sort');return SORTS.some(x=>x[0]===s)?s:'rec'}catch(e){return 'rec'}}
 function sortItems(list,mode){const idx=new Map(list.map((x,i)=>[x,i]));const c=[...list];
  if(mode==='cheap')c.sort((a,b)=>(a.price>0?a.price:Infinity)-(b.price>0?b.price:Infinity)||idx.get(a)-idx.get(b));
@@ -335,8 +336,9 @@ function sortItems(list,mode){const idx=new Map(list.map((x,i)=>[x,i]));const c=
 function sortBar(){const box=mk('div',{className:'sortbar',role:'group','aria-label':'Сортировка моделей'});
  SORTS.forEach(([m,t])=>{const b=mk('button',{type:'button','aria-pressed':String(m===sortMode())});sortBtnFill(b,m,t);
   b.onclick=()=>{try{localStorage.setItem('gs.sort',m)}catch(e){}document.querySelectorAll('.sortbar').forEach(bx=>[...bx.children].forEach((x,j)=>x.setAttribute('aria-pressed',String(SORTS[j][0]===m))));window.dispatchEvent(new Event('gs-sort'))};box.append(b)});return box}
-function badgeTag(i){return (i.is_new?' · NEW':'')+(i.recommended?' · ⭐':'')}
-function badgeEls(i){const s=mk('span',{className:'mbs'});if(i.is_new)s.append(mk('span',{className:'mb new',textContent:'NEW'}));if(i.recommended)s.append(mk('span',{className:'mb rec',textContent:'Рекомендуем'}));return s}
+function badgeTag(i){return (i.is_new?' · NEW':'')+(i.recommended?' · 👑':'')}
+const CROWN='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-1.6 10.5H4.6L3 7zm2 12.5h14V21H5v-1.5z"/></svg>';
+function badgeEls(i){const s=mk('span',{className:'mbs'});if(i.is_new)s.append(mk('span',{className:'mbi new',title:'Новинка',textContent:'NEW'}));if(i.recommended)s.append(mk('span',{className:'mbi rec',title:'Выбор GPT Studio',role:'img',innerHTML:CROWN}));return s}
 let allItems=[];const sg=document.getElementById('model-grid');window.addEventListener('gs-sort',()=>drawGrid());
 function drawGrid(){
  const g=sg;g.textContent='';

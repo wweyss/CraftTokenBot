@@ -16,7 +16,9 @@ from urllib.parse import urlencode
 
 from aiohttp import web
 
+import moderation
 import web_auth as wa
+from ai_provider import AIError
 
 log = logging.getLogger(__name__)
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
@@ -101,7 +103,7 @@ def public_job(row):
     files = [{"index": i, "mime": f.get("mime", ""), "name": f.get("name", "")} for i, f in enumerate(result.get("files") or [])
              if isinstance(f, dict)]
     ready = row["status"] == "succeeded"
-    return {"id": str(row["id"]), "action": row["action"], "model": row["model_slot"], "prompt": row["prompt"][:200],
+    return {"id": str(row["id"]), "action": row["action"], "model": row["model_slot"], "prompt": row["prompt"][:3000],
             "status": row["status"], "credits": row["charged_credits"], "refunded": bool(row["refunded"]),
             "created_at": row["created_at"].isoformat(), "files": files if ready else [],
             "text": result.get("text") if ready else None,
@@ -119,8 +121,10 @@ def public_message(row):
 
 
 class WebPlatform:
-    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None):
+    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None):
         self.db, self.config, self.jobs = db, config, jobs
+        self.enhancer = enhancer  # async (mode, kind, prompt) -> (text, api_usd, estimated, model), supplied by main.py
+        self._enhancing = set()
         self.avatar = avatar  # async (telegram_id) -> (bytes, mime) | None, supplied by main.py (Bot API getUserProfilePhotos)
         self._avatars = {}
         self.mailer = mailer or (lambda to, code: send_email(config, to, code))
@@ -412,7 +416,10 @@ class WebPlatform:
             limit = int(request.query.get("limit", "20"))
         except ValueError:
             return reply(400, {"ok": False, "error": "Некорректный лимит."})
-        rows, more = await self.db.list_generations(uid, limit, cursor)
+        kind = request.query.get("kind")
+        if kind and kind not in ("text", "image", "video", "edit", "music"):
+            return reply(400, {"ok": False, "error": "Некорректный раздел."})
+        rows, more = await (self.db.list_generations(uid, limit, cursor, kind=kind) if kind else self.db.list_generations(uid, limit, cursor))
         return reply(200, {"ok": True, "items": [public_job(r) for r in rows], "next": encode_cursor(rows[-1]) if more and rows else None})
 
     async def history_item(self, request):
@@ -497,6 +504,56 @@ class WebPlatform:
         await self.db.hide_history(uid)
         return reply(200, {"ok": True})
 
+    # ----------------------------------------------------------------- prompt enhancer (1 credit, Reserve -> model -> Capture / Refund)
+    ENHANCE_PRICE = 1
+    ENHANCE_MODES = ("fast", "creative")
+    ENHANCE_KINDS = ("image", "video")
+    ENHANCE_MAX_INPUT = 1000
+
+    async def prompt_enhance(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы улучшить промпт."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        prompt = body.get("prompt") if isinstance(body, dict) else None
+        mode, kind = (body.get("mode"), body.get("kind")) if isinstance(body, dict) else (None, None)
+        if (not isinstance(prompt, str) or not prompt.strip() or len(prompt) > self.ENHANCE_MAX_INPUT
+                or mode not in self.ENHANCE_MODES or kind not in self.ENHANCE_KINDS):
+            return reply(400, {"ok": False, "error": "Опишите идею (до 1000 символов) и выберите режим."})
+        prompt = prompt.strip()
+        if self.enhancer is None:
+            return reply(503, {"ok": False, "error": "Помощник временно недоступен."})
+        if not await moderation.is_allowed(prompt, visual=True):
+            return reply(422, {"ok": False, "error": moderation.BLOCK_MESSAGE})
+        if uid in self._enhancing:
+            return reply(429, {"ok": False, "error": "Подождите завершения предыдущего запроса."})
+        self._enhancing.add(uid)
+        try:
+            reservation = await self.db.reserve_credits(uid, self.ENHANCE_PRICE, "Улучшение промпта")
+            if reservation is None:
+                return reply(402, {"ok": False, "error": f"Недостаточно кредитов: нужно {self.ENHANCE_PRICE}."})
+            try:
+                text, api_usd, estimated, model = await self.enhancer(mode, kind, prompt)
+                if not isinstance(text, str) or not text.strip():
+                    raise AIError("empty")
+            except asyncio.CancelledError:
+                await self.db.refund_credits(uid, reservation, "Возврат: улучшение промпта")
+                raise
+            except Exception:
+                log.warning("prompt enhance failed")
+                await self.db.refund_credits(uid, reservation, "Возврат: улучшение промпта")
+                return reply(502, {"ok": False, "error": "Не удалось улучшить промпт. Кредит возвращён."})
+            await self.db.capture_credits(uid, reservation, self.ENHANCE_PRICE, "Улучшение промпта", api_usd=api_usd,
+                                          model=model, api_estimated=estimated)
+            return reply(200, {"ok": True, "prompt": text.strip(), "credits": self.ENHANCE_PRICE})
+        finally:
+            self._enhancing.discard(uid)
+
     async def download(self, request):
         uid, _ = await self.session(request)
         if uid is None:
@@ -538,6 +595,7 @@ class WebPlatform:
         add("GET", "/api/history/settings", self.history_settings)
         add("POST", "/api/history/settings", self.history_settings_save)
         add("POST", "/api/history/clear", self.history_clear)
+        add("POST", "/api/prompts/enhance", self.prompt_enhance)
         add("GET", "/api/web/dialogs", self.dialogs)
         add("POST", "/api/web/dialogs", self.dialog_new)
         add("GET", "/api/web/dialogs/{did}/messages", self.dialog_messages)

@@ -217,7 +217,7 @@ test('catalog sorting: recommended / new / cheapest first; badges for new and re
   assert.strictEqual(order('rec'), 'beacd');
   assert.strictEqual(order('new'), 'ceabd');
   assert.strictEqual(order('cheap'), 'ecbad');
-  assert.strictEqual(t.run("badgeTag({isNew:true,rec:true})"), ' · NEW · ⭐');
+  assert.strictEqual(t.run("badgeTag({isNew:true,rec:true})"), ' · NEW · 👑');
   assert.strictEqual(t.run("badgeTag({})"), '');
 });
 
