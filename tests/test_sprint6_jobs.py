@@ -225,6 +225,12 @@ class GenerateTests(JobCase):
         self.assertEqual((await self.post(self.form())).status, 402)
         self.assertEqual((self.db.wallet["paid"], self.backend.calls), (3, 0))
 
+    async def test_refused_prompt_is_422_without_reserve_or_provider_call(self):
+        r = await self.post(self.form(prompt="детское порно"))
+        self.assertEqual(r.status, 422)
+        self.assertIn("Кредиты не списаны", (await r.json())["error"])
+        self.assertEqual((self.db.wallet["paid"], self.db.ledger, self.backend.calls), (100, [], 0))
+
     async def test_provider_error_refunds_exactly_once(self):
         self.backend.error = AIError("boom secret-detail")
         gid = (await (await self.post(self.form())).json())["generation_id"]
