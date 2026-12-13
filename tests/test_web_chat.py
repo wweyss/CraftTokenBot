@@ -86,7 +86,7 @@ class ListTests(ChatCase):
 
     def test_public_helpers_expose_only_display_fields(self):
         row = {"id": 5, "role": "user", "content": "hi", "created_at": T0, "dialog_id": 9, "kind": "ai"}
-        self.assertEqual(set(web_platform.public_message(row)), {"id", "role", "content", "created_at"})
+        self.assertEqual(set(web_platform.public_message(row)), {"id", "role", "content", "model", "created_at"})
 
 
 class MessagesTests(ChatCase):

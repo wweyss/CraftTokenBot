@@ -103,12 +103,12 @@ const fakeFile = (name, size = 1000, type = 'image/png') => ({name, size, type})
 test('compact currency: 🪙 on selects/cards, full "кредитов (CR)" only for balance and packages', () => {
   const t = load({search: '?data=' + b64(profile(PRICED))});
   t.run('applyProfile()');
-  assert.strictEqual(t.run("priceLabel(models.find(m=>m.slot==='primary'))"), 'от 🪙 1');
-  assert.strictEqual(t.run("priceLabel(models.find(m=>m.slot==='edit_speed'))"), '🪙 18');
+  assert.strictEqual(t.run("priceLabel(models.find(m=>m.slot==='primary'))"), 'от 1 🪙');
+  assert.strictEqual(t.run("priceLabel(models.find(m=>m.slot==='edit_speed'))"), '18 🪙');
   assert.ok(!script.includes('🟡'));
   assert.ok(/кредитов \(CR\)/.test(t.els['big-balance'].textContent), t.els['big-balance'].textContent);
   assert.ok(/кредитов \(CR\)/.test(t.els['paid-balance'].textContent));
-  assert.strictEqual(t.els['chip-balance'].textContent, '🪙 105');
+  assert.strictEqual(t.els['chip-balance'].textContent, '105 🪙');
   assert.ok(/^100 кредитов \(CR\) — 50 ⭐$/.test(t.run("packages.length?document.getElementById('package-list').children[0].children[0].textContent:''")));
 });
 
@@ -117,26 +117,26 @@ test('selects: dynamic one-line hint updates on change (engine, price, charge so
   t.run('applyProfile()');
   t.run("setTool('image')");
   t.els['gen-select'].value = 'flux'; t.els['gen-select'].handlers.change();
-  assert.strictEqual(t.els['gen-hint'].textContent, 'Nano Banana Lite • 🪙 5 — быстрый арт, основной баланс');
+  assert.strictEqual(t.els['gen-hint'].textContent, 'Nano Banana Lite • 5 🪙 — быстрый арт, основной баланс');
   t.run("setTool('video')");
   t.els['gen-select'].value = 'veo'; t.els['gen-select'].handlers.change();
-  assert.strictEqual(t.els['gen-hint'].textContent, 'Veo 3.1 Lite • 🪙 400 — кинокачество 4 сек, основной баланс');
+  assert.strictEqual(t.els['gen-hint'].textContent, 'Veo 3.1 Lite • 400 🪙 — кинокачество 4 сек, основной баланс');
   t.run("setTool('chat')");
   t.els['text-select'].value = 'primary'; t.els['text-select'].handlers.change();
-  assert.strictEqual(t.els['text-hint'].textContent, 'DeepSeek V4 • от 🪙 1 — быстрые ответы, можно с бонусов');
+  assert.strictEqual(t.els['text-hint'].textContent, 'DeepSeek V4 • от 1 🪙 — быстрые ответы, можно с бонусов');
   t.els['text-select'].value = 'claude'; t.els['text-select'].handlers.change();
-  assert.ok(/^Claude Sonnet 4\.6 • от 🪙 9 — .*основной баланс$/.test(t.els['text-hint'].textContent));
+  assert.ok(/^Claude Sonnet 4\.6 • от 9 🪙 — .*основной баланс$/.test(t.els['text-hint'].textContent));
   t.els['assist-model'].value = 'haiku'; t.els['assist-model'].handlers.change();
-  assert.ok(t.els['assist-hint'].textContent.startsWith('Claude Haiku 5.5 • от 🪙 2 — '));
+  assert.ok(t.els['assist-hint'].textContent.startsWith('Claude Haiku 5.5 • от 2 🪙 — '));
 });
 
 test('photo editor: tier select hint, 8 scenarios, 1-2 photo slots with preview and removal', () => {
   const t = load({search: '?data=' + b64(profile(PRICED))});
   t.run('applyProfile()');
   t.run("setTool('edit')");
-  assert.strictEqual(t.els['edit-hint'].textContent, '⚡ Скорость • 🪙 18 — мгновенная правка для соцсетей');
+  assert.strictEqual(t.els['edit-hint'].textContent, '⚡ Скорость • 18 🪙 — мгновенная правка для соцсетей');
   t.els['edit-tier'].value = 'edit_quality'; t.els['edit-tier'].handlers.change();
-  assert.strictEqual(t.els['edit-hint'].textContent, '💎 Качество • 🪙 44 — высокая детализация и ретушь');
+  assert.strictEqual(t.els['edit-hint'].textContent, '💎 Качество • 44 🪙 — высокая детализация и ретушь');
   assert.strictEqual(t.run('EDIT_PRESETS.length'), 8);
   assert.strictEqual(t.els['edit-presets'].children.length, 8);
   t.els['edit-files'].handlers.change({target: {files: [fakeFile('a.png'), fakeFile('b.jpg', 10, 'image/jpeg'), fakeFile('c.png')], value: 'x'}});

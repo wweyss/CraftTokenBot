@@ -217,7 +217,7 @@ class WebJobs:
             await self.db.finalize_job_success(job, stored["final"], label, paid_only=paid_only)
             if job["action"] == "text_request" and stored.get("text"):
                 try:
-                    await self.db.save_exchange(job["user_id"], job["prompt"], stored["text"], kind="ai")
+                    await self.db.save_exchange(job["user_id"], job["prompt"], stored["text"], kind="ai", model_slot=job["model_slot"])
                 except Exception:
                     log.warning("web chat context was not saved")
         except Exception:
