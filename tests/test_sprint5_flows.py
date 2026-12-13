@@ -1,4 +1,5 @@
 """Sprint 5 bot flows: adaptive history, paid context confirmation, prompt assistant drafts. Paid APIs are mocked."""
+import dataclasses
 import json
 import os
 import unittest
@@ -18,8 +19,8 @@ from test_mini_app import TOKEN, signed
 
 LIVE = {
     "deepseek/deepseek-chat": {"prompt": "0.0000003", "completion": "0.0000012"},
-    "google/gemini-2.5-pro": {"prompt": "0.00000125", "completion": "0.00001"},
-    "qwen/qwen-max": {"prompt": "0.0000016", "completion": "0.0000064"},
+    "openai/gpt-4o": {"prompt": "0.0000025", "completion": "0.00001"},
+    "anthropic/claude-haiku-5.5": {"prompt": "0.000001", "completion": "0.000005"},
 }
 NOW = datetime.now(timezone.utc)
 
@@ -89,7 +90,7 @@ def buttons(msg):
 
 class Base(unittest.IsolatedAsyncioTestCase):
     catalog = LIVE
-    media = {"recraft/recraft-v3": {"kind": "image"}, "kuaishou/kling-v1.6": {"kind": "video", "usd5": "0.4", "ok5": True}}
+    media = {"bytedance-seed/seedream-5-0-flash": {"kind": "image"}, "x-ai/grok-imagine-video-1.5-lite": {"kind": "video", "usd5": "0.4", "ok5": True}}
     history = ()
 
     def setUp(self):
@@ -246,11 +247,11 @@ class FlagshipHistoryTests(Base):
     history = rows(30)
 
     async def test_flagship_base_is_30_messages(self):
-        await self.ask("gemini_pro")
+        await self.ask("gpt4o")
         self.assertEqual(len(self.api.await_args.args[3]), 30)
         self.db.history = rows(32)
         self.api.reset_mock()
-        await self.ask("gemini_pro")
+        await self.ask("gpt4o")
         self.api.assert_not_awaited()
 
 
@@ -265,17 +266,17 @@ class IdleResetTests(Base):
 
     async def test_flagship_survives_30_hours(self):
         self.db.history = rows(4, age_hours=30)
-        await self.ask("gemini_pro")
+        await self.ask("gpt4o")
         self.assertNotIn("new_dialog", self.db.names())
         self.assertEqual(len(self.api.await_args.args[3]), 4)
         self.db.history = rows(4, age_hours=49)
-        await self.ask("gemini_pro")
+        await self.ask("gpt4o")
         self.assertIn("new_dialog", self.db.names())
 
 
 class UnavailableModelTests(Base):
     async def test_missing_text_slug_blocks_paid_start(self):
-        await self.ask("grok")
+        await self.ask("claude")
         self.assertEqual(self.db.events, [])
         self.api.assert_not_awaited()
         self.assertIn("недоступна", self.msg.answer.await_args.args[0])
@@ -322,7 +323,7 @@ class AssistantTests(Base):
         self.api.assert_not_awaited()
 
     async def test_unavailable_helper_model_does_not_charge(self):
-        await self.enhance(text_model="grok")
+        await self.enhance(text_model="claude")
         self.assertEqual(self.db.events, [])
 
     async def make_draft(self, target="flux", kind="photo"):
@@ -344,11 +345,11 @@ class AssistantTests(Base):
         self.msg.answer_photo.assert_awaited_once()
 
     async def test_video_draft_uses_video_pipeline(self):
-        ident = await self.make_draft("kling", "video")
+        ident = await self.make_draft("grok_video", "video")
         from ai_provider import VideoResult
         with patch.object(main, "generate_video", AsyncMock(return_value=VideoResult(b"mp4", Decimal("0.4")))) as gen:
             await self.tap(f"dg:{ident}:go")
-        self.assertEqual(gen.await_args.args[1:3], ("готовый промпт", "kuaishou/kling-v1.6"))
+        self.assertEqual(gen.await_args.args[1:3], ("готовый промпт", "x-ai/grok-imagine-video-1.5-lite"))
         self.msg.answer_video.assert_awaited_once()
 
     async def test_foreign_cancelled_and_expired_drafts(self):
@@ -373,7 +374,7 @@ class AssistantTests(Base):
         self.assertEqual(self.db.events, [])
         new_buttons = buttons(self.msg)
         self.assertNotEqual(new_buttons[0].split(":")[1], ident)
-        self.assertGreater(int(self.msg.answer.await_args.kwargs["reply_markup"].inline_keyboard[0][0].text.split("(")[1].split()[0]), shown)
+        self.assertGreater(int(self.msg.answer.await_args.kwargs["reply_markup"].inline_keyboard[0][0].text.split("🟡")[1].split(")")[0]), shown)
 
     async def test_copy_does_not_consume_the_draft(self):
         ident = await self.make_draft()
@@ -396,10 +397,10 @@ class WebAppRequestTests(Base):
         return msg
 
     async def test_text_request_runs_once_and_replay_is_ignored(self):
-        fields = dict(action="text_request", model="qwen", prompt="привет", request_id="rid-12345678")
+        fields = dict(action="text_request", model="haiku", prompt="привет", request_id="rid-12345678")
         msg = self.web_message(**fields)
         await main.mini_app_data(msg)
-        self.assertEqual(self.api.await_args.args[1], "qwen/qwen-max")
+        self.assertEqual(self.api.await_args.args[1], "anthropic/claude-haiku-5.5")
         self.assertEqual(self.db.names(), ["reserve", "capture", "save"])
         self.api.reset_mock()
         replay = self.web_message(**fields)
@@ -433,7 +434,7 @@ class ProfileUrlTests(Base):
                             "packages": [{"key": k.key, "credits": k.credits, "stars": k.stars} for k in main.PACKAGES.values()],
                             "catalog": items}
         profile = main.web_profile(main.profiles[7])
-        self.assertEqual(len(profile["c"]), 24)
+        self.assertEqual(len(profile["c"]), 18)
         from mini_app import build_profile_url
         url = build_profile_url("https://wweyss.github.io/CraftTokenBot/index.html", profile, TOKEN)
         self.assertLessEqual(len(url.encode()), 4000)
@@ -447,37 +448,40 @@ if __name__ == "__main__":
 SONAR_LIVE = {**LIVE,
               "perplexity/sonar-pro": {"prompt": "0.000003", "completion": "0.000015", "web_search": "0.005", "context": "200000"},
               "deepseek/deepseek-r1-0528": {"prompt": "0.0000005", "completion": "0.00000215"}}
+# The per-request search surcharge machinery stays supported for any future search model (none is sold today).
+SEARCH_SPEC = dataclasses.replace(mc.ALL["gpt4o"], key="search_test", model="perplexity/sonar-pro", reserves=(),
+                                  fallback_rates=("3", "15"), request_usd=Decimal("0.014"))
 
 
-class SonarCostTests(Base):
+class SearchSurchargeCostTests(Base):
     catalog = SONAR_LIVE
 
     async def test_missing_usage_cost_is_an_estimate_with_search_surcharge(self):
         self.api.return_value = TextResult("факты", {"prompt_tokens": 100, "completion_tokens": 100})
-        await self.ask("sonar")
+        await main.handle_text(self.msg, 7, SEARCH_SPEC, "вопрос")
         self.assertTrue(self.db.captured["estimated"])
         tokens_only = Decimal("0.000003") * 100 + Decimal("0.000015") * 100
         self.assertEqual(self.db.captured["api_usd"], tokens_only + Decimal("0.014"))  # conservative search tier, not the 0.005 list value
 
     async def test_reported_cost_is_actual_not_estimated(self):
         self.api.return_value = TextResult("факты", {"cost": 0.02})
-        await self.ask("sonar")
+        await main.handle_text(self.msg, 7, SEARCH_SPEC, "вопрос")
         self.assertFalse(self.db.captured["estimated"])
         self.assertEqual(self.db.captured["api_usd"], Decimal("0.02"))
 
     async def test_start_price_and_ceiling_include_the_search_fee(self):
-        q = await mc.quote(mc.ALL["sonar"])
+        q = await mc.quote(SEARCH_SPEC)
         self.assertEqual(q.extra_usd, Decimal("0.014"))
         self.assertGreaterEqual(q.api_usd, Decimal("0.014"))
         self.assertEqual(q.window, 200000)
 
     async def test_media_estimates_are_flagged(self):
         with patch.object(main, "generate_image", AsyncMock(return_value=ImageResult(b"png"))):
-            await main.run_image(self.msg, 7, "кот", "1:1", "recraft")
+            await main.run_image(self.msg, 7, "кот", "1:1", "seedream")
         self.assertTrue(self.db.captured["estimated"])  # image APIs report no cost
         from ai_provider import VideoResult
         with patch.object(main, "generate_video", AsyncMock(return_value=VideoResult(b"mp4", Decimal("0.4")))):
-            await main.run_video(self.msg, 7, "kling", "волна")
+            await main.run_video(self.msg, 7, "grok_video", "волна")
         self.assertFalse(self.db.captured["estimated"])
         self.assertEqual(self.db.captured["api_usd"], Decimal("0.4"))
 
@@ -507,7 +511,7 @@ class ReserveVersionTests(Base):
 
     async def test_enhance_helper_shows_the_actual_version(self):
         self.api.return_value = TextResult("промпт", {"cost": 0.0001})
-        await main.run_enhance(self.msg, 7, dict(target_type="photo", target_model="recraft", text_model="r1", idea="кот"))
+        await main.run_enhance(self.msg, 7, dict(target_type="photo", target_model="seedream", text_model="r1", idea="кот"))
         self.assertIn("deepseek-r1-0528", self.msg.answer.await_args.args[0])
 
 
@@ -519,8 +523,8 @@ class ReplayProtectionTests(Base):
 
     async def test_claim_is_taken_through_the_durable_database_for_every_paid_action(self):
         bodies = (dict(action="text_request", model="primary", prompt="привет", request_id="rid-text-0001"),
-                  dict(action="generate", type="photo", model="recraft", prompt="кот", request_id="rid-gen-00001"),
-                  dict(action="enhance_prompt", target_type="photo", target_model="recraft", text_model="primary", idea="кот",
+                  dict(action="generate", type="photo", model="seedream", prompt="кот", request_id="rid-gen-00001"),
+                  dict(action="enhance_prompt", target_type="photo", target_model="seedream", text_model="primary", idea="кот",
                        request_id="rid-enh-00001"))
         with patch.object(main, "generate_image", AsyncMock(return_value=ImageResult(b"png"))):
             for body in bodies:
@@ -551,7 +555,7 @@ class ReplayProtectionTests(Base):
 
     async def test_null_request_id_is_rejected_before_any_claim(self):
         for action in (dict(action="text_request", model="primary", prompt="x"),
-                       dict(action="enhance_prompt", target_type="photo", target_model="recraft", text_model="primary", idea="x")):
+                       dict(action="enhance_prompt", target_type="photo", target_model="seedream", text_model="primary", idea="x")):
             await main.mini_app_data(self.web_message(**action, request_id=None))
         self.assertEqual(self.db.claims, set())
         self.api.assert_not_awaited()
@@ -574,7 +578,7 @@ class MiniAppUrlRegressionTests(unittest.IsolatedAsyncioTestCase):
         return main.menu().keyboard[0][0].web_app.url
 
     def profile(self, uid=7):
-        items = [{"key": k, "price": 12345, "actual": "deepseek-r1-0528"} for k in mc.static_meta() if k != "edit"]
+        items = [{"key": k, "price": 12345, "actual": "deepseek-r1-0528"} for k in mc.static_meta()]
         return {"id": uid, "name": "И" * 64, "username": "u" * 32, "balance": 105, "paid_credits": 100, "bonus_credits": 5,
                 "packages": [{"key": k, "credits": p.credits, "stars": p.stars} for k, p in main.PACKAGES.items()], "catalog": items}
 

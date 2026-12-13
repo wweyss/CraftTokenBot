@@ -26,6 +26,8 @@ class ModelSpec:
     brand: str = ""               # local SVG icon id in the Mini App
     request_usd: Decimal = Decimal(0)     # text: per-request search surcharge (conservative tier) added to the cost
     window: int = 32000           # text: context window used only when the live list has none (deliberately small)
+    hint: str = ""                # short dynamic caption under selects: engine tagline
+    reserve_usd: Decimal | None = None    # flat USD floor used when a reserve slug serves the slot
     legacy_media: bool = False    # photo/video sold before Sprint 5: stays sellable without a specialised-catalog entry
 
     @property
@@ -39,89 +41,96 @@ def _m(value):
 
 TEXT = (
     ModelSpec("primary", "text", "deepseek/deepseek-chat", "DeepSeek V4", "mass_text",
-              "DeepSeek V4 • Быстрые диалоги, код и повседневные задачи", "D", brand="deepseek",
+              "DeepSeek V4 • Быстрые диалоги, код и повседневные задачи", "D", brand="deepseek", hint="быстрые ответы",
               bonus_ok=True, reserves=("deepseek/deepseek-chat-v3.1", "deepseek/deepseek-v3.2"), fallback_rates=("0.30", "1.20")),
-    ModelSpec("gemini", "text", "google/gemini-2.5-flash", "Gemini 2.5 Flash", "mass_text",
-              "Google Gemini Flash • Мгновенные ответы и огромный контекст", "G", brand="google",
-              bonus_ok=True, reserves=("google/gemini-2.0-flash-001",), fallback_rates=("0.30", "2.50")),
+    ModelSpec("haiku", "text", "anthropic/claude-haiku-5.5", "Claude Haiku 5.5", "mass_text",
+              "Claude Haiku 5.5 — Быстрый и дешёвый Claude", "✳", brand="anthropic", hint="быстрый и дешёвый Claude",
+              bonus_ok=True, reserves=("anthropic/claude-haiku-4.5",), fallback_rates=("1", "5")),
     ModelSpec("r1", "text", "deepseek/deepseek-r1", "DeepSeek R1 Логика", "mass_text",
-              "DeepSeek R1 • Пошаговое рассуждение, математика и сложный код", "R", brand="deepseek",
+              "DeepSeek R1 • Пошаговое рассуждение, математика и сложный код", "R", brand="deepseek", hint="логика и математика",
               bonus_ok=True, reserves=("deepseek/deepseek-r1-0528",), fallback_rates=("0.55", "2.19")),
-    ModelSpec("qwen", "text", "qwen/qwen-max", "Qwen Max", "mass_text",
-              "Alibaba Qwen • Сильный креатив, переводы и работа с текстом", "Q", brand="qwen",
-              bonus_ok=True, fallback_rates=("1.60", "6.40")),
-    ModelSpec("sonar", "text", "perplexity/sonar-pro", "Perplexity Поиск", "flagship_text",
-              "Perplexity Sonar • Поиск актуальных фактов в интернете", "S", brand="perplexity",
-              fallback_rates=("3", "15"), request_usd=Decimal("0.014")),
     ModelSpec("gpt4o", "text", "openai/gpt-4o", "GPT-4o", "flagship_text",
-              "OpenAI GPT-4o • Универсальный флагман для текстов и аналитики", "GPT", brand="openai",
+              "OpenAI GPT-4o • Универсальный флагман для текстов и аналитики", "GPT", brand="openai", hint="универсальный флагман",
               reserves=("openai/gpt-4o-2024-11-20",), fallback_rates=("2.50", "10")),
-    ModelSpec("o3mini", "text", "openai/o3-mini", "OpenAI o3-mini", "flagship_text",
-              "OpenAI Reasoning • Логика и программирование", "o3", brand="openai", fallback_rates=("1.10", "4.40")),
-    ModelSpec("gemini_pro", "text", "google/gemini-2.5-pro", "Gemini 2.5 Pro", "flagship_text",
-              "Google Gemini Pro • Глубокая аналитика и сложные документы", "GP", brand="google", fallback_rates=("1.25", "10")),
-    ModelSpec("grok", "text", "x-ai/grok-3-beta", "Grok 3", "flagship_text",
-              "xAI Grok • Дерзкий стиль, тренды и нестандартные идеи", "X", brand="grok", fallback_rates=("3", "15")),
     ModelSpec("claude", "text", "anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6", "flagship_text",
-              "Anthropic Claude • Русский язык, код и редактура", "✳", brand="anthropic",
+              "Anthropic Claude • Русский язык, код и редактура", "✳", brand="anthropic", hint="код и редактура",
               reserves=("anthropic/claude-sonnet-4.5", "anthropic/claude-sonnet-4"), fallback_rates=("3", "15")),
 )
 
 # Photo/video: the specialised media APIs are not listed in the text catalog, so a missing slug never blocks
-# a sale and never swaps the model. The price is max(live API price, the fallback below): unverified estimates
-# that must be re-checked against real provider invoices before launch (see docs/tasks/SPRINT_5.md).
+# a sale. The price is max(live API price, the fallback below): estimates that must be re-checked against real
+# provider invoices before launch.
 IMAGE = (
     ModelSpec("flux", "image", "black-forest-labs/flux.1-schnell", "FLUX Schnell", "image",
-              "FLUX.1 Schnell • Мгновенные арты, аватарки и концепты", "F", brand="flux", fallback_usd=Decimal("0.018"), legacy_media=True),
+              "FLUX Schnell — Быстрый арт", "F", brand="flux", hint="быстрый арт", fallback_usd=Decimal("0.018"), legacy_media=True),
     ModelSpec("seedream", "image", "bytedance-seed/seedream-5-0-flash", "Seedream 5.0", "image",
-              "ByteDance Seedream • Яркий арт, аниме и стилизованные портреты", "S", brand="bytedance", fallback_usd=Decimal("0.020")),
-    ModelSpec("recraft", "image", "recraft/recraft-v3", "Recraft V3 Дизайн", "image",
-              "Recraft V3 • Логотипы, иконки и графический дизайн (растровый результат)", "Rc", brand="recraft", fallback_usd=Decimal("0.040")),
-    ModelSpec("flux_pro", "image", "black-forest-labs/flux-1.1-pro", "FLUX 1.1 Pro", "image",
-              "FLUX Pro • Фотодетализация и кинокадр", "FP", brand="flux", fallback_usd=Decimal("0.050")),
-    ModelSpec("gemini_image", "image", "google/gemini-2.5-flash-image", "Nano Banana", "image",
-              "Google Gemini Image • Фотореализм и чёткие надписи", "G", brand="google", fallback_usd=Decimal("0.067"), legacy_media=True),
+              "Seedream 5.0 — Аниме и стилизация", "S", brand="bytedance", hint="аниме и стилизация", fallback_usd=Decimal("0.020")),
+    ModelSpec("gemini_image", "image", "google/gemini-2.5-flash-image", "Nano Banana 2", "image",
+              "Nano Banana 2 — Фотореализм и текст", "G", brand="google", hint="фотореализм и текст", fallback_usd=Decimal("0.067"), legacy_media=True),
     ModelSpec("gpt_image", "image", "openai/gpt-5-image-mini", "GPT Image", "image",
-              "OpenAI GPT Image • Рекламные креативы и обложки", "P", brand="openai", fallback_usd=Decimal("0.080"), legacy_media=True),
+              "GPT Image — Премиум-дизайн", "P", brand="openai", hint="премиум-дизайн", fallback_usd=Decimal("0.080"), legacy_media=True),
 )
 
 VIDEO = (
-    ModelSpec("wan", "video", "alibaba/wan-2.1", "Wan 2.1 Быстрое", "video",
-              "Alibaba Wan • Быстрая генерация роликов и анимация идей", "W", brand="qwen", fallback_usd=Decimal("0.15"), legacy_media=True),
-    ModelSpec("kling", "video", "kuaishou/kling-v1.6", "Kling 1.6 Движение", "video",
-              "Kling AI • Реалистичная мимика, люди и сложная динамика", "K", brand="kling", fallback_usd=Decimal("0.45")),
-    ModelSpec("seedance", "video", "bytedance/seedance-1", "Seedance Reels", "video",
-              "ByteDance Seedance • Динамичные клипы для Shorts/Reels", "Sd", brand="bytedance", fallback_usd=Decimal("0.50")),
-    ModelSpec("hailuo", "video", "minimax/hailuo-01", "Hailuo Кино", "video",
-              "MiniMax Hailuo • Плавные движения камеры, физика и киноатмосфера", "H", brand="camera", fallback_usd=Decimal("0.60"), legacy_media=True),
-    ModelSpec("veo", "video", "google/veo-2", "Veo HD Флагман", "video",
-              "Google Veo • Фотореализм и кинематографичное качество", "V", brand="google", fallback_usd=Decimal("1.00"), legacy_media=True),
+    ModelSpec("wan", "video", "alibaba/happywan", "Wan", "video",
+              "Wan — Быстрое видео", "W", brand="qwen", hint="быстрое видео 5 сек", reserves=("alibaba/wan-2.1",), fallback_usd=Decimal("0.15"), legacy_media=True),
+    ModelSpec("grok_video", "video", "x-ai/grok-imagine-video-1.5-lite", "Grok Video", "video",
+              "Grok Video — Экшн и динамика", "X", brand="grok", hint="экшн и динамика 5 сек", fallback_usd=Decimal("0.35")),
+    ModelSpec("seedance", "video", "bytedance/seedance-2.5", "Seedance 2.5", "video",
+              "Seedance 2.5 — Тренды и люди", "Sd", brand="bytedance", hint="тренды и люди 5 сек", fallback_usd=Decimal("0.50")),
+    ModelSpec("hailuo", "video", "minimax/hailuo-01", "Hailuo", "video",
+              "Hailuo — Кино и физика", "H", brand="camera", hint="кино и физика 5 сек", fallback_usd=Decimal("0.60"), legacy_media=True),
+    ModelSpec("veo", "video", "google/veo-3.1", "Veo 3.1 HD", "video",
+              "Veo 3.1 HD — Флагман", "V", brand="google", hint="кинокачество 5 сек", reserves=("google/veo-2",), fallback_usd=Decimal("1.00"), legacy_media=True),
 )
 
 FAL_MODEL = "fal-ai/ace-step"
 MUSIC = (
-    ModelSpec("song", "music", FAL_MODEL, "Песня со словами", "music", "ACE-Step Vocal • Готовый трек с вокалом по стихам или теме", "♪", brand="music", fallback_usd=Decimal("0.05")),
-    ModelSpec("beat", "music", FAL_MODEL, "Минус / Бит", "music", "ACE-Step Instrumental • Фоновая музыка и биты для Reels и видео", "♪", brand="music", fallback_usd=Decimal("0.035")),
+    ModelSpec("song", "music", FAL_MODEL, "Песня со словами", "music", "ACE-Step Vocal • Готовый трек с вокалом по стихам или теме", "♪", brand="music", hint="трек с вокалом", fallback_usd=Decimal("0.05")),
+    ModelSpec("beat", "music", FAL_MODEL, "Минус / Бит", "music", "ACE-Step Instrumental • Фоновая музыка и биты для Reels и видео", "♪", brand="music", hint="минус и биты", fallback_usd=Decimal("0.035")),
 )
 
-# Photo editor: all four actions go to the same image model with a hidden system prompt.
-EDITOR_SPEC = next(spec for spec in IMAGE if spec.key == "gemini_image")  # slot kept from Sprint 4
+# Photo editor: two quality tiers (priced as separate slots) and eight quick scenarios sharing one hidden-prompt scheme.
+EDIT = (
+    ModelSpec("edit_speed", "edit", "google/gemini-3.1-flash-lite-image", "⚡ Скорость", "image",
+              "Скорость • Быстрая правка фото", "⚡", brand="editor", hint="мгновенная правка для соцсетей",
+              reserves=("google/gemini-2.5-flash-image",), reserve_usd=Decimal("0.067"), fallback_usd=Decimal("0.025"), legacy_media=True),
+    ModelSpec("edit_quality", "edit", "google/gemini-3-pro-image", "💎 Качество", "image",
+              "Качество • Высокая детализация и ретушь", "💎", brand="editor", hint="высокая детализация и ретушь",
+              reserves=("google/gemini-2.5-flash-image",), reserve_usd=Decimal("0.067"), fallback_usd=Decimal("0.067"), legacy_media=True),
+)
+EDIT_TIERS = {"speed": EDIT[0], "quality": EDIT[1]}
+DEFAULT_EDIT_TIER = "speed"
+# key -> (button label, hidden instruction, user text required)
 EDIT_ACTIONS = {
     "rmbg": ("✂️ Удалить фон",
              "Remove the background from the provided image. Keep the main subject exactly as is with clean edges "
-             "and place it on a plain transparent-looking white background."),
-    "hd": ("✨ Улучшить качество (HD)",
+             "and place it on a plain transparent-looking white background.", False),
+    "hd": ("✨ Улучшить качество",
            "Enhance the provided image: increase sharpness, restore details, reduce noise and artifacts, "
-           "improve lighting. Do not change composition, faces or content."),
+           "improve lighting. Do not change composition, faces or content.", False),
     "anime": ("🎨 Аниме / 3D стиль",
               "Redraw the provided image in a polished anime / 3D animation style while keeping the same subject, "
-              "pose and composition."),
-    "custom": ("✏️ Изменить по описанию",
-               "Edit the provided image strictly according to the user's instruction below. Keep everything "
-               "else unchanged."),
+              "pose and composition.", False),
+    "clothes": ("👕 Изменить одежду",
+                "Change the clothing of the person in the provided image as described in the user's instruction below. "
+                "Keep the face, pose, body, background and lighting unchanged.", True),
+    "face": ("🎭 Изменить лицо",
+             "Change the face or facial features / expression of the person in the provided image as described in the "
+             "user's instruction below. Keep everything else unchanged.", True),
+    "bg": ("🌆 Изменить фон",
+           "Replace the background of the provided image as described in the user's instruction below. Keep the main "
+           "subject exactly as is, with natural edges, lighting and shadows.", True),
+    "erase": ("🧹 Убрать лишнее",
+              "Remove distracting or unwanted objects from the provided image (those named in the user's instruction "
+              "below, or otherwise stray people and clutter) and fill the area naturally. Keep everything else unchanged.", False),
+    "custom": ("✏️ Свой запрос",
+               "Edit the provided image(s) strictly according to the user's instruction below. Keep everything "
+               "else unchanged.", True),
 }
+MAX_EDIT_IMAGES = 2
 
-ALL = {spec.key: spec for spec in (*TEXT, *IMAGE, *VIDEO, *MUSIC)}
+ALL = {spec.key: spec for spec in (*TEXT, *IMAGE, *VIDEO, *MUSIC, *EDIT)}
 TEXT_BY_KEY = {spec.key: spec for spec in TEXT}
 TEXT_BY_MODEL = {spec.model: spec for spec in TEXT}
 LEGACY_SLOTS = {"gpt": "primary"}  # slots stored before the Sprint 3 catalog
@@ -132,7 +141,8 @@ def fal_enabled() -> bool:
 
 
 def text_spec(slot):
-    return TEXT_BY_KEY.get(LEGACY_SLOTS.get(slot, slot))
+    """Spec of a stored slot; a slot removed from the catalog (or unknown) safely falls back to primary (DeepSeek V4)."""
+    return TEXT_BY_KEY.get(LEGACY_SLOTS.get(slot, slot)) or TEXT_BY_KEY["primary"]
 
 
 @dataclass(frozen=True)
@@ -161,14 +171,14 @@ def effective_usd(api_usd, fallback_usd):
     return max(api, Decimal(fallback_usd))
 
 
-def media_state(spec: ModelSpec, media) -> tuple[bool, Decimal]:
+def media_state(spec: ModelSpec, media, model=None) -> tuple[bool, Decimal]:
     """(sellable, USD floor from the specialised catalog). Photo/video need an entry in the specialised image/video
     list (listing in /models is irrelevant) unless they were sold before Sprint 5; a listed video must support
     5 seconds, and a new video model also needs a computable per-second cost (token-priced ones have no safe bound)."""
-    row = (media or {}).get(spec.model)
+    row = (media or {}).get(model or spec.model)
     if row is None:
         return spec.legacy_media, Decimal(0)
-    if row.get("kind") != spec.kind or row.get("ok5") is False:
+    if row.get("kind") != ("image" if spec.kind == "edit" else spec.kind) or row.get("ok5") is False:
         return False, Decimal(0)
     usd5 = row.get("usd5")
     if spec.kind == "video" and usd5 is None and not spec.legacy_media:
@@ -199,10 +209,19 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None) -> Quote:
                      window or spec.window)
     if media is None:
         media = await openrouter_pricing.get_media_catalog()
-    sellable, floor = media_state(spec, media)
-    api_usd = openrouter_pricing.flat_usd(catalog, spec.model) if spec.model in (catalog or {}) else None
+    # A same-family reserve serves the slot only when the preferred slug is absent from every live list.
+    model, reserve_used = spec.model, False
+    if spec.reserves and media is not None:
+        known = lambda slug: slug in (media or {}) or slug in (catalog or {})
+        alt = next((r for r in spec.reserves if known(r)), None) if not known(spec.model) else None
+        if alt:
+            model, reserve_used = alt, True
+    sellable, floor = media_state(spec, media, model)
+    api_usd = openrouter_pricing.flat_usd(catalog, model) if model in (catalog or {}) else None
     usd = max(effective_usd(api_usd, spec.fallback_usd), floor)
-    return Quote(spec, spec.model, usd, fixed_price(usd, cbr, spec.category), available=sellable)
+    if reserve_used and spec.reserve_usd:
+        usd = max(usd, spec.reserve_usd)  # the reserve may cost more than the preferred model
+    return Quote(spec, model, usd, fixed_price(usd, cbr, spec.category), available=sellable)
 
 
 async def storefront() -> list[dict]:
@@ -212,33 +231,27 @@ async def storefront() -> list[dict]:
     cbr = await get_usd_rub()
     music_on = fal_enabled()
     items = []
-    for spec in (*TEXT, *IMAGE, *VIDEO, *MUSIC):
+    for spec in (*TEXT, *IMAGE, *VIDEO, *MUSIC, *EDIT):
         q = await quote(spec, catalog, cbr, media)
         item = {"key": spec.key, "kind": spec.kind, "name": spec.title, "desc": spec.desc, "glyph": spec.glyph,
                 "price": q.credits, "paid_only": spec.paid_only, "bonus_ok": spec.bonus_ok and not spec.paid_only,
-                "from": spec.kind == "text", "brand": spec.brand}
+                "from": spec.kind == "text", "brand": spec.brand, "hint": spec.hint}
         if spec.kind == "music" and not music_on:
             item["soon"] = True
         elif not q.available:
             item["unavailable"] = True
-        if spec.kind == "text" and q.model != spec.model:
+        if q.model != spec.model:
             item["actual"] = q.model.split("/")[-1]
         items.append(item)
-    edit = await quote(EDITOR_SPEC, catalog, cbr, media)
-    items.append({"key": "edit", "kind": "edit", "name": "Фоторедактор", "desc": "Фон · HD · стиль · правка по описанию",
-                  "glyph": "🪄", "brand": "editor", "price": edit.credits, "paid_only": True, "bonus_ok": False, "from": False,
-                  **({} if edit.available else {"unavailable": True})})
     return items
 
 
 def static_meta() -> dict:
     """Display-only data duplicated into index.html / docs/index.html (checked by tests, rewritten by `--sync-html`)."""
     meta = {}
-    for spec in (*TEXT, *IMAGE, *VIDEO, *MUSIC):
+    for spec in (*TEXT, *IMAGE, *VIDEO, *MUSIC, *EDIT):
         meta[spec.key] = {"k": spec.kind, "n": spec.title, "d": spec.desc, "g": spec.glyph, "b": spec.brand,
-                          "p": int(spec.paid_only), "bn": int(spec.bonus_ok and not spec.paid_only)}
-    meta["edit"] = {"k": "edit", "n": "Фоторедактор", "d": "Nano Banana Edit • Удаление фона, HD-апскейл, аниме и правка по тексту",
-                    "g": "🪄", "b": "editor", "p": 1, "bn": 0}
+                          "p": int(spec.paid_only), "bn": int(spec.bonus_ok and not spec.paid_only), "h": spec.hint}
     return meta
 
 
@@ -273,9 +286,19 @@ if __name__ == "__main__":
 
 
 def price_label(item: dict) -> str:
-    """'от 2 🪙' for text, '13 🪙' for fixed-price operations, 'Скоро' for unavailable music."""
+    """'от 🟡 1' for text, '🟡 18' for fixed-price operations, 'Скоро' for unavailable music."""
     if item.get("soon"):
         return "Скоро"
     if item.get("unavailable"):
         return "Временно недоступна"
-    return ("от " if item.get("from") else "") + f"{item['price']} 🪙"
+    return ("от " if item.get("from") else "") + f"🟡 {item['price']}"
+
+
+def hint_line(spec: ModelSpec, item: dict) -> str:
+    """One-line dynamic caption for a select/switch: 'DeepSeek V4 • от 🟡 1 — быстрые ответы, можно с бонусов'."""
+    line = f"{spec.title} • {price_label(item)}"
+    if spec.hint:
+        line += f" — {spec.hint}"
+        if spec.kind != "edit":
+            line += ", можно с бонусов" if spec.bonus_ok and not spec.paid_only else ", основной баланс"
+    return line

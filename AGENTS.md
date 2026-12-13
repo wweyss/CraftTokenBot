@@ -1,6 +1,6 @@
 # GPT Studio — правила разработки
 
-- Бренд GPT Studio; CraftTokenBot — имя репозитория. Python/aiogram/aiohttp, PostgreSQL/Alembic, Redis, Docker, Mini App на GitHub Pages.
+- Бренд GPT Studio; CraftTokenBot — имя репозитория. Python/aiogram/aiohttp, PostgreSQL/Alembic, Redis, Docker, Mini App — веб-сервис на https://gptstudioai.ru (aiohttp :8080 за Nginx; GitHub Pages — запасной вариант через sendData).
 - Свежий main, отдельная ветка, минимальные правки; не перезаписывать работу коллег. Merge/production-деплой только с разрешения владельца.
 - Сохранять существующий дизайн и функции, если задача не требует их менять. index.html и docs/index.html идентичны.
 - Финансы: pricing.py, database.py, payments.py, docs/TOKENOMICS_V2.md (базовая политика; актуальный код включает бонусы и рефералов). Цена и права на баланс — серверные. Сохранять paid/bonus, Stars, рефералов, Reserve → API → Capture/Refund, идемпотентность. Проверять доступность, единицы и себестоимость модели; без скрытой подмены или непроверенной цены. Фактические расходы отличать от оценочных.

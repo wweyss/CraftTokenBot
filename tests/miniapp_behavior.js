@@ -9,7 +9,7 @@ for (const m of html.slice(0, html.indexOf('<script>')).matchAll(/<(\w+)([^>]*?)
   initial[m[3]] = {hidden: /(^|\s)hidden(\s|=|$)/.test(m[2] + ' ' + m[4]), text: m[5].replace(/&amp;/g, '&').trim()};
 }
 
-function load({search = '', initData = 'init', platform = 'tdesktop'} = {}) {
+function load({search = '', initData = 'init', platform = 'tdesktop', hostname = ''} = {}) {
   const els = {};
   const mk = id => {
     const init = initial[id] || {hidden: false, text: ''};
@@ -20,11 +20,14 @@ function load({search = '', initData = 'init', platform = 'tdesktop'} = {}) {
       querySelector: () => null, remove() {}};
     return e;
   };
-  const sent = [];
+  const sent = [], posts = [];
+  class FormData { constructor() { this.items = [] } append(k, v, name) { this.items.push([k, v, name]) } get(k) { return (this.items.find(i => i[0] === k) || [])[1] } getAll(k) { return this.items.filter(i => i[0] === k).map(i => i[1]) } }
   const sandbox = {
     console, TextEncoder, TextDecoder, URLSearchParams, atob, Event, setTimeout, clearTimeout, Date, JSON, Uint8Array, Math, Number, Object, Array, String, Set, RegExp, Error,
     document: {getElementById: id => els[id] || (els[id] = mk(id)), createElement: () => mk(), createElementNS: () => mk(), querySelectorAll: () => [], addEventListener() {}},
-    location: {search},
+    location: {search, hostname},
+    FormData, URL: {createObjectURL: f => 'blob:' + f.name, revokeObjectURL() {}},
+    fetch: async (url, opts) => { posts.push({url, body: opts.body}); return {ok: true, json: async () => ({ok: true})} },
     crypto: {getRandomValues: a => a.fill(7)},
   };
   const winHandlers = {};
@@ -32,12 +35,13 @@ function load({search = '', initData = 'init', platform = 'tdesktop'} = {}) {
   sandbox.Telegram = {WebApp: {platform, initData, initDataUnsafe: {}, sendData: b => sent.push(b), ready() {}, expand() {}, close() {}, isVersionAtLeast: () => false}};
   const ctx = vm.createContext(sandbox);
   vm.runInContext(script, ctx);
-  return {ctx, els, sent, winHandlers, run: code => vm.runInContext(code, ctx)};
+  return {ctx, els, sent, posts, winHandlers, run: code => vm.runInContext(code, ctx)};
 }
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const profile = c => ({v: 2, id: 7, name: 'Иван', username: 'ivan', paid_credits: 100, bonus_credits: 5, pk: [['p1', 100, 50]], c});
 let n = 0;
-const test = (name, fn) => { fn(); n++; console.log('ok -', name) };
+const queue = [];
+const test = (name, fn) => { queue.push([name, fn]) };
 
 test('no payload: static catalog is unconfirmed, nothing purchasable, instruction shown, no fake balance', () => {
   const t = load();
@@ -69,15 +73,15 @@ test('empty catalog array in payload also falls back', () => {
 });
 
 test('confirmed payload keeps real statuses and allows paid send for ready models only', () => {
-  const t = load({search: '?data=' + b64(profile([['primary', 2, 0], ['gemini', 3, 1], ['claude', 4, 2]]))});
+  const t = load({search: '?data=' + b64(profile([['primary', 2, 0], ['haiku', 3, 1], ['claude', 4, 2]]))});
   t.run('applyProfile()');
   assert.strictEqual(t.run('catalogConfirmed'), true);
   assert.strictEqual(t.els['no-profile'].hidden, true);
   const st = JSON.parse(t.run('JSON.stringify(models.map(m=>[m.slot,m.status]))'));
-  assert.deepStrictEqual(st.filter(([k]) => ['primary', 'gemini', 'claude'].includes(k)).sort(), [['claude', 'Недоступна'], ['gemini', 'Скоро'], ['primary', 'Подключено']].sort());
+  assert.deepStrictEqual(st.filter(([k]) => ['primary', 'haiku', 'claude'].includes(k)).sort(), [['claude', 'Недоступна'], ['haiku', 'Скоро'], ['primary', 'Подключено']].sort());
   assert.strictEqual(t.run("send({action:'text_request',model:'primary',prompt:'hi'},{rid:true})"), true);
   assert.strictEqual(t.sent.length, 1);
-  assert.strictEqual(t.run("send({action:'text_request',model:'gemini',prompt:'hi'},{rid:true})"), false);
+  assert.strictEqual(t.run("send({action:'text_request',model:'haiku',prompt:'hi'},{rid:true})"), false);
   assert.strictEqual(t.run("send({action:'text_request',model:'nope',prompt:'hi'},{rid:true})"), false);
   assert.strictEqual(t.sent.length, 1);
   assert.strictEqual(t.els['big-balance'].textContent.includes('105'), true);
@@ -88,4 +92,122 @@ test('sendData size limit still enforced', () => {
   t.run('applyProfile()');
   assert.strictEqual(t.run("send({action:'text_request',model:'primary',prompt:'я'.repeat(3000)},{rid:true})"), false);
 });
-console.log(n + ' JS tests passed');
+
+
+const PRICED = [['primary', 1, 0], ['haiku', 2, 0], ['claude', 9, 0], ['flux', 5, 0], ['veo', 400, 0], ['edit_speed', 18, 0], ['edit_quality', 44, 0]];
+const web = (extra = {}) => load({search: '?data=' + b64(profile(PRICED)), hostname: 'gptstudioai.ru', ...extra});
+const fakeFile = (name, size = 1000, type = 'image/png') => ({name, size, type});
+
+test('compact currency: 🟡 on selects/cards, full "кредитов (CR)" only for balance and packages', () => {
+  const t = load({search: '?data=' + b64(profile(PRICED))});
+  t.run('applyProfile()');
+  assert.strictEqual(t.run("priceLabel(models.find(m=>m.slot==='primary'))"), 'от 🟡 1');
+  assert.strictEqual(t.run("priceLabel(models.find(m=>m.slot==='edit_speed'))"), '🟡 18');
+  assert.ok(!script.includes('🪙'));
+  assert.ok(/кредитов \(CR\)/.test(t.els['big-balance'].textContent), t.els['big-balance'].textContent);
+  assert.ok(/кредитов \(CR\)/.test(t.els['paid-balance'].textContent));
+  assert.strictEqual(t.els['chip-balance'].textContent, '🟡 105');
+  assert.ok(/^100 кредитов \(CR\) — 50 ⭐$/.test(t.run("packages.length?document.getElementById('package-list').children[0].children[0].textContent:''")));
+});
+
+test('selects: dynamic one-line hint updates on change (engine, price, charge source)', () => {
+  const t = load({search: '?data=' + b64(profile(PRICED))});
+  t.run('applyProfile()');
+  t.run("setTool('image')");
+  t.els['gen-select'].value = 'flux'; t.els['gen-select'].handlers.change();
+  assert.strictEqual(t.els['gen-hint'].textContent, 'FLUX Schnell • 🟡 5 — быстрый арт, основной баланс');
+  t.run("setTool('video')");
+  t.els['gen-select'].value = 'veo'; t.els['gen-select'].handlers.change();
+  assert.strictEqual(t.els['gen-hint'].textContent, 'Veo 3.1 HD • 🟡 400 — кинокачество 5 сек, основной баланс');
+  t.run("setTool('chat')");
+  t.els['text-select'].value = 'primary'; t.els['text-select'].handlers.change();
+  assert.strictEqual(t.els['text-hint'].textContent, 'DeepSeek V4 • от 🟡 1 — быстрые ответы, можно с бонусов');
+  t.els['text-select'].value = 'claude'; t.els['text-select'].handlers.change();
+  assert.ok(/^Claude Sonnet 4\.6 • от 🟡 9 — .*основной баланс$/.test(t.els['text-hint'].textContent));
+  t.els['assist-model'].value = 'haiku'; t.els['assist-model'].handlers.change();
+  assert.ok(t.els['assist-hint'].textContent.startsWith('Claude Haiku 5.5 • от 🟡 2 — '));
+});
+
+test('photo editor: tier select hint, 8 scenarios, 1-2 photo slots with preview and removal', () => {
+  const t = load({search: '?data=' + b64(profile(PRICED))});
+  t.run('applyProfile()');
+  t.run("setTool('edit')");
+  assert.strictEqual(t.els['edit-hint'].textContent, '⚡ Скорость • 🟡 18 — мгновенная правка для соцсетей');
+  t.els['edit-tier'].value = 'edit_quality'; t.els['edit-tier'].handlers.change();
+  assert.strictEqual(t.els['edit-hint'].textContent, '💎 Качество • 🟡 44 — высокая детализация и ретушь');
+  assert.strictEqual(t.run('EDIT_PRESETS.length'), 8);
+  assert.strictEqual(t.els['edit-presets'].children.length, 8);
+  t.els['edit-files'].handlers.change({target: {files: [fakeFile('a.png'), fakeFile('b.jpg', 10, 'image/jpeg'), fakeFile('c.png')], value: 'x'}});
+  assert.strictEqual(t.run('editFiles.length'), 2);  // strictly at most two
+  assert.strictEqual(t.els['edit-previews'].children.length, 2);
+  assert.strictEqual(t.els['edit-pick'].hidden, true);
+  t.run('removeFile(0)');
+  assert.strictEqual(t.run('editFiles.length'), 1);
+  assert.strictEqual(t.els['edit-pick'].hidden, false);
+  t.run('addFiles([{name:"x.gif",size:5,type:"image/gif"},{name:"big.png",size:11*1024*1024,type:"image/png"}])');
+  assert.strictEqual(t.run('editFiles.length'), 1);  // wrong type and oversized files are refused
+});
+
+test('web service: photo edit goes to POST /api/miniapp/generate as multipart, not sendData', async () => {
+  const t = web();
+  t.run('applyProfile()');
+  t.run("setTool('edit')");
+  t.els['edit-tier'].value = 'edit_quality'; t.els['edit-tier'].handlers.change();
+  t.run("editPreset='bg'");
+  t.els['edit-files'].handlers.change({target: {files: [fakeFile('a.png'), fakeFile('b.png')], value: ''}});
+  t.els['edit-prompt'].value = '';
+  t.run('sendEdit()');                                  // scenario needs a description
+  assert.strictEqual(t.posts.length, 0);
+  assert.strictEqual(t.els['edit-error'].hidden, false);
+  t.els['edit-prompt'].value = 'пляж';
+  await t.run('sendEdit()');
+  assert.strictEqual(t.sent.length, 0);
+  assert.strictEqual(t.posts.length, 1);
+  const {url, body} = t.posts[0];
+  assert.strictEqual(url, '/api/miniapp/generate');
+  assert.deepStrictEqual([body.get('initData'), body.get('action'), body.get('edit_tier'), body.get('edit_preset'), body.get('prompt')], ['init', 'photo_edit', 'quality', 'bg', 'пляж']);
+  assert.strictEqual(body.getAll('images[]').length, 2);
+  assert.ok(/^[A-Za-z0-9_-]{8,40}$/.test(body.get('request_id')));
+  assert.strictEqual(t.els['toast'].textContent, 'Задача в работе, пришлю результат в чат!');
+});
+
+test('web service: no photo / unconfirmed catalog / server error never post silently', async () => {
+  const t = web();
+  t.run('applyProfile()');
+  t.run("setTool('edit')");
+  t.run('sendEdit()');
+  assert.strictEqual(t.posts.length, 0);               // no photo attached
+  const none = load({hostname: 'gptstudioai.ru'});
+  none.run('applyProfile()');
+  none.run("editFiles=[{file:{name:'a.png'},url:'u'}]");
+  assert.strictEqual(await none.run("submitWeb({action:'photo_edit'},[],{models:['edit_speed']})"), false);
+  assert.strictEqual(none.posts.length, 0);
+});
+
+test('web service: generate uses fetch on the own domain and sendData fallback on *.github.io', async () => {
+  const t = web();
+  t.run('applyProfile()');
+  t.run("setTool('image')");
+  t.els['prompt'].value = 'cat';
+  await t.run('sendGenerate()');
+  assert.strictEqual(t.sent.length, 0);
+  assert.strictEqual(t.posts[0].body.get('action'), 'generate');
+  assert.strictEqual(t.posts[0].body.get('model'), 'flux');
+  const gh = load({search: '?data=' + b64(profile(PRICED)), hostname: 'someone.github.io'});
+  gh.run('applyProfile()');
+  gh.run("setTool('image')");
+  gh.els['prompt'].value = 'cat';
+  gh.run('sendGenerate()');
+  assert.strictEqual(gh.posts.length, 0);
+  assert.strictEqual(gh.sent.length, 1);
+  assert.strictEqual(JSON.parse(gh.sent[0]).action, 'generate');
+  gh.run("setTool('edit')");
+  gh.run("editFiles=[{file:{name:'a.png'},url:'u'}]");
+  gh.run('sendEdit()');
+  assert.strictEqual(gh.posts.length + gh.sent.length, 1);  // photos cannot travel through sendData: only a hint is shown
+});
+
+(async () => {
+  for (const [name, fn] of queue) { await fn(); n++; console.log('ok -', name) }
+  console.log(n + ' JS tests passed');
+})().catch(e => { console.error(e); process.exit(1) });

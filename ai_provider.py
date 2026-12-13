@@ -232,25 +232,42 @@ async def _image_once(config: AIConfig, body) -> ImageResult:
         raise AIError("GPTStudio не смог создать изображение. Попробуй позже.") from None
 
 
-def edit_request_body(model: str, instruction: str, image: bytes, mime: str):
-    """Photo editor: hidden system prompt + the user's photo as a data URL."""
-    if not image or len(image) > MAX_IMAGE:
-        raise AIError("Фото слишком большое или пустое (до 10 МБ).")
-    if mime not in ("image/jpeg", "image/png", "image/webp"):
-        raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
-    url = f"data:{mime};base64," + base64.b64encode(image).decode()
+MAX_EDIT_IMAGES = 2
+
+
+def sniff_image_mime(data: bytes) -> str | None:
+    """Real image type from magic bytes (never trust a client-declared type)."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def edit_request_body(model: str, instruction: str, images, mime: str = "image/jpeg"):
+    """Photo editor: hidden system prompt + 1 or 2 user photos as data URLs. `images` is bytes or [(bytes, mime), ...]."""
+    if isinstance(images, (bytes, bytearray)):
+        images = [(bytes(images), mime)]
+    if not 1 <= len(images) <= MAX_EDIT_IMAGES:
+        raise AIError("Нужно 1 или 2 фото.")
+    content = [{"type": "text", "text": instruction}]
+    for image, kind in images:
+        if not image or len(image) > MAX_IMAGE:
+            raise AIError("Фото слишком большое или пустое (до 10 МБ).")
+        if kind not in ("image/jpeg", "image/png", "image/webp"):
+            raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
+        content.append({"type": "image_url", "image_url": {"url": f"data:{kind};base64," + base64.b64encode(image).decode()}})
     return {
         "model": model_id(model),
-        "messages": [{"role": "user", "content": [
-            {"type": "text", "text": instruction},
-            {"type": "image_url", "image_url": {"url": url}},
-        ]}],
+        "messages": [{"role": "user", "content": content}],
         "modalities": ["image", "text"],
         "stream": False,
     }
 
 
-async def edit_image(config: AIConfig, model: str, instruction: str, image: bytes, mime: str = "image/jpeg") -> ImageResult:
+async def edit_image(config: AIConfig, model: str, instruction: str, image, mime: str = "image/jpeg") -> ImageResult:
     body = edit_request_body(model, instruction, image, mime)
     return await with_retry(lambda: _image_once(config, body), attempts=2)
 

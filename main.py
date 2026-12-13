@@ -23,7 +23,7 @@ import request_store
 from ai_provider import (AIConfig, AIError, VideoUnsupported, edit_image, generate_image, generate_video,
                          generate_with_usage)
 from cbr_rate import get_usd_rub
-from mini_app import build_profile_url, credits, credits_text, parse_payload, safe_webapp_url, verify_webapp_sender
+from mini_app import build_profile_url, build_web_app, credits_full, credits_text, start_web_server, parse_payload, safe_webapp_url, verify_webapp_sender
 from payments import PACKAGES, invoice_kwargs, payment_valid, stars_label
 from pricing import NET_RUB_PER_CREDIT, SPREAD, api_cost, bonus_risk_usd, text_price
 
@@ -38,7 +38,8 @@ preview_drafts = {}
 image_choice = {}   # uid -> image model key
 video_choice = {}   # uid -> video model key
 music_choice = {}   # uid -> "song" | "beat"
-edit_drafts = {}    # uid -> {"action", "photo", "expires"}
+edit_drafts = {}    # uid -> {"action", "photo", "expires", "tier"}
+edit_tier = {}      # uid -> "speed" | "quality" (survives navigation)
 MAX_PHOTO = 10 * 1024 * 1024
 DEFAULT_IMAGE = "gemini_image"
 busy = set()
@@ -86,7 +87,7 @@ def required_channel():
 
 
 def claim_button():
-    return [types.InlineKeyboardButton(text=f"🎁 Забрать {WELCOME_BONUS} бонусных кредитов 🪙", callback_data="bonus:claim")]
+    return [types.InlineKeyboardButton(text=f"🎁 Забрать 🟡 {WELCOME_BONUS} бонусных 🟡", callback_data="bonus:claim")]
 
 
 def keyboard(*rows):
@@ -247,12 +248,12 @@ def top_up_button():
 
 def wallet_buttons(claimed):
     rows = [[types.InlineKeyboardButton(text="💳 Пополнить баланс", callback_data="topup:menu")],
-            [types.InlineKeyboardButton(text=f"👥 Пригласить друга (+{REFERRAL_BONUS} 🪙)", callback_data="ref:invite")]]
+            [types.InlineKeyboardButton(text=f"👥 Пригласить друга (+🟡 {REFERRAL_BONUS})", callback_data="ref:invite")]]
     return types.InlineKeyboardMarkup(inline_keyboard=rows if claimed else [claim_button(), *rows])
 
 
 def top_up_message(needed):
-    return (f"Недостаточно кредитов на основном балансе 🪙. Для этой функции (флагманские модели, фото, видео, музыка) нужно {credits_text(needed)} "
+    return (f"Недостаточно 🟡 на основном балансе. Для этой функции (флагманские модели, фото, видео, музыка) нужно {credits_text(needed)} "
             "из купленных кредитов — бонусные не подходят. Пополни основной баланс или выбери другую модель.")
 
 
@@ -278,7 +279,7 @@ async def welcome(message, referrer_id=None):
         f"💎 Твой баланс: {credits_text(balance)}\n"
         "\n💬 Диалоги — общение с AI\n🎨 Студия — творческие инструменты\n🧠 Каталог — модели и их возможности\n👤 Профиль — твоя история и баланс\n\n"
         + ("AI подключён: просто напиши сообщение в 💬 AI-диалогах.\n" if ai_config else "AI временно недоступен.\n")
-        + "Кредиты 🪙 — внутренняя валюта. Пополнение через Telegram Stars: /balance.",
+        + "🟡 — внутренняя валюта (кредиты, CR). Пополнение через Telegram Stars: /balance.",
         reply_markup=menu(),
     )
 
@@ -301,7 +302,7 @@ async def chat(message: types.Message):
     prices = await price_map() if routes else {}
     await message.answer(
         f"💬 AI-диалоги\nРежим: {MODES[mode]}\n\n"
-        + (f"Модель: {model_name(selected)}\nСтоимость запроса: {mc.price_label(prices[selected.key])} (итог зависит от длины ответа)." if selected else "AI временно недоступен."),
+        + (f"Модель: {model_name(selected)}\n{mc.hint_line(selected, prices[selected.key])}\nИтог зависит от длины ответа." if selected else "AI временно недоступен."),
         reply_markup=await chat_buttons(mode, user_id),
     )
 
@@ -316,7 +317,7 @@ async def catalog_card(uid, category):
         lines.append("\nЦена «от» — старт запроса; итог считается по длине ответа.\nВ разделе AI-диалоги можно выбрать модель.")
     elif category == "image":
         lines = ["🧠 Каталог · Фото\n"] + [line(s.key, " за изображение") for s in mc.IMAGE]
-        lines.append(f"🪄 Фоторедактор — {mc.price_label(prices['edit'])} за правку")
+        lines += [f"🪄 Фоторедактор {mc.hint_line(s, prices[s.key])}" for s in mc.EDIT]
         lines.append("\nОткрой AI-студию, чтобы создать или отредактировать фото.")
     else:
         lines = ["🧠 Каталог · Видео и музыка\n"] + [line(s.key, " за 5 сек.") for s in mc.VIDEO]
@@ -362,7 +363,7 @@ async def profile(message: types.Message):
     await message.answer(
         f"👤 Профиль GPT Studio\n\n{user.full_name}\nID: {user.id}\n\n💎 Баланс: {credits_text(balance)}\n💬 Диалогов: {stats['dialogs']}\n🗂 Сохранённых запросов: {stats['requests']}\n\n"
         + (f"Модель: {model_name(selected)}\n" if selected else "Модель: не выбрана\n")
-        + "\nКредиты 🪙 — внутренняя валюта бота. Пополнение через Telegram Stars: /balance.",
+        + "\n🟡 — внутренняя валюта бота. Пополнение через Telegram Stars: /balance.",
         reply_markup=menu(),
     )
 
@@ -395,7 +396,7 @@ async def select_model(callback: types.CallbackQuery):
         return
     await callback.message.edit_text(
         f"💬 AI-диалоги\nМодель: {model_name(config)}{actual_suffix((await price_map())[config.key])}\nРежим: {MODES[await db.mode(user_id)]}\n\n"
-        + f"Новый диалог. Стоимость запроса: {mc.price_label((await price_map())[config.key])}. Отправь сообщение.",
+        + f"{mc.hint_line(config, (await price_map())[config.key])}\nНовый диалог. Отправь сообщение.",
         reply_markup=await chat_buttons(await db.mode(user_id), user_id),
     )
 
@@ -420,10 +421,10 @@ async def studio(message: types.Message):
     prices = await price_map() if ai_config else {}
     await message.answer(
         "🎨 GPT STUDIO · ТВОРЧЕСТВО\n\nСоздавай, экспериментируй, собирай свои идеи.\n\n"
-        + (f"🖼 Фото — от {min(prices[s.key]['price'] for s in mc.IMAGE)} 🪙\n"
-           f"🪄 Фоторедактор — {mc.price_label(prices['edit'])}\n"
-           f"🎬 Видео 5 сек — от {min(prices[s.key]['price'] for s in mc.VIDEO)} 🪙\n"
-           f"🎵 Музыка — от {min(prices[s.key]['price'] for s in mc.MUSIC)} 🪙\n" if ai_config else "Генерация временно недоступна.\n")
+        + (f"🖼 Фото — от 🟡 {min(prices[s.key]['price'] for s in mc.IMAGE)}\n"
+           f"🪄 Фоторедактор — {edit_prices_line(prices)}\n"
+           f"🎬 Видео 5 сек — от 🟡 {min(prices[s.key]['price'] for s in mc.VIDEO)}\n"
+           f"🎵 Музыка — от 🟡 {min(prices[s.key]['price'] for s in mc.MUSIC)}\n" if ai_config else "Генерация временно недоступна.\n")
         + "\nВыбери инструмент:",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
             [types.InlineKeyboardButton(text="🖼 Создать изображение", callback_data="studio:draw")],
@@ -431,6 +432,24 @@ async def studio(message: types.Message):
             [types.InlineKeyboardButton(text="🎬 Видео", callback_data="studio:video"), types.InlineKeyboardButton(text="🎵 Создать музыку", callback_data="studio:music")],
         ]),
     )
+
+
+def edit_prices_line(prices):
+    return " · ".join(f"{s.title} {mc.price_label(prices[s.key])}" for s in mc.EDIT)
+
+
+def edit_markup(uid, prices):
+    """Tier switch (with the chosen tier marked) + the 8 quick scenarios, two per row."""
+    chosen = edit_tier.get(uid, mc.DEFAULT_EDIT_TIER)
+    tiers = [types.InlineKeyboardButton(text=("✓ " if chosen == key else "") + f"{s.title} ({mc.price_label(prices[s.key])})",
+                                        callback_data=f"edtier:{key}") for key, s in mc.EDIT_TIERS.items()]
+    actions = [types.InlineKeyboardButton(text=label, callback_data=f"edit:{key}") for key, (label, _, _) in mc.EDIT_ACTIONS.items()]
+    return types.InlineKeyboardMarkup(inline_keyboard=[tiers] + [actions[i:i + 2] for i in range(0, len(actions), 2)])
+
+
+def edit_card(uid, prices):
+    spec = mc.EDIT_TIERS[edit_tier.get(uid, mc.DEFAULT_EDIT_TIER)]
+    return f"🪄 Фоторедактор\n{mc.hint_line(spec, prices[spec.key])}\n\nВыбери уровень и сценарий, затем пришли фото."
 
 
 def pick_buttons(prefix, specs, prices, chosen=None):
@@ -456,10 +475,7 @@ async def studio_tool(callback: types.CallbackQuery):
             "🖼 Создание изображения\n\nВыбери модель, затем напиши идею одним сообщением.\nНапример: Город будущего на берегу моря\n"
             "Описание будет передано внешнему поставщику модели.", reply_markup=pick_buttons("imgm", mc.IMAGE, prices, chosen))
     elif key == "edit":
-        await callback.message.answer(
-            f"🪄 Фоторедактор · {mc.price_label(prices['edit'])} за правку\n\nВыбери действие, затем пришли фото.",
-            reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
-                [types.InlineKeyboardButton(text=label, callback_data=f"edit:{k}")] for k, (label, _) in mc.EDIT_ACTIONS.items()]))
+        await callback.message.answer(edit_card(uid, prices), reply_markup=edit_markup(uid, prices))
     elif key == "video":
         await callback.message.answer("🎬 Видео · 5 секунд\n\nВыбери модель, затем опиши сцену одним сообщением. Генерация занимает несколько минут.",
                                       reply_markup=pick_buttons("vidm", mc.VIDEO, prices))
@@ -480,7 +496,7 @@ async def choose_image_model(callback: types.CallbackQuery):
     image_choice[uid] = spec.key
     await callback.answer(f"Выбрано: {spec.title}")
     await callback.message.edit_reply_markup(reply_markup=pick_buttons("imgm", mc.IMAGE, await price_map(), spec.key))
-    await callback.message.answer("Напиши идею одним сообщением.")
+    await callback.message.answer(mc.hint_line(spec, (await price_map())[spec.key]) + "\nНапиши идею одним сообщением.")
 
 
 @router.callback_query(F.data.startswith("vidm:"))
@@ -494,7 +510,7 @@ async def choose_video_model(callback: types.CallbackQuery):
     await navigate(uid, "studio")
     video_choice[uid] = spec.key
     await callback.answer(f"Выбрано: {spec.title}")
-    await callback.message.answer(f"🎬 {spec.title} · {mc.price_label((await price_map())[spec.key])}\nОпиши видео одним сообщением (до 1000 символов).")
+    await callback.message.answer(f"🎬 {mc.hint_line(spec, (await price_map())[spec.key])}\nОпиши видео одним сообщением (до 1000 символов).")
 
 
 @router.callback_query(F.data.startswith("musm:"))
@@ -513,7 +529,23 @@ async def choose_music_mode(callback: types.CallbackQuery):
     await callback.answer()
     hint = ("Первой строкой напиши стиль (например: поп, женский вокал), со второй строки — текст песни."
             if spec.key == "song" else "Опиши стиль и настроение (например: lo-fi, спокойный, пианино).")
-    await callback.message.answer(f"{spec.title} · {mc.price_label((await price_map())[spec.key])}\n{hint}")
+    await callback.message.answer(f"{mc.hint_line(spec, (await price_map())[spec.key])}\n{hint}")
+
+
+@router.callback_query(F.data.startswith("edtier:"))
+async def choose_edit_tier(callback: types.CallbackQuery):
+    uid = callback.from_user.id
+    tier = callback.data.split(":")[1]
+    await register(callback.from_user)
+    if tier not in mc.EDIT_TIERS or not ai_config:
+        await callback.answer("Кнопка недоступна.", show_alert=True)
+        return
+    edit_tier[uid] = tier
+    await callback.answer(f"Выбрано: {mc.EDIT_TIERS[tier].title}")
+    prices = await price_map()
+    text, markup = edit_card(uid, prices), edit_markup(uid, prices)
+    if callback.message.text != text or callback.message.reply_markup != markup:
+        await callback.message.edit_text(text, reply_markup=markup)
 
 
 @router.callback_query(F.data.startswith("edit:"))
@@ -525,10 +557,12 @@ async def choose_edit_action(callback: types.CallbackQuery):
         await callback.answer("Кнопка недоступна.", show_alert=True)
         return
     await navigate(uid, "studio")
-    edit_drafts[uid] = {"action": action, "photo": None, "expires": time.monotonic() + 600}
+    tier = edit_tier.get(uid, mc.DEFAULT_EDIT_TIER)
+    edit_drafts[uid] = {"action": action, "photo": None, "expires": time.monotonic() + 600, "tier": tier}
     await callback.answer()
-    extra = " В подписи к фото напиши, что изменить." if action == "custom" else ""
-    await callback.message.answer(f"{mc.EDIT_ACTIONS[action][0]}\n\nПришли фото (до 10 МБ).{extra}")
+    spec = mc.EDIT_TIERS[tier]
+    extra = " В подписи к фото напиши, что изменить." if mc.EDIT_ACTIONS[action][2] else " В подписи можно уточнить задачу."
+    await callback.message.answer(f"{mc.EDIT_ACTIONS[action][0]}\n{mc.hint_line(spec, (await price_map())[spec.key])}\n\nПришли фото (до 10 МБ).{extra}")
 
 
 @router.message(Command("preview"))
@@ -555,7 +589,7 @@ async def preview_text(message: types.Message, prompt: str):
     preview_drafts[uid] = (nonce, prompt, time.monotonic() + 300)
     await message.answer(
         f"🖼 {spec.title} · {credits_text(q.credits)}\n\nВыбери формат. Текст описания будет передан внешнему поставщику модели. "
-        "Если сервис вернёт ошибку, кредиты 🪙 вернутся.",
+        "Если сервис вернёт ошибку, кредиты вернутся.",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[[
             types.InlineKeyboardButton(text=label, callback_data=f"preview:{key}:{nonce}") for key, label in (("square", "1:1"), ("wide", "16:9"), ("tall", "9:16"))
         ]] + [[types.InlineKeyboardButton(text="Отмена", callback_data=f"preview:cancel:{nonce}")]]))
@@ -586,9 +620,9 @@ async def run_paid(message, uid, q, label, progress, work, deliver):
                                  api_estimated=not reported)
         await refresh_balance(uid)
     except AIError as error:
-        await message.answer(str(error) + " Кредиты 🪙 возвращены.", reply_markup=menu())
+        await message.answer(str(error) + " Кредиты возвращены.", reply_markup=menu())
     except TelegramAPIError:
-        await message.answer("Не удалось доставить результат. Кредиты 🪙 возвращены.", reply_markup=menu())
+        await message.answer("Не удалось доставить результат. Кредиты возвращены.", reply_markup=menu())
     finally:
         if reservation is not None:
             await db.refund_credits(uid, reservation, f"Возврат: ошибка · {label}")
@@ -598,7 +632,7 @@ async def run_paid(message, uid, q, label, progress, work, deliver):
 
 def studio_progress(kind, spec, q):
     noun = "фото" if kind == "photo" else "видео"
-    return (f"⏳ Принял задачу из студии! Генерирую {noun} на {spec.title} (списано {q.credits} 🪙). "
+    return (f"⏳ Принял задачу из студии! Генерирую {noun} на {spec.title} (списано 🟡 {q.credits}). "
             "Пришлю сюда, как будет готово...")
 
 
@@ -622,20 +656,24 @@ async def run_image(message: types.Message, uid: int, prompt: str, ratio: str, k
                    lambda: generate_image(ai_config, q.model, prompt, ratio), deliver)
 
 
-async def run_edit(message: types.Message, uid: int, action: str, photo: bytes, instruction: str = ""):
-    label, system = mc.EDIT_ACTIONS[action]
-    if action == "custom":
+async def run_edit(message, uid: int, action: str, photos, instruction: str = "", tier: str = mc.DEFAULT_EDIT_TIER):
+    """photos: bytes or [(bytes, mime)] (1 or 2 images)."""
+    label, system, _ = mc.EDIT_ACTIONS[action]
+    if instruction:
         system += "\n\nUser instruction: " + instruction
-    q = await mc.quote(mc.EDITOR_SPEC)
+    if not isinstance(photos, (bytes, bytearray)) and len(photos) > 1:
+        system += "\n\nTwo images are provided: the first is the main one; use the second as the user's instruction requires."
+    spec = mc.EDIT_TIERS.get(tier) or mc.EDIT_TIERS[mc.DEFAULT_EDIT_TIER]
+    q = await mc.quote(spec)
     if not q.available:
         await message.answer("Фоторедактор временно недоступен.", reply_markup=menu())
         return
 
     async def deliver(result):
         await message.answer_photo(photo=types.BufferedInputFile(result.data, filename=result.filename),
-                                   caption=label, reply_markup=menu())
-    await run_paid(message, uid, q, f"Фоторедактор · {label}", "⏳ Обрабатываю фото…",
-                   lambda: edit_image(ai_config, q.model, system, photo), deliver)
+                                   caption=f"{spec.title} · {label}", reply_markup=menu())
+    await run_paid(message, uid, q, f"Фоторедактор · {spec.title} · {label}", "⏳ Обрабатываю фото…",
+                   lambda: edit_image(ai_config, q.model, system, photos), deliver)
 
 
 async def run_video(message: types.Message, uid: int, key: str, prompt: str, studio: bool = False,
@@ -690,12 +728,12 @@ async def photo_message(message: types.Message):
     except TelegramAPIError:
         await message.answer("Не удалось получить фото. Попробуй ещё раз.")
         return
-    if draft["action"] == "custom" and not (message.caption or "").strip():
+    if mc.EDIT_ACTIONS[draft["action"]][2] and not (message.caption or "").strip():
         draft["photo"] = photo
         await message.answer("Напиши одним сообщением, что изменить на фото.")
         return
     edit_drafts.pop(uid, None)
-    await run_edit(message, uid, draft["action"], photo, (message.caption or "").strip()[:500])
+    await run_edit(message, uid, draft["action"], photo, (message.caption or "").strip()[:500], draft.get("tier", mc.DEFAULT_EDIT_TIER))
 
 
 @router.callback_query(F.data.startswith("preview:"))
@@ -787,8 +825,8 @@ async def wallet(message: types.Message):
     operations = "\n".join(f"{credits_text(r['amount'], sign=True)} — {r['reason']}" for r in entries)
     expiry = await db.bonus_expiry(message.from_user.id) if split["bonus_credits"] else None
     await message.answer(
-        f"💎 Мой баланс\n\nДоступно: {credits_text(balance)}\n"
-        f"Основные: {credits_text(split['paid_credits'])} · Бонусные: {credits_text(split['bonus_credits'])}"
+        f"💎 Мой баланс\n\nВаш баланс: {credits_full(balance)}\n"
+        f"Основные: {credits_full(split['paid_credits'])} · Бонусные: {credits_full(split['bonus_credits'])}"
         + (f" (до {expiry:%d.%m.%Y})" if expiry else "") + "\n"
         f"Бонусные кредиты не тратятся на Claude Sonnet, фото и видео.\nTelegram ID: {message.from_user.id}\n\n"
         "Последние операции:\n" + (operations or "Нет новых операций."),
@@ -801,7 +839,7 @@ async def topup_menu(callback: types.CallbackQuery):
     await register(callback.from_user)
     await callback.answer()
     await callback.message.answer(
-        "💳 Пополнение основного баланса через Telegram Stars ⭐\nКупленные кредиты не сгорают и подходят для Claude Sonnet и фото.",
+        "💳 Пополнение основного баланса через Telegram Stars ⭐\nПакеты кредитов (CR) не сгорают и подходят для Claude Sonnet и фото.",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
             [types.InlineKeyboardButton(text=stars_label(p), callback_data=f"topup:buy:{p.key}")] for p in PACKAGES.values()
         ]))
@@ -920,7 +958,7 @@ def format_stats(stats, usd_rub, openrouter_usd):
     return (
         "📊 Статистика GPT Studio\n\n"
         f"👥 Пользователей: {stats['users']}\n\n"
-        f"💰 Выручка (Stars → чистыми по {NET_RUB_PER_CREDIT} ₽/🪙)\n"
+        f"💰 Выручка (Stars → чистыми по {NET_RUB_PER_CREDIT} ₽/🟡)\n"
         f"• 24 ч: {stats['stars_24h']} ⭐ · {net(stats['sold_24h']):.2f} ₽\n"
         f"• Всё время: {stats['stars_all']} ⭐ · {net(stats['sold_all']):.2f} ₽\n\n"
         f"🔌 Расход API (ledger: факт провайдера + оценка)\n"
@@ -1042,7 +1080,7 @@ async def chat_message(message: types.Message):
         draft = edit_drafts.get(user_id)
         if draft and draft["photo"] and time.monotonic() <= draft["expires"]:
             edit_drafts.pop(user_id, None)
-            await run_edit(message, user_id, draft["action"], draft["photo"], message.text.strip()[:500])
+            await run_edit(message, user_id, draft["action"], draft["photo"], message.text.strip()[:500], draft.get("tier", mc.DEFAULT_EDIT_TIER))
         elif user_id in video_choice:
             prompt = message.text.strip()
             if not 1 <= len(prompt) <= 1000:
@@ -1093,7 +1131,7 @@ async def paid_text(message, uid, config, q, label, cap, call, deliver, after=No
             if paid_only:
                 await message.answer(top_up_message(need), reply_markup=top_up_button())
             else:
-                await message.answer(f"Недостаточно кредитов 🪙. Нужно {credits_text(need)}, проверь /balance.", reply_markup=menu())
+                await message.answer(f"Недостаточно 🟡. Нужно {credits_text(need)}, проверь /balance.", reply_markup=menu())
             return
         await message.answer(f"⏳ {q.display} готовит ответ…")
         result = await call()
@@ -1113,7 +1151,7 @@ async def paid_text(message, uid, config, q, label, cap, call, deliver, after=No
         if after:
             await after(result)
     except AIError as error:
-        await message.answer(str(error) + " Кредиты 🪙 возвращены.", reply_markup=menu())
+        await message.answer(str(error) + " Кредиты возвращены.", reply_markup=menu())
     except TelegramAPIError:
         logging.getLogger(__name__).warning("answer delivery failed; reservation refunded")
     finally:
@@ -1123,7 +1161,7 @@ async def paid_text(message, uid, config, q, label, cap, call, deliver, after=No
 
 
 def balance_footer(final, balance_after):
-    return f"\n\n🪙 Списано: {final} {credits(final)[1]} • Баланс: {balance_after} {credits(balance_after)[1]}"
+    return f"\n\n🟡 Списано: {final} • Баланс: {balance_after}"
 
 
 async def run_text(message, uid, config, q, prompt, mode, context, cap=None):
@@ -1190,13 +1228,13 @@ async def offer_context_choice(message, uid, config, q, prompt, mode, rows, plan
         "normal_max": normal_max, "ext_max": ext_max})
     lines = ["⚠️ История диалога превысила обычный лимит. Расширенный контекст позволит модели учитывать больше "
              "предыдущих сообщений, но увеличит стоимость этого запроса.", "",
-             f"Обычный контекст: {len(plan.base)} сообщ. — до {normal_max} 🪙"]
-    buttons = [[types.InlineKeyboardButton(text=f"Продолжить с обычным контекстом (до {normal_max} 🪙)", callback_data=f"ctx:{ident}:n")]]
+             f"Обычный контекст: {len(plan.base)} сообщ. — до 🟡 {normal_max}"]
+    buttons = [[types.InlineKeyboardButton(text=f"Продолжить с обычным контекстом (до 🟡 {normal_max})", callback_data=f"ctx:{ident}:n")]]
     if plan.extended:
         extra = max(0, ext_max - normal_max)
-        lines.append(f"Расширенный контекст: {len(plan.extended)} сообщ. — до {ext_max} 🪙 (доплата до {extra} 🪙)")
+        lines.append(f"Расширенный контекст: {len(plan.extended)} сообщ. — до 🟡 {ext_max} (доплата до 🟡 {extra})")
         buttons.append([types.InlineKeyboardButton(
-            text=f"Расширить контекст (до {ext_max} 🪙, доплата до {extra} 🪙)", callback_data=f"ctx:{ident}:x")])
+            text=f"Расширить контекст (до 🟡 {ext_max}, доплата до 🟡 {extra})", callback_data=f"ctx:{ident}:x")])
     else:
         lines.append("Расширение контекста сейчас недоступно: старые сообщения будут сокращены.")
     lines.append("Списывается фактическая стоимость, не выше указанного максимума; остаток возвращается. Выбор действует 15 минут.")
@@ -1264,7 +1302,7 @@ async def context_choice(callback: types.CallbackQuery):
 
 def draft_buttons(ident, price):
     return types.InlineKeyboardMarkup(inline_keyboard=[
-        [types.InlineKeyboardButton(text=f"🚀 Сгенерировать по этому промпту ({price} 🪙)", callback_data=f"dg:{ident}:go")],
+        [types.InlineKeyboardButton(text=f"🚀 Сгенерировать по этому промпту (🟡 {price})", callback_data=f"dg:{ident}:go")],
         [types.InlineKeyboardButton(text="📋 Скопировать промпт", callback_data=f"dg:{ident}:cp")],
         [types.InlineKeyboardButton(text="❌ Отмена", callback_data=f"dg:{ident}:x")]])
 
@@ -1301,7 +1339,7 @@ async def run_enhance(message, uid, p):
                 "type": p["target_type"], "model": target.key, "prompt": result.text, "idea": p["idea"], "price": tq.credits})
             await message.answer(
                 f"✨ Помощник: {q.display}\n\nПромпт для {kind} · {target.title}:\n\n{result.text}\n\n"
-                f"Генерация: {tq.credits} 🪙 (оплачивается отдельно, пока не нажата кнопка — не запускается)"
+                f"Генерация: 🟡 {tq.credits} (оплачивается отдельно, пока не нажата кнопка — не запускается)"
                 + balance_footer(final, balance_after),
                 reply_markup=draft_buttons(ident, tq.credits))
         await paid_text(message, uid, config, q, f"Помощник промптов · {q.display}", cap, call, deliver)
@@ -1342,7 +1380,7 @@ async def draft_action(callback: types.CallbackQuery):
     if q.credits > data["price"]:  # price grew since it was shown -> new explicit confirmation, nothing charged
         data["price"] = q.credits
         ident = await request_store.put("draft", uid, data)
-        await callback.message.answer(f"Стоимость изменилась: теперь {q.credits} 🪙. Подтверди заново.",
+        await callback.message.answer(f"Стоимость изменилась: теперь 🟡 {q.credits}. Подтверди заново.",
                                       reply_markup=draft_buttons(ident, q.credits))
         return
     if data["type"] == "photo":
@@ -1361,6 +1399,90 @@ async def old_button(callback: types.CallbackQuery):
     await callback.answer("Кнопка устарела. Открой /menu.", show_alert=True)
 
 
+# ------------------------------------------------------------------ web service (POST /api/miniapp/generate)
+web_bot = None
+web_tasks = set()
+
+
+class WebChat:
+    """Chat target for jobs started from the web service: the same answer* interface the run_* helpers use on a Message."""
+
+    def __init__(self, bot, chat_id):
+        self.bot, self.chat_id = bot, chat_id
+
+    async def answer(self, text, **kwargs):
+        return await self.bot.send_message(self.chat_id, text, **kwargs)
+
+    async def answer_photo(self, photo, **kwargs):
+        return await self.bot.send_photo(self.chat_id, photo, **kwargs)
+
+    async def answer_video(self, video, **kwargs):
+        return await self.bot.send_video(self.chat_id, video, **kwargs)
+
+    async def answer_audio(self, audio, **kwargs):
+        return await self.bot.send_audio(self.chat_id, audio, **kwargs)
+
+
+async def web_job(uid, work):
+    current_uid.set(uid)
+    chat = WebChat(web_bot, uid)
+    try:
+        await work(chat)
+    except TelegramAPIError:
+        logging.getLogger(__name__).warning("web job delivery failed")
+    except Exception:
+        logging.getLogger(__name__).exception("web job failed")
+        try:
+            await chat.answer("Не удалось выполнить задачу. Оплата не списана или возвращена.")
+        except TelegramAPIError:
+            pass
+
+
+async def web_submit(uid, form):
+    """Validate and start one Mini App job. Prices, availability and balance are checked here on the server and again
+    inside Reserve -> API -> Capture / Refund; the client only names a model and a scenario."""
+    if not ai_config or web_bot is None:
+        return 503, {"ok": False, "error": "Генерация временно недоступна."}
+    row = await db.balances(uid)
+    if not row:
+        return 403, {"ok": False, "error": "Сначала отправь боту /start."}
+    action = form["action"]
+    if action == "photo_edit":
+        spec = mc.EDIT_TIERS[form["edit_tier"]]
+    elif action == "generate":
+        spec = mc.ALL[form["model"]]
+    else:
+        spec = mc.TEXT_BY_KEY[form["text_model"]]
+    target = mc.ALL[form["target_model"]] if action == "enhance_prompt" else None
+    if uid in busy:
+        return 429, {"ok": False, "error": "Подожди, предыдущий запрос ещё выполняется."}
+    quotes = [await mc.quote(s) for s in (spec, target) if s]
+    if not all(q.available for q in quotes):
+        return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
+    if action != "enhance_prompt" and row["paid_credits"] < quotes[0].credits:
+        return 402, {"ok": False, "error": f"Недостаточно 🟡 на основном балансе: нужно {quotes[0].credits}."}
+    if not await db.claim_request(uid, form["request_id"]):
+        return 409, {"ok": False, "error": "Этот запрос уже принят."}
+    prompt = form["prompt"]
+    if action == "photo_edit":
+        async def work(chat):
+            await run_edit(chat, uid, form["edit_preset"], form["images"], prompt, form["edit_tier"])
+    elif action == "generate":
+        async def work(chat):
+            if spec.kind == "image":
+                await run_image(chat, uid, prompt, "1:1", spec.key, studio=True)
+            else:
+                await run_video(chat, uid, spec.key, prompt, studio=True)
+    else:
+        async def work(chat):
+            await run_enhance(chat, uid, {"target_type": "photo" if target.kind == "image" else "video",
+                                          "target_model": target.key, "text_model": spec.key, "idea": prompt})
+    task = asyncio.create_task(web_job(uid, work))
+    web_tasks.add(task)
+    task.add_done_callback(web_tasks.discard)
+    return 202, {"ok": True}
+
+
 def start_balance_monitor(bot):
     """Hourly OpenRouter balance check with throttled alerts to ADMIN_IDS; None when nothing to watch."""
     admins = admin_ids()
@@ -1377,7 +1499,7 @@ def start_balance_monitor(bot):
 
 
 async def main():
-    global db, ai_config
+    global db, ai_config, web_bot
     ai_config = AIConfig.from_env()
     token = os.getenv("BOT_TOKEN")
     if not token:
@@ -1389,12 +1511,23 @@ async def main():
         dispatcher = Dispatcher(events_isolation=SimpleEventIsolation())
         dispatcher.include_router(router)
         async with Bot(token=token) as bot:
+            web_bot = bot
             monitor = start_balance_monitor(bot)
+            web_runner = None
+            try:
+                web_runner = await start_web_server(build_web_app(token, web_submit), os.getenv("WEB_HOST", "0.0.0.0"),
+                                                    int(os.getenv("WEB_PORT", "8080")))
+            except OSError:
+                logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")
             try:
                 await dispatcher.start_polling(bot)
             finally:
                 if monitor:
                     monitor.cancel()
+                for task in list(web_tasks):
+                    task.cancel()
+                if web_runner:
+                    await web_runner.cleanup()
     finally:
         await db.close()
 

@@ -57,12 +57,12 @@ class TokenAuthTests(unittest.TestCase):
 
 class SchemaTests(unittest.TestCase):
     def test_text_request(self):
-        out = parse_payload(raw(action="text_request", model="grok", prompt=" hi ", request_id=RID))
-        self.assertEqual((out["model"], out["prompt"], out["request_id"]), ("grok", "hi", RID))
+        out = parse_payload(raw(action="text_request", model="haiku", prompt=" hi ", request_id=RID))
+        self.assertEqual((out["model"], out["prompt"], out["request_id"]), ("haiku", "hi", RID))
 
     def test_enhance_prompt(self):
-        out = parse_payload(raw(action="enhance_prompt", target_type="video", target_model="kling", text_model="primary", idea="cat", request_id=RID))
-        self.assertEqual((out["target_model"], out["text_model"]), ("kling", "primary"))
+        out = parse_payload(raw(action="enhance_prompt", target_type="video", target_model="grok_video", text_model="primary", idea="cat", request_id=RID))
+        self.assertEqual((out["target_model"], out["text_model"]), ("grok_video", "primary"))
 
     def test_negative_schemas(self):
         bad = [
@@ -73,7 +73,7 @@ class SchemaTests(unittest.TestCase):
             dict(action="text_request", model="primary", prompt="  ", request_id=RID),
             dict(action="text_request", model="primary", prompt="x", request_id=RID, price=1),  # client price is never accepted
             dict(action="text_request", model=["primary"], prompt="x", request_id=RID),
-            dict(action="enhance_prompt", target_type="photo", target_model="kling", text_model="primary", idea="x", request_id=RID),
+            dict(action="enhance_prompt", target_type="photo", target_model="grok_video", text_model="primary", idea="x", request_id=RID),
             dict(action="enhance_prompt", target_type="music", target_model="song", text_model="primary", idea="x", request_id=RID),
             dict(action="enhance_prompt", target_type="photo", target_model="flux", text_model="flux", idea="x", request_id=RID),
             dict(action="enhance_prompt", target_type="photo", target_model="flux", text_model="primary", idea="x" * 1001, request_id=RID),
@@ -92,9 +92,9 @@ class SchemaTests(unittest.TestCase):
                 parse_payload(raw(**fields))
 
     def test_all_new_models_are_accepted_by_generate(self):
-        for key in ("seedream", "recraft", "flux_pro"):
+        for key in ("seedream", "gemini_image"):
             self.assertEqual(parse_payload(raw(action="generate", type="photo", model=key, prompt="x", request_id=RID))["model"], key)
-        for key in ("kling", "seedance"):
+        for key in ("grok_video", "seedance"):
             self.assertEqual(parse_payload(raw(action="generate", type="video", model=key, prompt="x", request_id=RID))["model"], key)
 
     def test_senddata_budget_enforced_on_server_in_utf8_bytes(self):
@@ -235,19 +235,27 @@ def load_migration(name):
 
 
 class MigrationTests(unittest.TestCase):
-    def test_0006_allows_every_text_slot_and_chains_from_0005(self):
+    def test_0006_keeps_claims_and_estimate_flag_and_chains_from_0005(self):
         migration = load_migration("0006_sprint5_slots_claims")
         self.assertEqual(migration.down_revision, "0005_antifraud_referrals")
-        self.assertEqual(database.SCHEMA_REVISION, migration.revision)
-        self.assertTrue(set(mc.TEXT_BY_KEY) <= set(migration.SLOTS))
-        self.assertIn("gpt", migration.SLOTS)  # legacy slot still valid for old rows
-        check = next(x for x in migration.STATEMENTS if "ADD CONSTRAINT preferences_model_slot_check" in x)
-        for slot in mc.TEXT_BY_KEY:
-            self.assertIn(f"'{slot}'", check)
         text = " ".join(migration.STATEMENTS)
         self.assertIn("request_claims", text)
         self.assertIn("api_usd_estimated", text)
         self.assertIn("PRIMARY KEY (user_id, request_id)", text)
+        with self.assertRaises(RuntimeError):
+            migration.downgrade()
+
+    def test_0007_adds_haiku_slot_and_keeps_removed_slots_valid(self):
+        migration = load_migration("0007_haiku_slot")
+        self.assertEqual(migration.down_revision, "0006_sprint5_slots_claims")
+        self.assertEqual(database.SCHEMA_REVISION, migration.revision)
+        self.assertTrue(set(mc.TEXT_BY_KEY) <= set(migration.SLOTS))
+        self.assertIn("haiku", migration.SLOTS)
+        for old in ("gpt", "gemini", "qwen", "sonar", "o3mini", "gemini_pro", "grok"):
+            self.assertIn(old, migration.SLOTS)  # stored rows must not violate the constraint; code falls back to primary
+        check = next(x for x in migration.STATEMENTS if "ADD CONSTRAINT preferences_model_slot_check" in x)
+        for slot in mc.TEXT_BY_KEY:
+            self.assertIn(f"'{slot}'", check)
         with self.assertRaises(RuntimeError):
             migration.downgrade()
 

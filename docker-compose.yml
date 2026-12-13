@@ -1,0 +1,18 @@
+# Reference definition of the bot service. The production stack (PostgreSQL, Redis, Xray) lives in
+# /opt/gptstudio/docker-compose.yml on the server: merge only the `ports` block below there; never recreate db/redis/xray.
+services:
+  bot:
+    build: .
+    image: gptstudio-bot:latest
+    container_name: gptstudio_bot
+    env_file: .env
+    restart: unless-stopped
+    ports:
+      # Mini App web service: reachable only from the host (Nginx proxies https://gptstudioai.ru -> here).
+      - "127.0.0.1:8080:8080"
+    networks:
+      - gptstudio_app_net
+
+networks:
+  gptstudio_app_net:
+    external: true

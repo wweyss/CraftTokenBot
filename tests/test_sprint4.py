@@ -49,7 +49,7 @@ class BonusClaimTests(unittest.IsolatedAsyncioTestCase):
         main.db.claim_welcome_bonus.assert_not_awaited()
         first = msg.answer.await_args_list[0]
         button = first.kwargs["reply_markup"].inline_keyboard[0][0]
-        self.assertEqual((button.text, button.callback_data), ("🎁 Забрать 50 бонусных кредитов 🪙", "bonus:claim"))
+        self.assertEqual((button.text, button.callback_data), ("🎁 Забрать 🟡 50 бонусных 🟡", "bonus:claim"))
 
     async def test_claimed_user_sees_no_claim_button(self):
         main.db.welcome_bonus_claimed.return_value = True
@@ -130,7 +130,7 @@ class ReferralHandlerTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(main, "navigate", AsyncMock()):
             await main.wallet(msg)
         rows = msg.answer.await_args.kwargs["reply_markup"].inline_keyboard
-        self.assertIn(("👥 Пригласить друга (+20 🪙)", "ref:invite"), [(b.text, b.callback_data) for r in rows for b in r])
+        self.assertIn(("👥 Пригласить друга (+🟡 20)", "ref:invite"), [(b.text, b.callback_data) for r in rows for b in r])
 
     async def test_invite_link_format(self):
         main._bot_username.clear()
@@ -238,7 +238,7 @@ class AdminStatsTests(unittest.IsolatedAsyncioTestCase):
 
     def test_report_contents(self):
         text = main.format_stats(self.STATS, Decimal(90), Decimal("42.5"))
-        for part in ("750 ⭐", "500.00 ₽", "$2.5000", "$0.5000", "$42.50", "400 кредитов 🪙", "8 польз.", "$"):
+        for part in ("750 ⭐", "500.00 ₽", "$2.5000", "$0.5000", "$42.50", "🟡 400", "8 польз.", "$"):
             self.assertIn(part, text)
         self.assertNotIn("openrouter", text.lower())
         self.assertIn("Остаток на счёте AI-провайдера", text)
@@ -265,22 +265,24 @@ class AdminStatsTests(unittest.IsolatedAsyncioTestCase):
 class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
     async def storefront(self):
         with patch.object(mc.openrouter_pricing, "get_catalog", AsyncMock(return_value=None)), \
+             patch.object(mc.openrouter_pricing, "get_media_catalog", AsyncMock(return_value=None)), \
              patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))), patch.dict(os.environ, {}, clear=True):
             return await mc.storefront()
 
     async def test_storefront_mirrors_registry(self):
         items = {i["key"]: i for i in await self.storefront()}
-        self.assertEqual(set(items), {*mc.ALL, "edit"})
+        self.assertEqual(set(items), set(mc.ALL))
         for key, spec in mc.ALL.items():
             item = items[key]
             self.assertEqual((item["name"], item["desc"], item["glyph"], item["kind"], item["brand"]), (spec.title, spec.desc, spec.glyph, spec.kind, spec.brand))
             self.assertEqual(item["paid_only"], spec.paid_only)
             self.assertEqual(item["bonus_ok"], not spec.paid_only)
             self.assertIsInstance(item["price"], int)
-        self.assertEqual([k for k, i in items.items() if i["bonus_ok"]], ["primary", "gemini", "r1", "qwen"])
+        self.assertEqual([k for k, i in items.items() if i["bonus_ok"]], ["primary", "haiku", "r1"])
         self.assertTrue(all(i["from"] for i in items.values() if i["kind"] == "text"))
         self.assertFalse(any(i["from"] for i in items.values() if i["kind"] != "text"))
-        self.assertTrue(items["edit"]["paid_only"])
+        self.assertTrue(items["edit_speed"]["paid_only"] and items["edit_quality"]["paid_only"])
+        self.assertEqual(items["edit_speed"]["hint"], "мгновенная правка для соцсетей")
 
     async def test_compact_payload_is_signed_and_small(self):
         items = await self.storefront()
@@ -291,7 +293,7 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
         q = parse_qs(urlsplit(url).query)
         body = verify_profile_payload(q["data"][0], q["sig"][0], "1234567890:" + "A" * 35)
         self.assertEqual(body["c"], json.loads(json.dumps(profile["c"])))
-        self.assertEqual(len(body["c"]), 24)
+        self.assertEqual(len(body["c"]), 18)
         self.assertLessEqual(len(url.encode("utf-8")), 4000)
         print("measured Mini App URL bytes:", len(url.encode("utf-8")))
 
@@ -303,10 +305,10 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
 
     def test_html_has_no_hardcoded_prices_cdn_or_aggregator(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        for stale in ("Mistral", "GPT-OSS", "Nano Banana 2", "demoModels", "plannedModels", "В разработке", "OpenRouter", "openrouter"):
+        for stale in ("Mistral", "GPT-OSS", "demoModels", "plannedModels", "В разработке", "OpenRouter", "openrouter"):
             self.assertNotIn(stale, html)
         script = html[html.rindex("<script>\n"):]
-        self.assertIsNone(re.search(r"\b\d+\s*🪙", script.split("function credits")[0].replace("' 🪙'", "").replace("/*META*/", "").split("/*END*/", 1)[1]))
+        self.assertNotIn("🪙", html)  # only the compact 🟡 sign (and the full name in balance / top-up screens)
         self.assertNotIn("model:'", script)
         self.assertEqual(re.findall(r"""(?:src|href)=["'](https?://[^"']+)""", html), ["https://telegram.org/js/telegram-web-app.js"])
         self.assertNotIn("innerHTML", html)
