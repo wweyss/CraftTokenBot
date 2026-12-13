@@ -353,6 +353,12 @@ class TelegramLinkTests(JobCase):
         self.assertEqual((await self.client.post("/api/auth/telegram/start", headers=ORIGIN, json={})).status, 503)
 
 
+    async def test_telegram_login_works_without_email_and_yandex(self):
+        cfg = wa.WebConfig({"WEB_PLATFORM_ENABLED": "1", "WEB_SESSION_SECRET": "s" * 40, "BOT_USERNAME": "@gptstudio_bot"})
+        self.assertEqual(cfg.methods(), {"email": False, "yandex": False, "telegram": True})
+        self.assertFalse(wa.WebConfig({"WEB_PLATFORM_ENABLED": "1", "BOT_USERNAME": "gptstudio_bot"}).methods()["telegram"])
+
+
 class LegalTests(JobCase):
     async def test_legal_pages_are_drafts(self):
         for name in ("offer", "privacy", "tariffs", "requisites"):

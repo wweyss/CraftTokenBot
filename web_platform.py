@@ -144,6 +144,12 @@ class WebPlatform:
             return reply(503, {"ok": False, "error": "Вход временно недоступен."})
         return None
 
+    def tg_gate(self):
+        """Telegram login needs only the platform switch and secrets: it works without SMTP / Yandex / WEB_AUTH_ENABLED."""
+        if not (self.config.enabled and self.config.secrets_ok):
+            return reply(503, {"ok": False, "error": "Вход временно недоступен."})
+        return None
+
     # ----------------------------------------------------------------- auth endpoints
     async def methods(self, request):
         return reply(200, {"ok": True, "methods": self.config.methods()})
@@ -284,7 +290,7 @@ class WebPlatform:
         return response
 
     async def telegram_start(self, request):
-        blocked = self.gate()
+        blocked = self.tg_gate()
         if blocked:
             return blocked
         if not self.config.methods()["telegram"]:
@@ -294,7 +300,7 @@ class WebPlatform:
         return await self._tg_start(request, "telegram_login")
 
     async def telegram_verify(self, request):
-        blocked = self.gate()
+        blocked = self.tg_gate()
         if blocked:
             return blocked
         if not self.writes_ok(request):
