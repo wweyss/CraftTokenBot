@@ -53,7 +53,7 @@ class DB:
     async def balances(self, uid):
         return {"balance": self.balance, "paid_credits": self.balance, "bonus_credits": 0}
 
-    async def ai_history(self, uid, limit=200):
+    async def ai_history(self, uid, limit=200, model_slot=None):
         return list(self.history)
 
     async def mode(self, uid):
@@ -63,7 +63,7 @@ class DB:
         self.events.append(("new_dialog",))
         self.history = []
 
-    async def save_exchange(self, uid, prompt, answer, *, kind="demo"):
+    async def save_exchange(self, uid, prompt, answer, *, kind="demo", model_slot=None):
         self.events.append(("save", prompt))
 
     def names(self):

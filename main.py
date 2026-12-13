@@ -1545,7 +1545,7 @@ class WebBackend:
     async def text(self, uid, spec, q, prompt):
         """-> (answer, api_usd, estimated, final credits). Uses the account's shared dialog; over-long history -> ask for a new dialog."""
         mode = await db.mode(uid)
-        rows = await db.ai_history(uid)
+        rows = await db.ai_history(uid, model_slot=spec.key)  # context is isolated per model
         if rows and cc.is_idle(rows[-1]["created_at"], datetime.now(timezone.utc), spec.category):
             await db.new_dialog(uid)
             rows = []

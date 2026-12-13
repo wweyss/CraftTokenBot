@@ -115,7 +115,7 @@ def public_dialog(row):
 
 
 def public_message(row):
-    return {"id": str(row["id"]), "role": row["role"], "content": row["content"], "created_at": row["created_at"].isoformat()}
+    return {"id": str(row["id"]), "role": row["role"], "content": row["content"], "model": row.get("model_slot"), "created_at": row["created_at"].isoformat()}
 
 
 class WebPlatform:
