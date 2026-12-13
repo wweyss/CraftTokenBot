@@ -104,12 +104,16 @@ class MiniAppTests(unittest.TestCase):
         self.assertIsNone(build_profile_url("http://example.com/", {}, TOKEN))
         self.assertIsNone(build_profile_url("https://example.com/", {}, ""))
 
-    def test_credits_declension(self):
-        cases = {0: "0 кредитов 🪙", 1: "1 кредит 🪙", 2: "2 кредита 🪙", 5: "5 кредитов 🪙", 10: "10 кредитов 🪙", 11: "11 кредитов 🪙", 21: "21 кредит 🪙", 24: "24 кредита 🪙", 112: "112 кредитов 🪙"}
+    def test_credit_formats(self):
+        from mini_app import credits_full
+        self.assertEqual(credits_text(18), "🟡 18")
+        self.assertEqual(credits_text(0), "🟡 0")
+        self.assertEqual(credits_text(-5, sign=True), "🟡 -5")
+        self.assertEqual(credits_text(3, sign=True), "🟡 +3")
+        cases = {0: "0 кредитов (CR)", 1: "1 кредит (CR)", 2: "2 кредита (CR)", 5: "5 кредитов (CR)", 11: "11 кредитов (CR)",
+                 21: "21 кредит (CR)", 24: "24 кредита (CR)", 100: "100 кредитов (CR)", 112: "112 кредитов (CR)"}
         for n, text in cases.items():
-            self.assertEqual(credits_text(n), text)
-        self.assertEqual(credits_text(-5, sign=True), "-5 кредитов 🪙")
-        self.assertEqual(credits_text(3, sign=True), "+3 кредита 🪙")
+            self.assertEqual(credits_full(n), text)
 
 
 if __name__ == "__main__":

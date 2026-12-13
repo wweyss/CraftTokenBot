@@ -56,22 +56,33 @@ class OpenRouterPricingTests(unittest.IsolatedAsyncioTestCase):
 
 class CatalogTests(unittest.IsolatedAsyncioTestCase):
     def test_registry_matches_spec(self):
-        self.assertEqual([s.key for s in mc.TEXT], ["primary", "gemini", "r1", "qwen", "sonar", "gpt4o", "o3mini", "gemini_pro", "grok", "claude"])
-        self.assertEqual([s.model for s in mc.TEXT][:3], ["deepseek/deepseek-chat", "google/gemini-2.5-flash", "deepseek/deepseek-r1"])
-        self.assertEqual([s.bonus_ok for s in mc.TEXT], [True] * 4 + [False] * 6)
-        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.018", "0.020", "0.040", "0.050", "0.067", "0.080")])
-        self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.15", "0.45", "0.50", "0.60", "1.00")])
+        self.assertEqual([s.key for s in mc.TEXT], ["primary", "haiku", "r1", "gpt4o", "claude"])
+        self.assertEqual([s.model for s in mc.TEXT], ["deepseek/deepseek-chat", "anthropic/claude-haiku-5.5", "deepseek/deepseek-r1",
+                                                      "openai/gpt-4o", "anthropic/claude-sonnet-4.6"])
+        self.assertEqual([s.bonus_ok for s in mc.TEXT], [True] * 3 + [False] * 2)
+        self.assertEqual([s.category for s in mc.TEXT], ["mass_text"] * 3 + ["flagship_text"] * 2)
+        self.assertEqual([s.key for s in mc.IMAGE], ["flux", "seedream", "gemini_image", "gpt_image"])
+        self.assertEqual([s.key for s in mc.VIDEO], ["wan", "grok_video", "seedance", "hailuo", "veo"])
+        self.assertEqual([s.model for s in mc.VIDEO], ["alibaba/happywan", "x-ai/grok-imagine-video-1.5-lite", "bytedance/seedance-2.5",
+                                                       "minimax/hailuo-01", "google/veo-3.1"])
+        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.018", "0.020", "0.067", "0.080")])
+        self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.15", "0.35", "0.50", "0.60", "1.00")])
         self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.05"), Decimal("0.035")])
-        self.assertEqual(len(mc.ALL) + 1, 24)  # 21 models + 2 music modes + photo editor
-        for legacy in ("primary", "gemini", "r1", "gpt4o", "claude", "flux", "gemini_image", "gpt_image", "wan", "hailuo", "veo", "song", "beat"):
-            self.assertIn(legacy, mc.ALL)
-        self.assertEqual(mc.EDITOR_SPEC.key, "gemini_image")
-        self.assertNotIn("Nano Banana 2", " ".join(s.title for s in mc.ALL.values()))
-        for s in (*mc.IMAGE, *mc.VIDEO, *mc.MUSIC):
+        self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.067")])
+        self.assertEqual([s.model for s in mc.EDIT], ["google/gemini-3.1-flash-lite-image", "google/gemini-3-pro-image"])
+        self.assertEqual(len(mc.TEXT) + len(mc.IMAGE) + len(mc.VIDEO), 14 + 0)
+        self.assertEqual(len(mc.ALL), 14 + 2 + 2)  # 14 text/photo/video models + 2 music modes + 2 editor tiers
+        for removed in ("gemini", "gemini_pro", "qwen", "o3mini", "grok", "sonar", "flux_pro", "recraft", "kling"):
+            self.assertNotIn(removed, mc.ALL)
+        for s in (*mc.IMAGE, *mc.VIDEO, *mc.MUSIC, *mc.EDIT):
             self.assertTrue(s.paid_only)
+        self.assertEqual([s.category for s in mc.VIDEO], ["video"] * 5)
         self.assertEqual([s.category for s in mc.MUSIC], ["music", "music"])
-        self.assertEqual(set(mc.EDIT_ACTIONS), {"rmbg", "hd", "anime", "custom"})
+        self.assertEqual(set(mc.EDIT_ACTIONS), {"rmbg", "hd", "anime", "clothes", "face", "bg", "erase", "custom"})
         self.assertEqual(mc.text_spec("gpt").key, "primary")  # legacy slot
+        for gone in ("gemini", "qwen", "sonar", "grok", "o3mini", "gemini_pro", "unknown", None):
+            self.assertEqual(mc.text_spec(gone).key, "primary")  # a slot removed from the catalog falls back to DeepSeek V4
+        self.assertEqual(mc.text_spec("haiku").key, "haiku")
 
     async def test_fallback_price_when_api_down(self):
         with patch.object(orp, "get_catalog", AsyncMock(return_value=None)):
@@ -85,40 +96,47 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         # API says 0.04 but fallback is 0.067: never price below the fallback.
         self.assertEqual(q.api_usd, Decimal("0.067"))
         self.assertEqual(q.credits, calc_credits("0.067", 90, "0.68"))
-        # Media models are never silently swapped for a reserve: wan stays wan and is priced by its fallback.
-        video = await mc.quote(mc.VIDEO[0], cat, Decimal(90))
-        self.assertEqual(video.model, "alibaba/wan-2.1")
-        self.assertEqual(video.credits, calc_credits("0.15", 90, "0.48"))
+        # Without a specialised media list nothing is swapped: wan stays happywan and is priced by its fallback.
+        video = await mc.quote(mc.VIDEO[0], cat, Decimal(90), {})
+        self.assertEqual(video.model, "alibaba/happywan")
+        self.assertEqual(video.credits, calc_credits("0.2", 90, "0.48"))  # the live API tariff (0.2) beats the 0.15 fallback
         self.assertTrue(video.available)
+        # A reserve of the same family serves the slot only when the preferred slug is gone from the live lists.
+        media = {"alibaba/wan-2.1": {"kind": "video", "usd5": None, "ok5": True}}
+        swapped = await mc.quote(mc.VIDEO[0], {}, Decimal(90), media)
+        self.assertEqual(swapped.model, "alibaba/wan-2.1")
+        self.assertIn("wan-2.1", swapped.display)  # never a hidden swap: the real version is shown
+        speed = await mc.quote(mc.ALL["edit_speed"], {}, Decimal(90), {"google/gemini-2.5-flash-image": {"kind": "image"}})
+        self.assertEqual((speed.model, speed.api_usd), ("google/gemini-2.5-flash-image", Decimal("0.067")))  # reserve floor, not 0.025
 
     async def test_media_availability_comes_from_specialised_catalogs_not_from_models_list(self):
         cat = orp.parse_models(API)  # plain /models list: none of the media slugs are in it
-        media = {"recraft/recraft-v3": {"kind": "image"}, "bytedance-seed/seedream-5-0-flash": {"kind": "image"}}
-        for key in ("recraft", "seedream"):      # new models listed in the specialised image catalog
+        media = {"bytedance-seed/seedream-5-0-flash": {"kind": "image"}, "x-ai/grok-imagine-video-1.5-lite": {"kind": "video", "usd5": "0.3", "ok5": True}}
+        for key in ("seedream", "grok_video"):      # new models listed in the specialised catalogs
             q = await mc.quote(mc.ALL[key], cat, Decimal(90), media)
             self.assertTrue(q.available)
             self.assertEqual(q.model, mc.ALL[key].model)
         for key in ("wan", "hailuo", "veo", "flux", "gpt_image"):   # sold before Sprint 5: not blocked by absence
             self.assertTrue((await mc.quote(mc.ALL[key], cat, Decimal(90), media)).available, key)
-        for key in ("kling", "seedance", "flux_pro"):               # new and not found anywhere: never sold
+        for key in ("seedance",):                                    # new and not found anywhere: never sold
             self.assertFalse((await mc.quote(mc.ALL[key], cat, Decimal(90), media)).available, key)
         self.assertTrue((await mc.quote(mc.ALL["wan"], cat, Decimal(90), None)).available)   # catalog fetch failed
-        self.assertFalse((await mc.quote(mc.ALL["kling"], cat, Decimal(90), None)).available)
+        self.assertFalse((await mc.quote(mc.ALL["seedance"], cat, Decimal(90), None)).available)
 
     async def test_video_cost_floor_and_5_second_support(self):
-        media = {"alibaba/wan-2.1": {"kind": "video", "usd5": "1.0", "ok5": True},
-                 "kuaishou/kling-v1.6": {"kind": "video", "usd5": "0.9", "ok5": True},
-                 "bytedance/seedance-1": {"kind": "video", "usd5": None, "ok5": True},
+        media = {"alibaba/happywan": {"kind": "video", "usd5": "1.0", "ok5": True},
+                 "x-ai/grok-imagine-video-1.5-lite": {"kind": "video", "usd5": "0.9", "ok5": True},
+                 "bytedance/seedance-2.5": {"kind": "video", "usd5": None, "ok5": True},
                  "minimax/hailuo-01": {"kind": "video", "usd5": "0.5", "ok5": False}}
         wan = await mc.quote(mc.ALL["wan"], None, Decimal(90), media)
         self.assertEqual(wan.api_usd, Decimal("1.0"))                    # catalog floor beats the cheaper fallback
         self.assertEqual(wan.credits, calc_credits("1.0", 90, "0.48"))
-        kling = await mc.quote(mc.ALL["kling"], None, Decimal(90), media)
-        self.assertTrue(kling.available)
-        self.assertEqual(kling.api_usd, Decimal("0.9"))
+        grok = await mc.quote(mc.ALL["grok_video"], None, Decimal(90), media)
+        self.assertTrue(grok.available)
+        self.assertEqual(grok.api_usd, Decimal("0.9"))
         self.assertFalse((await mc.quote(mc.ALL["seedance"], None, Decimal(90), media)).available)  # token-priced: no safe bound
         self.assertFalse((await mc.quote(mc.ALL["hailuo"], None, Decimal(90), media)).available)    # 5 s not supported
-        wrong_kind = {"alibaba/wan-2.1": {"kind": "image"}}
+        wrong_kind = {"alibaba/happywan": {"kind": "image"}}
         self.assertFalse((await mc.quote(mc.ALL["wan"], None, Decimal(90), wrong_kind)).available)
 
     def test_video_usd_parsing_of_real_sku_shapes(self):
@@ -131,7 +149,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_new_image_fallbacks_cover_verified_endpoint_prices(self):
         # Prices read from OpenRouter /images/models/<id>/endpoints on the review day (USD per image).
-        verified = {"recraft": Decimal("0.04"), "seedream": Decimal("0.018")}
+        verified = {"seedream": Decimal("0.018")}
         for key, observed in verified.items():
             self.assertGreaterEqual(mc.ALL[key].fallback_usd, observed)
         self.assertEqual(mc.ALL["seedream"].model, "bytedance-seed/seedream-5-0-flash")  # the 5.0-flash slug does not exist
@@ -141,10 +159,10 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
              patch.object(mc.openrouter_pricing, "get_media_catalog", AsyncMock(return_value=None)), \
              patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))):
             items = {i["key"]: i for i in await mc.storefront()}
-        self.assertTrue(items["grok"]["unavailable"])
-        self.assertEqual(mc.price_label(items["grok"]), "Временно недоступна")
+        self.assertTrue(items["claude"]["unavailable"])
+        self.assertEqual(mc.price_label(items["claude"]), "Временно недоступна")
         self.assertNotIn("unavailable", items["wan"])
-        self.assertTrue(items["kling"]["unavailable"])  # new video model without a specialised-catalog entry
+        self.assertTrue(items["grok_video"]["unavailable"])  # new video model without a specialised-catalog entry
 
     async def test_zero_image_price_is_ignored(self):
         for zero in ("0", 0.0):
@@ -168,21 +186,26 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(q.credits, max(1, calc_credits(Decimal("0.0000003") * 400 + Decimal("0.0000012") * 400, 90, "0.80")))
 
     async def test_storefront_labels(self):
-        with patch.object(orp, "get_catalog", AsyncMock(return_value=None)), \
+        with patch.object(orp, "get_catalog", AsyncMock(return_value=None)), patch.object(orp, "get_media_catalog", AsyncMock(return_value=None)), \
              patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))), \
              patch.dict(os.environ, {}, clear=True):
             items = await mc.storefront()
         by = {i["key"]: i for i in items}
         self.assertTrue(mc.price_label(by["claude"]).startswith("от "))
-        self.assertTrue(mc.price_label(by["claude"]).endswith(" 🪙"))
+        self.assertRegex(mc.price_label(by["claude"]), r"^от 🟡 \d+$")
+        self.assertNotIn("🪙", mc.price_label(by["claude"]))
         self.assertFalse(mc.price_label(by["veo"]).startswith("от"))
         self.assertEqual(mc.price_label(by["song"]), "Скоро")
-        self.assertEqual(by["edit"]["price"], by["gemini_image"]["price"])
-        with patch.object(orp, "get_catalog", AsyncMock(return_value=None)), \
+        self.assertEqual(mc.price_label(by["edit_speed"]), f"🟡 {by['edit_speed']['price']}")
+        self.assertLess(by["edit_speed"]["price"], by["edit_quality"]["price"])
+        self.assertEqual(mc.hint_line(mc.ALL["edit_speed"], by["edit_speed"]), f"⚡ Скорость • 🟡 {by['edit_speed']['price']} — мгновенная правка для соцсетей")
+        self.assertEqual(mc.hint_line(mc.ALL["primary"], by["primary"]), f"DeepSeek V4 • от 🟡 {by['primary']['price']} — быстрые ответы, можно с бонусов")
+        self.assertEqual(mc.hint_line(mc.ALL["veo"], by["veo"]), f"Veo 3.1 HD • 🟡 {by['veo']['price']} — кинокачество 5 сек, основной баланс")
+        with patch.object(orp, "get_catalog", AsyncMock(return_value=None)), patch.object(orp, "get_media_catalog", AsyncMock(return_value=None)), \
              patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))), \
              patch.dict(os.environ, {"FAL_KEY": "k"}, clear=True):
             on = {i["key"]: i for i in await mc.storefront()}
-        self.assertEqual(mc.price_label(on["beat"]), f"{on['beat']['price']} 🪙")
+        self.assertEqual(mc.price_label(on["beat"]), f"🟡 {on['beat']['price']}")
 
 
 class MusicTests(unittest.TestCase):
@@ -252,13 +275,13 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         gen.assert_awaited_once()
         self.msg.answer_video.assert_awaited_once()
         self.assertEqual(self.db.events[0], ("reserve", expected, True))
-        self.assertEqual(self.db.events[1], ("capture", expected, Decimal("0.11"), "alibaba/wan-2.1"))
+        self.assertEqual(self.db.events[1], ("capture", expected, Decimal("0.11"), "alibaba/happywan"))
 
     async def test_video_unsupported_endpoint_refunds_and_tells_user(self):
         with patch.object(main, "generate_video", AsyncMock(side_effect=VideoUnsupported("Видео-генерация сейчас недоступна у провайдера."))):
             await main.run_video(self.msg, 1, "veo", "sea")
         self.assertEqual([e[0] for e in self.db.events], ["reserve", "refund"])
-        self.assertIn("Кредиты 🪙 возвращены", self.msg.answer.await_args.args[0])
+        self.assertIn("Кредиты возвращены", self.msg.answer.await_args.args[0])
         self.assertNotIn(1, main.busy)
 
     async def test_editor_uses_hidden_prompt_and_fallback_usd(self):
@@ -266,7 +289,13 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(main, "edit_image", AsyncMock(return_value=result)) as edit:
             await main.run_edit(self.msg, 1, "custom", b"photo", "сделай красным")
         self.assertIn("сделай красным", edit.await_args.args[2])
-        self.assertEqual(self.db.events[1][2], Decimal("0.067"))
+        self.assertEqual(edit.await_args.args[1], "google/gemini-3.1-flash-lite-image")  # default tier: speed
+        self.assertEqual(self.db.events[1][2], Decimal("0.025"))
+        with patch.object(main, "edit_image", AsyncMock(return_value=result)) as edit:
+            await main.run_edit(self.msg, 1, "hd", [(b"a", "image/png"), (b"b", "image/jpeg")], "", "quality")
+        self.assertEqual(edit.await_args.args[1], "google/gemini-3-pro-image")
+        self.assertIn("Two images", edit.await_args.args[2])
+        self.assertEqual(self.db.events[3][2], Decimal("0.067"))
 
     async def test_music_requires_fal_key(self):
         with patch.dict(os.environ, {}, clear=True):
@@ -335,7 +364,7 @@ class StudioGenerateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(gen.await_args.args[2], "cat")
         self.msg.answer_photo.assert_awaited_once()
         self.assertIn("Принял задачу из студии", self.msg.answer.await_args_list[0].args[0])
-        self.assertIn(f"списано {price} 🪙", self.msg.answer.await_args_list[0].args[0])
+        self.assertIn(f"списано 🟡 {price}", self.msg.answer.await_args_list[0].args[0])
         self.assertEqual([e[0] for e in self.db.events], ["reserve", "capture"])
 
     async def test_valid_video_request(self):

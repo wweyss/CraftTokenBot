@@ -1,0 +1,255 @@
+"""Web service of the Mini App: GET / and POST /api/miniapp/generate (auth, schema, limits, server-side money checks)."""
+import asyncio
+import os
+import unittest
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import aiohttp
+from aiohttp.test_utils import TestClient, TestServer
+
+import main
+import mini_app
+import models_catalog as mc
+import openrouter_pricing as orp
+from ai_provider import AIConfig, sniff_image_mime
+from test_mini_app import TOKEN, signed
+
+ROOT = Path(__file__).resolve().parent.parent
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+JPG = b"\xff\xd8\xff\xe0" + b"0" * 64
+GIF = b"GIF89a" + b"0" * 64
+URL = "/api/miniapp/generate"
+
+
+def form(files=(), **fields):
+    data = aiohttp.FormData(default_to_multipart=True)
+    for key, value in fields.items():
+        data.add_field(key, value)
+    for name, blob in files:
+        data.add_field("images[]", blob, filename=name, content_type="image/png")
+    return data
+
+
+class WebCase(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.submit = AsyncMock(return_value=(202, {"ok": True}))
+        self.client = TestClient(TestServer(mini_app.build_web_app(TOKEN, self.submit, root=str(ROOT))))
+        await self.client.start_server()
+        self.addAsyncCleanup(self.client.close)
+
+    def edit(self, files=(("a.png", PNG),), **over):
+        base = dict(initData=signed(), action="photo_edit", edit_tier="speed", edit_preset="rmbg", prompt="", request_id="rid-web-0001")
+        return form(files, **{**base, **over})
+
+
+class StaticTests(WebCase):
+    async def test_index_is_fresh_and_not_cached(self):
+        for path in ("/", "/index.html"):
+            response = await self.client.get(path)
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers["Cache-Control"], "no-cache")
+            self.assertIn("text/html", response.headers["Content-Type"])
+            self.assertEqual(await response.read(), (ROOT / "index.html").read_bytes())
+
+    async def test_other_paths_and_methods_are_not_served(self):
+        self.assertEqual((await self.client.get("/main.py")).status, 404)
+        self.assertEqual((await self.client.get("/.env")).status, 404)
+        self.assertEqual((await self.client.get(URL)).status, 405)
+        self.assertEqual((await self.client.get("/healthz")).status, 200)
+
+
+class AuthTests(WebCase):
+    async def test_valid_init_data_binds_the_sender(self):
+        response = await self.client.post(URL, data=self.edit())
+        self.assertEqual((response.status, await response.json()), (202, {"ok": True}))
+        uid, parsed = self.submit.await_args.args
+        self.assertEqual(uid, 7)
+        self.assertEqual((parsed["action"], parsed["edit_tier"], parsed["edit_preset"]), ("photo_edit", "speed", "rmbg"))
+        self.assertEqual(parsed["images"], [(PNG, "image/png")])
+
+    async def test_server_token_works_when_init_data_is_empty(self):
+        token = mini_app.build_token(9, TOKEN)
+        response = await self.client.post(URL, data=self.edit(initData="", token=token))
+        self.assertEqual(response.status, 202)
+        self.assertEqual(self.submit.await_args.args[0], 9)
+
+    async def test_forged_stale_foreign_or_missing_credentials_are_rejected(self):
+        bad = [signed(token="1:OTHER"), signed(age=7200), signed().replace("%22id%22%3A+7", "%22id%22%3A+8"), "", "garbage"]
+        for init in bad:
+            response = await self.client.post(URL, data=self.edit(initData=init))
+            self.assertEqual(response.status, 401, init)
+        self.assertEqual((await self.client.post(URL, data=self.edit(initData="", token="v1.x.y"))).status, 401)
+        self.assertEqual((await self.client.post(URL, data=form([("a.png", PNG)], action="photo_edit"))).status, 401)
+        self.submit.assert_not_awaited()
+
+    async def test_profile_data_is_not_a_web_credential(self):
+        fields = dict(initData="", profile_data="x", profile_sig="y")
+        self.assertEqual((await self.client.post(URL, data=self.edit(**fields))).status, 400)  # unknown field
+        self.submit.assert_not_awaited()
+
+
+class SchemaTests(WebCase):
+    async def status(self, data):
+        response = await self.client.post(URL, data=data)
+        body = await response.json()
+        self.assertFalse(body["ok"])
+        return response.status
+
+    async def test_photo_edit_strict_schema(self):
+        self.assertEqual(await self.status(self.edit(files=())), 400)                                   # no photo
+        self.assertEqual(await self.status(self.edit(files=(("a.png", PNG),) * 3)), 400)                # three photos
+        self.assertEqual(await self.status(self.edit(files=(("a.gif", GIF),))), 400)                    # not jpg/png/webp
+        self.assertEqual(await self.status(self.edit(files=(("a.png", b"x" * 100),))), 400)             # content is not an image
+        self.assertEqual(await self.status(self.edit(edit_tier="gold")), 400)
+        self.assertEqual(await self.status(self.edit(edit_preset="nope")), 400)
+        self.assertEqual(await self.status(self.edit(edit_preset="custom", prompt="")), 400)            # needs a description
+        self.assertEqual(await self.status(self.edit(prompt="x" * 501)), 400)
+        self.assertEqual(await self.status(self.edit(request_id="bad id!")), 400)
+        self.assertEqual(await self.status(self.edit(price="1")), 400)                                  # a client price is never accepted
+        self.submit.assert_not_awaited()
+        ok = await self.client.post(URL, data=self.edit(files=(("a.png", PNG), ("b.jpg", JPG)), edit_preset="custom", prompt="сделай ярче"))
+        self.assertEqual(ok.status, 202)
+        self.assertEqual([m for _, m in self.submit.await_args.args[1]["images"]], ["image/png", "image/jpeg"])
+
+    async def test_generate_and_enhance_schema(self):
+        base = dict(initData=signed(), request_id="rid-web-0002", prompt="кот")
+        self.assertEqual((await self.client.post(URL, data=form(action="generate", model="flux", **base))).status, 202)
+        self.assertEqual(self.submit.await_args.args[1]["model"], "flux")
+        self.assertEqual((await self.client.post(URL, data=form(action="enhance_prompt", model="primary", target_model="veo", **base))).status, 202)
+        self.assertEqual(self.submit.await_args.args[1]["text_model"], "primary")
+        for bad in (dict(action="generate", model="primary"), dict(action="generate", model="nope"), dict(action="generate", model="edit_speed"),
+                    dict(action="enhance_prompt", model="flux", target_model="veo"), dict(action="enhance_prompt", model="primary", target_model="song"),
+                    dict(action="text_request", model="primary"), dict(action="topup", model="primary"), dict(action="generate", model="flux", prompt=" ")):
+            fields = {**base, **bad}
+            self.assertEqual(await self.status(form(**fields)), 400, bad)
+        self.assertEqual(await self.status(form([("a.png", PNG)], action="generate", model="flux", **base)), 400)  # photos only for the editor
+
+    async def test_limits_are_enforced_while_streaming(self):
+        self.assertEqual(await self.status(self.edit(files=(("a.png", PNG + b"0" * (mini_app.MAX_IMAGE_FILE + 1)),))), 400)
+        big = PNG + b"0" * (mini_app.MAX_IMAGE_FILE - 100)
+        with patch.object(mini_app, "MAX_UPLOAD", 15 * 1024 * 1024):
+            self.assertIn(await self.status(self.edit(files=(("a.png", big), ("b.png", big)))), (400, 413))
+        self.assertEqual(await self.status(self.edit(initData="x" * 5000)), 400)
+        response = await self.client.post(URL, data="not multipart", headers={"Content-Type": "application/json"})
+        self.assertEqual(response.status, 415)
+        self.submit.assert_not_awaited()
+
+    async def test_internal_errors_do_not_leak(self):
+        self.submit.side_effect = RuntimeError("secret openrouter detail")
+        response = await self.client.post(URL, data=self.edit())
+        text = await response.text()
+        self.assertEqual(response.status, 500)
+        self.assertNotIn("secret", text)
+        self.assertNotIn("openrouter", text.lower())
+
+
+class SubmitTests(unittest.IsolatedAsyncioTestCase):
+    """main.web_submit: server-side price / balance / replay / busy checks before a background job starts."""
+
+    def setUp(self):
+        self.row = {"balance": 500, "paid_credits": 500, "bonus_credits": 0}
+        self.claims = set()
+
+        async def claim(uid, rid):
+            first = (uid, rid) not in self.claims
+            self.claims.add((uid, rid))
+            return first
+        self.db = SimpleNamespace(balances=AsyncMock(side_effect=lambda uid: self.row), claim_request=claim)
+        self.edit, self.image, self.video, self.enhance = AsyncMock(), AsyncMock(), AsyncMock(), AsyncMock()
+        patches = [patch.object(main, "db", self.db, create=True), patch.object(main, "ai_config", AIConfig("k")),
+                   patch.object(main, "web_bot", object()), patch.object(main, "run_edit", self.edit),
+                   patch.object(main, "run_image", self.image), patch.object(main, "run_video", self.video),
+                   patch.object(main, "run_enhance", self.enhance),
+                   patch.object(orp, "get_catalog", AsyncMock(return_value=None)),
+                   patch.object(orp, "get_media_catalog", AsyncMock(return_value=None)),
+                   patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90)))]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        main.busy.clear()
+
+    def form(self, **over):
+        return {"action": "photo_edit", "request_id": "rid-sub-0001", "prompt": "", "edit_tier": "quality", "edit_preset": "hd",
+                "images": [(PNG, "image/png")], **over}
+
+    async def drain(self):
+        await asyncio.gather(*list(main.web_tasks))
+
+    async def test_photo_edit_starts_a_background_job_with_the_chosen_tier(self):
+        status, body = await main.web_submit(7, self.form())
+        self.assertEqual((status, body), (202, {"ok": True}))
+        await self.drain()
+        chat, uid, preset, photos, prompt, tier = self.edit.await_args.args
+        self.assertEqual((uid, preset, photos, prompt, tier), (7, "hd", [(PNG, "image/png")], "", "quality"))
+        self.assertIsInstance(chat, main.WebChat)
+        self.assertEqual(chat.chat_id, 7)  # the result goes to the verified user's own chat
+
+    async def test_generate_and_enhance_dispatch(self):
+        self.assertEqual((await main.web_submit(7, {"action": "generate", "request_id": "rid-sub-0002", "prompt": "кот", "model": "flux"}))[0], 202)
+        self.assertEqual((await main.web_submit(7, {"action": "generate", "request_id": "rid-sub-0003", "prompt": "море", "model": "veo"}))[0], 202)
+        self.assertEqual((await main.web_submit(7, {"action": "enhance_prompt", "request_id": "rid-sub-0004", "prompt": "идея",
+                                                    "text_model": "primary", "target_model": "flux"}))[0], 202)
+        await self.drain()
+        self.assertEqual(self.image.await_args.args[1:5], (7, "кот", "1:1", "flux"))
+        self.assertEqual(self.video.await_args.args[1:4], (7, "veo", "море"))
+        self.assertEqual(self.enhance.await_args.args[2]["target_type"], "photo")
+
+    async def test_insufficient_paid_balance_is_refused_before_claim_and_job(self):
+        self.row = {"balance": 500, "paid_credits": 3, "bonus_credits": 497}  # bonus credits never pay for photo / video
+        status, body = await main.web_submit(7, self.form())
+        self.assertEqual(status, 402)
+        self.assertFalse(body["ok"])
+        self.assertEqual(self.claims, set())
+        self.assertFalse(main.web_tasks)
+
+    async def test_replay_unknown_user_busy_and_unavailable(self):
+        await main.web_submit(7, self.form())
+        await self.drain()
+        self.assertEqual((await main.web_submit(7, self.form()))[0], 409)           # same request id: durable claim
+        self.assertEqual(self.edit.await_count, 1)
+        self.row = None
+        self.assertEqual((await main.web_submit(8, self.form(request_id="rid-sub-0009")))[0], 403)
+        self.row = {"balance": 500, "paid_credits": 500, "bonus_credits": 0}
+        main.busy.add(7)
+        self.assertEqual((await main.web_submit(7, self.form(request_id="rid-sub-0010")))[0], 429)
+        main.busy.clear()
+        media = {"google/gemini-3-pro-image": {"kind": "video"}}                    # present with a wrong kind -> not sellable
+        with patch.object(orp, "get_media_catalog", AsyncMock(return_value=media)):
+            self.assertEqual((await main.web_submit(7, self.form(request_id="rid-sub-0011")))[0], 409)
+        with patch.object(main, "ai_config", None):
+            self.assertEqual((await main.web_submit(7, self.form(request_id="rid-sub-0012")))[0], 503)
+        self.assertEqual(self.edit.await_count, 1)
+
+    async def test_a_failing_job_tells_the_user_without_details(self):
+        self.edit.side_effect = RuntimeError("openrouter key leaked here")
+        bot = SimpleNamespace(send_message=AsyncMock())
+        with patch.object(main, "web_bot", bot):
+            await main.web_submit(7, self.form())
+            await self.drain()
+        text = bot.send_message.await_args.args[1]
+        self.assertNotIn("openrouter", text.lower())
+        self.assertIn("возвращена", text)
+
+
+class ImageSniffTests(unittest.TestCase):
+    def test_magic_bytes(self):
+        self.assertEqual(sniff_image_mime(PNG), "image/png")
+        self.assertEqual(sniff_image_mime(JPG), "image/jpeg")
+        self.assertEqual(sniff_image_mime(b"RIFF\0\0\0\0WEBPVP8 "), "image/webp")
+        self.assertIsNone(sniff_image_mime(GIF))
+
+
+class DeployFilesTests(unittest.TestCase):
+    def test_port_is_published_on_localhost_only_and_env_example_points_to_the_domain(self):
+        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertIn('"127.0.0.1:8080:8080"', compose)
+        self.assertIn("gptstudio_bot", compose)
+        self.assertIn("MINI_APP_URL=https://gptstudioai.ru", (ROOT / ".env.example").read_text(encoding="utf-8"))
+        self.assertNotIn("SPRINT_5", (ROOT / "CLAUDE.md").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

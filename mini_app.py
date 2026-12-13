@@ -1,5 +1,7 @@
 """Validate untrusted Telegram Mini App messages and signed display snapshots."""
 import json
+import logging
+import os
 import re
 from urllib.parse import urlsplit
 
@@ -20,7 +22,7 @@ def safe_webapp_url(raw):
 
 
 def credits(n, sign=False):
-    """'1 кредит 🪙', '2 кредита 🪙', '5 кредитов 🪙' with correct Russian declension."""
+    """('5', 'кредитов'): number and correctly declined Russian word."""
     n = int(n)
     a = abs(n)
     if 11 <= a % 100 <= 14 or a % 10 in (0, 5, 6, 7, 8, 9):
@@ -33,8 +35,13 @@ def credits(n, sign=False):
 
 
 def credits_text(n, sign=False):
-    num, word = credits(n, sign)
-    return f"{num} {word} 🪙"
+    """Compact amount for buttons, statuses and cards: '🟡 18' (the full name lives only in the balance and top-up screens)."""
+    return f"🟡 {int(n):+d}" if sign else f"🟡 {int(n)}"
+
+
+def credits_full(n):
+    """Full currency name, ONLY for the balance screen and top-up packages: '100 кредитов (CR)'."""
+    return f"{int(n)} {credits(n)[1]} (CR)"
 
 
 def _payload_key(bot_token):
@@ -257,3 +264,178 @@ def verify_init_data(init_data, bot_token, *, max_age=3600, now=None):
     if not isinstance(user, dict) or not isinstance(user.get("id"), int) or isinstance(user["id"], bool):
         raise ValueError("initData has no user")
     return user["id"]
+
+
+# ------------------------------------------------------------------ web service (Nginx -> 127.0.0.1:8080)
+MAX_UPLOAD = 25 * 1024 * 1024        # whole multipart body
+MAX_IMAGE_FILE = 10 * 1024 * 1024    # one photo
+MAX_FORM_IMAGES = 2
+WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt")
+FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
+                "edit_preset": 20, "prompt": 3000, "request_id": 40}
+STATIC_FILES = {"/hero.webp": "hero.webp"}
+log = logging.getLogger(__name__)
+
+
+class FormError(ValueError):
+    """A request problem that is safe to show to the client."""
+
+
+async def read_form(reader):
+    """Stream a multipart body into ({field: str}, [image bytes]); every limit is enforced while reading."""
+    fields, images, total = {}, [], 0
+    while True:
+        part = await reader.next()
+        if part is None:
+            break
+        name = part.name
+        limit = MAX_IMAGE_FILE if name in ("images[]", "images") else FIELD_LIMITS.get(name)
+        if limit is None or (name in fields):
+            raise FormError("Неизвестное поле запроса.")
+        data = bytearray()
+        while True:
+            chunk = await part.read_chunk(65536)
+            if not chunk:
+                break
+            data.extend(chunk)
+            total += len(chunk)
+            if len(data) > limit or total > MAX_UPLOAD:
+                raise FormError("Слишком большой запрос (до 25 МБ, фото до 10 МБ).")
+        if name in ("images[]", "images"):
+            if len(images) >= MAX_FORM_IMAGES:
+                raise FormError("Можно прикрепить не больше 2 фото.")
+            if data:
+                images.append(bytes(data))
+        else:
+            try:
+                fields[name] = data.decode("utf-8")
+            except UnicodeDecodeError:
+                raise FormError("Некорректный запрос.") from None
+    return fields, images
+
+
+def authenticate_form(fields, bot_token, *, now=None):
+    """Telegram user id proven by initData (HMAC) or a fresh server token; raises ValueError otherwise."""
+    init_data = fields.get("initData", "")
+    if init_data:
+        return verify_init_data(init_data, bot_token, now=now)
+    if fields.get("token"):
+        return verify_token(fields["token"], bot_token, now=now)
+    raise ValueError("No credentials")
+
+
+def validate_form(fields, images):
+    """Strict schema for POST /api/miniapp/generate; returns a normalised dict or raises FormError."""
+    from ai_provider import sniff_image_mime
+    from models_catalog import EDIT_ACTIONS, EDIT_TIERS, IMAGE, TEXT_BY_KEY, VIDEO
+    action = fields.get("action")
+    if action not in WEB_ACTIONS:
+        raise FormError("Неподдерживаемое действие.")
+    rid = fields.get("request_id", "")
+    if not REQUEST_ID.fullmatch(rid):
+        raise FormError("Некорректный идентификатор запроса.")
+    prompt = fields.get("prompt", "").strip()
+    out = {"action": action, "request_id": rid, "prompt": prompt}
+    if action == "photo_edit":
+        preset = fields.get("edit_preset", "")
+        if fields.get("edit_tier") not in EDIT_TIERS or preset not in EDIT_ACTIONS:
+            raise FormError("Выбери уровень и сценарий редактора.")
+        if not 1 <= len(images) <= MAX_FORM_IMAGES:
+            raise FormError("Прикрепи 1 или 2 фото.")
+        if len(prompt) > 500 or (EDIT_ACTIONS[preset][2] and not prompt):
+            raise FormError("Опиши, что изменить (до 500 символов).")
+        mimes = [sniff_image_mime(data) for data in images]
+        if not all(mimes):
+            raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
+        out.update(edit_tier=fields["edit_tier"], edit_preset=preset, images=list(zip(images, mimes)))
+        return out
+    if images:
+        raise FormError("Фото принимает только фоторедактор.")
+    if not 1 <= len(prompt) <= 1000:
+        raise FormError("Описание должно содержать от 1 до 1000 символов.")
+    if action == "generate":
+        if fields.get("model") not in {s.key for s in (*IMAGE, *VIDEO)}:
+            raise FormError("Модель недоступна.")
+        out["model"] = fields["model"]
+        return out
+    pool = {s.key for s in (*IMAGE, *VIDEO)}
+    if fields.get("model") not in TEXT_BY_KEY or fields.get("target_model") not in pool:
+        raise FormError("Модель недоступна.")
+    out.update(text_model=fields["model"], target_model=fields["target_model"])
+    return out
+
+
+def build_web_app(bot_token, submit, *, root=None):
+    """aiohttp application: static page + POST /api/miniapp/generate.
+
+    `submit(uid, form)` (supplied by main.py) validates prices/balance, starts the background job and returns
+    (http_status, json_body). Nothing here trusts a price or a balance from the client.
+    """
+    from aiohttp import web
+    root = root or os.path.dirname(os.path.abspath(__file__))
+    headers = {"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+
+    async def index(request):
+        try:
+            with open(os.path.join(root, "index.html"), "rb") as handle:
+                body = handle.read()
+        except OSError:
+            return web.Response(status=503, text="Service unavailable", headers=headers)
+        return web.Response(body=body, content_type="text/html", charset="utf-8", headers=headers)
+
+    async def static_file(request):
+        name = STATIC_FILES.get(request.path)
+        path = os.path.join(root, name) if name else None
+        if not path or not os.path.isfile(path):
+            raise web.HTTPNotFound()
+        return web.FileResponse(path, headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+    async def health(request):
+        return web.json_response({"ok": True})
+
+    def reply(status, body):
+        return web.json_response(body, status=status, headers={"Cache-Control": "no-store"})
+
+    async def generate(request):
+        if request.content_length is not None and request.content_length > MAX_UPLOAD + 65536:
+            return reply(413, {"ok": False, "error": "Слишком большой запрос (до 25 МБ)."})
+        if not request.content_type.startswith("multipart/"):
+            return reply(415, {"ok": False, "error": "Некорректный запрос."})
+        try:
+            fields, images = await read_form(await request.multipart())
+        except FormError as error:
+            return reply(400, {"ok": False, "error": str(error)})
+        except (ValueError, AssertionError, KeyError):
+            return reply(400, {"ok": False, "error": "Некорректный запрос."})
+        try:
+            uid = authenticate_form(fields, bot_token)
+        except (ValueError, TypeError, UnicodeError):
+            return reply(401, {"ok": False, "error": "Данные приложения не приняты. Открой GPT Studio снова из бота."})
+        try:
+            form = validate_form(fields, images)
+        except FormError as error:
+            return reply(400, {"ok": False, "error": str(error)})
+        try:
+            status, body = await submit(uid, form)
+        except Exception:
+            log.exception("web submit failed")
+            return reply(500, {"ok": False, "error": "Сервис временно недоступен. Ничего не списано, попробуй позже."})
+        return reply(status, body)
+
+    app = web.Application(client_max_size=MAX_UPLOAD)
+    app.router.add_get("/", index)
+    app.router.add_get("/index.html", index)
+    app.router.add_get("/healthz", health)
+    for path in STATIC_FILES:
+        app.router.add_get(path, static_file)
+    app.router.add_post("/api/miniapp/generate", generate)
+    return app
+
+
+async def start_web_server(app, host="0.0.0.0", port=8080):
+    """Run the aiohttp site next to the bot's polling loop; returns the runner (await runner.cleanup() on exit)."""
+    from aiohttp import web
+    runner = web.AppRunner(app, access_log=None)
+    await runner.setup()
+    await web.TCPSite(runner, host, port).start()
+    return runner
