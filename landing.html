@@ -51,7 +51,10 @@ nav a:hover::after,nav a:focus-visible::after{transform:scaleX(1)}nav a:hover{co
 .acc-bal:hover,.acc-bal:focus-visible,.acct .pchip:hover,.acct .pchip:focus-visible{background:rgba(245,158,11,.12)}
 .bpop{position:absolute;top:calc(100% + 10px);left:0;min-width:230px;padding:12px 14px;border-radius:14px;background:linear-gradient(160deg,#2b1e0b,#16100a);border:1px solid rgba(245,158,11,.4);box-shadow:0 14px 34px rgba(0,0,0,.5);font-weight:500;font-size:14px;line-height:1.7;opacity:0;visibility:hidden;transform:translateY(-4px);pointer-events:none;transition:opacity .2s ease,transform .2s ease,visibility .2s;z-index:40}
 .bpop::before{content:"";position:absolute;left:0;right:0;top:-10px;height:10px}
-.bpop div{display:flex;justify-content:space-between;gap:12px;white-space:nowrap}.bpop b{display:inline-flex;align-items:center;gap:4px}.bpop .hint{color:var(--copper2);font-size:12px;justify-content:flex-start;margin-top:4px;padding-top:6px;border-top:1px solid rgba(245,158,11,.2)}
+.bpop div{display:flex;justify-content:space-between;gap:12px;white-space:nowrap}.bpop b{display:inline-flex;align-items:center;gap:4px}
+.logo,.logo:link,.logo:visited,.logo:hover,.logo:focus,.logo:focus-visible,.logo *{text-decoration:none!important}
+.plus{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,#FBBF24,#EA580C);color:#1a0f05;font-weight:800;font-size:14px;line-height:1;flex:none;transition:transform .2s ease,box-shadow .2s ease}.acc-bal:hover .plus,.acc-bal:focus-visible .plus{transform:scale(1.15);box-shadow:0 0 10px rgba(245,158,11,.6)}
+.lo-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.03);color:#a1a1aa;cursor:pointer;transition:all .2s ease}.lo-btn:hover,.lo-btn:focus-visible{color:#FBBF24;border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.12)}.lo-btn[hidden]{display:none}
 .acc-bal:hover .bpop,.acc-bal:focus-visible .bpop{opacity:1;visibility:visible;transform:none}
 .thint{margin:8px 2px 0;font-size:13px;color:var(--copper2);line-height:1.4}
 .hero{position:relative;padding:clamp(48px,7vw,96px) 0 clamp(48px,6vw,88px);overflow:hidden}
@@ -130,9 +133,10 @@ dialog h2{margin:0 0 6px;font-size:22px}dialog .sub{color:var(--muted);margin:0 
  <a class="logo" href="/" aria-label="GPT Studio — на главную"><span class="lg-mark"><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><defs><linearGradient id="lg-sp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBBF24"/><stop offset="1" stop-color="#EA580C"/></linearGradient></defs><rect x=".5" y=".5" width="27" height="27" rx="7.5" fill="#15151A" stroke="#F59E0B" stroke-opacity=".45"/><path fill="url(#lg-sp)" d="M14 5c.7 5.2 3.8 8.3 9 9-5.2.7-8.3 3.8-9 9-.7-5.2-3.8-8.3-9-9 5.2-.7 8.3-3.8 9-9z"/></svg></span><span class="lg-t"><span class="lg-g">GPT</span> <span class="lg-s">Studio</span></span></a>
  <nav id="nav" aria-label="Разделы"><a href="#features">Возможности</a><a href="#models">Нейросети</a><a href="#lab">Примеры работ</a><a href="#models">Тарифы</a><a href="#faq">FAQ</a></nav>
  <span class="sp"></span>
- <div class="acct" id="acct" hidden><a class="acc-bal" id="bal" href="/app#topup" aria-label="Баланс — пополнить"><svg class="coin" role="img" aria-label="кредиты"><use href="#i-gcoin"/></svg><span id="bal-n">—</span>
-  <div class="bpop" role="tooltip"><div><span>Основной баланс:</span><b><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg><span id="bp-paid">0</span></b></div><div><span>Бонусные кредиты:</span><b><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg><span id="bp-bonus">0</span></b></div><div class="hint">Нажмите, чтобы пополнить</div></div></a>
+ <div class="acct" id="acct" hidden><a class="acc-bal" id="bal" href="/app#topup" aria-label="Баланс — пополнить"><svg class="coin" role="img" aria-label="кредиты"><use href="#i-gcoin"/></svg><span id="bal-n">—</span><span class="plus" aria-hidden="true">+</span>
+  <div class="bpop" role="tooltip"><div><span>Основной баланс:</span><b><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg><span id="bp-paid">0</span></b></div><div><span>Бонусные кредиты:</span><b><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg><span id="bp-bonus">0</span></b></div></div></a>
   <span class="acc-sep" aria-hidden="true"></span><a class="pchip" id="pchip" href="/app#profile" hidden></a></div>
+ <button class="lo-btn" type="button" id="logout-btn" title="Выйти из аккаунта" aria-label="Выйти из аккаунта" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg></button>
  <button class="btn hide-m" type="button" id="login-link">Войти</button>
  <a class="btn main" href="/app" id="cta-main">Начать создавать <span class="arr" aria-hidden="true">→</span></a>
  <button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Меню</button>
@@ -331,7 +335,9 @@ fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{a
  function stopTg(){clearInterval(tgTimer);tgTimer=0}
  function setSoon(b,on){b.setAttribute('aria-disabled',on?'true':'false');const t=b.querySelector('.soon');if(t)t.hidden=!on}
  function showUser(u){window.gsAuth.user=u;$('acct').hidden=!u;if(u){$('bal-n').textContent=String(u.balance);$('bp-paid').textContent=String(u.paid??0);$('bp-bonus').textContent=String(u.bonus??0)}
-  $('login-link').hidden=!!u;fillChip($('pchip'),u);$('cta-main').hidden=!!u}
+  $('login-link').hidden=!!u;$('logout-btn').hidden=!u;fillChip($('pchip'),u);$('cta-main').hidden=!!u}
+ async function logout(){await api('/api/auth/logout',{method:'POST',body:'{}'});await refresh()}
+ $('logout-btn').onclick=logout;
  async function refresh(){const d=await api('/api/auth/me');csrf=d.csrf||'';showUser(d.user||null);return d.user||null}
  async function tgStart(){stopTg();const msg=$('auth-msg'),d=await api('/api/auth/telegram/start',{method:'POST',body:'{}'});
   if(!d.ok){msg.textContent=d.error||'Ошибка';return}
