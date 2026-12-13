@@ -216,6 +216,24 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.db.profile_stats(123), {"dialogs": 0, "requests": 0})
         self.assertEqual(await self.db.profile_stats(456), {"dialogs": 1, "requests": 1})
 
+    async def test_web_chat_dialog_queries_respect_ownership(self):
+        for uid in (123, 456):
+            await self.db.ensure_user(uid, "test")
+        await self.db.save_exchange(123, "первый вопрос", "ответ", kind="ai")
+        first = (await self.db.list_dialogs(123))[1]
+        second = await self.db.fresh_dialog(123)
+        self.assertNotEqual(first, second)
+        self.assertEqual(await self.db.fresh_dialog(123), second)  # an empty current dialog is reused
+        await self.db.save_exchange(456, "чужой", "секрет", kind="ai")
+        rows, current = await self.db.list_dialogs(123)
+        self.assertEqual((current, [(r["id"], r["first_prompt"], r["total"]) for r in rows]), (second, [(first, "первый вопрос", 2)]))
+        self.assertEqual([m["content"] for m in await self.db.dialog_messages(123, first)], ["первый вопрос", "ответ"])
+        foreign = (await self.db.list_dialogs(456))[1]
+        self.assertIsNone(await self.db.dialog_messages(123, foreign))
+        self.assertFalse(await self.db.activate_dialog(123, foreign))
+        self.assertTrue(await self.db.activate_dialog(123, first))
+        self.assertEqual((await self.db.list_dialogs(123))[1], first)
+
     async def test_global_and_per_user_quotas_under_concurrency(self):
         for uid in (123, 456, 789):
             await self.db.ensure_user(uid, "test")

@@ -108,6 +108,16 @@ def public_job(row):
             "error": "Не удалось выполнить запрос." if row["status"] == "failed" else None}
 
 
+def public_dialog(row):
+    title = " ".join((row.get("first_prompt") or "").split())[:80] or "Диалог"
+    last = row.get("last_at") or row["created_at"]
+    return {"id": str(row["id"]), "title": title, "count": int(row.get("total") or 0), "updated_at": last.isoformat()}
+
+
+def public_message(row):
+    return {"id": str(row["id"]), "role": row["role"], "content": row["content"], "created_at": row["created_at"].isoformat()}
+
+
 class WebPlatform:
     def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None):
         self.db, self.config, self.jobs = db, config, jobs
@@ -414,6 +424,48 @@ class WebPlatform:
             return reply(404, {"ok": False, "error": "Не найдено."})
         return reply(200, {"ok": True, "item": public_job(row)})
 
+    # ----------------------------------------------------------------- web chat dialogs (owner only; same tables as the bot)
+    @staticmethod
+    def _dialog_id(request):
+        raw = request.match_info["did"]
+        return int(raw) if raw.isdigit() and len(raw) <= 18 else None
+
+    async def dialogs(self, request):
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы увидеть диалоги."})
+        rows, current = await self.db.list_dialogs(uid)
+        return reply(200, {"ok": True, "current": str(current) if current is not None else None, "items": [public_dialog(r) for r in rows]})
+
+    async def dialog_messages(self, request):
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы увидеть диалог."})
+        did = self._dialog_id(request)
+        rows = await self.db.dialog_messages(uid, did) if did is not None else None
+        if rows is None:
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        return reply(200, {"ok": True, "items": [public_message(r) for r in rows]})
+
+    async def dialog_new(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы начать чат."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        return reply(200, {"ok": True, "current": str(await self.db.fresh_dialog(uid))})
+
+    async def dialog_select(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы открыть диалог."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        did = self._dialog_id(request)
+        if did is None or not await self.db.activate_dialog(uid, did):
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        return reply(200, {"ok": True, "current": str(did)})
+
     async def download(self, request):
         uid, _ = await self.session(request)
         if uid is None:
@@ -452,3 +504,7 @@ class WebPlatform:
         add("GET", "/api/miniapp/history", self.history)
         add("GET", "/api/miniapp/history/{gid}", self.history_item)
         add("GET", "/api/miniapp/history/{gid}/download", self.download)
+        add("GET", "/api/web/dialogs", self.dialogs)
+        add("POST", "/api/web/dialogs", self.dialog_new)
+        add("GET", "/api/web/dialogs/{did}/messages", self.dialog_messages)
+        add("POST", "/api/web/dialogs/{did}/select", self.dialog_select)
