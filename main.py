@@ -1217,7 +1217,7 @@ async def run_text(message, uid, config, q, prompt, mode, context, cap=None):
     async def after(result):
         await db.save_exchange(uid, prompt, result.text, kind="ai")
     await paid_text(message, uid, config, q, label, cap,
-                    lambda: generate_with_usage(ai_config, q.model, mode, context, prompt), deliver, after, prompt=prompt)
+                    lambda: generate_with_usage(ai_config, q.model, mode, context, prompt, model_name=getattr(config, "title", None)), deliver, after, prompt=prompt)
 
 
 async def handle_text(message, uid, config, prompt):
@@ -1566,7 +1566,7 @@ class WebBackend:
         if plan.over_base:
             await db.new_dialog(uid)  # browser has no confirmation step for extended context: start fresh instead of paying more
             plan = cc.plan([], spec.category, extension_priceable=q.live_rates, window=q.window, prompt=prompt)
-        result = await generate_with_usage(ai_config, q.model, mode, plan.base, prompt)
+        result = await generate_with_usage(ai_config, q.model, mode, plan.base, prompt, model_name=spec.title)
         api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
         return result.text, api_usd, estimated, text_price(api_usd, await get_usd_rub(), spec.category)
 

@@ -63,7 +63,8 @@ def proxy_url() -> str | None:
     return value
 
 
-def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000):
+def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None):
+    own = (f"Сейчас ты отвечаешь как модель «{model_name}». Если спросят, какая ты модель, назови это название. " if model_name else "")
     identity = (
         "Ты универсальный текстовый AI-ассистент в Telegram-сервисе GPT Studio. "
         "GPT Studio — название сервиса, а не конкретной модели или разработчика нейросети. "
@@ -71,6 +72,7 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
         "Не утверждай, что можешь выполнять внешние действия, создавать файлы, "
         "генерировать изображения или пользоваться инструментами, которых у тебя нет. "
         "Отвечай на языке пользователя. "
+        + own
     )
     instruction = (
         identity + "Отвечай ясно, кратко и по существу."
