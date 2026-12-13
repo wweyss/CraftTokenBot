@@ -55,6 +55,9 @@ main,footer{position:relative;z-index:1}
 .hero h1 em{font-style:normal;background:linear-gradient(135deg,#FBBF24,#EA580C);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
 .hero p{color:var(--muted);font-size:clamp(16px,1.4vw,19px);max-width:36em;margin:0 auto 30px}
 .pbox{text-align:left;border:1px solid rgba(255,146,63,.35);background:linear-gradient(160deg,#1a140d,#100d09);border-radius:20px;padding:16px;box-shadow:0 18px 40px rgba(0,0,0,.4)}
+.sortbar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.sortbar button{font:inherit;font-size:13px;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:999px;padding:5px 11px;cursor:pointer;transition:all .2s ease}
+.sortbar button[aria-pressed=true]{color:#1a0f05;background:linear-gradient(135deg,var(--copper),var(--copper2));border-color:transparent;font-weight:600}.sortbar button:not([aria-pressed=true]):hover{color:var(--text);border-color:var(--copper)}
+.mbs{display:inline-flex;gap:5px;flex-wrap:wrap}.mb{font-size:10px;font-weight:700;letter-spacing:.03em;border-radius:6px;padding:2px 6px;line-height:1.3;white-space:nowrap}.mb.new{color:#1a0f05;background:#FBBF24}.mb.rec{color:var(--copper2);border:1px solid rgba(255,146,63,.4);background:rgba(255,146,63,.08)}
 .pmodes{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .pmodes button{font:inherit;font-size:14px;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;transition:all .2s ease}
 .pmodes button[aria-pressed=true]{color:#1a0f05;background:linear-gradient(135deg,var(--copper),var(--copper2));border-color:transparent;font-weight:600}
@@ -270,24 +273,38 @@ const hdr=document.getElementById('top'),mb=document.getElementById('menu');
 mb.addEventListener('click',()=>{const o=hdr.classList.toggle('open');mb.setAttribute('aria-expanded',o)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&hdr.classList.contains('open')){hdr.classList.remove('open');mb.setAttribute('aria-expanded','false');mb.focus()}});
 if(matchMedia('(hover:hover) and (pointer:fine)').matches&&!reduce){let raf=0;document.addEventListener('pointermove',e=>{const c=e.target.closest&&e.target.closest('.card');if(!c||raf)return;raf=requestAnimationFrame(()=>{raf=0;const r=c.getBoundingClientRect();c.style.setProperty('--mouse-x',(e.clientX-r.left)+'px');c.style.setProperty('--mouse-y',(e.clientY-r.top)+'px')})})}
-fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{
- const g=document.getElementById('model-grid');g.textContent='';
- (d.items||[]).filter(i=>i.kind!=='edit'&&i.kind!=='music').forEach(i=>{
+const mk=(t,p,...k)=>{const e=document.createElement(t);Object.assign(e,p||{});e.append(...k);return e};
+const SORTS=[['rec','⭐ Рекомендуем'],['new','🆕 Новинки'],['cheap','💸 Сначала дешёвые']];
+function sortMode(){try{const s=localStorage.getItem('gs.sort');return SORTS.some(x=>x[0]===s)?s:'rec'}catch(e){return 'rec'}}
+function sortItems(list,mode){const idx=new Map(list.map((x,i)=>[x,i]));const c=[...list];
+ if(mode==='cheap')c.sort((a,b)=>(a.price>0?a.price:Infinity)-(b.price>0?b.price:Infinity)||idx.get(a)-idx.get(b));
+ else{const f=mode==='new'?'is_new':'recommended';c.sort((a,b)=>(b[f]?1:0)-(a[f]?1:0)||idx.get(a)-idx.get(b))}return c}
+function sortBar(){const box=mk('div',{className:'sortbar',role:'group','aria-label':'Сортировка моделей'});
+ SORTS.forEach(([m,t])=>{const b=mk('button',{type:'button',textContent:t,'aria-pressed':String(m===sortMode())});
+  b.onclick=()=>{try{localStorage.setItem('gs.sort',m)}catch(e){}document.querySelectorAll('.sortbar').forEach(bx=>[...bx.children].forEach((x,j)=>x.setAttribute('aria-pressed',String(SORTS[j][0]===m))));window.dispatchEvent(new Event('gs-sort'))};box.append(b)});return box}
+function badgeTag(i){return (i.is_new?' · NEW':'')+(i.recommended?' · ⭐':'')}
+function badgeEls(i){const s=mk('span',{className:'mbs'});if(i.is_new)s.append(mk('span',{className:'mb new',textContent:'NEW'}));if(i.recommended)s.append(mk('span',{className:'mb rec',textContent:'Рекомендуем'}));return s}
+let allItems=[];const sg=document.getElementById('model-grid');sg.parentNode.insertBefore(sortBar(),sg);window.addEventListener('gs-sort',()=>drawGrid());
+function drawGrid(){
+ const g=sg;g.textContent='';
+ sortItems(allItems.filter(i=>i.kind!=='edit'&&i.kind!=='music'),sortMode()).forEach(i=>{
   const c=document.createElement('a');c.className='card in';c.href='/app#'+(i.kind==='text'?'chat':i.kind==='image'?'images':'video');
-  const hd=document.createElement('div');hd.className='mhead';const pv=document.createElement('span');pv.className='pv';pv.innerHTML=PROVIDER_ICONS[providerKey(i)];const ct=document.createElement('span');ct.className='cat';ct.textContent=CAT_LABEL[i.kind]||'';hd.append(pv,ct);
+  const hd=document.createElement('div');hd.className='mhead';const pv=document.createElement('span');pv.className='pv';pv.innerHTML=PROVIDER_ICONS[providerKey(i)];const ct=document.createElement('span');ct.className='cat';ct.textContent=CAT_LABEL[i.kind]||'';hd.append(pv,badgeEls(i),ct);
   const h=document.createElement('h3');h.textContent=i.name;const p=document.createElement('p');p.textContent=i.hint||'';
   const pr=document.createElement('div');pr.className='price';
   const t=document.createElement('span');t.textContent=i.unavailable?'Временно недоступна':(i.from?'от ':'')+i.price+' ';
   if(!i.unavailable){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','coin');const u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#i-gcoin');s.append(u);t.append(s)}
   pr.append(t);c.append(hd,h,p,pr);g.append(c)});
-}).catch(()=>{document.getElementById('model-grid').textContent='';document.getElementById('model-note').hidden=false});
+}
+fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{allItems=d.items||[];drawGrid()}).catch(()=>{document.getElementById('model-grid').textContent='';document.getElementById('model-note').hidden=false});
 // hero prompt box: remembers mode/model/text in sessionStorage and continues in /app
 (()=>{let items=[],mode='text';const sel=document.getElementById('pmodel'),ta=document.getElementById('pprompt'),chips=document.getElementById('pchips');
  const EX=EXAMPLES;
- function fill(){sel.textContent='';items.filter(i=>i.kind===mode&&!i.unavailable&&!i.soon).forEach(i=>sel.append(new Option(i.name+' — '+(i.from?'от ':'')+'🪙 '+i.price,i.key)));
+ function fill(){const keep=sel.value;sel.textContent='';sortItems(items.filter(i=>i.kind===mode&&!i.unavailable&&!i.soon),sortMode()).forEach(i=>sel.append(new Option(i.name+' — '+(i.from?'от ':'')+'🪙 '+i.price+badgeTag(i),i.key)));if(keep&&[...sel.options].some(o=>o.value===keep))sel.value=keep;
   chips.textContent='';EX[mode].forEach(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>{ta.value=t;ta.focus()};chips.append(b)})}
  document.querySelectorAll('#pmodes button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('#pmodes button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));fill()});
  fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{items=d.items||[];fill()}).catch(fill);fill();
+ sel.parentNode.insertBefore(sortBar(),sel);window.addEventListener('gs-sort',fill);
  document.getElementById('pbox').onsubmit=e=>{e.preventDefault();try{sessionStorage.setItem('gs.hero',JSON.stringify({mode,model:sel.value,prompt:ta.value.slice(0,1000)}))}catch(x){}
   location.href='/app?from=hero#'+({text:'chat',image:'images',video:'video',edit:'editor'}[mode])}})();
 // ---- login modal (same endpoints as /app)

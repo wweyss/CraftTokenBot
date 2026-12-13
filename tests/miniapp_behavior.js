@@ -209,6 +209,18 @@ test('web service: generate uses fetch on the own domain and sendData fallback o
   assert.strictEqual(gh.posts.length + gh.sent.length, 1);  // photos cannot travel through sendData: only a hint is shown
 });
 
+test('catalog sorting: recommended / new / cheapest first; badges for new and recommended models', () => {
+  const t = load();
+  t.run('applyProfile()');
+  t.run("models=[{slot:'a',price:30,rec:false,isNew:false},{slot:'b',price:20,rec:true,isNew:false},{slot:'c',price:10,rec:false,isNew:true},{slot:'d',price:null,rec:false,isNew:false},{slot:'e',price:5,rec:true,isNew:true}]");
+  const order = k => t.run("sortKey='" + k + "';sortList(models).map(m=>m.slot).join('')");
+  assert.strictEqual(order('rec'), 'beacd');
+  assert.strictEqual(order('new'), 'ceabd');
+  assert.strictEqual(order('cheap'), 'ecbad');
+  assert.strictEqual(t.run("badgeTag({isNew:true,rec:true})"), ' · NEW · ⭐');
+  assert.strictEqual(t.run("badgeTag({})"), '');
+});
+
 (async () => {
   for (const [name, fn] of queue) { await fn(); n++; console.log('ok -', name) }
   console.log(n + ' JS tests passed');
