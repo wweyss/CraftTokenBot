@@ -116,13 +116,13 @@ function profileModels(d){
   $('no-profile').hidden=catalogConfirmed;
   genKeys={image:null,video:null};textKey=null;
 }
-function priceLabel(m){return m.unconfirmed?'Цена уточняется в боте':m.soon?'Скоро':m.unavail?'Недоступна':creditValue(m.price)&&m.price>0?(m.from?'от ':'')+COIN+' '+m.price:'Цена уточняется в боте'}
+function priceLabel(m){return m.unconfirmed?'Цена уточняется в боте':m.soon?'Скоро':m.unavail?'Недоступна':creditValue(m.price)&&m.price>0?(m.from?'от ':'')+m.price+' '+COIN:'Цена уточняется в боте'}
 function srcNote(m){return m.kind==='edit'?'':m.bonusOk?'можно с бонусов':'основной баланс'}
 // One-line dynamic caption under a select: name • price — tagline, charge source.
 function hintFor(m){if(!m)return '';let t=m.name+' • '+priceLabel(m);if(m.hint){t+=' — '+m.hint;const n=srcNote(m);if(n)t+=', '+n}return t}
 function fillSelect(id,list,cur){const sel=$(id);sel.replaceChildren();for(const m of sortList(list)){const o=document.createElement('option');o.value=m.slot;o.textContent=m.name+' • '+priceLabel(m)+badgeTag(m);sel.append(o)}if(cur)sel.value=cur.slot}
 function ready(m){return !m.unconfirmed&&!m.soon&&!m.unavail&&m.price>0}
-function kindSummary(kind,fallback){const list=models.filter(m=>m.kind===kind);if(!list.length)return fallback;if(list.every(m=>m.soon))return 'Скоро';const prices=list.filter(ready).map(m=>m.price);return prices.length?'от '+COIN+' '+Math.min(...prices):fallback}
+function kindSummary(kind,fallback){const list=models.filter(m=>m.kind===kind);if(!list.length)return fallback;if(list.every(m=>m.soon))return 'Скоро';const prices=list.filter(ready).map(m=>m.price);return prices.length?'от '+Math.min(...prices)+' '+COIN:fallback}
 function renderTools(){rich($('tool-image-sub'),kindSummary('image','Генерация в боте'));rich($('tool-chat-sub'),kindSummary('text','Текст и идеи'));rich($('tool-video-sub'),kindSummary('video','Видео в боте'));rich($('tool-music-sub'),kindSummary('music','Музыка в боте'))}
 function logo(m){const s=document.createElement('span');s.className='logo'+(m.brand==='anthropic'?' claude':'');const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#b-'+(BRANDS.has(m.brand)?m.brand:'spark'));svg.append(use);s.append(svg);return s}
 function genKind(){return tool==='video'?'video':'image'}
@@ -141,7 +141,7 @@ function renderGen(){
   for(const m of texts){const o=document.createElement('option');o.value=m.slot;o.textContent=m.name+' • '+priceLabel(m);sel.append(o)}
   sel.value=texts.some(m=>m.slot===keep)?keep:(texts.find(m=>m.slot==='primary')||texts.find(m=>m.slot==='gemini')||texts[0]||{}).slot||'';assistKey=sel.value;rich($('assist-hint'),hintFor(texts.find(m=>m.slot===sel.value)));
   $('assist-go').disabled=!cur||!texts.length;
-  const go=$('gen-go');go.disabled=!cur;rich(go,cur?'Сгенерировать · '+COIN+' '+cur.price+' (результат придёт в чат)':'Сгенерировать');
+  const go=$('gen-go');go.disabled=!cur;rich(go,cur?'Сгенерировать · '+cur.price+' '+COIN+' (результат придёт в чат)':'Сгенерировать');
   $('prompt-count').textContent=$('prompt').value.length+' / 1000';
 }
 function renderText(){
@@ -173,7 +173,7 @@ function renderEditFiles(){const box=$('edit-previews');box.replaceChildren();ed
 function renderEdit(){const list=editList(),cur=editCurrent();if(cur)editTier=cur.slot.replace('edit_','');fillSelect('edit-tier',list,cur);rich($('edit-hint'),hintFor(cur));
   const box=$('edit-presets');box.replaceChildren();for(const [k,l] of EDIT_PRESETS){const b=document.createElement('button');b.type='button';b.dataset.preset=k;b.setAttribute('aria-pressed',String(k===editPreset));b.textContent=l;box.append(b)}
   const p=EDIT_PRESETS.find(x=>x[0]===editPreset);$('edit-prompt').placeholder=p[2]?'Опиши, что изменить (обязательно)':'Уточни задачу (необязательно)';
-  $('edit-empty').hidden=!!list.length;const go=$('edit-go');go.disabled=!cur;rich(go,cur?'Отправить на правку · '+COIN+' '+cur.price:'Отправить на правку');$('edit-count').textContent=$('edit-prompt').value.length+' / 500';renderEditFiles()}
+  $('edit-empty').hidden=!!list.length;const go=$('edit-go');go.disabled=!cur;rich(go,cur?'Отправить на правку · '+cur.price+' '+COIN:'Отправить на правку');$('edit-count').textContent=$('edit-prompt').value.length+' / 500';renderEditFiles()}
 function addFiles(files){for(const f of Array.from(files||[])){if(editFiles.length>=2){showToast('Можно прикрепить не больше 2 фото.');break}if(!/^image\/(jpeg|png|webp)$/.test(f.type)){showToast('Поддерживаются фото JPG, PNG и WEBP.');continue}if(f.size>MAX_FILE||f.size<=0){showToast('Фото должно быть не больше 10 МБ.');continue}editFiles.push({file:f,url:URL.createObjectURL(f)})}$('edit-error').hidden=true;renderEditFiles()}
 function removeFile(i){const f=editFiles[i];if(!f)return;try{URL.revokeObjectURL(f.url)}catch(e){}editFiles.splice(i,1);renderEditFiles()}
 function isWeb(){const h=location.hostname||'';return !!h&&h!=='localhost'&&h!=='127.0.0.1'&&!/\.github\.io$/i.test(h)}
@@ -251,8 +251,8 @@ function readProfile(){try{const q=new URLSearchParams(location.search).get('dat
 function applyProfile(){const d=readProfile(),u=window.Telegram?.WebApp?.initDataUnsafe?.user;const uname=u?.username||d?.username||'';const validName=v=>typeof v==='string'&&/[\p{L}\p{N}]/u.test(v);const tgName=[u?.first_name,u?.last_name].filter(validName).join(' ');const first=tgName||(validName(d?.name)?d.name:(uname?'@'+uname:''));if(first)$('profile-name').textContent=first.slice(0,64);renderPackages(d);if(!d){profileModels(null);refreshCatalog();if(first)$('profile-sub').textContent='Баланс не получен. Закрой приложение, отправь боту /start и открой новую кнопку';loadPublicCatalog();return}
 $('profile-sub').textContent=(uname?'@'+uname+' · ':'')+'ID '+(Number(d.id)||'—');
 const hasTotal=creditValue(d.balance),hasSplit=creditValue(d.paid_credits)&&creditValue(d.bonus_credits)&&Number.isSafeInteger(d.paid_credits+d.bonus_credits)&&(!hasTotal||d.paid_credits+d.bonus_credits===d.balance);
-if(hasTotal||hasSplit){const total=hasTotal?d.balance:d.paid_credits+d.bonus_credits;rich($('chip-balance'),COIN+' '+total);$('chip-balance').hidden=false;$('big-balance').textContent=credits(total)}
-if(hasSplit){$('chip-paid-row').hidden=false;$('chip-bonus-row').hidden=false;rich($('chip-paid'),COIN+' '+d.paid_credits);rich($('chip-bonus'),COIN+' '+d.bonus_credits);$('paid-balance').textContent=credits(d.paid_credits);$('bonus-balance').textContent=credits(d.bonus_credits);$('chip-demo').hidden=true;$('chip-balance').hidden=true;$('balance-note').textContent='Баланс на момент открытия. Обновится при следующем открытии из бота.'}else if(hasTotal){$('chip-demo').textContent='Без разбивки';$('balance-note').textContent='Бот передал только общий баланс. Раздельные остатки пока доступны в боте (/balance).'}
+if(hasTotal||hasSplit){const total=hasTotal?d.balance:d.paid_credits+d.bonus_credits;rich($('chip-balance'),total+' '+COIN);$('chip-balance').hidden=false;$('big-balance').textContent=credits(total)}
+if(hasSplit){$('chip-paid-row').hidden=false;$('chip-bonus-row').hidden=false;rich($('chip-paid'),d.paid_credits+' '+COIN);rich($('chip-bonus'),d.bonus_credits+' '+COIN);$('paid-balance').textContent=credits(d.paid_credits);$('bonus-balance').textContent=credits(d.bonus_credits);$('chip-demo').hidden=true;$('chip-balance').hidden=true;$('balance-note').textContent='Баланс на момент открытия. Обновится при следующем открытии из бота.'}else if(hasTotal){$('chip-demo').textContent='Без разбивки';$('balance-note').textContent='Бот передал только общий баланс. Раздельные остатки пока доступны в боте (/balance).'}
 profileModels(d);refreshCatalog();if(!catalogConfirmed)loadPublicCatalog();
 $('models-available').textContent=models.filter(ready).length?models.filter(ready).length+' шт.':'—'
 }
