@@ -31,6 +31,8 @@ class ModelSpec:
     legacy_media: bool = False    # photo/video sold before Sprint 5: stays sellable without a specialised-catalog entry
     duration: int = 5             # video: seconds requested (economy default)
     resolution: str = ""          # video: requested resolution (480p/720p), priced and sent identically
+    recommended: bool = False     # display-only badge/sort flag "Рекомендуем"
+    is_new: bool = False          # display-only badge/sort flag "NEW"
 
     @property
     def paid_only(self):
@@ -47,7 +49,7 @@ TEXT = (
               bonus_ok=True, reserves=("deepseek/deepseek-chat-v3.1", "deepseek/deepseek-v3.2"), fallback_rates=("0.30", "1.20")),
     ModelSpec("haiku", "text", "anthropic/claude-haiku-5.5", "Claude Haiku 5.5", "mass_text",
               "Claude Haiku 5.5 — Быстрый и дешёвый Claude", "✳", brand="anthropic", hint="быстрый и дешёвый Claude",
-              bonus_ok=True, reserves=("anthropic/claude-haiku-4.5",), fallback_rates=("1", "5")),
+              bonus_ok=True, reserves=("anthropic/claude-haiku-4.5",), fallback_rates=("1", "5"), is_new=True),
     ModelSpec("r1", "text", "deepseek/deepseek-r1", "DeepSeek R1 Логика", "mass_text",
               "DeepSeek R1 • Пошаговое рассуждение, математика и сложный код", "R", brand="deepseek", hint="логика и математика",
               bonus_ok=True, reserves=("deepseek/deepseek-r1-0528",), fallback_rates=("0.55", "2.19")),
@@ -56,7 +58,10 @@ TEXT = (
               reserves=("openai/gpt-4o-2024-11-20",), fallback_rates=("2.50", "10")),
     ModelSpec("claude", "text", "anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6", "flagship_text",
               "Anthropic Claude • Русский язык, код и редактура", "✳", brand="anthropic", hint="код и редактура",
-              reserves=("anthropic/claude-sonnet-4.5", "anthropic/claude-sonnet-4"), fallback_rates=("3", "15")),
+              reserves=("anthropic/claude-sonnet-4.5", "anthropic/claude-sonnet-4"), fallback_rates=("3", "15"), recommended=True),
+    ModelSpec("astra", "text", "openai/gpt-6.3-astra", "GPT Astra 6.3", "flagship_text",
+              "OpenAI GPT Astra 6.3 • Новый флагман для сложных задач и аналитики", "GPT", brand="openai", hint="новый флагман OpenAI",
+              fallback_rates=("5", "20"), recommended=True, is_new=True),
 )
 
 # Photo/video: the specialised media APIs are not listed in the text catalog, so a missing slug never blocks
@@ -66,11 +71,14 @@ IMAGE = (
     ModelSpec("flux", "image", "google/gemini-3.1-flash-lite-image", "Nano Banana Lite", "image",
               "Nano Banana Lite — Быстрый арт", "G", brand="google", hint="быстрый арт", fallback_usd=Decimal("0.020"), legacy_media=True),
     ModelSpec("seedream", "image", "bytedance-seed/seedream-5-0-flash", "Seedream 5.0", "image",
-              "Seedream 5.0 — Аниме и стилизация", "S", brand="bytedance", hint="аниме и стилизация", fallback_usd=Decimal("0.020")),
+              "Seedream 5.0 — Аниме и стилизация", "S", brand="bytedance", hint="аниме и стилизация", fallback_usd=Decimal("0.020"), recommended=True),
     ModelSpec("gemini_image", "image", "google/gemini-2.5-flash-image", "Nano Banana 2", "image",
               "Nano Banana 2 — Фотореализм и текст", "G", brand="google", hint="фотореализм и текст", fallback_usd=Decimal("0.067"), legacy_media=True),
     ModelSpec("gpt_image", "image", "openai/gpt-5-image-mini", "GPT Image", "image",
               "GPT Image — Премиум-дизайн", "P", brand="openai", hint="премиум-дизайн", fallback_usd=Decimal("0.080"), legacy_media=True),
+    ModelSpec("banana3", "image", "google/gemini-nano-banana-3", "Nano Banana 3", "image",
+              "Nano Banana 3 — Новое поколение фотореализма", "G", brand="google", hint="новое поколение", fallback_usd=Decimal("0.100"),
+              recommended=True, is_new=True),
 )
 
 VIDEO = (
@@ -79,16 +87,16 @@ VIDEO = (
               fallback_usd=Decimal("0.15"), legacy_media=True, resolution="480p"),
     ModelSpec("grok_video", "video", "x-ai/grok-imagine-video-1.5-lite", "Grok Video 1.5 Lite", "video",
               "Grok Video 1.5 Lite — Экшн и динамика", "X", brand="grok", hint="экшн и динамика 5 сек",
-              fallback_usd=Decimal("0.35"), resolution="480p"),
+              fallback_usd=Decimal("0.35"), resolution="480p", is_new=True),
     ModelSpec("seedance", "video", "bytedance/seedance-2.5", "Seedance 2.5", "video",
               "Seedance 2.5 — Тренды и люди", "Sd", brand="bytedance", hint="тренды и люди 5 сек",
-              fallback_usd=Decimal("0.50"), resolution="480p"),
+              fallback_usd=Decimal("0.50"), resolution="480p", is_new=True),
     ModelSpec("hailuo", "video", "minimax/hailuo-3-max", "Hailuo", "video",
               "Hailuo — Кино и физика", "H", brand="camera", hint="кино и физика 5 сек",
               fallback_usd=Decimal("0.25"), legacy_media=True, resolution="480p"),
     ModelSpec("veo", "video", "google/veo-3.1-lite", "Veo 3.1 Lite", "video",
               "Veo 3.1 Lite — Кинокачество", "V", brand="google", hint="кинокачество 4 сек",
-              fallback_usd=Decimal("0.12"), legacy_media=True, duration=4, resolution="720p"),
+              fallback_usd=Decimal("0.12"), legacy_media=True, duration=4, resolution="720p", recommended=True),
 )
 
 FAL_MODEL = "fal-ai/ace-step"
@@ -250,7 +258,8 @@ async def storefront() -> list[dict]:
         q = await quote(spec, catalog, cbr, media)
         item = {"key": spec.key, "kind": spec.kind, "name": spec.title, "desc": spec.desc, "glyph": spec.glyph,
                 "price": q.credits, "paid_only": spec.paid_only, "bonus_ok": spec.bonus_ok and not spec.paid_only,
-                "from": spec.kind == "text", "brand": spec.brand, "hint": spec.hint}
+                "from": spec.kind == "text", "brand": spec.brand, "hint": spec.hint,
+                "recommended": spec.recommended, "is_new": spec.is_new}
         if spec.kind == "music" and not music_on:
             item["soon"] = True
         elif not q.available:
@@ -266,15 +275,17 @@ def static_meta() -> dict:
     meta = {}
     for spec in (*TEXT, *IMAGE, *VIDEO, *MUSIC, *EDIT):
         meta[spec.key] = {"k": spec.kind, "n": spec.title, "d": spec.desc, "g": spec.glyph, "b": spec.brand,
-                          "p": int(spec.paid_only), "bn": int(spec.bonus_ok and not spec.paid_only), "h": spec.hint}
+                          "p": int(spec.paid_only), "bn": int(spec.bonus_ok and not spec.paid_only), "h": spec.hint,
+                          "r": int(spec.recommended), "w": int(spec.is_new)}
     return meta
 
 
 def compact_catalog(items: list[dict]) -> list[list]:
-    """[[key, price, flags]] for the signed URL; flags: 1 = soon, 2 = unavailable, optional 4th item = real version of a reserve. Names/icons live in the page."""
+    """[[key, price, flags]] for the signed URL; flags: 1 = soon, 2 = unavailable, 8 = recommended, 16 = new, optional 4th item = real version of a reserve. Names/icons live in the page."""
     rows = []
     for i in items:
-        row = [i["key"], i["price"], int(bool(i.get("soon"))) | (2 if i.get("unavailable") else 0)]
+        row = [i["key"], i["price"], int(bool(i.get("soon"))) | (2 if i.get("unavailable") else 0)
+               | (8 if i.get("recommended") else 0) | (16 if i.get("is_new") else 0)]
         if i.get("actual"):
             row.append(i["actual"])  # reserve version actually serving the slot
         rows.append(row)

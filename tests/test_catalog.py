@@ -55,23 +55,43 @@ class OpenRouterPricingTests(unittest.IsolatedAsyncioTestCase):
 
 
 class CatalogTests(unittest.IsolatedAsyncioTestCase):
+    def test_new_flagships_flags_and_pricing_category(self):
+        astra, banana = mc.ALL["astra"], mc.ALL["banana3"]
+        self.assertEqual((astra.model, astra.title, astra.kind, astra.category), ("openai/gpt-6.3-astra", "GPT Astra 6.3", "text", "flagship_text"))
+        self.assertEqual((banana.model, banana.title, banana.kind, banana.category), ("google/gemini-nano-banana-3", "Nano Banana 3", "image", "image"))
+        for spec in (astra, banana):
+            self.assertTrue(spec.recommended and spec.is_new and spec.paid_only)
+            self.assertFalse(spec.legacy_media)  # photo is sold only when the live media catalog lists it
+        self.assertIsNotNone(astra.fallback_rates)
+        self.assertGreater(banana.fallback_usd, 0)
+        for key in ("claude", "seedream", "veo"):
+            self.assertTrue(mc.ALL[key].recommended)
+        self.assertFalse(mc.ALL["primary"].recommended or mc.ALL["primary"].is_new)
+
+    def test_flags_reach_storefront_compact_rows_and_static_meta(self):
+        items = [{"key": "a", "price": 5, "recommended": True, "is_new": True}, {"key": "b", "price": 7, "soon": True},
+                 {"key": "c", "price": 9, "unavailable": True, "recommended": True}]
+        self.assertEqual(mc.compact_catalog(items), [["a", 5, 24], ["b", 7, 1], ["c", 9, 10]])
+        meta = mc.static_meta()
+        self.assertEqual((meta["astra"]["r"], meta["astra"]["w"], meta["primary"]["r"], meta["primary"]["w"]), (1, 1, 0, 0))
+
     def test_registry_matches_spec(self):
-        self.assertEqual([s.key for s in mc.TEXT], ["primary", "haiku", "r1", "gpt4o", "claude"])
+        self.assertEqual([s.key for s in mc.TEXT], ["primary", "haiku", "r1", "gpt4o", "claude", "astra"])
         self.assertEqual([s.model for s in mc.TEXT], ["deepseek/deepseek-chat", "anthropic/claude-haiku-5.5", "deepseek/deepseek-r1",
-                                                      "openai/gpt-4o", "anthropic/claude-sonnet-4.6"])
-        self.assertEqual([s.bonus_ok for s in mc.TEXT], [True] * 3 + [False] * 2)
-        self.assertEqual([s.category for s in mc.TEXT], ["mass_text"] * 3 + ["flagship_text"] * 2)
-        self.assertEqual([s.key for s in mc.IMAGE], ["flux", "seedream", "gemini_image", "gpt_image"])
+                                                      "openai/gpt-4o", "anthropic/claude-sonnet-4.6", "openai/gpt-6.3-astra"])
+        self.assertEqual([s.bonus_ok for s in mc.TEXT], [True] * 3 + [False] * 3)
+        self.assertEqual([s.category for s in mc.TEXT], ["mass_text"] * 3 + ["flagship_text"] * 3)
+        self.assertEqual([s.key for s in mc.IMAGE], ["flux", "seedream", "gemini_image", "gpt_image", "banana3"])
         self.assertEqual([s.key for s in mc.VIDEO], ["wan", "grok_video", "seedance", "hailuo", "veo"])
         self.assertEqual([s.model for s in mc.VIDEO], ["alibaba/happywan", "x-ai/grok-imagine-video-1.5-lite", "bytedance/seedance-2.5",
                                                        "minimax/hailuo-3-max", "google/veo-3.1-lite"])
-        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.020", "0.020", "0.067", "0.080")])
+        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.020", "0.020", "0.067", "0.080", "0.100")])
         self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.15", "0.35", "0.50", "0.25", "0.12")])
         self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.05"), Decimal("0.035")])
         self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.067")])
         self.assertEqual([s.model for s in mc.EDIT], ["google/gemini-3.1-flash-lite-image", "google/gemini-3-pro-image"])
-        self.assertEqual(len(mc.TEXT) + len(mc.IMAGE) + len(mc.VIDEO), 14 + 0)
-        self.assertEqual(len(mc.ALL), 14 + 2 + 2)  # 14 text/photo/video models + 2 music modes + 2 editor tiers
+        self.assertEqual(len(mc.TEXT) + len(mc.IMAGE) + len(mc.VIDEO), 16 + 0)
+        self.assertEqual(len(mc.ALL), 16 + 2 + 2)  # 16 text/photo/video models + 2 music modes + 2 editor tiers
         for removed in ("gemini", "gemini_pro", "qwen", "o3mini", "grok", "sonar", "flux_pro", "recraft", "kling"):
             self.assertNotIn(removed, mc.ALL)
         for s in (*mc.IMAGE, *mc.VIDEO, *mc.MUSIC, *mc.EDIT):

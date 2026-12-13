@@ -26,7 +26,7 @@ class OpenRouterTests(unittest.TestCase):
 
     def test_text_registry_rules(self):
         by = {s.key: s for s in mc.TEXT}
-        self.assertEqual(set(by), {"primary", "haiku", "r1", "gpt4o", "claude"})
+        self.assertEqual(set(by), {"primary", "haiku", "r1", "gpt4o", "claude", "astra"})
         self.assertEqual(by["claude"].model, "anthropic/claude-sonnet-4.6")
         self.assertTrue(by["claude"].paid_only and by["gpt4o"].paid_only)
         for key in ("primary", "haiku", "r1"):

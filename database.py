@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0009_telegram_challenges"
+SCHEMA_REVISION = "0010_astra_slot"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -614,6 +614,10 @@ class Database:
             await query(conn, "INSERT INTO auth_identities(user_id, provider, provider_subject) VALUES (:uid, 'telegram', :s)",
                         uid=user_id, s=str(telegram_id))
             return "linked"
+
+    async def account_telegram_id(self, user_id):
+        async with self.engine.connect() as conn:
+            return (await query(conn, "SELECT telegram_id FROM users WHERE user_id=:uid", uid=user_id)).scalar_one_or_none()
 
     async def account_profile(self, user_id):
         async with self.engine.connect() as conn:

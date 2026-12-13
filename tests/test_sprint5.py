@@ -248,13 +248,23 @@ class MigrationTests(unittest.TestCase):
     def test_0007_adds_haiku_slot_and_keeps_removed_slots_valid(self):
         migration = load_migration("0007_haiku_slot")
         self.assertEqual(migration.down_revision, "0006_sprint5_slots_claims")
-        self.assertTrue(set(mc.TEXT_BY_KEY) <= set(migration.SLOTS))
         self.assertIn("haiku", migration.SLOTS)
         for old in ("gpt", "gemini", "qwen", "sonar", "o3mini", "gemini_pro", "grok"):
             self.assertIn(old, migration.SLOTS)  # stored rows must not violate the constraint; code falls back to primary
         check = next(x for x in migration.STATEMENTS if "ADD CONSTRAINT preferences_model_slot_check" in x)
-        for slot in mc.TEXT_BY_KEY:
+        for slot in migration.SLOTS:
             self.assertIn(f"'{slot}'", check)
+        with self.assertRaises(RuntimeError):
+            migration.downgrade()
+
+    def test_0010_adds_astra_slot_and_keeps_every_older_slot(self):
+        migration = load_migration("0010_astra_slot")
+        old = load_migration("0007_haiku_slot")
+        self.assertEqual(migration.down_revision, "0009_telegram_challenges")
+        self.assertTrue(set(old.SLOTS) < set(migration.SLOTS))
+        self.assertTrue(set(mc.TEXT_BY_KEY) <= set(migration.SLOTS))
+        check = next(x for x in migration.STATEMENTS if "ADD CONSTRAINT preferences_model_slot_check" in x)
+        self.assertIn("'astra'", check)
         with self.assertRaises(RuntimeError):
             migration.downgrade()
 

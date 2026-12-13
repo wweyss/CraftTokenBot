@@ -2,6 +2,7 @@
 import asyncio
 import contextvars
 import html
+import io
 import logging
 import os
 import secrets
@@ -17,6 +18,7 @@ from aiogram.fsm.storage.memory import SimpleEventIsolation
 from database import BONUS_TTL_DAYS, CLAIM_RETENTION_HOURS, REFERRAL_BONUS, WELCOME_BONUS, Database
 import chat_context as cc
 import models_catalog as mc
+import moderation
 import music_provider
 import openrouter_monitor
 import request_store
@@ -613,8 +615,12 @@ async def preview_text(message: types.Message, prompt: str):
         ]] + [[types.InlineKeyboardButton(text="Отмена", callback_data=f"preview:cancel:{nonce}")]]))
 
 
-async def run_paid(message, uid, q, label, progress, work, deliver):
-    """Strict Reserve -> API -> Capture / Refund for every flat-price operation (paid_credits only)."""
+async def run_paid(message, uid, q, label, progress, work, deliver, prompt=None, visual=True):
+    """Strict Reserve -> API -> Capture / Refund for every flat-price operation (paid_credits only).
+    The prompt is moderated first: a refusal never reserves credits or calls the provider."""
+    if not await moderation.is_allowed(prompt, visual=visual):
+        await message.answer(moderation.BLOCK_MESSAGE, reply_markup=menu())
+        return
     if not ai_config:
         await message.answer("Генерация временно недоступна.", reply_markup=menu())
         return
@@ -671,7 +677,7 @@ async def run_image(message: types.Message, uid: int, prompt: str, ratio: str, k
         await message.answer_photo(photo=types.BufferedInputFile(result.data, filename=result.filename),
                                    caption=f"🎨 {prompt[:200]}", reply_markup=menu())
     await run_paid(message, uid, q, f"Фото · {spec.title}", studio_progress("photo", spec, q) if studio else "⏳ Создаю изображение…",
-                   lambda: generate_image(ai_config, q.model, prompt, ratio), deliver)
+                   lambda: generate_image(ai_config, q.model, prompt, ratio), deliver, prompt=prompt)
 
 
 async def run_edit(message, uid: int, action: str, photos, instruction: str = "", tier: str = mc.DEFAULT_EDIT_TIER):
@@ -691,7 +697,7 @@ async def run_edit(message, uid: int, action: str, photos, instruction: str = ""
         await message.answer_photo(photo=types.BufferedInputFile(result.data, filename=result.filename),
                                    caption=f"{spec.title} · {label}", reply_markup=menu())
     await run_paid(message, uid, q, f"Фоторедактор · {spec.title} · {label}", "⏳ Обрабатываю фото…",
-                   lambda: edit_image(ai_config, q.model, system, photos), deliver)
+                   lambda: edit_image(ai_config, q.model, system, photos), deliver, prompt=instruction)
 
 
 async def run_video(message: types.Message, uid: int, key: str, prompt: str, studio: bool = False,
@@ -709,7 +715,7 @@ async def run_video(message: types.Message, uid: int, key: str, prompt: str, stu
         await message.answer_video(video=types.BufferedInputFile(result.data, filename=result.filename),
                                    caption=f"🎬 {prompt[:200]}", reply_markup=menu())
     await run_paid(message, uid, q, f"Видео · {spec.title}", studio_progress("video", spec, q) if studio else "⏳ Создаю видео, это займёт несколько минут…",
-                   lambda: generate_video(ai_config, prompt, q.model, spec.duration, spec.resolution), deliver)
+                   lambda: generate_video(ai_config, prompt, q.model, spec.duration, spec.resolution), deliver, prompt=prompt)
 
 
 async def run_music(message: types.Message, uid: int, key: str, text: str):
@@ -724,7 +730,7 @@ async def run_music(message: types.Message, uid: int, key: str, text: str):
         await message.answer_audio(audio=types.BufferedInputFile(result.data, filename=result.filename),
                                    title=spec.title, caption="🎵 " + style[:200], reply_markup=menu())
     await run_paid(message, uid, q, f"Музыка · {spec.title}", "⏳ Сочиняю музыку…",
-                   lambda: music_provider.generate_music(key, style, lyrics), deliver)
+                   lambda: music_provider.generate_music(key, style, lyrics), deliver, prompt=text, visual=False)
 
 
 @router.message(F.photo)
@@ -1137,9 +1143,12 @@ ENHANCE_SYSTEM = {
 MAX_MEDIA_PROMPT = 1000
 
 
-async def paid_text(message, uid, config, q, label, cap, call, deliver, after=None):
+async def paid_text(message, uid, config, q, label, cap, call, deliver, after=None, prompt=None):
     """Reserve -> text API -> deliver -> Capture / Refund. The caller holds `busy`. `cap` is a confirmed price
     ceiling (None = start price): the final charge is the actual cost, never above the cap; the rest is refunded."""
+    if not await moderation.is_allowed(prompt):
+        await message.answer(moderation.BLOCK_MESSAGE, reply_markup=menu())
+        return
     paid_only = config.paid_only
     reservation = None
     try:
@@ -1195,7 +1204,7 @@ async def run_text(message, uid, config, q, prompt, mode, context, cap=None):
     async def after(result):
         await db.save_exchange(uid, prompt, result.text, kind="ai")
     await paid_text(message, uid, config, q, label, cap,
-                    lambda: generate_with_usage(ai_config, q.model, mode, context, prompt), deliver, after)
+                    lambda: generate_with_usage(ai_config, q.model, mode, context, prompt), deliver, after, prompt=prompt)
 
 
 async def handle_text(message, uid, config, prompt):
@@ -1360,7 +1369,7 @@ async def run_enhance(message, uid, p):
                 f"Генерация: 🪙 {tq.credits} (оплачивается отдельно, пока не нажата кнопка — не запускается)"
                 + balance_footer(final, balance_after),
                 reply_markup=draft_buttons(ident, tq.credits))
-        await paid_text(message, uid, config, q, f"Помощник промптов · {q.display}", cap, call, deliver)
+        await paid_text(message, uid, config, q, f"Помощник промптов · {q.display}", cap, call, deliver, prompt=p["idea"])
     finally:
         busy.discard(uid)
 
@@ -1456,6 +1465,18 @@ async def web_job(uid, work):
             pass
 
 
+async def web_avatar(telegram_id):
+    """Smallest current profile photo of a Telegram user through the existing bot session, or None (hidden / none)."""
+    if web_bot is None:
+        return None
+    photos = await web_bot.get_user_profile_photos(telegram_id, limit=1)
+    if not photos.photos:
+        return None
+    buffer = io.BytesIO()
+    await web_bot.download(photos.photos[0][0].file_id, destination=buffer)
+    return buffer.getvalue(), "image/jpeg"
+
+
 async def web_submit(uid, form):
     """Validate and start one Mini App job. Prices, availability and balance are checked here on the server and again
     inside Reserve -> API -> Capture / Refund; the client only names a model and a scenario."""
@@ -1479,9 +1500,11 @@ async def web_submit(uid, form):
         return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
     if action != "enhance_prompt" and row["paid_credits"] < quotes[0].credits:
         return 402, {"ok": False, "error": f"Недостаточно 🪙 на основном балансе: нужно {quotes[0].credits}."}
+    prompt = form["prompt"]
+    if not await moderation.is_allowed(prompt, visual=action != "enhance_prompt"):
+        return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
     if not await db.claim_request(uid, form["request_id"]):
         return 409, {"ok": False, "error": "Этот запрос уже принят."}
-    prompt = form["prompt"]
     if action == "photo_edit":
         async def work(chat):
             await run_edit(chat, uid, form["edit_preset"], form["images"], prompt, form["edit_tier"])
@@ -1577,7 +1600,7 @@ async def main():
                 jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend())
                 await jobs.start()
             try:
-                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, platform=WebPlatform(db, web_config, jobs=jobs)), os.getenv("WEB_HOST", "0.0.0.0"),
+                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar)), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")

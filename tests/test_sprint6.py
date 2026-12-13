@@ -79,6 +79,9 @@ class FakeDB:
     async def account_profile(self, uid):
         return {"name": None, "telegram_linked": False, "providers": ["email"], "paid": 0, "bonus": 0, "balance": 0}
 
+    async def account_telegram_id(self, uid):
+        return getattr(self, "telegram_id", None)
+
     async def list_generations(self, uid, limit=20, cursor=None):
         rows = [j for j in self.jobs if j["user_id"] == uid]
         return rows[:limit], len(rows) > limit
@@ -227,6 +230,29 @@ class AuthTests(PlatformCase):
             body = await (await self.client.get(path)).text()
             for secret in ("s" * 40, "o" * 40, "csecret"):
                 self.assertNotIn(secret, body)
+
+
+class AvatarTests(PlatformCase):
+    async def test_avatar_requires_session_and_linked_telegram_and_valid_image(self):
+        self.assertEqual((await self.client.get("/api/user/avatar")).status, 401)
+        await self.login()
+        self.assertEqual((await self.client.get("/api/user/avatar")).status, 404)  # no Telegram linked / no fetcher
+        calls = []
+
+        async def fetch(tid):
+            calls.append(tid)
+            return b"\xff\xd8jpeg", "image/jpeg"
+        self.platform.avatar, self.db.telegram_id = fetch, 777
+        resp = await self.client.get("/api/user/avatar")
+        self.assertEqual((resp.status, resp.headers["Content-Type"], await resp.read()), (200, "image/jpeg", b"\xff\xd8jpeg"))
+        self.assertEqual((await self.client.get("/api/user/avatar")).status, 200)
+        self.assertEqual(calls, [777])  # cached, Telegram is not hit per request
+        self.platform._avatars.clear()
+
+        async def evil(tid):
+            return b"<svg onload=1>", "image/svg+xml"
+        self.platform.avatar = evil
+        self.assertEqual((await self.client.get("/api/user/avatar")).status, 404)
 
 
 class HistoryTests(PlatformCase):

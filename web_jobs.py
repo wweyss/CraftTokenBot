@@ -11,6 +11,7 @@ import logging
 import uuid
 
 import models_catalog as mc
+import moderation
 from ai_provider import AIError
 
 log = logging.getLogger(__name__)
@@ -93,6 +94,8 @@ class WebJobs:
             return 503, {"ok": False, "error": "Генерация временно недоступна."}
         if self.queue.full():
             return 503, {"ok": False, "error": "Сервис перегружен, попробуйте позже."}
+        if not await moderation.is_allowed(form.get("prompt"), visual=form["action"] in ("generate", "photo_edit")):
+            return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
         spec, paid_only = self.resolve(form)
         q = await self.backend.quote(spec)
         if not q.available:
