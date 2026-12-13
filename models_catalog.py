@@ -29,6 +29,8 @@ class ModelSpec:
     hint: str = ""                # short dynamic caption under selects: engine tagline
     reserve_usd: Decimal | None = None    # flat USD floor used when a reserve slug serves the slot
     legacy_media: bool = False    # photo/video sold before Sprint 5: stays sellable without a specialised-catalog entry
+    duration: int = 5             # video: seconds requested (economy default)
+    resolution: str = ""          # video: requested resolution (480p/720p), priced and sent identically
 
     @property
     def paid_only(self):
@@ -73,15 +75,20 @@ IMAGE = (
 
 VIDEO = (
     ModelSpec("wan", "video", "alibaba/happywan", "Wan", "video",
-              "Wan — Быстрое видео", "W", brand="qwen", hint="быстрое видео 5 сек", reserves=("alibaba/wan-2.1",), fallback_usd=Decimal("0.15"), legacy_media=True),
-    ModelSpec("grok_video", "video", "x-ai/grok-imagine-video-1.5-lite", "Grok Video", "video",
-              "Grok Video — Экшн и динамика", "X", brand="grok", hint="экшн и динамика 5 сек", fallback_usd=Decimal("0.35")),
+              "Wan — Быстрое видео", "W", brand="qwen", hint="быстрое видео 5 сек", reserves=("alibaba/wan-2.1",),
+              fallback_usd=Decimal("0.15"), legacy_media=True, resolution="480p"),
+    ModelSpec("grok_video", "video", "x-ai/grok-imagine-video-1.5-lite", "Grok Video 1.5 Lite", "video",
+              "Grok Video 1.5 Lite — Экшн и динамика", "X", brand="grok", hint="экшн и динамика 5 сек",
+              fallback_usd=Decimal("0.35"), resolution="480p"),
     ModelSpec("seedance", "video", "bytedance/seedance-2.5", "Seedance 2.5", "video",
-              "Seedance 2.5 — Тренды и люди", "Sd", brand="bytedance", hint="тренды и люди 5 сек", fallback_usd=Decimal("0.50")),
-    ModelSpec("hailuo", "video", "minimax/hailuo-01", "Hailuo", "video",
-              "Hailuo — Кино и физика", "H", brand="camera", hint="кино и физика 5 сек", fallback_usd=Decimal("0.60"), legacy_media=True),
-    ModelSpec("veo", "video", "google/veo-3.1", "Veo 3.1 HD", "video",
-              "Veo 3.1 HD — Флагман", "V", brand="google", hint="кинокачество 5 сек", reserves=("google/veo-2",), fallback_usd=Decimal("1.00"), legacy_media=True),
+              "Seedance 2.5 — Тренды и люди", "Sd", brand="bytedance", hint="тренды и люди 5 сек",
+              fallback_usd=Decimal("0.50"), resolution="480p"),
+    ModelSpec("hailuo", "video", "minimax/hailuo-3-max", "Hailuo", "video",
+              "Hailuo — Кино и физика", "H", brand="camera", hint="кино и физика 5 сек",
+              fallback_usd=Decimal("0.25"), legacy_media=True, resolution="480p"),
+    ModelSpec("veo", "video", "google/veo-3.1-lite", "Veo 3.1 Lite", "video",
+              "Veo 3.1 Lite — Кинокачество", "V", brand="google", hint="кинокачество 4 сек",
+              fallback_usd=Decimal("0.12"), legacy_media=True, duration=4, resolution="720p"),
 )
 
 FAL_MODEL = "fal-ai/ace-step"
@@ -178,6 +185,14 @@ def media_state(spec: ModelSpec, media, model=None) -> tuple[bool, Decimal]:
     row = (media or {}).get(model or spec.model)
     if row is None:
         return spec.legacy_media, Decimal(0)
+    if spec.kind == "video" and row.get("kind") == "video" and "skus" in row:
+        durs, res = row.get("durs"), row.get("res")
+        if (durs is not None and spec.duration not in durs) or (res and spec.resolution and spec.resolution not in res):
+            return False, Decimal(0)
+        got = openrouter_pricing.video_quote(row, spec.duration, spec.resolution, audio=False)
+        if got is None:
+            return False, Decimal(0)
+        return True, got[0]
     if row.get("kind") != ("image" if spec.kind == "edit" else spec.kind) or row.get("ok5") is False:
         return False, Decimal(0)
     usd5 = row.get("usd5")

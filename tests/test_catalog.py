@@ -64,9 +64,9 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s.key for s in mc.IMAGE], ["flux", "seedream", "gemini_image", "gpt_image"])
         self.assertEqual([s.key for s in mc.VIDEO], ["wan", "grok_video", "seedance", "hailuo", "veo"])
         self.assertEqual([s.model for s in mc.VIDEO], ["alibaba/happywan", "x-ai/grok-imagine-video-1.5-lite", "bytedance/seedance-2.5",
-                                                       "minimax/hailuo-01", "google/veo-3.1"])
+                                                       "minimax/hailuo-3-max", "google/veo-3.1-lite"])
         self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.020", "0.020", "0.067", "0.080")])
-        self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.15", "0.35", "0.50", "0.60", "1.00")])
+        self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.15", "0.35", "0.50", "0.25", "0.12")])
         self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.05"), Decimal("0.035")])
         self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.067")])
         self.assertEqual([s.model for s in mc.EDIT], ["google/gemini-3.1-flash-lite-image", "google/gemini-3-pro-image"])
@@ -120,14 +120,15 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await mc.quote(mc.ALL[key], cat, Decimal(90), media)).available, key)
         for key in ("seedance",):                                    # new and not found anywhere: never sold
             self.assertFalse((await mc.quote(mc.ALL[key], cat, Decimal(90), media)).available, key)
-        self.assertTrue((await mc.quote(mc.ALL["wan"], cat, Decimal(90), None)).available)   # catalog fetch failed
-        self.assertFalse((await mc.quote(mc.ALL["seedance"], cat, Decimal(90), None)).available)
+        with patch.object(mc.openrouter_pricing, "get_media_catalog", AsyncMock(return_value=None)):   # hermetic: fetch failed
+            self.assertTrue((await mc.quote(mc.ALL["wan"], cat, Decimal(90), None)).available)
+            self.assertFalse((await mc.quote(mc.ALL["seedance"], cat, Decimal(90), None)).available)
 
     async def test_video_cost_floor_and_5_second_support(self):
         media = {"alibaba/happywan": {"kind": "video", "usd5": "1.0", "ok5": True},
                  "x-ai/grok-imagine-video-1.5-lite": {"kind": "video", "usd5": "0.9", "ok5": True},
                  "bytedance/seedance-2.5": {"kind": "video", "usd5": None, "ok5": True},
-                 "minimax/hailuo-01": {"kind": "video", "usd5": "0.5", "ok5": False}}
+                 "minimax/hailuo-3-max": {"kind": "video", "usd5": "0.5", "ok5": False}}
         wan = await mc.quote(mc.ALL["wan"], None, Decimal(90), media)
         self.assertEqual(wan.api_usd, Decimal("1.0"))                    # catalog floor beats the cheaper fallback
         self.assertEqual(wan.credits, calc_credits("1.0", 90, "0.48"))
@@ -138,6 +139,25 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await mc.quote(mc.ALL["hailuo"], None, Decimal(90), media)).available)    # 5 s not supported
         wrong_kind = {"alibaba/happywan": {"kind": "image"}}
         self.assertFalse((await mc.quote(mc.ALL["wan"], None, Decimal(90), wrong_kind)).available)
+
+    async def test_video_economy_pricing_uses_selected_resolution_without_audio(self):
+        wan = {"kind": "video", "skus": {"duration_seconds_480p": "0.05", "duration_seconds_720p": "0.1", "duration_seconds_1080p": "0.2"},
+               "durs": list(range(2, 46)), "res": ["480p", "720p", "1080p"], "usd5": "1.0", "ok5": True}
+        self.assertEqual(orp.video_quote(wan, 5, "480p"), (Decimal("0.25"), False))
+        veo = {"kind": "video", "durs": [4, 6, 8], "res": ["720p", "1080p"],
+               "skus": {"duration_seconds_with_audio": "0.08", "duration_seconds_without_audio": "0.05",
+                        "duration_seconds_with_audio_720p": "0.05", "duration_seconds_without_audio_720p": "0.03"}}
+        self.assertEqual(orp.video_quote(veo, 4, "720p"), (Decimal("0.12"), False))
+        self.assertEqual(orp.video_quote(veo, 4, "720p", audio=True), (Decimal("0.20"), False))
+        seed = {"skus": {"video_tokens_without_audio": "0.0000107"}}
+        usd, estimated = orp.video_quote(seed, 5, "480p")
+        self.assertTrue(estimated and Decimal("0.4") < usd < Decimal("0.7"))
+        self.assertIsNone(orp.video_quote({"skus": {}}, 5, "480p"))
+        media = {"alibaba/happywan": wan, "google/veo-3.1-lite": veo}
+        self.assertEqual((await mc.quote(mc.ALL["wan"], None, Decimal(90), media)).api_usd, Decimal("0.25"))  # not the 1080p maximum
+        self.assertTrue((await mc.quote(mc.ALL["veo"], None, Decimal(90), media)).available)
+        veo5 = dict(veo, durs=[6, 8])   # requested 4 s no longer offered: never silently changed
+        self.assertFalse((await mc.quote(mc.ALL["veo"], None, Decimal(90), {"google/veo-3.1-lite": veo5})).available)
 
     def test_video_usd_parsing_of_real_sku_shapes(self):
         row = {"pricing_skus": {"duration_seconds_480p": "0.05", "duration_seconds_1080p": "0.2", "input_video_seconds_1080p": "9"}}
@@ -200,7 +220,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertLess(by["edit_speed"]["price"], by["edit_quality"]["price"])
         self.assertEqual(mc.hint_line(mc.ALL["edit_speed"], by["edit_speed"]), f"⚡ Скорость • 🪙 {by['edit_speed']['price']} — мгновенная правка для соцсетей")
         self.assertEqual(mc.hint_line(mc.ALL["primary"], by["primary"]), f"DeepSeek V4 • от 🪙 {by['primary']['price']} — быстрые ответы, можно с бонусов")
-        self.assertEqual(mc.hint_line(mc.ALL["veo"], by["veo"]), f"Veo 3.1 HD • 🪙 {by['veo']['price']} — кинокачество 5 сек, основной баланс")
+        self.assertEqual(mc.hint_line(mc.ALL["veo"], by["veo"]), f"Veo 3.1 Lite • 🪙 {by['veo']['price']} — кинокачество 4 сек, основной баланс")
         with patch.object(orp, "get_catalog", AsyncMock(return_value=None)), patch.object(orp, "get_media_catalog", AsyncMock(return_value=None)), \
              patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))), \
              patch.dict(os.environ, {"FAL_KEY": "k"}, clear=True):

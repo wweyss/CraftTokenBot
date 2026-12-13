@@ -691,7 +691,7 @@ async def run_video(message: types.Message, uid: int, key: str, prompt: str, stu
         await message.answer_video(video=types.BufferedInputFile(result.data, filename=result.filename),
                                    caption=f"🎬 {prompt[:200]}", reply_markup=menu())
     await run_paid(message, uid, q, f"Видео · {spec.title}", studio_progress("video", spec, q) if studio else "⏳ Создаю видео, это займёт несколько минут…",
-                   lambda: generate_video(ai_config, prompt, q.model, 5), deliver)
+                   lambda: generate_video(ai_config, prompt, q.model, spec.duration, spec.resolution), deliver)
 
 
 async def run_music(message: types.Message, uid: int, key: str, text: str):

@@ -81,7 +81,8 @@ class OpenRouterTests(unittest.TestCase):
 
     def test_video_body(self):
         self.assertEqual(video_request_body("alibaba/wan-2.1", " sea ", 5),
-                         {"model": "alibaba/wan-2.1", "prompt": "sea", "duration": 5})
+                         {"model": "alibaba/wan-2.1", "prompt": "sea", "duration": 5, "generate_audio": False})
+        self.assertEqual(video_request_body("alibaba/wan-2.1", "sea", 5, "480p")["resolution"], "480p")
         with self.assertRaises(AIError):
             video_request_body("alibaba/wan-2.1", "")
 
