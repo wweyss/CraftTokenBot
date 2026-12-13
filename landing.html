@@ -59,7 +59,7 @@ nav a:hover::after,nav a:focus-visible::after{transform:scaleX(1)}nav a:hover{co
 .thint{margin:8px 2px 0;font-size:13px;color:var(--copper2);line-height:1.4}
 .hero{position:relative;padding:clamp(48px,7vw,96px) 0 clamp(48px,6vw,88px);overflow:hidden}
 .hero .wrap{position:relative;z-index:1;max-width:820px;margin:0 auto;padding:0 24px;text-align:center}
-.spot{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(320px circle at var(--sx,50%) var(--sy,30%),rgba(245,158,11,.07),transparent 70%)}
+.spot{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(107px circle at var(--sx,50%) var(--sy,30%),rgba(245,158,11,.023),transparent 70%)}
 main,footer{position:relative;z-index:1}
 .badge{display:inline-block;margin-bottom:22px;padding:6px 16px;border-radius:999px;font-size:14px;color:#FBBF24;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35)}
 .hero h1{font-size:clamp(36px,5.2vw,64px);line-height:1.06;margin:0 0 18px;letter-spacing:-.02em}
@@ -84,7 +84,7 @@ h2{font-size:clamp(28px,3.4vw,46px);margin:0 0 12px;letter-spacing:-.01em}
 .lead{color:var(--muted);max-width:40em;margin:0 0 36px}
 .grid{display:grid;gap:18px;grid-template-columns:repeat(3,1fr)}
 .card{position:relative;border:1px solid var(--line);border-radius:20px;background:var(--panel);padding:26px;overflow:hidden;transition:all .2s ease}
-.card::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(260px circle at var(--mouse-x,50%) var(--mouse-y,50%),rgba(255,146,63,.16),transparent 70%);transition:opacity var(--motion-normal)}
+.card::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(87px circle at var(--mouse-x,50%) var(--mouse-y,50%),rgba(255,146,63,.053),transparent 70%);transition:opacity var(--motion-normal)}
 .card h3{margin:0 0 6px;font-size:20px}.card p{margin:0;color:var(--muted)}
 .tag{display:inline-block;margin-top:14px;font-size:13px;color:var(--copper2);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
 .big .card{min-height:170px}
@@ -125,6 +125,29 @@ dialog h2{margin:0 0 6px;font-size:22px}dialog .sub{color:var(--muted);margin:0 
 .or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px;margin:16px 0}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 .astack{display:flex;flex-direction:column;gap:10px}.err{color:#ff8a80;min-height:1.4em;font-size:14px;margin-top:10px}
 #email-form{text-align:left;margin-top:12px}#email-form input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#0d0d0f;color:var(--text);font:inherit;margin:6px 0 10px}
+
+/* balance "+" : small, glassy, black plus */
+.plus{width:16px;height:16px;background:rgba(253,230,138,.58);border:1px solid rgba(253,230,138,.7);color:#000;font-size:13px;font-weight:700;box-shadow:none;transition:background .2s ease,border-color .2s ease,box-shadow .2s ease,transform .2s ease}
+.acc-bal:hover .plus,.acc-bal:focus-visible .plus{transform:none;background:rgba(253,230,138,.85);border-color:#FBBF24;box-shadow:0 0 8px rgba(245,158,11,.55)}
+.coin{display:inline-block;vertical-align:-.2em}
+
+/* sort buttons: icon-only, label slides out on hover/focus */
+.sortbar button{display:inline-flex;align-items:center;gap:0;padding:7px 10px;line-height:1}
+.sortbar .si{display:inline-flex;flex:none}.sortbar .si svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.sortbar .st{display:inline-block;max-width:0;opacity:0;overflow:hidden;white-space:nowrap;transform:translateX(-6px);margin-left:0;font-size:13px;transition:max-width .28s ease,opacity .2s ease,transform .28s ease,margin-left .28s ease}
+.sortbar button:hover .st,.sortbar button:focus-visible .st{max-width:12em;opacity:1;transform:none;margin-left:7px}
+@media (hover:none){.sortbar button[aria-pressed=true] .st{max-width:12em;opacity:1;transform:none;margin-left:7px}}
+@media (prefers-reduced-motion:reduce){.sortbar .st{transition:none}}
+/* === NEW YEAR THEME START === */
+body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
+.ny-snow-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;padding:0;border-radius:50%;border:1px solid var(--line,rgba(255,255,255,.14));background:rgba(255,255,255,.03);color:#bfe0ff;cursor:pointer;transition:all .2s ease}
+.ny-snow-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ny-snow-btn:hover,.ny-snow-btn:focus-visible{border-color:var(--ny-glow);background:rgba(160,205,255,.14);box-shadow:0 0 10px rgba(160,205,255,.25)}
+.ny-snow-btn[aria-pressed=false]{color:#6b7280;opacity:.7}
+#ny-snow-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999}
+body[data-holiday="new-year"][data-snow="on"] :is(.card:not(.steps .card),.tbox,.bpop){position:relative}
+body[data-holiday="new-year"][data-snow="on"] :is(.card:not(.steps .card),.tbox,.bpop)::after{content:"";position:absolute;left:8px;right:8px;top:0;height:9px;pointer-events:none;z-index:2;opacity:.85;border-radius:0 0 6px 6px;background:radial-gradient(circle at 9px 0,var(--ny-snow) 0 5px,transparent 6px) 0 0/20px 9px repeat-x,linear-gradient(var(--ny-snow),rgba(244,248,255,.55)) 0 0/100% 3px no-repeat;filter:drop-shadow(0 1px 2px rgba(160,205,255,.35))}
+/* === NEW YEAR THEME END === */
 </style>
 </head>
 <body>
@@ -290,13 +313,17 @@ mb.addEventListener('click',()=>{const o=hdr.classList.toggle('open');mb.setAttr
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&hdr.classList.contains('open')){hdr.classList.remove('open');mb.setAttribute('aria-expanded','false');mb.focus()}});
 if(matchMedia('(hover:hover) and (pointer:fine)').matches&&!reduce){let raf=0;document.addEventListener('pointermove',e=>{const c=e.target.closest&&e.target.closest('.card');if(!c||raf)return;raf=requestAnimationFrame(()=>{raf=0;const r=c.getBoundingClientRect();c.style.setProperty('--mouse-x',(e.clientX-r.left)+'px');c.style.setProperty('--mouse-y',(e.clientY-r.top)+'px')})})}
 const mk=(t,p,...k)=>{const e=document.createElement(t);Object.assign(e,p||{});e.append(...k);return e};
+const SVGNS='http://www.w3.org/2000/svg';
+function svgIcon(shapes){const s=document.createElementNS(SVGNS,'svg');s.setAttribute('viewBox','0 0 24 24');for(const [t,a] of shapes){const e=document.createElementNS(SVGNS,t);for(const k in a)e.setAttribute(k,a[k]);s.append(e)}return s}
+const SORT_ICO={rec:[['path',{d:'m12 3 2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.3l6.1-.7z'}]],new:[['path',{d:'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18'}]],cheap:[['circle',{cx:12,cy:12,r:9}],['path',{d:'M12 7.5v9m-3.5-3.5 3.5 3.5 3.5-3.5'}]]};
+function sortBtnFill(b,k,t,hint){const l=t.replace(/^\S+\s+/,'');b.setAttribute('aria-label',l);b.title=l+(hint||'');b.textContent='';const i=document.createElement('span');i.className='si';i.setAttribute('aria-hidden','true');i.append(svgIcon(SORT_ICO[k]||[]));const x=document.createElement('span');x.className='st';x.textContent=l;b.append(i,x)}
 const SORTS=[['rec','⭐ Рекомендуем'],['new','🆕 Новинки'],['cheap','💸 Сначала дешёвые']];
 function sortMode(){try{const s=localStorage.getItem('gs.sort');return SORTS.some(x=>x[0]===s)?s:'rec'}catch(e){return 'rec'}}
 function sortItems(list,mode){const idx=new Map(list.map((x,i)=>[x,i]));const c=[...list];
  if(mode==='cheap')c.sort((a,b)=>(a.price>0?a.price:Infinity)-(b.price>0?b.price:Infinity)||idx.get(a)-idx.get(b));
  else{const f=mode==='new'?'is_new':'recommended';c.sort((a,b)=>(b[f]?1:0)-(a[f]?1:0)||idx.get(a)-idx.get(b))}return c}
 function sortBar(){const box=mk('div',{className:'sortbar',role:'group','aria-label':'Сортировка моделей'});
- SORTS.forEach(([m,t])=>{const b=mk('button',{type:'button',textContent:t,'aria-pressed':String(m===sortMode())});
+ SORTS.forEach(([m,t])=>{const b=mk('button',{type:'button','aria-pressed':String(m===sortMode())});sortBtnFill(b,m,t);
   b.onclick=()=>{try{localStorage.setItem('gs.sort',m)}catch(e){}document.querySelectorAll('.sortbar').forEach(bx=>[...bx.children].forEach((x,j)=>x.setAttribute('aria-pressed',String(SORTS[j][0]===m))));window.dispatchEvent(new Event('gs-sort'))};box.append(b)});return box}
 function badgeTag(i){return (i.is_new?' · NEW':'')+(i.recommended?' · ⭐':'')}
 function badgeEls(i){const s=mk('span',{className:'mbs'});if(i.is_new)s.append(mk('span',{className:'mb new',textContent:'NEW'}));if(i.recommended)s.append(mk('span',{className:'mb rec',textContent:'Рекомендуем'}));return s}
@@ -370,6 +397,34 @@ fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{a
    if(d.ok){codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';await done()}else err.textContent=d.error||'Ошибка'}};
  refresh().catch(()=>{});
 })();
+// === NEW YEAR THEME START ===
+(function(){
+ if(typeof matchMedia!=='function'||!document.body||!document.createElement)return;
+ const KEY='gptstudio_snow_enabled',B=document.body,mq=matchMedia('(prefers-reduced-motion: reduce)');
+ B.setAttribute('data-holiday','new-year');
+ let on;try{const v=localStorage.getItem(KEY);on=v===null?!mq.matches:v==='1'}catch(e){on=!mq.matches}
+ const nyIcon=sh=>{const N='http://www.w3.org/2000/svg',s=document.createElementNS(N,'svg');s.setAttribute('viewBox','0 0 24 24');for(const [n,a] of sh){const e=document.createElementNS(N,n);for(const q in a)e.setAttribute(q,a[q]);s.append(e)}return s};
+ let cv=null,ctx=null,raf=0,fl=[],W=0,H=0,last=0;
+ const MAX=70;
+ function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
+ function mk(init){return{x:Math.random()*W,y:init?Math.random()*H:-8,r:.8+Math.random()*2,v:.25+Math.random()*.7,p:Math.random()*6.28,s:.4+Math.random()*.8}}
+ function frame(t){raf=requestAnimationFrame(frame);const dt=Math.min((t-last)/16.7||1,3);last=t;ctx.clearRect(0,0,W,H);ctx.fillStyle='rgba(244,248,255,.8)';ctx.beginPath();
+  for(const f of fl){f.y+=f.v*dt;f.p+=.012*dt*f.s;f.x+=Math.sin(f.p)*.35*dt;if(f.y>H+8){Object.assign(f,mk(false))}if(f.x<-8)f.x=W+8;else if(f.x>W+8)f.x=-8;ctx.moveTo(f.x+f.r,f.y);ctx.arc(f.x,f.y,f.r,0,6.283)}
+  ctx.fill()}
+ function start(){if(raf||document.hidden)return;if(!cv){cv=document.createElement('canvas');cv.id='ny-snow-canvas';cv.setAttribute('aria-hidden','true');ctx=cv.getContext('2d');B.appendChild(cv)}
+  size();const n=Math.max(18,Math.min(MAX,Math.round(W*H/20000)));fl=Array.from({length:n},()=>mk(true));last=performance.now();raf=requestAnimationFrame(frame)}
+ function stop(){if(raf)cancelAnimationFrame(raf);raf=0;fl=[];if(cv){cv.remove();cv=null;ctx=null}}
+ const btn=document.createElement('button');btn.type='button';btn.id='ny-snow-btn';btn.className='ny-snow-btn';
+ btn.append(nyIcon([['path',{d:'M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5M3 10.5l3.7.9-.9 3.7M21 10.5l-3.7.9.9 3.7'}]]));btn.firstChild.setAttribute('aria-hidden','true');
+ function apply(){B.setAttribute('data-snow',on?'on':'off');btn.setAttribute('aria-pressed',String(on));const t=on?'Выключить снег':'Включить снег';btn.title=t;btn.setAttribute('aria-label',t);if(on)start();else stop()}
+ btn.addEventListener('click',()=>{on=!on;try{localStorage.setItem(KEY,on?'1':'0')}catch(e){}apply()});
+ const host=document.getElementById('acct')||document.querySelector('.balancechip');
+ if(host&&host.parentNode){if(host.classList.contains('balancechip'))btn.style.marginLeft='auto';host.parentNode.insertBefore(btn,host)}else document.body.appendChild(btn);
+ addEventListener('resize',()=>{if(cv)size()});
+ document.addEventListener('visibilitychange',()=>{if(!on)return;if(document.hidden){if(raf)cancelAnimationFrame(raf);raf=0}else start()});
+ apply();
+})();
+// === NEW YEAR THEME END ===
 </script>
 </body>
 </html>
