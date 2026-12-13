@@ -84,7 +84,7 @@ class Database:
                 ON CONFLICT (user_id) DO NOTHING RETURNING user_id
             """, uid=user_id, name=username, ref=referrer_id)).scalar_one_or_none()
             if inserted is not None:
-                await query(conn, "INSERT INTO auth_identities(user_id, provider, provider_subject) VALUES (:uid, 'telegram', CAST(:uid AS TEXT)) ON CONFLICT DO NOTHING", uid=user_id)
+                await query(conn, "INSERT INTO auth_identities(user_id, provider, provider_subject) VALUES (:uid, 'telegram', :s) ON CONFLICT DO NOTHING", uid=user_id, s=str(user_id))
                 await query(conn, "INSERT INTO wallets(user_id, balance) VALUES (:uid, 0)", uid=user_id)
             else:
                 await query(conn, "UPDATE users SET username=:name WHERE user_id=:uid AND username IS DISTINCT FROM :name", uid=user_id, name=username)
