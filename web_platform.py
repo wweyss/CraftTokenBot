@@ -1,0 +1,413 @@
+"""Sprint 6 browser platform: cookie sessions, e-mail OTP, Yandex ID OAuth and the per-account history API.
+
+Everything here is additive and switched off unless WEB_PLATFORM_ENABLED=1 (see web_auth.WebConfig); the Telegram
+Mini App routes in mini_app.py never depend on it. Prices, balances and ownership always come from the server.
+"""
+import asyncio
+import base64
+import hashlib
+import hmac
+import json
+import logging
+import os
+import smtplib
+from email.message import EmailMessage
+from urllib.parse import urlencode
+
+from aiohttp import web
+
+import web_auth as wa
+
+log = logging.getLogger(__name__)
+NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+YANDEX_AUTHORIZE = "https://oauth.yandex.ru/authorize"
+YANDEX_TOKEN = "https://oauth.yandex.ru/token"
+YANDEX_INFO = "https://login.yandex.ru/info?format=json"
+GENERIC_CODE_ERROR = "Неверный или просроченный код."
+
+
+def reply(status, body, headers=None):
+    return web.json_response(body, status=status, headers={**NO_STORE, **(headers or {})})
+
+
+def send_email_sync(config, to, code):
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = "Код входа GPT Studio", config.email_from, to
+    msg.set_content(f"Ваш код входа в GPT Studio: {code}\nОн действует 5 минут. Если вы его не запрашивали, проигнорируйте письмо.")
+    with smtplib.SMTP(config.smtp_host, config.smtp_port, timeout=15) as smtp:
+        smtp.starttls()
+        if config.smtp_user:
+            smtp.login(config.smtp_user, config.smtp_password)
+        smtp.send_message(msg)
+
+
+async def send_email(config, to, code):
+    await asyncio.get_running_loop().run_in_executor(None, send_email_sync, config, to, code)
+
+
+async def yandex_exchange(config, code, verifier):
+    """Code -> access token -> verified profile. Returns {'id', 'name'}; raises on any failure (never logs tokens)."""
+    import aiohttp
+    timeout = aiohttp.ClientTimeout(total=15, connect=8)
+    async with aiohttp.ClientSession(timeout=timeout, trust_env=False) as session:
+        async with session.post(YANDEX_TOKEN, data={
+                "grant_type": "authorization_code", "code": code, "client_id": config.yandex_id,
+                "client_secret": config.yandex_secret, "code_verifier": verifier}, allow_redirects=False) as r:
+            if r.status != 200:
+                raise ValueError("token")
+            token = (await r.json()).get("access_token")
+        if not isinstance(token, str) or not token:
+            raise ValueError("token")
+        async with session.get(YANDEX_INFO, headers={"Authorization": f"OAuth {token}"}, allow_redirects=False) as r:
+            if r.status != 200:
+                raise ValueError("info")
+            info = await r.json()
+    subject = info.get("id")
+    if not isinstance(subject, str) or not subject:
+        raise ValueError("subject")
+    return {"id": subject, "name": info.get("display_name") or info.get("real_name") or ""}
+
+
+def _sign(config, value):
+    return hmac.new(config.session_secret.encode(), b"oauth:" + value.encode(), hashlib.sha256).hexdigest()
+
+
+def client_ip(request):
+    ip = request.remote or ""
+    if ip in ("127.0.0.1", "::1") or ip.startswith(("172.", "10.", "192.168.")):
+        return (request.headers.get("X-Real-IP") or ip)[:45]  # set by our own Nginx only
+    return ip[:45]
+
+
+def encode_cursor(row):
+    return base64.urlsafe_b64encode(f"{row['created_at'].isoformat()}|{row['id']}".encode()).decode().rstrip("=")
+
+
+def decode_cursor(raw):
+    try:
+        stamp, ident = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode().split("|")
+        import uuid
+        from datetime import datetime
+        datetime.fromisoformat(stamp)
+        uuid.UUID(ident)
+        return stamp, ident
+    except (ValueError, UnicodeError):
+        return None
+
+
+def public_job(row):
+    """Never exposes storage keys, provider ids or internal ledger data."""
+    result = row.get("result") if isinstance(row.get("result"), dict) else {}
+    files = [{"index": i, "mime": f.get("mime", ""), "name": f.get("name", "")} for i, f in enumerate(result.get("files") or [])
+             if isinstance(f, dict)]
+    ready = row["status"] == "succeeded"
+    return {"id": str(row["id"]), "action": row["action"], "model": row["model_slot"], "prompt": row["prompt"][:200],
+            "status": row["status"], "credits": row["charged_credits"], "refunded": bool(row["refunded"]),
+            "created_at": row["created_at"].isoformat(), "files": files if ready else [],
+            "text": result.get("text") if ready else None,
+            "error": "Не удалось выполнить запрос." if row["status"] == "failed" else None}
+
+
+class WebPlatform:
+    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None):
+        self.db, self.config, self.jobs = db, config, jobs
+        self.mailer = mailer or (lambda to, code: send_email(config, to, code))
+        self.exchange = exchange or (lambda code, verifier: yandex_exchange(config, code, verifier))
+
+    # ----------------------------------------------------------------- session helpers
+    async def session(self, request):
+        """(account id, raw token) of a live session cookie, else (None, None)."""
+        token = request.cookies.get(wa.COOKIE)
+        if not wa.valid_token_shape(token) or not self.config.secrets_ok:
+            return None, None
+        uid = await self.db.session_user(wa.token_hash(token, self.config.session_secret))
+        return (uid, token) if uid is not None else (None, None)
+
+    def cookie_response(self, response, token):
+        response.set_cookie(wa.COOKIE, token, max_age=self.config.session_ttl, secure=True, httponly=True, samesite="Lax", path="/")
+
+    async def start_session(self, uid, response):
+        token = wa.new_token()
+        await self.db.create_session(uid, wa.token_hash(token, self.config.session_secret), self.config.session_ttl)
+        self.cookie_response(response, token)
+
+    def writes_ok(self, request, token=None):
+        if not wa.origin_allowed(request.headers, self.config.base_url):
+            return False
+        if token is None:
+            return True
+        sent = request.headers.get("X-CSRF-Token", "")
+        return hmac.compare_digest(sent, wa.csrf_token(token, self.config.session_secret))
+
+    def gate(self):
+        if not (self.config.auth_enabled and self.config.secrets_ok):
+            return reply(503, {"ok": False, "error": "Вход временно недоступен."})
+        return None
+
+    # ----------------------------------------------------------------- auth endpoints
+    async def methods(self, request):
+        return reply(200, {"ok": True, "methods": self.config.methods()})
+
+    async def me(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(200, {"ok": True, "user": None})
+        profile = await self.db.account_profile(uid)
+        return reply(200, {"ok": True, "user": profile, "csrf": wa.csrf_token(token, self.config.session_secret)})
+
+    async def logout(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(200, {"ok": True})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        await self.db.revoke_session(wa.token_hash(token, self.config.session_secret))
+        response = reply(200, {"ok": True})
+        response.del_cookie(wa.COOKIE, path="/")
+        return response
+
+    async def _json(self, request):
+        if not request.content_type.startswith("application/json") or (request.content_length or 0) > 2048:
+            return None
+        try:
+            data = await request.json()
+        except ValueError:
+            return None
+        return data if isinstance(data, dict) else None
+
+    async def email_send(self, request):
+        blocked = self.gate()
+        if blocked:
+            return blocked
+        if not self.config.methods()["email"]:
+            return reply(503, {"ok": False, "error": "Вход по e-mail пока не настроен."})
+        if not self.writes_ok(request):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        data = await self._json(request)
+        email = wa.normalize_email((data or {}).get("email"))
+        if not email:
+            return reply(400, {"ok": False, "error": "Укажите корректный e-mail."})
+        secret = self.config.otp_secret
+        code = wa.new_code()
+        state = await self.db.issue_otp(wa.email_subject_hash(email, secret), wa.code_hmac(email, code, secret),
+                                        wa.ip_hash(client_ip(request), secret))
+        if state != "ok":
+            return reply(429, {"ok": False, "error": "Слишком часто. Попробуйте позже."})
+        try:
+            await self.mailer(email, code)
+        except Exception:
+            log.warning("otp mail failed")  # never log the address or the code
+            return reply(503, {"ok": False, "error": "Не удалось отправить письмо. Попробуйте позже."})
+        return reply(200, {"ok": True, "message": "Если адрес верный, код отправлен."})
+
+    async def email_verify(self, request):
+        blocked = self.gate()
+        if blocked:
+            return blocked
+        if not self.writes_ok(request):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        data = await self._json(request) or {}
+        email, code = wa.normalize_email(data.get("email")), data.get("code")
+        if not email or not isinstance(code, str) or not (len(code) == 6 and code.isdigit()):
+            return reply(400, {"ok": False, "error": GENERIC_CODE_ERROR})
+        secret = self.config.otp_secret
+        if not await self.db.consume_otp(wa.email_subject_hash(email, secret), wa.code_hmac(email, code, secret)):
+            return reply(400, {"ok": False, "error": GENERIC_CODE_ERROR})
+        uid = await self.db.login_identity("email", email)
+        response = reply(200, {"ok": True})
+        await self.start_session(uid, response)  # a brand-new token on every login (rotation)
+        return response
+
+    async def yandex_start(self, request):
+        blocked = self.gate()
+        if blocked:
+            return blocked
+        if not self.config.methods()["yandex"]:
+            return reply(503, {"ok": False, "error": "Вход через Яндекс пока не настроен."})
+        state, (verifier, challenge) = wa.new_token(), wa.pkce_pair()
+        blob = base64.urlsafe_b64encode(json.dumps({"s": state, "v": verifier}).encode()).decode()
+        url = YANDEX_AUTHORIZE + "?" + urlencode({
+            "response_type": "code", "client_id": self.config.yandex_id, "redirect_uri": self.config.yandex_redirect,
+            "state": state, "code_challenge": challenge, "code_challenge_method": "S256"})
+        response = web.HTTPFound(url, headers=NO_STORE)
+        response.set_cookie(wa.OAUTH_COOKIE, f"{blob}.{_sign(self.config, blob)}", max_age=600, secure=True,
+                            httponly=True, samesite="Lax", path="/api/auth/yandex")
+        return response
+
+    async def yandex_callback(self, request):
+        blocked = self.gate()
+        if blocked:
+            return blocked
+        raw = request.cookies.get(wa.OAUTH_COOKIE, "")
+        blob, _, sig = raw.partition(".")
+        fail = web.HTTPFound("/app?auth=failed", headers=NO_STORE)
+        fail.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/yandex")
+        try:
+            if not hmac.compare_digest(_sign(self.config, blob), sig):
+                return fail
+            saved = json.loads(base64.urlsafe_b64decode(blob))
+            code, state = request.query.get("code", ""), request.query.get("state", "")
+            if not code or len(code) > 512 or not hmac.compare_digest(str(saved["s"]), state):
+                return fail
+            profile = await self.exchange(code, saved["v"])
+            uid = await self.db.login_identity("yandex", str(profile["id"]), profile.get("name") or None)
+        except Exception:
+            log.warning("yandex login failed")
+            return fail
+        response = web.HTTPFound("/app", headers=NO_STORE)
+        response.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/yandex")  # state is single-use
+        await self.start_session(uid, response)
+        return response
+
+    # ----------------------------------------------------------------- Telegram login / link through the bot
+    TG_COOKIE = "gs_tgc"
+
+    def _tg_cookie(self, response, challenge_id):
+        value = f"{challenge_id}.{_sign(self.config, f'tg:{challenge_id}')}"
+        response.set_cookie(self.TG_COOKIE, value, max_age=600, secure=True, httponly=True, samesite="Lax", path="/api/auth")
+
+    def _tg_challenge_id(self, request):
+        raw = request.cookies.get(self.TG_COOKIE, "")
+        ident, _, sig = raw.partition(".")
+        if ident.isdigit() and len(ident) < 18 and hmac.compare_digest(_sign(self.config, f"tg:{ident}"), sig):
+            return int(ident)
+        return None
+
+    async def _tg_start(self, request, kind, uid=None):
+        code = wa.challenge_code()
+        ident = await self.db.issue_telegram_challenge(kind, wa.challenge_hmac(code, self.config.session_secret),
+                                                       wa.ip_hash(client_ip(request), self.config.session_secret), uid)
+        if ident is None:
+            return reply(429, {"ok": False, "error": "Слишком часто. Попробуйте позже."})
+        response = reply(200, {"ok": True, "link": f"https://t.me/{self.config.bot_username}?start=web_{code}", "expires_in": 600})
+        self._tg_cookie(response, ident)
+        return response
+
+    async def telegram_start(self, request):
+        blocked = self.gate()
+        if blocked:
+            return blocked
+        if not self.config.methods()["telegram"]:
+            return reply(503, {"ok": False, "error": "Вход через Telegram пока не настроен."})
+        if not self.writes_ok(request):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        return await self._tg_start(request, "telegram_login")
+
+    async def telegram_verify(self, request):
+        blocked = self.gate()
+        if blocked:
+            return blocked
+        if not self.writes_ok(request):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        ident = self._tg_challenge_id(request)
+        taken = await self.db.take_telegram_challenge(ident, "telegram_login") if ident else None
+        if taken is None:
+            return reply(400, {"ok": False, "error": "Код устарел. Начните вход заново."})
+        if taken == "pending":
+            return reply(200, {"ok": True, "pending": True})
+        uid = await self.db.telegram_account(taken)
+        if uid is None:
+            return reply(400, {"ok": False, "error": "Сначала отправьте боту /start."})
+        response = reply(200, {"ok": True, "pending": False})
+        response.del_cookie(self.TG_COOKIE, path="/api/auth")
+        await self.start_session(uid, response)
+        return response
+
+    async def link_start(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы привязать Telegram."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        if not self.config.methods()["telegram"]:
+            return reply(503, {"ok": False, "error": "Привязка Telegram пока не настроена."})
+        return await self._tg_start(request, "telegram_link", uid)
+
+    async def link_verify(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы привязать Telegram."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        ident = self._tg_challenge_id(request)
+        taken = await self.db.take_telegram_challenge(ident, "telegram_link", uid) if ident else None
+        if taken is None:
+            return reply(400, {"ok": False, "error": "Код устарел. Начните привязку заново."})
+        if taken == "pending":
+            return reply(200, {"ok": True, "pending": True})
+        state = await self.db.link_telegram(uid, taken)
+        if state == "conflict":
+            if await self.db.merge_empty_web_account(uid, taken) != "merged":
+                return reply(409, {"ok": False, "error": "Этот Telegram уже связан с другим аккаунтом, и на веб-аккаунте есть данные. "
+                                                         "Автоматическое объединение небезопасно: напишите в поддержку."})
+            state, uid = "merged", await self.db.telegram_account(taken)
+        response = reply(200, {"ok": True, "pending": False, "state": state})
+        response.del_cookie(self.TG_COOKIE, path="/api/auth")
+        if state in ("linked", "merged"):
+            await self.db.revoke_user_sessions(uid)  # rotate every session of the account that changed
+            await self.start_session(uid, response)
+        return response
+
+    # ----------------------------------------------------------------- history (owner only)
+    async def history(self, request):
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы увидеть историю."})
+        cursor = None
+        if request.query.get("cursor"):
+            cursor = decode_cursor(request.query["cursor"])
+            if cursor is None:
+                return reply(400, {"ok": False, "error": "Некорректный курсор."})
+        try:
+            limit = int(request.query.get("limit", "20"))
+        except ValueError:
+            return reply(400, {"ok": False, "error": "Некорректный лимит."})
+        rows, more = await self.db.list_generations(uid, limit, cursor)
+        return reply(200, {"ok": True, "items": [public_job(r) for r in rows], "next": encode_cursor(rows[-1]) if more and rows else None})
+
+    async def history_item(self, request):
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы увидеть историю."})
+        row = await self.db.get_generation(uid, request.match_info["gid"])
+        if row is None:
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        return reply(200, {"ok": True, "item": public_job(row)})
+
+    async def download(self, request):
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы скачать результат."})
+        row = await self.db.get_generation(uid, request.match_info["gid"])
+        files = ((row or {}).get("result") or {}).get("files") or []
+        try:
+            index = int(request.query.get("i", "0"))
+            entry = files[index] if row and row["status"] == "succeeded" and 0 <= index < len(files) else None
+        except (ValueError, IndexError):
+            entry = None
+        path = wa.safe_result_path(self.config.storage_path, entry.get("key")) if entry and self.config.storage_path else None
+        if not path or not os.path.isfile(path):
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        mime = entry.get("mime") if entry.get("mime") in ("image/png", "image/jpeg", "image/webp", "video/mp4", "audio/mpeg") else "application/octet-stream"
+        disposition = "inline" if request.query.get("preview") == "1" and mime != "application/octet-stream" else "attachment"
+        name = f"gpt-studio-{str(row['id'])[:8]}-{index + 1}" + os.path.splitext(path)[1]
+        return web.FileResponse(path, headers={**NO_STORE, "Content-Type": mime,
+                                               "Content-Disposition": f'{disposition}; filename="{name}"'})
+
+    def install(self, app):
+        app["web_config"] = self.config
+        add = app.router.add_route
+        add("GET", "/api/auth/methods", self.methods)
+        add("GET", "/api/auth/me", self.me)
+        add("POST", "/api/auth/logout", self.logout)
+        add("POST", "/api/auth/email/send-code", self.email_send)
+        add("POST", "/api/auth/email/verify-code", self.email_verify)
+        add("POST", "/api/auth/telegram/start", self.telegram_start)
+        add("POST", "/api/auth/telegram/verify", self.telegram_verify)
+        add("POST", "/api/auth/link/telegram/start", self.link_start)
+        add("POST", "/api/auth/link/telegram/verify", self.link_verify)
+        add("GET", "/api/auth/yandex/start", self.yandex_start)
+        add("GET", "/api/auth/yandex/callback", self.yandex_callback)
+        add("GET", "/api/miniapp/history", self.history)
+        add("GET", "/api/miniapp/history/{gid}", self.history_item)
+        add("GET", "/api/miniapp/history/{gid}/download", self.download)

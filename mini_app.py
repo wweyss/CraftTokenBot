@@ -273,7 +273,7 @@ MAX_FORM_IMAGES = 2
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt")
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
                 "edit_preset": 20, "prompt": 3000, "request_id": 40}
-STATIC_FILES = {"/hero.webp": "hero.webp"}
+STATIC_FILES = {"/hero.webp": "hero.webp"}  # explicit allowlist: nothing else is ever served from disk
 log = logging.getLogger(__name__)
 
 
@@ -324,12 +324,13 @@ def authenticate_form(fields, bot_token, *, now=None):
     raise ValueError("No credentials")
 
 
-def validate_form(fields, images):
-    """Strict schema for POST /api/miniapp/generate; returns a normalised dict or raises FormError."""
+def validate_form(fields, images, *, browser=False):
+    """Strict schema for POST /api/miniapp/generate; returns a normalised dict or raises FormError.
+    browser=True (cookie session) additionally accepts text_request and refuses the Telegram-only prompt assistant."""
     from ai_provider import sniff_image_mime
     from models_catalog import EDIT_ACTIONS, EDIT_TIERS, IMAGE, TEXT_BY_KEY, VIDEO
     action = fields.get("action")
-    if action not in WEB_ACTIONS:
+    if action not in ((*WEB_ACTIONS[:2], "text_request") if browser else WEB_ACTIONS):
         raise FormError("Неподдерживаемое действие.")
     rid = fields.get("request_id", "")
     if not REQUEST_ID.fullmatch(rid):
@@ -351,6 +352,11 @@ def validate_form(fields, images):
         return out
     if images:
         raise FormError("Фото принимает только фоторедактор.")
+    if action == "text_request":
+        if not 1 <= len(prompt) <= 3000 or fields.get("model") not in TEXT_BY_KEY:
+            raise FormError("Введите вопрос (до 3000 символов) и выберите модель.")
+        out["model"] = fields["model"]
+        return out
     if not 1 <= len(prompt) <= 1000:
         raise FormError("Описание должно содержать от 1 до 1000 символов.")
     if action == "generate":
@@ -365,7 +371,7 @@ def validate_form(fields, images):
     return out
 
 
-def build_web_app(bot_token, submit, *, root=None, catalog=None):
+def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None):
     """aiohttp application: static page + POST /api/miniapp/generate.
 
     `submit(uid, form)` (supplied by main.py) validates prices/balance, starts the background job and returns
@@ -377,13 +383,36 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None):
     root = root or os.path.dirname(os.path.abspath(__file__))
     headers = {"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
 
-    async def index(request):
+    def page(name, extra=None):
         try:
-            with open(os.path.join(root, "index.html"), "rb") as handle:
+            with open(os.path.join(root, name), "rb") as handle:
                 body = handle.read()
         except OSError:
             return web.Response(status=503, text="Service unavailable", headers=headers)
-        return web.Response(body=body, content_type="text/html", charset="utf-8", headers=headers)
+        return web.Response(body=body, content_type="text/html", charset="utf-8", headers={**headers, **(extra or {})})
+
+    web_on = bool(platform and platform.config.enabled)
+    own_csp = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                                          "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}
+
+    async def index(request):
+        # Telegram launches carry ?data/sig/tok (or a fragment the landing page redirects on): they always get the Mini App.
+        if web_on and request.path != "/index.html" and not any(k in request.query for k in ("data", "sig", "tok")):
+            return page("landing.html", own_csp)
+        return page("index.html")
+
+    async def miniapp(request):
+        return page("index.html")
+
+    async def workspace(request):
+        return page("app.html", own_csp)
+
+    async def legal(request):
+        import legal_docs
+        body = legal_docs.render(request.match_info["name"])
+        if body is None:
+            raise web.HTTPNotFound()
+        return web.Response(text=body, content_type="text/html", headers=headers)
 
     async def static_file(request):
         name = STATIC_FILES.get(request.path)
@@ -422,16 +451,29 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None):
             return reply(400, {"ok": False, "error": str(error)})
         except (ValueError, AssertionError, KeyError):
             return reply(400, {"ok": False, "error": "Некорректный запрос."})
+        # Telegram credentials (even invalid ones) are never replaced by a cookie: browser mode only without them.
+        browser = not (fields.get("initData") or fields.get("token"))
+        run = submit
+        if browser:
+            uid, token = await platform.session(request) if web_on else (None, None)
+            if uid is None:
+                return reply(401, {"ok": False, "error": "Войдите, чтобы запустить генерацию."})
+            if not platform.writes_ok(request, token):
+                return reply(403, {"ok": False, "error": "Запрос отклонён."})
+            if platform.jobs is None:
+                return reply(503, {"ok": False, "error": "Генерация в браузере пока не включена."})
+            run = platform.jobs.submit
+        else:
+            try:
+                uid = authenticate_form(fields, bot_token)
+            except (ValueError, TypeError, UnicodeError):
+                return reply(401, {"ok": False, "error": "Данные приложения не приняты. Открой GPT Studio снова из бота."})
         try:
-            uid = authenticate_form(fields, bot_token)
-        except (ValueError, TypeError, UnicodeError):
-            return reply(401, {"ok": False, "error": "Данные приложения не приняты. Открой GPT Studio снова из бота."})
-        try:
-            form = validate_form(fields, images)
+            form = validate_form(fields, images, browser=browser)
         except FormError as error:
             return reply(400, {"ok": False, "error": str(error)})
         try:
-            status, body = await submit(uid, form)
+            status, body = await run(uid, form)
         except Exception:
             log.exception("web submit failed")
             return reply(500, {"ok": False, "error": "Сервис временно недоступен. Ничего не списано, попробуй позже."})
@@ -440,6 +482,11 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None):
     app = web.Application(client_max_size=MAX_UPLOAD)
     app.router.add_get("/", index)
     app.router.add_get("/index.html", index)
+    app.router.add_get("/miniapp", miniapp)
+    if web_on:
+        app.router.add_get("/app", workspace)
+        app.router.add_get("/legal/{name}", legal)
+        platform.install(app)
     app.router.add_get("/healthz", health)
     for path in STATIC_FILES:
         app.router.add_get(path, static_file)

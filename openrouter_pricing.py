@@ -6,6 +6,7 @@ Fetches GET /api/v1/models (through HTTPS_PROXY, trust_env=False), keeps the USD
 import json
 import logging
 import os
+import re
 import time
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
@@ -16,7 +17,7 @@ MODELS_URL = "https://openrouter.ai/api/v1/models"
 CACHE_KEY = "openrouter:models:v3"  # v3: + cache-write/reasoning/search tariffs and context length
 CACHE_TTL = 6 * 3600
 PRICE_FIELDS = ("prompt", "completion", "image", "request", "web_search", "input_cache_write", "internal_reasoning")
-MEDIA_CACHE_KEY = "openrouter:media:v1"
+MEDIA_CACHE_KEY = "openrouter:media:v2"  # v2: + per-SKU prices, durations and resolutions
 MEDIA_URLS = {"image": "https://openrouter.ai/api/v1/images/models", "video": "https://openrouter.ai/api/v1/videos/models"}
 
 _redis = None
@@ -173,6 +174,45 @@ def video_usd(row, seconds=5):
     return None if best is None else best * seconds
 
 
+_RES = re.compile(r"_(\d{3,4}p|2k|4k)(?=_|$)")
+
+
+def video_quote(row, seconds, resolution, audio=False):
+    """USD for exactly `seconds` at `resolution` (audio on/off): the SKU of that resolution (else the generic per-second SKU),
+    never the most expensive one. Per-token SKUs (Seedance) are priced from the token formula at 24 fps.
+    Returns (usd, estimated) or None when no safe figure exists."""
+    skus = row.get("skus") if isinstance(row.get("skus"), dict) else {}
+    picked = {}
+    for key, raw in skus.items():
+        if not isinstance(key, str) or any(mark in key for mark in _NOT_OUTPUT):
+            continue
+        value = _usd(raw)
+        if value is None:
+            continue
+        if key.startswith(_PER_SECOND_USD):
+            unit = Decimal(1)
+        elif key.startswith(_PER_SECOND_CENTS):
+            unit = Decimal("0.01")
+        else:
+            continue
+        if "without_audio" in key and audio or ("with_audio" in key and not audio):
+            continue
+        found = _RES.search(key)
+        res = found.group(1) if found else ""
+        if res in ("", resolution):
+            picked[res] = max(picked.get(res, Decimal(0)), value * unit)
+    if picked:
+        return (picked.get(resolution) or picked.get("")) * seconds, False
+    token = _usd(skus.get("video_tokens_without_audio" if not audio else "video_tokens"))
+    width, height = VIDEO_SIZES.get(resolution, (0, 0))
+    if token and width:
+        return token * Decimal(width * height * 24 * seconds) / 1024, True
+    return None
+
+
+VIDEO_SIZES = {"480p": (854, 480), "720p": (1280, 720), "1080p": (1920, 1080)}
+
+
 def parse_media(images, videos) -> dict:
     """{model_id: {"kind": "image"|"video", "usd5": str|None, "ok5": bool}} from the two specialised lists."""
     out = {}
@@ -183,8 +223,13 @@ def parse_media(images, videos) -> dict:
         if isinstance(row, dict) and isinstance(row.get("id"), str):
             durations = row.get("supported_durations")
             usd = video_usd(row)
+            res = row.get("supported_resolutions")
+            skus = row.get("pricing_skus") if isinstance(row.get("pricing_skus"), dict) else {}
             out[row["id"]] = {"kind": "video", "usd5": None if usd is None else str(usd),
-                              "ok5": not isinstance(durations, list) or 5 in durations}
+                              "ok5": not isinstance(durations, list) or 5 in durations,
+                              "skus": {str(k): str(v) for k, v in skus.items()},
+                              "durs": durations if isinstance(durations, list) else None,
+                              "res": res if isinstance(res, list) else None}
     return out
 
 

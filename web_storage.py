@@ -1,0 +1,63 @@
+"""Private on-disk storage for browser generation inputs/results. Keys are server-made ('ab/<uuid>.<ext>'); never a client path."""
+import os
+import time
+import uuid
+
+import web_auth as wa
+
+EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "video/mp4": "mp4", "audio/mpeg": "mp3"}
+
+
+class ResultStorage:
+    def __init__(self, root, retention_days=30):
+        self.root, self.retention = root, max(1, int(retention_days))
+
+    def save(self, data: bytes, mime: str) -> str:
+        """Atomic write (temp file + rename). Returns the storage key."""
+        ext = EXT.get(mime)
+        if not self.root or not ext or not data:
+            raise ValueError("unsupported result")
+        name = str(uuid.uuid4())
+        key = f"{name[:2]}/{name}.{ext}"
+        path = wa.safe_result_path(self.root, key)
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        tmp = f"{path}.tmp"
+        with open(tmp, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+        return key
+
+    def read(self, key):
+        path = wa.safe_result_path(self.root, key) if self.root else None
+        if not path or not os.path.isfile(path):
+            return None
+        with open(path, "rb") as handle:
+            return handle.read()
+
+    def delete(self, key):
+        path = wa.safe_result_path(self.root, key) if self.root else None
+        if path:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+    def sweep(self, now=None):
+        """Retention: remove results older than the retention period and abandoned temp files (> 1 h). Returns the count."""
+        if not self.root or not os.path.isdir(self.root):
+            return 0
+        now = time.time() if now is None else now
+        removed = 0
+        for folder, _, files in os.walk(self.root):
+            for name in files:
+                path = os.path.join(folder, name)
+                limit = 3600 if name.endswith(".tmp") else self.retention * 86400
+                try:
+                    if now - os.path.getmtime(path) > limit:
+                        os.remove(path)
+                        removed += 1
+                except OSError:
+                    pass
+        return removed

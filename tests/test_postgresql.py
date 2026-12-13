@@ -27,8 +27,10 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
                 self.fail("Unexpected test database or role")
             await query(conn, """
                 TRUNCATE messages, preferences, dialogs, image_retry, image_trial,
-                ai_attempts, ledger, wallets, request_claims, users RESTART IDENTITY
+                ai_attempts, generation_jobs, auth_identities, web_sessions,
+                auth_challenges, ledger, wallets, request_claims, users RESTART IDENTITY
             """)
+            await query(conn, "ALTER SEQUENCE web_account_seq RESTART WITH 5000000000000000")
 
     async def user(self, uid=123, *, bonus=True, referrer=None):
         """Register a user; claim the (explicit) welcome bonus unless bonus=False."""

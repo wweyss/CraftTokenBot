@@ -120,7 +120,7 @@ test('selects: dynamic one-line hint updates on change (engine, price, charge so
   assert.strictEqual(t.els['gen-hint'].textContent, 'Nano Banana Lite • 🪙 5 — быстрый арт, основной баланс');
   t.run("setTool('video')");
   t.els['gen-select'].value = 'veo'; t.els['gen-select'].handlers.change();
-  assert.strictEqual(t.els['gen-hint'].textContent, 'Veo 3.1 HD • 🪙 400 — кинокачество 5 сек, основной баланс');
+  assert.strictEqual(t.els['gen-hint'].textContent, 'Veo 3.1 Lite • 🪙 400 — кинокачество 4 сек, основной баланс');
   t.run("setTool('chat')");
   t.els['text-select'].value = 'primary'; t.els['text-select'].handlers.change();
   assert.strictEqual(t.els['text-hint'].textContent, 'DeepSeek V4 • от 🪙 1 — быстрые ответы, можно с бонусов');

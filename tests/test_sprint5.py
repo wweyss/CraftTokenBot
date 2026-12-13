@@ -248,7 +248,6 @@ class MigrationTests(unittest.TestCase):
     def test_0007_adds_haiku_slot_and_keeps_removed_slots_valid(self):
         migration = load_migration("0007_haiku_slot")
         self.assertEqual(migration.down_revision, "0006_sprint5_slots_claims")
-        self.assertEqual(database.SCHEMA_REVISION, migration.revision)
         self.assertTrue(set(mc.TEXT_BY_KEY) <= set(migration.SLOTS))
         self.assertIn("haiku", migration.SLOTS)
         for old in ("gpt", "gemini", "qwen", "sonar", "o3mini", "gemini_pro", "grok"):

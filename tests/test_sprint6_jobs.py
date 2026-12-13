@@ -1,0 +1,366 @@
+"""Browser generations, private storage / Range and the bot-confirmed Telegram link. In-memory DB + mocked providers."""
+import asyncio
+import os
+import tempfile
+import unittest
+import uuid
+from decimal import Decimal
+from types import SimpleNamespace
+
+import models_catalog as mc
+import web_auth as wa
+import web_jobs
+import web_platform
+import web_storage
+from ai_provider import AIError
+from database import Reservation
+from test_sprint6 import BASE, ENV, ORIGIN, FakeDB, PlatformCase, ROOT  # noqa: F401
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+MP4 = b"\x00\x00\x00\x18ftypmp42" + b"v" * 200
+
+
+class JobDB(FakeDB):
+    """In-memory model of the generation_jobs + wallet semantics (the SQL itself needs PostgreSQL)."""
+
+    def __init__(self):
+        super().__init__()
+        self.wallet, self.ledger, self.by_id, self.fail_capture = {"paid": 100, "bonus": 0}, [], {}, False
+        self.tg = {}            # challenge id -> dict
+        self.tg_accounts, self.linked = {777: 777}, {}
+
+    async def create_job(self, uid, job, amount, label, *, paid_only):
+        for old in self.by_id.values():
+            if old["user_id"] == uid and old["request_id"] == job["request_id"]:
+                return ("existing", old) if old["fingerprint"] == job["fingerprint"] else ("conflict", None)
+        if sum(j["status"] in ("queued", "running", "reconciliation") for j in self.by_id.values() if j["user_id"] == uid) >= 3:
+            return "busy", None
+        if self.wallet["paid"] < amount:
+            return "funds", None
+        self.wallet["paid"] -= amount
+        self.ledger.append(-amount)
+        row = {**job, "user_id": uid, "status": "queued", "reservation_ledger_id": len(self.ledger), "reserved_paid": amount,
+               "reserved_bonus": 0, "charged_credits": None, "refunded": False, "result": None, "error": None,
+               "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc), "id": uuid.UUID(job["id"])}
+        self.by_id[job["id"]] = row
+        self.jobs.append(row)
+        return "created", row
+
+    async def claim_job(self, jid):
+        row = self.by_id[str(jid)]
+        if row["status"] != "queued":
+            return None
+        row["status"] = "running"
+        return row
+
+    async def save_job_result(self, jid, result, **kw):
+        self.by_id[str(jid)]["result"] = result
+
+    async def finalize_job_success(self, job, final, label, *, paid_only):
+        row = self.by_id[str(job["id"])]
+        if self.fail_capture:
+            raise RuntimeError("permission denied for table ledger")
+        if row["status"] not in ("running", "reconciliation") or row["charged_credits"] is not None:
+            return None
+        self.wallet["paid"] += row["reserved_paid"] - final
+        row["status"], row["charged_credits"] = "succeeded", final
+        return final
+
+    async def finalize_job_failure(self, job, error, label):
+        row = self.by_id[str(job["id"])]
+        if row["status"] in ("succeeded", "failed") or row["refunded"]:
+            return False
+        self.wallet["paid"] += row["reserved_paid"]
+        row.update(status="failed", refunded=True, error=error)
+        return True
+
+    async def mark_reconciliation(self, jid, error=""):
+        row = self.by_id[str(jid)]
+        if row["status"] in ("queued", "running"):
+            row["status"] = "reconciliation"
+
+    async def unfinished_jobs(self):
+        return [j for j in self.by_id.values() if j["status"] in ("queued", "running", "reconciliation")]
+
+    async def account_profile(self, uid):
+        return {**await super().account_profile(uid), "paid": self.wallet["paid"]}
+
+    # ---- telegram challenges
+    async def issue_telegram_challenge(self, kind, code_hmac, ip, user_id=None, **kw):
+        ident = len(self.tg) + 1
+        self.tg[ident] = {"kind": kind, "code": code_hmac, "user_id": user_id, "telegram_id": None, "used": False}
+        return ident
+
+    async def confirm_telegram_challenge(self, code_hmac, telegram_id):
+        for row in self.tg.values():
+            if row["code"] == code_hmac and not row["used"] and row["telegram_id"] is None:
+                row["telegram_id"] = telegram_id
+                return True
+        return False
+
+    async def take_telegram_challenge(self, ident, kind, user_id=None):
+        row = self.tg.get(ident)
+        if not row or row["used"] or row["kind"] != kind or (kind == "telegram_link" and row["user_id"] != user_id):
+            return None
+        if row["telegram_id"] is None:
+            return "pending"
+        row["used"] = True
+        return row["telegram_id"]
+
+    async def telegram_account(self, tid):
+        return self.tg_accounts.get(tid)
+
+    async def link_telegram(self, uid, tid):
+        if tid in self.tg_accounts:
+            return "conflict"
+        self.tg_accounts[tid] = uid
+        return "linked"
+
+    async def merge_empty_web_account(self, uid, tid):
+        return "merged" if self.wallet["paid"] == 0 and self.tg_accounts.get(tid) else "conflict"
+
+    async def revoke_user_sessions(self, uid):
+        for h, owner in list(self.sessions.items()):
+            if owner == uid:
+                self.revoked.add(h)
+
+
+class Backend:
+    def __init__(self):
+        self.calls, self.error, self.data = 0, None, PNG
+
+    def available(self):
+        return True
+
+    async def quote(self, spec):
+        return SimpleNamespace(available=True, credits=7, model=spec.model, api_usd=Decimal("0.01"), live_rates=False)
+
+    async def _out(self):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return SimpleNamespace(data=self.data, filename="x.bin", api_usd=None)
+
+    async def image(self, *a):
+        return await self._out()
+
+    video = edit = image
+
+    async def text(self, uid, spec, q, prompt):
+        self.calls += 1
+        return "Ответ", Decimal("0.002"), True, 3
+
+
+class JobCase(PlatformCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.db = self.platform.db = JobDB()
+        self.backend = Backend()
+        self.storage = web_storage.ResultStorage(self.tmp.name, 1)
+        self.jobs = self.platform.jobs = web_jobs.WebJobs(self.db, self.storage, self.backend)
+        self.workers = [asyncio.create_task(self.jobs._worker())]
+        await self.login()
+        self.csrf_value = await self.csrf()
+
+    async def asyncTearDown(self):
+        for task in self.workers:
+            task.cancel()
+        await super().asyncTearDown()
+
+    def form(self, **over):
+        import aiohttp
+        data = {"action": "generate", "model": "flux", "prompt": "кот", "request_id": "req-" + uuid.uuid4().hex[:10], **over}
+        fd = aiohttp.FormData(default_to_multipart=True)
+        for k, v in data.items():
+            if v is not None:
+                fd.add_field(k, v)
+        return fd
+
+    async def post(self, fd, csrf=True, headers=None):
+        h = {**ORIGIN, **({"X-CSRF-Token": self.csrf_value} if csrf else {}), **(headers or {})}
+        return await self.client.post("/api/miniapp/generate", data=fd, headers=h)
+
+    async def settle(self):
+        await self.jobs.queue.join()
+
+
+class GenerateTests(JobCase):
+    async def test_image_job_succeeds_stores_privately_and_captures_once(self):
+        r = await self.post(self.form())
+        self.assertEqual(r.status, 202)
+        gid = (await r.json())["generation_id"]
+        await self.settle()
+        row = (await (await self.client.get(f"/api/miniapp/history/{gid}")).json())["item"]
+        self.assertEqual((row["status"], row["credits"]), ("succeeded", 7))
+        self.assertEqual(self.db.wallet["paid"], 93)
+        dl = await self.client.get(f"/api/miniapp/history/{gid}/download?i=0&preview=1")
+        self.assertEqual((dl.status, dl.headers["Content-Type"], await dl.read()), (200, "image/png", PNG))
+        self.assertNotIn("key", str(row))
+        self.assertEqual(self.db.by_id[gid]["result"]["files"][0]["key"][2], "/")
+
+    async def test_auth_csrf_and_telegram_credentials_are_not_bypassed(self):
+        self.assertEqual((await self.post(self.form(), csrf=False)).status, 403)
+        self.assertEqual((await self.post(self.form(), headers={"Origin": "https://evil.io"})).status, 403)
+        r = await self.post(self.form(initData="user=%7B%22id%22%3A1%7D&hash=bad"))  # bad initData must not fall back to the cookie
+        self.assertEqual(r.status, 401)
+        self.assertEqual(self.backend.calls, 0)
+        self.assertEqual(self.db.wallet["paid"], 100)
+
+    async def test_guest_gets_401_and_no_provider_call(self):
+        self.db.sessions.clear()
+        self.assertEqual((await self.post(self.form())).status, 401)
+        self.assertEqual(self.backend.calls, 0)
+
+    async def test_duplicate_request_same_job_and_changed_payload_conflicts(self):
+        fd = lambda **o: self.form(request_id="same-request-1", **o)
+        first = await (await self.post(fd())).json()
+        again = await (await self.post(fd())).json()
+        self.assertEqual(first["generation_id"], again["generation_id"])
+        self.assertEqual((await self.post(fd(prompt="другое"))).status, 409)
+        await self.settle()
+        self.assertEqual((self.backend.calls, self.db.wallet["paid"]), (1, 93))
+
+    async def test_insufficient_funds_402_nothing_reserved(self):
+        self.db.wallet["paid"] = 3
+        self.assertEqual((await self.post(self.form())).status, 402)
+        self.assertEqual((self.db.wallet["paid"], self.backend.calls), (3, 0))
+
+    async def test_provider_error_refunds_exactly_once(self):
+        self.backend.error = AIError("boom secret-detail")
+        gid = (await (await self.post(self.form())).json())["generation_id"]
+        await self.settle()
+        row = self.db.by_id[gid]
+        self.assertEqual((row["status"], row["refunded"], self.db.wallet["paid"]), ("failed", True, 100))
+        self.assertFalse(await self.db.finalize_job_failure(row, "x", "l"))  # idempotent
+        shown = (await (await self.client.get(f"/api/miniapp/history/{gid}")).json())["item"]
+        self.assertNotIn("secret-detail", str(shown))
+
+    async def test_capture_failure_goes_to_reconciliation_and_recovers_without_provider_call(self):
+        self.db.fail_capture = True
+        gid = (await (await self.post(self.form())).json())["generation_id"]
+        await self.settle()
+        row = self.db.by_id[gid]
+        self.assertEqual(row["status"], "reconciliation")
+        self.assertEqual(self.backend.calls, 1)
+        self.db.fail_capture = False
+        await self.jobs.recover(row)
+        self.assertEqual((row["status"], row["charged_credits"], self.backend.calls), ("succeeded", 7, 1))
+
+    async def test_restart_with_running_job_without_result_is_not_resent_or_refunded(self):
+        gid = (await (await self.post(self.form())).json())["generation_id"]
+        await self.settle()
+        row = self.db.by_id[gid]
+        row.update(status="running", result=None, charged_credits=None)
+        await self.jobs.recover(row)
+        self.assertEqual((row["status"], row["refunded"], self.backend.calls), ("reconciliation", False, 1))
+
+    async def test_edit_with_two_photos_and_video_and_text(self):
+        fd = self.form(action="photo_edit", model=None, edit_tier="speed", edit_preset="hd", prompt="")
+        fd.add_field("images[]", PNG, filename="a.png", content_type="image/png")
+        fd.add_field("images[]", PNG, filename="b.png", content_type="image/png")
+        self.assertEqual((await self.post(fd)).status, 202)
+        self.assertEqual((await self.post(self.form(model="wan"))).status, 202)
+        self.assertEqual((await self.post(self.form(action="text_request", model="primary"))).status, 202)
+        await self.settle()
+        self.assertTrue(all(j["status"] == "succeeded" for j in self.db.by_id.values()))
+        text_job = [j for j in self.db.by_id.values() if j["action"] == "text_request"][0]
+        self.assertEqual(text_job["result"]["text"], "Ответ")
+        inputs = os.listdir(self.tmp.name)  # input photos were removed after the run
+        self.assertEqual(sum(len(f) for _, _, f in os.walk(self.tmp.name)), 2)  # only the edit + video results remain
+        self.assertTrue(inputs)
+
+    async def test_browser_rejects_assistant_and_bad_edit(self):
+        bad = self.form(action="enhance_prompt", model="primary", target_model="flux")
+        self.assertEqual((await self.post(bad)).status, 400)
+        self.assertEqual((await self.post(self.form(action="photo_edit", model=None, edit_tier="speed", edit_preset="bg"))).status, 400)
+        self.assertEqual((await self.post(self.form(model="nope"))).status, 400)
+
+    async def test_video_download_supports_range(self):
+        self.backend.data = MP4
+        gid = (await (await self.post(self.form(model="wan"))).json())["generation_id"]
+        await self.settle()
+        r = await self.client.get(f"/api/miniapp/history/{gid}/download?i=0&preview=1", headers={"Range": "bytes=0-9"})
+        self.assertEqual((r.status, len(await r.read()), r.headers["Content-Type"]), (206, 10, "video/mp4"))
+
+    async def test_other_user_cannot_read_result(self):
+        gid = (await (await self.post(self.form())).json())["generation_id"]
+        await self.settle()
+        await self.client.post("/api/auth/logout", headers={**ORIGIN, "X-CSRF-Token": self.csrf_value}, json={})
+        await self.login("b@example.com")
+        self.assertEqual((await self.client.get(f"/api/miniapp/history/{gid}/download")).status, 404)
+
+
+class StorageTests(unittest.TestCase):
+    def test_save_read_traversal_and_retention(self):
+        with tempfile.TemporaryDirectory() as root:
+            st = web_storage.ResultStorage(root, 1)
+            key = st.save(PNG, "image/png")
+            self.assertEqual(st.read(key), PNG)
+            self.assertIsNone(st.read("../../etc/passwd"))
+            with self.assertRaises(ValueError):
+                st.save(b"x", "text/html")
+            self.assertEqual(st.sweep(), 0)
+            self.assertEqual(st.sweep(now=__import__("time").time() + 3 * 86400), 1)
+            self.assertIsNone(st.read(key))
+
+
+class TelegramLinkTests(JobCase):
+    async def start(self, path):
+        r = await self.client.post(path, headers={**ORIGIN, "X-CSRF-Token": self.csrf_value}, json={})
+        self.assertEqual(r.status, 200, await r.text())
+        return (await r.json())["link"].rsplit("start=web_", 1)[1]
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.platform.config.bot_username = "gptstudio_bot"
+
+    def confirm(self, code, tid):
+        return self.db.confirm_telegram_challenge(wa.challenge_hmac(code, self.platform.config.session_secret), tid)
+
+    async def verify(self, path):
+        return await self.client.post(path, headers={**ORIGIN, "X-CSRF-Token": self.csrf_value}, json={})
+
+    async def test_login_via_bot_is_one_time_and_needs_confirmation(self):
+        self.db.sessions.clear()
+        code = await self.start("/api/auth/telegram/start")
+        self.assertTrue((await (await self.verify("/api/auth/telegram/verify")).json())["pending"])
+        self.assertTrue(await self.confirm(code, 777))
+        self.assertFalse(await self.confirm(code, 888))        # second sender cannot hijack the challenge
+        done = await self.verify("/api/auth/telegram/verify")
+        self.assertEqual((await done.json())["pending"], False)
+        self.assertEqual(await self.platform.session(SimpleNamespace(cookies={wa.COOKIE: done.cookies[wa.COOKIE].value}))
+                         and 1, 1)
+        self.assertEqual((await self.verify("/api/auth/telegram/verify")).status, 400)  # replay
+
+    async def test_unknown_or_foreign_cookie_is_rejected(self):
+        self.client.session.cookie_jar.clear()
+        self.assertEqual((await self.verify("/api/auth/telegram/verify")).status, 400)
+
+    async def test_link_new_telegram_and_conflict_with_data(self):
+        code = await self.start("/api/auth/link/telegram/start")
+        await self.confirm(code, 555)
+        r = await self.verify("/api/auth/link/telegram/verify")
+        self.assertEqual((await r.json())["state"], "linked")
+        self.csrf_value = await self.csrf()
+        code = await self.start("/api/auth/link/telegram/start")
+        await self.confirm(code, 777)                      # Telegram that already owns a wallet; this web account has balance
+        r = await self.verify("/api/auth/link/telegram/verify")
+        self.assertEqual(r.status, 409)
+
+    async def test_methods_expose_telegram_only_with_bot_username(self):
+        self.platform.config.bot_username = ""
+        self.assertFalse((await (await self.client.get("/api/auth/methods")).json())["methods"]["telegram"])
+        self.assertEqual((await self.client.post("/api/auth/telegram/start", headers=ORIGIN, json={})).status, 503)
+
+
+class LegalTests(JobCase):
+    async def test_legal_pages_are_drafts(self):
+        for name in ("offer", "privacy", "tariffs", "requisites"):
+            r = await self.client.get(f"/legal/{name}")
+            self.assertEqual(r.status, 200)
+            self.assertIn("ЧЕРНОВИК", await r.text())
+        self.assertEqual((await self.client.get("/legal/../x")).status, 404)
+
+
+if __name__ == "__main__":
+    unittest.main()
