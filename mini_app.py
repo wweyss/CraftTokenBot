@@ -266,6 +266,15 @@ def verify_init_data(init_data, bot_token, *, max_age=3600, now=None):
     return user["id"]
 
 
+def init_data_user(init_data):
+    """Name/username from initData that verify_init_data already accepted (display only, never authorisation)."""
+    from urllib.parse import parse_qsl
+    user = json.loads(dict(parse_qsl(init_data, keep_blank_values=True)).get("user", "null"))
+    user = user if isinstance(user, dict) else {}
+    name = " ".join(str(user[k]) for k in ("first_name", "last_name") if isinstance(user.get(k), str) and user[k])
+    return {"name": name[:64], "username": user["username"][:32] if isinstance(user.get("username"), str) else ""}
+
+
 # ------------------------------------------------------------------ web service (Nginx -> 127.0.0.1:8080)
 MAX_UPLOAD = 25 * 1024 * 1024        # whole multipart body
 MAX_IMAGE_FILE = 10 * 1024 * 1024    # one photo
@@ -371,7 +380,7 @@ def validate_form(fields, images, *, browser=False):
     return out
 
 
-def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None):
+def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, profile=None):
     """aiohttp application: static page + POST /api/miniapp/generate.
 
     `submit(uid, form)` (supplied by main.py) validates prices/balance, starts the background job and returns
@@ -440,6 +449,30 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None):
         body = {"ok": True, "items": items, "c": compact_catalog(items), "edit_presets": presets, "max_edit_images": MAX_EDIT_IMAGES}
         return web.json_response(body, headers={"Cache-Control": "public, max-age=30", "X-Content-Type-Options": "nosniff"})
 
+    async def miniapp_profile(request):
+        """POST {initData | token}: fresh balances/catalog/packages for the verified Telegram user (menu-button launches have no signed URL)."""
+        if request.content_length is not None and request.content_length > 8192:
+            return reply(413, {"ok": False, "error": "Некорректный запрос."})
+        try:
+            body = await request.json()
+            if (not isinstance(body, dict) or not set(body) <= {"initData", "token"}
+                    or any(not isinstance(v, str) for v in body.values())):
+                raise ValueError("schema")
+            uid = authenticate_form(body, bot_token)
+        except (ValueError, TypeError, UnicodeError):
+            return reply(401, {"ok": False, "error": "Данные приложения не приняты. Открой GPT Studio снова из бота."})
+        if profile is None:
+            return reply(503, {"ok": False, "error": "Профиль временно недоступен."})
+        who = init_data_user(body["initData"]) if body.get("initData") else {"name": "", "username": ""}
+        try:
+            data = await profile(uid, who)
+        except Exception:
+            log.exception("miniapp profile failed")
+            return reply(503, {"ok": False, "error": "Профиль временно недоступен."})
+        if not data:
+            return reply(404, {"ok": False, "error": "Аккаунт не найден. Отправь боту /start."})
+        return reply(200, {"ok": True, "profile": data})
+
     async def generate(request):
         if request.content_length is not None and request.content_length > MAX_UPLOAD + 65536:
             return reply(413, {"ok": False, "error": "Слишком большой запрос (до 25 МБ)."})
@@ -492,6 +525,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None):
         app.router.add_get(path, static_file)
     app.router.add_get("/api/miniapp/catalog", public_catalog)
     app.router.add_post("/api/miniapp/generate", generate)
+    app.router.add_post("/api/miniapp/profile", miniapp_profile)
     return app
 
 
