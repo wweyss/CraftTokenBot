@@ -2,6 +2,7 @@
 import asyncio
 import contextvars
 import html
+import io
 import logging
 import os
 import secrets
@@ -1456,6 +1457,18 @@ async def web_job(uid, work):
             pass
 
 
+async def web_avatar(telegram_id):
+    """Smallest current profile photo of a Telegram user through the existing bot session, or None (hidden / none)."""
+    if web_bot is None:
+        return None
+    photos = await web_bot.get_user_profile_photos(telegram_id, limit=1)
+    if not photos.photos:
+        return None
+    buffer = io.BytesIO()
+    await web_bot.download(photos.photos[0][0].file_id, destination=buffer)
+    return buffer.getvalue(), "image/jpeg"
+
+
 async def web_submit(uid, form):
     """Validate and start one Mini App job. Prices, availability and balance are checked here on the server and again
     inside Reserve -> API -> Capture / Refund; the client only names a model and a scenario."""
@@ -1577,7 +1590,7 @@ async def main():
                 jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend())
                 await jobs.start()
             try:
-                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, platform=WebPlatform(db, web_config, jobs=jobs)), os.getenv("WEB_HOST", "0.0.0.0"),
+                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar)), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")

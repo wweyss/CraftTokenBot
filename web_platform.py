@@ -109,8 +109,10 @@ def public_job(row):
 
 
 class WebPlatform:
-    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None):
+    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None):
         self.db, self.config, self.jobs = db, config, jobs
+        self.avatar = avatar  # async (telegram_id) -> (bytes, mime) | None, supplied by main.py (Bot API getUserProfilePhotos)
+        self._avatars = {}
         self.mailer = mailer or (lambda to, code: send_email(config, to, code))
         self.exchange = exchange or (lambda code, verifier: yandex_exchange(config, code, verifier))
 
@@ -160,6 +162,38 @@ class WebPlatform:
             return reply(200, {"ok": True, "user": None})
         profile = await self.db.account_profile(uid)
         return reply(200, {"ok": True, "user": profile, "csrf": wa.csrf_token(token, self.config.session_secret)})
+
+    AVATAR_TTL = 3600
+    AVATAR_MAX = 262144
+
+    async def user_avatar(self, request):
+        """Own Telegram profile photo, proxied through the bot (the browser never sees a bot-token URL). 404 = use initials."""
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False})
+        tid = await self.db.account_telegram_id(uid) if self.avatar else None
+        if tid is None:
+            return reply(404, {"ok": False})
+        import time
+        now = time.monotonic()
+        hit = self._avatars.get(tid)
+        if hit is None or hit[0] < now:
+            try:
+                got = await self.avatar(tid)
+            except Exception:
+                log.warning("avatar fetch failed")
+                got = None
+            if got and got[1] in ("image/jpeg", "image/png", "image/webp") and 0 < len(got[0]) <= self.AVATAR_MAX:
+                hit = (now + self.AVATAR_TTL, got)
+            else:
+                hit = (now + 300, None)
+            if len(self._avatars) > 500:
+                self._avatars.clear()
+            self._avatars[tid] = hit
+        if hit[1] is None:
+            return reply(404, {"ok": False})
+        body, mime = hit[1]
+        return web.Response(body=body, content_type=mime, headers={**NO_STORE, "Cache-Control": "private, max-age=600"})
 
     async def logout(self, request):
         uid, token = await self.session(request)
@@ -405,6 +439,7 @@ class WebPlatform:
         add = app.router.add_route
         add("GET", "/api/auth/methods", self.methods)
         add("GET", "/api/auth/me", self.me)
+        add("GET", "/api/user/avatar", self.user_avatar)
         add("POST", "/api/auth/logout", self.logout)
         add("POST", "/api/auth/email/send-code", self.email_send)
         add("POST", "/api/auth/email/verify-code", self.email_verify)

@@ -615,6 +615,10 @@ class Database:
                         uid=user_id, s=str(telegram_id))
             return "linked"
 
+    async def account_telegram_id(self, user_id):
+        async with self.engine.connect() as conn:
+            return (await query(conn, "SELECT telegram_id FROM users WHERE user_id=:uid", uid=user_id)).scalar_one_or_none()
+
     async def account_profile(self, user_id):
         async with self.engine.connect() as conn:
             user = (await query(conn, "SELECT display_name, username, telegram_id FROM users WHERE user_id=:uid", uid=user_id)).mappings().one_or_none()
