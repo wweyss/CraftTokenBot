@@ -352,6 +352,53 @@ class Database:
                 VALUES (:dialog, 'user', :prompt, :kind), (:dialog, 'assistant', :answer, :kind)
             """, dialog=dialog, prompt=prompt, answer=answer, kind=kind)
 
+    # ------------------------------------------------------------------ web chat: "Мои диалоги" over the shared dialogs/messages
+    async def list_dialogs(self, user_id, limit=50):
+        """-> (non-empty dialogs of THIS account, newest activity first; id of the current dialog or None)."""
+        limit = max(1, min(int(limit), 100))
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT d.id, d.created_at,
+                       (SELECT m.content FROM messages m WHERE m.dialog_id=d.id AND m.role='user' ORDER BY m.id LIMIT 1) AS first_prompt,
+                       (SELECT COUNT(*) FROM messages m WHERE m.dialog_id=d.id) AS total,
+                       (SELECT MAX(m.created_at) FROM messages m WHERE m.dialog_id=d.id) AS last_at
+                FROM dialogs d
+                WHERE d.user_id=:uid AND EXISTS (SELECT 1 FROM messages m WHERE m.dialog_id=d.id)
+                ORDER BY last_at DESC, d.id DESC LIMIT :lim
+            """, uid=user_id, lim=limit)).mappings().all()
+            current = (await query(conn, "SELECT dialog_id FROM preferences WHERE user_id=:uid", uid=user_id)).scalar_one_or_none()
+        return [dict(r) for r in rows], current
+
+    async def dialog_messages(self, user_id, dialog_id, limit=200):
+        """Chronological newest `limit` messages of a dialog owned by this account; None for a foreign/unknown dialog."""
+        limit = max(1, min(int(limit), 500))
+        async with self.engine.connect() as conn:
+            if (await query(conn, "SELECT 1 FROM dialogs WHERE id=:d AND user_id=:uid", d=dialog_id, uid=user_id)).first() is None:
+                return None
+            rows = (await query(conn, """
+                SELECT id, role, content, created_at FROM messages WHERE dialog_id=:d ORDER BY id DESC LIMIT :lim
+            """, d=dialog_id, lim=limit)).mappings().all()
+        return [dict(r) for r in reversed(rows)]
+
+    async def activate_dialog(self, user_id, dialog_id) -> bool:
+        """Make an owned dialog the current one (the next web/bot AI turn continues it). False for a foreign dialog."""
+        async with self.engine.begin() as conn:
+            await self._lock_preferences(conn, user_id)
+            if (await query(conn, "SELECT 1 FROM dialogs WHERE id=:d AND user_id=:uid", d=dialog_id, uid=user_id)).first() is None:
+                return False
+            await query(conn, "UPDATE preferences SET dialog_id=:d WHERE user_id=:uid", d=dialog_id, uid=user_id)
+            return True
+
+    async def fresh_dialog(self, user_id):
+        """Start an empty dialog; an already-empty current dialog is reused so repeated clicks do not pile up rows."""
+        async with self.engine.begin() as conn:
+            current = (await self._lock_preferences(conn, user_id))["dialog_id"]
+            if current is not None and (await query(conn, "SELECT 1 FROM messages WHERE dialog_id=:d LIMIT 1", d=current)).first() is None:
+                return current
+            dialog = await self._insert_dialog(conn, user_id)
+            await query(conn, "UPDATE preferences SET dialog_id=:dialog WHERE user_id=:uid", dialog=dialog, uid=user_id)
+            return dialog
+
     async def recent_prompts(self, user_id):
         async with self.engine.connect() as conn:
             return (await query(conn, """
