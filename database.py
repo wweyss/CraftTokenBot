@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0014_saved_prompts"
+SCHEMA_REVISION = "0015_openrouter_price_cache"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -719,6 +719,23 @@ class Database:
 
     PROMPT_CATEGORIES = ("chat", "image", "video", "photo_editor")
     MAX_SAVED_PROMPTS = 200
+
+    async def load_price_cache(self):
+        """{mode: {model, prompt_usd, completion_usd, credits, synced_at}} from the daily OpenRouter sync."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT mode, model_id, prompt_usd, completion_usd, credits, synced_at FROM openrouter_price_cache")).mappings().all()
+        return {r["mode"]: {"model": r["model_id"], "prompt_usd": r["prompt_usd"], "completion_usd": r["completion_usd"],
+                            "credits": r["credits"], "synced_at": r["synced_at"]} for r in rows}
+
+    async def save_price_cache(self, rows):
+        """Upsert validated rows [(mode, model, prompt_usd, completion_usd, credits)] in one transaction."""
+        async with self.engine.begin() as conn:
+            for mode, model, prompt_usd, completion_usd, credits in rows:
+                await query(conn, """
+                    INSERT INTO openrouter_price_cache(mode, model_id, prompt_usd, completion_usd, credits, synced_at)
+                    VALUES (:m, :model, :p, :c, :cr, now())
+                    ON CONFLICT (mode) DO UPDATE SET model_id=:model, prompt_usd=:p, completion_usd=:c, credits=:cr, synced_at=now()
+                """, m=mode, model=model, p=prompt_usd, c=completion_usd, cr=credits)
 
     async def list_saved_prompts(self, user_id, category=None):
         async with self.engine.connect() as conn:

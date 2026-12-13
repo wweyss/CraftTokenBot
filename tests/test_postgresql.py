@@ -28,7 +28,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
             await query(conn, """
                 TRUNCATE messages, preferences, dialogs, image_retry, image_trial,
                 ai_attempts, generation_jobs, auth_identities, web_sessions,
-                auth_challenges, ledger, wallets, request_claims, users RESTART IDENTITY
+                auth_challenges, ledger, wallets, request_claims, saved_prompts, openrouter_price_cache, users RESTART IDENTITY
             """)
             await query(conn, "ALTER SEQUENCE web_account_seq RESTART WITH 5000000000000000")
 

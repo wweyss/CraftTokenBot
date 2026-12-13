@@ -1,9 +1,12 @@
 """POST /api/prompts/enhance (auth, CSRF, moderation, 1-credit billing, fast/creative), history kind filter, migration 0013."""
 import re
 import unittest
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from unittest import mock
 
 import database
+from enhance_pricing import EnhancePricing
 from test_sprint6 import ORIGIN, FakeDB, PlatformCase, ROOT
 
 
@@ -117,6 +120,99 @@ class EnhanceCase(PlatformCase):
         self.assertNotIn("secret", str(body))
         self.assertEqual(self.db.balance, 5)
         self.assertEqual([c[0] for c in self.db.calls], ["reserve", "refund"])
+
+    async def test_modes_are_priced_separately_and_creative_is_paid_only(self):
+        await self.login()
+        self.platform.enhance_prices = lambda: {"fast": 1, "creative": 4}
+        flags = []
+        original = self.db.reserve_credits
+
+        async def spy(uid, amount, reason, *, paid_only=False):
+            flags.append(paid_only)
+            return await original(uid, amount, reason, paid_only=paid_only)
+        self.db.reserve_credits = spy
+        for mode, price in (("fast", 1), ("creative", 4)):
+            with mock.patch("moderation.is_allowed", mock.AsyncMock(return_value=True)):
+                body = await (await self.post({"prompt": "кот", "mode": mode, "kind": "image"})).json()
+            self.assertEqual((body["ok"], body["credits"]), (True, price))
+        self.assertEqual([c[:2] for c in self.db.calls], [("reserve", 1), ("capture", 1), ("reserve", 4), ("capture", 4)])
+        self.assertEqual(flags, [False, True])
+        me = await (await self.client.get("/api/auth/me")).json()
+        self.assertEqual(me["enhance_prices"], {"fast": 1, "creative": 4})
+
+    async def test_broken_price_source_falls_back_to_one_credit(self):
+        self.platform.enhance_prices = lambda: {"fast": 0, "creative": "x"}
+        self.assertEqual(self.platform.enhance_price_map(), {"fast": 1, "creative": 1})
+
+
+class FakePriceDB:
+    def __init__(self, rows=None):
+        self.rows, self.saved = rows or {}, 0
+
+    async def load_price_cache(self):
+        return dict(self.rows)
+
+    async def save_price_cache(self, rows):
+        self.saved += 1
+        now = datetime.now(timezone.utc)
+        self.rows = {m: {"model": mod, "prompt_usd": p, "completion_usd": c, "credits": cr, "synced_at": now}
+                     for m, mod, p, c, cr in rows}
+
+
+CATALOG = {"deepseek/deepseek-chat": {"prompt": "0.0000003", "completion": "0.0000012"},
+           "anthropic/claude-sonnet-4.6": {"prompt": "0.000003", "completion": "0.000015"}}
+
+
+def pricing_for(db, catalog, *, now=None):
+    async def fetch():
+        if isinstance(catalog, Exception):
+            raise catalog
+        return catalog
+    async def cbr():
+        return Decimal("90")
+    return EnhancePricing(db, fetch=fetch, get_cbr=cbr, now=now)
+
+
+class DailyPriceCache(unittest.IsolatedAsyncioTestCase):
+    async def test_sync_prices_modes_separately_with_the_project_formula(self):
+        db = FakePriceDB()
+        pricing = pricing_for(db, CATALOG)
+        await pricing.start()
+        self.assertEqual(pricing.prices(), {"fast": 1, "creative": 4})
+        self.assertEqual(db.saved, 1)
+
+    async def test_fresh_cache_is_not_refetched_before_24h(self):
+        db = FakePriceDB()
+        await pricing_for(db, CATALOG).start()
+        again = pricing_for(db, ConnectionError("must not be called"))
+        await again.start()
+        self.assertEqual((db.saved, again.prices()), (1, {"fast": 1, "creative": 4}))
+        self.assertFalse(again.stale())
+        later = pricing_for(db, CATALOG, now=lambda: datetime.now(timezone.utc) + timedelta(hours=25))
+        await later.start()
+        self.assertEqual(db.saved, 2)
+
+    async def test_network_error_keeps_previous_valid_cache(self):
+        old = datetime.now(timezone.utc) - timedelta(hours=30)
+        db = FakePriceDB({m: {"model": "x", "prompt_usd": 1, "completion_usd": 1, "credits": c, "synced_at": old}
+                          for m, c in (("fast", 2), ("creative", 7))})
+        pricing = pricing_for(db, ConnectionError("down"))
+        await pricing.start()
+        self.assertEqual((pricing.prices(), db.saved), ({"fast": 2, "creative": 7}, 0))
+
+    async def test_zero_or_missing_tariff_is_rejected(self):
+        for bad in ({**CATALOG, "anthropic/claude-sonnet-4.6": {"prompt": "0", "completion": "0.000015"}},
+                    {"deepseek/deepseek-chat": CATALOG["deepseek/deepseek-chat"]}, {}):
+            db = FakePriceDB()
+            pricing = pricing_for(db, bad)
+            await pricing.start()
+            self.assertEqual(db.saved, 0)
+            self.assertGreaterEqual(min(pricing.prices().values()), 1)   # static/fallback prices, never zero
+
+    async def test_no_cache_and_no_network_uses_catalog_fallback(self):
+        pricing = pricing_for(FakePriceDB(), ConnectionError("down"))
+        await pricing.start()
+        self.assertEqual(pricing.prices(), {"fast": 1, "creative": 4})
 
 
 class HistoryKind(PlatformCase):

@@ -121,8 +121,9 @@ def public_message(row):
 
 
 class WebPlatform:
-    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None):
+    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None):
         self.db, self.config, self.jobs = db, config, jobs
+        self.enhance_prices = enhance_prices  # () -> {mode: credits}, the daily OpenRouter-derived price (main.py)
         self.enhancer = enhancer  # async (mode, kind, prompt) -> (text, api_usd, estimated, model), supplied by main.py
         self._enhancing = set()
         self.avatar = avatar  # async (telegram_id) -> (bytes, mime) | None, supplied by main.py (Bot API getUserProfilePhotos)
@@ -173,9 +174,9 @@ class WebPlatform:
     async def me(self, request):
         uid, token = await self.session(request)
         if uid is None:
-            return reply(200, {"ok": True, "user": None})
+            return reply(200, {"ok": True, "user": None, "enhance_prices": self.enhance_price_map()})
         profile = await self.db.account_profile(uid)
-        return reply(200, {"ok": True, "user": profile, "csrf": wa.csrf_token(token, self.config.session_secret)})
+        return reply(200, {"ok": True, "user": profile, "enhance_prices": self.enhance_price_map(), "csrf": wa.csrf_token(token, self.config.session_secret)})
 
     AVATAR_TTL = 3600
     AVATAR_MAX = 262144
@@ -555,10 +556,20 @@ class WebPlatform:
         return reply(200, {"ok": True})
 
     # ----------------------------------------------------------------- prompt enhancer (1 credit, Reserve -> model -> Capture / Refund)
-    ENHANCE_PRICE = 1
+    ENHANCE_PRICE = 1  # default / floor when no daily price is configured
     ENHANCE_MODES = ("fast", "creative")
     ENHANCE_KINDS = ("image", "video")
     ENHANCE_MAX_INPUT = 1000
+
+    def enhance_price(self, mode):
+        try:
+            value = int(self.enhance_prices()[mode]) if self.enhance_prices else self.ENHANCE_PRICE
+        except Exception:
+            value = self.ENHANCE_PRICE
+        return value if value >= 1 else self.ENHANCE_PRICE
+
+    def enhance_price_map(self):
+        return {mode: self.enhance_price(mode) for mode in self.ENHANCE_MODES}
 
     async def prompt_enhance(self, request):
         uid, token = await self.session(request)
@@ -576,6 +587,7 @@ class WebPlatform:
                 or mode not in self.ENHANCE_MODES or kind not in self.ENHANCE_KINDS):
             return reply(400, {"ok": False, "error": "Опишите идею (до 1000 символов) и выберите режим."})
         prompt = prompt.strip()
+        price = self.enhance_price(mode)
         if self.enhancer is None:
             return reply(503, {"ok": False, "error": "Помощник временно недоступен."})
         if not await moderation.is_allowed(prompt, visual=True):
@@ -584,9 +596,9 @@ class WebPlatform:
             return reply(429, {"ok": False, "error": "Подождите завершения предыдущего запроса."})
         self._enhancing.add(uid)
         try:
-            reservation = await self.db.reserve_credits(uid, self.ENHANCE_PRICE, "Улучшение промпта")
+            reservation = await self.db.reserve_credits(uid, price, "Улучшение промпта", paid_only=mode == "creative")
             if reservation is None:
-                return reply(402, {"ok": False, "error": f"Недостаточно кредитов: нужно {self.ENHANCE_PRICE}."})
+                return reply(402, {"ok": False, "error": f"Недостаточно кредитов: нужно {price}."})
             try:
                 text, api_usd, estimated, model = await self.enhancer(mode, kind, prompt)
                 if not isinstance(text, str) or not text.strip():
@@ -598,9 +610,9 @@ class WebPlatform:
                 log.warning("prompt enhance failed")
                 await self.db.refund_credits(uid, reservation, "Возврат: улучшение промпта")
                 return reply(502, {"ok": False, "error": "Не удалось улучшить промпт. Кредит возвращён."})
-            await self.db.capture_credits(uid, reservation, self.ENHANCE_PRICE, "Улучшение промпта", api_usd=api_usd,
+            await self.db.capture_credits(uid, reservation, price, "Улучшение промпта", api_usd=api_usd,
                                           model=model, api_estimated=estimated)
-            return reply(200, {"ok": True, "prompt": text.strip(), "credits": self.ENHANCE_PRICE})
+            return reply(200, {"ok": True, "prompt": text.strip(), "credits": price})
         finally:
             self._enhancing.discard(uid)
 

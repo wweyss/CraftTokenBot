@@ -25,6 +25,7 @@ import request_store
 from ai_provider import (AIConfig, AIError, VideoUnsupported, edit_image, generate_image, generate_video,
                          generate_with_usage)
 from cbr_rate import get_usd_rub
+from enhance_pricing import EnhancePricing
 import web_auth
 from web_auth import WebConfig
 from web_jobs import WebJobs
@@ -1640,6 +1641,9 @@ async def main():
             web_bot = bot
             monitor = start_balance_monitor(bot)
             cleanup = asyncio.create_task(history_cleanup_loop(db))
+            enhance_pricing = EnhancePricing(db)
+            await enhance_pricing.start()
+            price_sync = asyncio.create_task(enhance_pricing.run())
             web_runner = None
             web_config = WebConfig()
             if web_config.enabled and not web_config.bot_username:
@@ -1652,7 +1656,7 @@ async def main():
                 jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend())
                 await jobs.start()
             try:
-                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance)), os.getenv("WEB_HOST", "0.0.0.0"),
+                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices)), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")
@@ -1660,6 +1664,7 @@ async def main():
                 await dispatcher.start_polling(bot)
             finally:
                 cleanup.cancel()
+                price_sync.cancel()
                 if monitor:
                     monitor.cancel()
                 if jobs:
