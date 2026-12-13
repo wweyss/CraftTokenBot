@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0012_history_retention"
+SCHEMA_REVISION = "0013_grant_hidden_at_privileges"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -729,10 +729,24 @@ class Database:
 
     HISTORY_COLUMNS = "id, action, model_slot, actual_model, prompt, status, charged_credits, refunded, result, error, created_at"
 
-    async def list_generations(self, user_id, limit=20, cursor=None):
-        """Newest first, only this account. cursor = (created_at ISO, id) of the last row of the previous page."""
+    HISTORY_KINDS = ("text", "image", "video", "edit", "music")
+
+    async def list_generations(self, user_id, limit=20, cursor=None, kind=None):
+        """Newest first, only this account. cursor = (created_at ISO, id) of the last row of the previous page.
+        kind (text | image | video | edit | music) narrows the section; an unknown kind is rejected by the caller."""
         limit = max(1, min(int(limit), 50))
         where, params = "user_id=:uid AND hidden_at IS NULL AND created_at > now() - make_interval(secs => :secs)", {"uid": user_id, "lim": limit + 1}
+        if kind:
+            if kind not in self.HISTORY_KINDS:
+                raise ValueError("unknown history kind")
+            if kind == "text":
+                where += " AND action = 'text_request'"
+            elif kind == "edit":
+                where += " AND action = 'photo_edit'"
+            else:
+                import models_catalog as mc
+                where += " AND action = 'generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))"
+                params["slots"] = [k for k, spec in mc.ALL.items() if spec.kind == kind]
         if cursor:
             where += " AND (created_at, id) < (CAST(:c AS TIMESTAMPTZ), CAST(:i AS UUID))"
             params.update(c=cursor[0], i=cursor[1])
