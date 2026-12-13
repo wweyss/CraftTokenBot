@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import patch
 
+import deploy_db
 from deploy_db import APP_ROLE, MIGRATOR_ROLE, checked_url
 
 
@@ -22,3 +23,11 @@ class DeployTargetTests(unittest.TestCase):
             with self.subTest(dsn=dsn), patch.dict("os.environ", {"DATABASE_URL": dsn}):
                 with self.assertRaises(RuntimeError):
                     checked_url(APP_ROLE)
+
+
+class LedgerPermissionTests(unittest.TestCase):
+    def test_app_role_needs_update_on_ledger_but_never_delete(self):
+        import inspect
+        self.assertEqual(set(deploy_db.TABLES["ledger"]), {"SELECT", "INSERT", "UPDATE"})  # capture_ledger_entry settles a reserve
+        source = inspect.getsource(deploy_db.check)
+        self.assertIn('("DELETE", "TRUNCATE")', source)

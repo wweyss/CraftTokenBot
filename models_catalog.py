@@ -61,8 +61,8 @@ TEXT = (
 # a sale. The price is max(live API price, the fallback below): estimates that must be re-checked against real
 # provider invoices before launch.
 IMAGE = (
-    ModelSpec("flux", "image", "black-forest-labs/flux.1-schnell", "FLUX Schnell", "image",
-              "FLUX Schnell — Быстрый арт", "F", brand="flux", hint="быстрый арт", fallback_usd=Decimal("0.018"), legacy_media=True),
+    ModelSpec("flux", "image", "google/gemini-3.1-flash-lite-image", "Nano Banana Lite", "image",
+              "Nano Banana Lite — Быстрый арт", "G", brand="google", hint="быстрый арт", fallback_usd=Decimal("0.020"), legacy_media=True),
     ModelSpec("seedream", "image", "bytedance-seed/seedream-5-0-flash", "Seedream 5.0", "image",
               "Seedream 5.0 — Аниме и стилизация", "S", brand="bytedance", hint="аниме и стилизация", fallback_usd=Decimal("0.020")),
     ModelSpec("gemini_image", "image", "google/gemini-2.5-flash-image", "Nano Banana 2", "image",
@@ -286,16 +286,16 @@ if __name__ == "__main__":
 
 
 def price_label(item: dict) -> str:
-    """'от 🟡 1' for text, '🟡 18' for fixed-price operations, 'Скоро' for unavailable music."""
+    """'от 🪙 1' for text, '🪙 18' for fixed-price operations, 'Скоро' for unavailable music."""
     if item.get("soon"):
         return "Скоро"
     if item.get("unavailable"):
         return "Временно недоступна"
-    return ("от " if item.get("from") else "") + f"🟡 {item['price']}"
+    return ("от " if item.get("from") else "") + f"🪙 {item['price']}"
 
 
 def hint_line(spec: ModelSpec, item: dict) -> str:
-    """One-line dynamic caption for a select/switch: 'DeepSeek V4 • от 🟡 1 — быстрые ответы, можно с бонусов'."""
+    """One-line dynamic caption for a select/switch: 'DeepSeek V4 • от 🪙 1 — быстрые ответы, можно с бонусов'."""
     line = f"{spec.title} • {price_label(item)}"
     if spec.hint:
         line += f" — {spec.hint}"

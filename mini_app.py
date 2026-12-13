@@ -35,8 +35,8 @@ def credits(n, sign=False):
 
 
 def credits_text(n, sign=False):
-    """Compact amount for buttons, statuses and cards: '🟡 18' (the full name lives only in the balance and top-up screens)."""
-    return f"🟡 {int(n):+d}" if sign else f"🟡 {int(n)}"
+    """Compact amount for buttons, statuses and cards: '🪙 18' (the full name lives only in the balance and top-up screens)."""
+    return f"🪙 {int(n):+d}" if sign else f"🪙 {int(n)}"
 
 
 def credits_full(n):
@@ -365,11 +365,13 @@ def validate_form(fields, images):
     return out
 
 
-def build_web_app(bot_token, submit, *, root=None):
+def build_web_app(bot_token, submit, *, root=None, catalog=None):
     """aiohttp application: static page + POST /api/miniapp/generate.
 
     `submit(uid, form)` (supplied by main.py) validates prices/balance, starts the background job and returns
     (http_status, json_body). Nothing here trusts a price or a balance from the client.
+    `catalog()` (optional, supplied by main.py) returns the display-only storefront for GET /api/miniapp/catalog, which is public:
+    it carries no user data and is never used to authorise a purchase (price and balance are re-checked on the server).
     """
     from aiohttp import web
     root = root or os.path.dirname(os.path.abspath(__file__))
@@ -395,6 +397,19 @@ def build_web_app(bot_token, submit, *, root=None):
 
     def reply(status, body):
         return web.json_response(body, status=status, headers={"Cache-Control": "no-store"})
+
+    async def public_catalog(request):
+        from models_catalog import EDIT_ACTIONS, MAX_EDIT_IMAGES, compact_catalog
+        try:
+            items = await catalog() if catalog else []
+        except Exception:
+            log.exception("public catalog failed")
+            items = []
+        if not items:
+            return web.json_response({"ok": False, "error": "Каталог временно недоступен."}, status=503, headers={"Cache-Control": "no-store"})
+        presets = [{"key": k, "label": v[0], "needs_text": bool(v[2])} for k, v in EDIT_ACTIONS.items()]
+        body = {"ok": True, "items": items, "c": compact_catalog(items), "edit_presets": presets, "max_edit_images": MAX_EDIT_IMAGES}
+        return web.json_response(body, headers={"Cache-Control": "public, max-age=30", "X-Content-Type-Options": "nosniff"})
 
     async def generate(request):
         if request.content_length is not None and request.content_length > MAX_UPLOAD + 65536:
@@ -428,6 +443,7 @@ def build_web_app(bot_token, submit, *, root=None):
     app.router.add_get("/healthz", health)
     for path in STATIC_FILES:
         app.router.add_get(path, static_file)
+    app.router.add_get("/api/miniapp/catalog", public_catalog)
     app.router.add_post("/api/miniapp/generate", generate)
     return app
 

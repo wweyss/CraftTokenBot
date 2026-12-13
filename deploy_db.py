@@ -14,7 +14,7 @@ MIGRATOR_ROLE = "gptstudio_migrator"
 TABLES = {
     "users": ("SELECT", "INSERT", "UPDATE"),
     "wallets": ("SELECT", "INSERT", "UPDATE"),
-    "ledger": ("SELECT", "INSERT"),
+    "ledger": ("SELECT", "INSERT", "UPDATE"),  # UPDATE: capture_ledger_entry settles amount/api_usd of a reserve
     "dialogs": ("SELECT", "INSERT", "DELETE"),
     "preferences": ("SELECT", "INSERT", "UPDATE"),
     "messages": ("SELECT", "INSERT"),
@@ -62,11 +62,11 @@ async def check(role, *, app_permissions=False):
                         """, table_name="public." + table, privilege=privilege)).scalar_one()
                         if not allowed:
                             raise RuntimeError("Missing application table permission")
-                for privilege in ("UPDATE", "DELETE", "TRUNCATE"):
+                for privilege in ("DELETE", "TRUNCATE"):
                     if (await query(conn, """
                         SELECT has_table_privilege(current_user, 'public.ledger', :privilege)
                     """, privilege=privilege)).scalar_one():
-                        raise RuntimeError("Application can alter existing ledger entries")
+                        raise RuntimeError("Application can delete ledger entries")
                 for table in ("ledger", "dialogs", "messages", "ai_attempts"):
                     sequence = (await query(conn, """
                         SELECT pg_get_serial_sequence(:table_name, 'id')

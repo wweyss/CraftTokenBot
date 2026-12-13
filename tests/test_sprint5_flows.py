@@ -299,7 +299,7 @@ class AssistantTests(Base):
         self.assertIn("промпт", kwargs["system"])
         self.assertEqual(self.db.names(), ["reserve", "capture"])  # nothing saved to the dialog
         text = self.msg.answer.await_args.args[0]
-        for part in ("Помощник: DeepSeek V4", "Кот-астронавт", "Списано", "Баланс", "FLUX Schnell"):
+        for part in ("Помощник: DeepSeek V4", "Кот-астронавт", "Списано", "Баланс", "Nano Banana Lite"):
             self.assertIn(part, text)
         data = buttons(self.msg)
         self.assertEqual([d.split(":")[2] for d in data], ["go", "cp", "x"])
@@ -374,7 +374,7 @@ class AssistantTests(Base):
         self.assertEqual(self.db.events, [])
         new_buttons = buttons(self.msg)
         self.assertNotEqual(new_buttons[0].split(":")[1], ident)
-        self.assertGreater(int(self.msg.answer.await_args.kwargs["reply_markup"].inline_keyboard[0][0].text.split("🟡")[1].split(")")[0]), shown)
+        self.assertGreater(int(self.msg.answer.await_args.kwargs["reply_markup"].inline_keyboard[0][0].text.split("🪙")[1].split(")")[0]), shown)
 
     async def test_copy_does_not_consume_the_draft(self):
         ident = await self.make_draft()

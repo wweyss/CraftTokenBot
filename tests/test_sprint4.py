@@ -49,7 +49,7 @@ class BonusClaimTests(unittest.IsolatedAsyncioTestCase):
         main.db.claim_welcome_bonus.assert_not_awaited()
         first = msg.answer.await_args_list[0]
         button = first.kwargs["reply_markup"].inline_keyboard[0][0]
-        self.assertEqual((button.text, button.callback_data), ("🎁 Забрать 🟡 50 бонусных 🟡", "bonus:claim"))
+        self.assertEqual((button.text, button.callback_data), ("🎁 Забрать 🪙 50 бонусных 🪙", "bonus:claim"))
 
     async def test_claimed_user_sees_no_claim_button(self):
         main.db.welcome_bonus_claimed.return_value = True
@@ -130,7 +130,7 @@ class ReferralHandlerTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(main, "navigate", AsyncMock()):
             await main.wallet(msg)
         rows = msg.answer.await_args.kwargs["reply_markup"].inline_keyboard
-        self.assertIn(("👥 Пригласить друга (+🟡 20)", "ref:invite"), [(b.text, b.callback_data) for r in rows for b in r])
+        self.assertIn(("👥 Пригласить друга (+🪙 20)", "ref:invite"), [(b.text, b.callback_data) for r in rows for b in r])
 
     async def test_invite_link_format(self):
         main._bot_username.clear()
@@ -238,7 +238,7 @@ class AdminStatsTests(unittest.IsolatedAsyncioTestCase):
 
     def test_report_contents(self):
         text = main.format_stats(self.STATS, Decimal(90), Decimal("42.5"))
-        for part in ("750 ⭐", "500.00 ₽", "$2.5000", "$0.5000", "$42.50", "🟡 400", "8 польз.", "$"):
+        for part in ("750 ⭐", "500.00 ₽", "$2.5000", "$0.5000", "$42.50", "🪙 400", "8 польз.", "$"):
             self.assertIn(part, text)
         self.assertNotIn("openrouter", text.lower())
         self.assertIn("Остаток на счёте AI-провайдера", text)
@@ -308,7 +308,7 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
         for stale in ("Mistral", "GPT-OSS", "demoModels", "plannedModels", "В разработке", "OpenRouter", "openrouter"):
             self.assertNotIn(stale, html)
         script = html[html.rindex("<script>\n"):]
-        self.assertNotIn("🪙", html)  # only the compact 🟡 sign (and the full name in balance / top-up screens)
+        self.assertNotIn("🟡", html)  # the flat yellow circle is replaced by the gold SVG coin (selects keep the 🪙 emoji)
         self.assertNotIn("model:'", script)
         self.assertEqual(re.findall(r"""(?:src|href)=["'](https?://[^"']+)""", html), ["https://telegram.org/js/telegram-web-app.js"])
         self.assertNotIn("innerHTML", html)

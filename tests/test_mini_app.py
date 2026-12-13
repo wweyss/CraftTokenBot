@@ -106,10 +106,10 @@ class MiniAppTests(unittest.TestCase):
 
     def test_credit_formats(self):
         from mini_app import credits_full
-        self.assertEqual(credits_text(18), "🟡 18")
-        self.assertEqual(credits_text(0), "🟡 0")
-        self.assertEqual(credits_text(-5, sign=True), "🟡 -5")
-        self.assertEqual(credits_text(3, sign=True), "🟡 +3")
+        self.assertEqual(credits_text(18), "🪙 18")
+        self.assertEqual(credits_text(0), "🪙 0")
+        self.assertEqual(credits_text(-5, sign=True), "🪙 -5")
+        self.assertEqual(credits_text(3, sign=True), "🪙 +3")
         cases = {0: "0 кредитов (CR)", 1: "1 кредит (CR)", 2: "2 кредита (CR)", 5: "5 кредитов (CR)", 11: "11 кредитов (CR)",
                  21: "21 кредит (CR)", 24: "24 кредита (CR)", 100: "100 кредитов (CR)", 112: "112 кредитов (CR)"}
         for n, text in cases.items():
