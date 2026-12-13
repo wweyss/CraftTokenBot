@@ -61,6 +61,31 @@ class StaticTests(WebCase):
         self.assertEqual((await self.client.get("/healthz")).status, 200)
 
 
+class PublicCatalogTests(unittest.IsolatedAsyncioTestCase):
+    async def serve(self, catalog):
+        client = TestClient(TestServer(mini_app.build_web_app(TOKEN, AsyncMock(), root=str(ROOT), catalog=catalog)))
+        await client.start_server()
+        self.addAsyncCleanup(client.close)
+        return client
+
+    async def test_catalog_is_public_and_display_only(self):
+        items = [{"key": "flux", "kind": "image", "name": "Nano Banana Lite", "price": 5}]
+        client = await self.serve(AsyncMock(return_value=items))
+        response = await client.get("/api/miniapp/catalog")   # no credentials at all
+        self.assertEqual(response.status, 200)
+        body = await response.json()
+        self.assertEqual((body["ok"], body["items"], body["c"][0][:2]), (True, items, ["flux", 5]))
+        self.assertEqual(len(body["edit_presets"]), 8)
+        self.assertEqual(body["max_edit_images"], 2)
+        self.assertNotIn("balance", str(body))
+        self.assertEqual((await client.post("/api/miniapp/catalog")).status, 405)
+
+    async def test_empty_or_failing_catalog_is_503(self):
+        for catalog in (AsyncMock(return_value=[]), AsyncMock(side_effect=RuntimeError("boom")), None):
+            client = await self.serve(catalog)
+            self.assertEqual((await client.get("/api/miniapp/catalog")).status, 503)
+
+
 class AuthTests(WebCase):
     async def test_valid_init_data_binds_the_sender(self):
         response = await self.client.post(URL, data=self.edit())

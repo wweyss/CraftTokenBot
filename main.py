@@ -87,7 +87,7 @@ def required_channel():
 
 
 def claim_button():
-    return [types.InlineKeyboardButton(text=f"🎁 Забрать 🟡 {WELCOME_BONUS} бонусных 🟡", callback_data="bonus:claim")]
+    return [types.InlineKeyboardButton(text=f"🎁 Забрать 🪙 {WELCOME_BONUS} бонусных 🪙", callback_data="bonus:claim")]
 
 
 def keyboard(*rows):
@@ -248,12 +248,12 @@ def top_up_button():
 
 def wallet_buttons(claimed):
     rows = [[types.InlineKeyboardButton(text="💳 Пополнить баланс", callback_data="topup:menu")],
-            [types.InlineKeyboardButton(text=f"👥 Пригласить друга (+🟡 {REFERRAL_BONUS})", callback_data="ref:invite")]]
+            [types.InlineKeyboardButton(text=f"👥 Пригласить друга (+🪙 {REFERRAL_BONUS})", callback_data="ref:invite")]]
     return types.InlineKeyboardMarkup(inline_keyboard=rows if claimed else [claim_button(), *rows])
 
 
 def top_up_message(needed):
-    return (f"Недостаточно 🟡 на основном балансе. Для этой функции (флагманские модели, фото, видео, музыка) нужно {credits_text(needed)} "
+    return (f"Недостаточно 🪙 на основном балансе. Для этой функции (флагманские модели, фото, видео, музыка) нужно {credits_text(needed)} "
             "из купленных кредитов — бонусные не подходят. Пополни основной баланс или выбери другую модель.")
 
 
@@ -279,7 +279,7 @@ async def welcome(message, referrer_id=None):
         f"💎 Твой баланс: {credits_text(balance)}\n"
         "\n💬 Диалоги — общение с AI\n🎨 Студия — творческие инструменты\n🧠 Каталог — модели и их возможности\n👤 Профиль — твоя история и баланс\n\n"
         + ("AI подключён: просто напиши сообщение в 💬 AI-диалогах.\n" if ai_config else "AI временно недоступен.\n")
-        + "🟡 — внутренняя валюта (кредиты, CR). Пополнение через Telegram Stars: /balance.",
+        + "🪙 — внутренняя валюта (кредиты, CR). Пополнение через Telegram Stars: /balance.",
         reply_markup=menu(),
     )
 
@@ -363,7 +363,7 @@ async def profile(message: types.Message):
     await message.answer(
         f"👤 Профиль GPT Studio\n\n{user.full_name}\nID: {user.id}\n\n💎 Баланс: {credits_text(balance)}\n💬 Диалогов: {stats['dialogs']}\n🗂 Сохранённых запросов: {stats['requests']}\n\n"
         + (f"Модель: {model_name(selected)}\n" if selected else "Модель: не выбрана\n")
-        + "\n🟡 — внутренняя валюта бота. Пополнение через Telegram Stars: /balance.",
+        + "\n🪙 — внутренняя валюта бота. Пополнение через Telegram Stars: /balance.",
         reply_markup=menu(),
     )
 
@@ -421,10 +421,10 @@ async def studio(message: types.Message):
     prices = await price_map() if ai_config else {}
     await message.answer(
         "🎨 GPT STUDIO · ТВОРЧЕСТВО\n\nСоздавай, экспериментируй, собирай свои идеи.\n\n"
-        + (f"🖼 Фото — от 🟡 {min(prices[s.key]['price'] for s in mc.IMAGE)}\n"
+        + (f"🖼 Фото — от 🪙 {min(prices[s.key]['price'] for s in mc.IMAGE)}\n"
            f"🪄 Фоторедактор — {edit_prices_line(prices)}\n"
-           f"🎬 Видео 5 сек — от 🟡 {min(prices[s.key]['price'] for s in mc.VIDEO)}\n"
-           f"🎵 Музыка — от 🟡 {min(prices[s.key]['price'] for s in mc.MUSIC)}\n" if ai_config else "Генерация временно недоступна.\n")
+           f"🎬 Видео 5 сек — от 🪙 {min(prices[s.key]['price'] for s in mc.VIDEO)}\n"
+           f"🎵 Музыка — от 🪙 {min(prices[s.key]['price'] for s in mc.MUSIC)}\n" if ai_config else "Генерация временно недоступна.\n")
         + "\nВыбери инструмент:",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
             [types.InlineKeyboardButton(text="🖼 Создать изображение", callback_data="studio:draw")],
@@ -632,7 +632,7 @@ async def run_paid(message, uid, q, label, progress, work, deliver):
 
 def studio_progress(kind, spec, q):
     noun = "фото" if kind == "photo" else "видео"
-    return (f"⏳ Принял задачу из студии! Генерирую {noun} на {spec.title} (списано 🟡 {q.credits}). "
+    return (f"⏳ Принял задачу из студии! Генерирую {noun} на {spec.title} (списано 🪙 {q.credits}). "
             "Пришлю сюда, как будет готово...")
 
 
@@ -958,7 +958,7 @@ def format_stats(stats, usd_rub, openrouter_usd):
     return (
         "📊 Статистика GPT Studio\n\n"
         f"👥 Пользователей: {stats['users']}\n\n"
-        f"💰 Выручка (Stars → чистыми по {NET_RUB_PER_CREDIT} ₽/🟡)\n"
+        f"💰 Выручка (Stars → чистыми по {NET_RUB_PER_CREDIT} ₽/🪙)\n"
         f"• 24 ч: {stats['stars_24h']} ⭐ · {net(stats['sold_24h']):.2f} ₽\n"
         f"• Всё время: {stats['stars_all']} ⭐ · {net(stats['sold_all']):.2f} ₽\n\n"
         f"🔌 Расход API (ledger: факт провайдера + оценка)\n"
@@ -1131,7 +1131,7 @@ async def paid_text(message, uid, config, q, label, cap, call, deliver, after=No
             if paid_only:
                 await message.answer(top_up_message(need), reply_markup=top_up_button())
             else:
-                await message.answer(f"Недостаточно 🟡. Нужно {credits_text(need)}, проверь /balance.", reply_markup=menu())
+                await message.answer(f"Недостаточно 🪙. Нужно {credits_text(need)}, проверь /balance.", reply_markup=menu())
             return
         await message.answer(f"⏳ {q.display} готовит ответ…")
         result = await call()
@@ -1161,7 +1161,7 @@ async def paid_text(message, uid, config, q, label, cap, call, deliver, after=No
 
 
 def balance_footer(final, balance_after):
-    return f"\n\n🟡 Списано: {final} • Баланс: {balance_after}"
+    return f"\n\n🪙 Списано: {final} • Баланс: {balance_after}"
 
 
 async def run_text(message, uid, config, q, prompt, mode, context, cap=None):
@@ -1228,13 +1228,13 @@ async def offer_context_choice(message, uid, config, q, prompt, mode, rows, plan
         "normal_max": normal_max, "ext_max": ext_max})
     lines = ["⚠️ История диалога превысила обычный лимит. Расширенный контекст позволит модели учитывать больше "
              "предыдущих сообщений, но увеличит стоимость этого запроса.", "",
-             f"Обычный контекст: {len(plan.base)} сообщ. — до 🟡 {normal_max}"]
-    buttons = [[types.InlineKeyboardButton(text=f"Продолжить с обычным контекстом (до 🟡 {normal_max})", callback_data=f"ctx:{ident}:n")]]
+             f"Обычный контекст: {len(plan.base)} сообщ. — до 🪙 {normal_max}"]
+    buttons = [[types.InlineKeyboardButton(text=f"Продолжить с обычным контекстом (до 🪙 {normal_max})", callback_data=f"ctx:{ident}:n")]]
     if plan.extended:
         extra = max(0, ext_max - normal_max)
-        lines.append(f"Расширенный контекст: {len(plan.extended)} сообщ. — до 🟡 {ext_max} (доплата до 🟡 {extra})")
+        lines.append(f"Расширенный контекст: {len(plan.extended)} сообщ. — до 🪙 {ext_max} (доплата до 🪙 {extra})")
         buttons.append([types.InlineKeyboardButton(
-            text=f"Расширить контекст (до 🟡 {ext_max}, доплата до 🟡 {extra})", callback_data=f"ctx:{ident}:x")])
+            text=f"Расширить контекст (до 🪙 {ext_max}, доплата до 🪙 {extra})", callback_data=f"ctx:{ident}:x")])
     else:
         lines.append("Расширение контекста сейчас недоступно: старые сообщения будут сокращены.")
     lines.append("Списывается фактическая стоимость, не выше указанного максимума; остаток возвращается. Выбор действует 15 минут.")
@@ -1302,7 +1302,7 @@ async def context_choice(callback: types.CallbackQuery):
 
 def draft_buttons(ident, price):
     return types.InlineKeyboardMarkup(inline_keyboard=[
-        [types.InlineKeyboardButton(text=f"🚀 Сгенерировать по этому промпту (🟡 {price})", callback_data=f"dg:{ident}:go")],
+        [types.InlineKeyboardButton(text=f"🚀 Сгенерировать по этому промпту (🪙 {price})", callback_data=f"dg:{ident}:go")],
         [types.InlineKeyboardButton(text="📋 Скопировать промпт", callback_data=f"dg:{ident}:cp")],
         [types.InlineKeyboardButton(text="❌ Отмена", callback_data=f"dg:{ident}:x")]])
 
@@ -1339,7 +1339,7 @@ async def run_enhance(message, uid, p):
                 "type": p["target_type"], "model": target.key, "prompt": result.text, "idea": p["idea"], "price": tq.credits})
             await message.answer(
                 f"✨ Помощник: {q.display}\n\nПромпт для {kind} · {target.title}:\n\n{result.text}\n\n"
-                f"Генерация: 🟡 {tq.credits} (оплачивается отдельно, пока не нажата кнопка — не запускается)"
+                f"Генерация: 🪙 {tq.credits} (оплачивается отдельно, пока не нажата кнопка — не запускается)"
                 + balance_footer(final, balance_after),
                 reply_markup=draft_buttons(ident, tq.credits))
         await paid_text(message, uid, config, q, f"Помощник промптов · {q.display}", cap, call, deliver)
@@ -1380,7 +1380,7 @@ async def draft_action(callback: types.CallbackQuery):
     if q.credits > data["price"]:  # price grew since it was shown -> new explicit confirmation, nothing charged
         data["price"] = q.credits
         ident = await request_store.put("draft", uid, data)
-        await callback.message.answer(f"Стоимость изменилась: теперь 🟡 {q.credits}. Подтверди заново.",
+        await callback.message.answer(f"Стоимость изменилась: теперь 🪙 {q.credits}. Подтверди заново.",
                                       reply_markup=draft_buttons(ident, q.credits))
         return
     if data["type"] == "photo":
@@ -1460,7 +1460,7 @@ async def web_submit(uid, form):
     if not all(q.available for q in quotes):
         return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
     if action != "enhance_prompt" and row["paid_credits"] < quotes[0].credits:
-        return 402, {"ok": False, "error": f"Недостаточно 🟡 на основном балансе: нужно {quotes[0].credits}."}
+        return 402, {"ok": False, "error": f"Недостаточно 🪙 на основном балансе: нужно {quotes[0].credits}."}
     if not await db.claim_request(uid, form["request_id"]):
         return 409, {"ok": False, "error": "Этот запрос уже принят."}
     prompt = form["prompt"]
@@ -1515,7 +1515,7 @@ async def main():
             monitor = start_balance_monitor(bot)
             web_runner = None
             try:
-                web_runner = await start_web_server(build_web_app(token, web_submit), os.getenv("WEB_HOST", "0.0.0.0"),
+                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")

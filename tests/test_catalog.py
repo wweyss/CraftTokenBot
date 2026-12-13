@@ -65,7 +65,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s.key for s in mc.VIDEO], ["wan", "grok_video", "seedance", "hailuo", "veo"])
         self.assertEqual([s.model for s in mc.VIDEO], ["alibaba/happywan", "x-ai/grok-imagine-video-1.5-lite", "bytedance/seedance-2.5",
                                                        "minimax/hailuo-01", "google/veo-3.1"])
-        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.018", "0.020", "0.067", "0.080")])
+        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.020", "0.020", "0.067", "0.080")])
         self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.15", "0.35", "0.50", "0.60", "1.00")])
         self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.05"), Decimal("0.035")])
         self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.067")])
@@ -192,20 +192,20 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             items = await mc.storefront()
         by = {i["key"]: i for i in items}
         self.assertTrue(mc.price_label(by["claude"]).startswith("от "))
-        self.assertRegex(mc.price_label(by["claude"]), r"^от 🟡 \d+$")
-        self.assertNotIn("🪙", mc.price_label(by["claude"]))
+        self.assertRegex(mc.price_label(by["claude"]), r"^от 🪙 \d+$")
+        self.assertNotIn("CR", mc.price_label(by["claude"]))
         self.assertFalse(mc.price_label(by["veo"]).startswith("от"))
         self.assertEqual(mc.price_label(by["song"]), "Скоро")
-        self.assertEqual(mc.price_label(by["edit_speed"]), f"🟡 {by['edit_speed']['price']}")
+        self.assertEqual(mc.price_label(by["edit_speed"]), f"🪙 {by['edit_speed']['price']}")
         self.assertLess(by["edit_speed"]["price"], by["edit_quality"]["price"])
-        self.assertEqual(mc.hint_line(mc.ALL["edit_speed"], by["edit_speed"]), f"⚡ Скорость • 🟡 {by['edit_speed']['price']} — мгновенная правка для соцсетей")
-        self.assertEqual(mc.hint_line(mc.ALL["primary"], by["primary"]), f"DeepSeek V4 • от 🟡 {by['primary']['price']} — быстрые ответы, можно с бонусов")
-        self.assertEqual(mc.hint_line(mc.ALL["veo"], by["veo"]), f"Veo 3.1 HD • 🟡 {by['veo']['price']} — кинокачество 5 сек, основной баланс")
+        self.assertEqual(mc.hint_line(mc.ALL["edit_speed"], by["edit_speed"]), f"⚡ Скорость • 🪙 {by['edit_speed']['price']} — мгновенная правка для соцсетей")
+        self.assertEqual(mc.hint_line(mc.ALL["primary"], by["primary"]), f"DeepSeek V4 • от 🪙 {by['primary']['price']} — быстрые ответы, можно с бонусов")
+        self.assertEqual(mc.hint_line(mc.ALL["veo"], by["veo"]), f"Veo 3.1 HD • 🪙 {by['veo']['price']} — кинокачество 5 сек, основной баланс")
         with patch.object(orp, "get_catalog", AsyncMock(return_value=None)), patch.object(orp, "get_media_catalog", AsyncMock(return_value=None)), \
              patch.object(mc, "get_usd_rub", AsyncMock(return_value=Decimal(90))), \
              patch.dict(os.environ, {"FAL_KEY": "k"}, clear=True):
             on = {i["key"]: i for i in await mc.storefront()}
-        self.assertEqual(mc.price_label(on["beat"]), f"🟡 {on['beat']['price']}")
+        self.assertEqual(mc.price_label(on["beat"]), f"🪙 {on['beat']['price']}")
 
 
 class MusicTests(unittest.TestCase):
@@ -364,7 +364,7 @@ class StudioGenerateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(gen.await_args.args[2], "cat")
         self.msg.answer_photo.assert_awaited_once()
         self.assertIn("Принял задачу из студии", self.msg.answer.await_args_list[0].args[0])
-        self.assertIn(f"списано 🟡 {price}", self.msg.answer.await_args_list[0].args[0])
+        self.assertIn(f"списано 🪙 {price}", self.msg.answer.await_args_list[0].args[0])
         self.assertEqual([e[0] for e in self.db.events], ["reserve", "capture"])
 
     async def test_valid_video_request(self):

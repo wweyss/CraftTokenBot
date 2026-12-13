@@ -9,7 +9,7 @@ for (const m of html.slice(0, html.indexOf('<script>')).matchAll(/<(\w+)([^>]*?)
   initial[m[3]] = {hidden: /(^|\s)hidden(\s|=|$)/.test(m[2] + ' ' + m[4]), text: m[5].replace(/&amp;/g, '&').trim()};
 }
 
-function load({search = '', initData = 'init', platform = 'tdesktop', hostname = ''} = {}) {
+function load({search = '', initData = 'init', platform = 'tdesktop', hostname = '', catalog = null} = {}) {
   const els = {};
   const mk = id => {
     const init = initial[id] || {hidden: false, text: ''};
@@ -20,22 +20,24 @@ function load({search = '', initData = 'init', platform = 'tdesktop', hostname =
       querySelector: () => null, remove() {}};
     return e;
   };
-  const sent = [], posts = [];
+  const sent = [], posts = [], gets = [], closed = [];
   class FormData { constructor() { this.items = [] } append(k, v, name) { this.items.push([k, v, name]) } get(k) { return (this.items.find(i => i[0] === k) || [])[1] } getAll(k) { return this.items.filter(i => i[0] === k).map(i => i[1]) } }
   const sandbox = {
     console, TextEncoder, TextDecoder, URLSearchParams, atob, Event, setTimeout, clearTimeout, Date, JSON, Uint8Array, Math, Number, Object, Array, String, Set, RegExp, Error,
     document: {getElementById: id => els[id] || (els[id] = mk(id)), createElement: () => mk(), createElementNS: () => mk(), querySelectorAll: () => [], addEventListener() {}},
     location: {search, hostname},
     FormData, URL: {createObjectURL: f => 'blob:' + f.name, revokeObjectURL() {}},
-    fetch: async (url, opts) => { posts.push({url, body: opts.body}); return {ok: true, json: async () => ({ok: true})} },
+    fetch: async (url, opts = {}) => {
+      if (!opts.body) { gets.push(url); return catalog ? {ok: true, json: async () => catalog} : {ok: false, json: async () => ({ok: false})} }
+      posts.push({url, body: opts.body}); return {ok: true, json: async () => ({ok: true})} },
     crypto: {getRandomValues: a => a.fill(7)},
   };
   const winHandlers = {};
   sandbox.window = sandbox; sandbox.scrollTo = () => {}; sandbox.addEventListener = (t, f) => { winHandlers[t] = f };
-  sandbox.Telegram = {WebApp: {platform, initData, initDataUnsafe: {}, sendData: b => sent.push(b), ready() {}, expand() {}, close() {}, isVersionAtLeast: () => false}};
+  sandbox.Telegram = {WebApp: {platform, initData, initDataUnsafe: {}, sendData: b => sent.push(b), ready() {}, expand() {}, close() { closed.push(1) }, isVersionAtLeast: () => false}};
   const ctx = vm.createContext(sandbox);
   vm.runInContext(script, ctx);
-  return {ctx, els, sent, posts, winHandlers, run: code => vm.runInContext(code, ctx)};
+  return {ctx, els, sent, posts, gets, closed, winHandlers, run: code => vm.runInContext(code, ctx)};
 }
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const profile = c => ({v: 2, id: 7, name: 'Иван', username: 'ivan', paid_credits: 100, bonus_credits: 5, pk: [['p1', 100, 50]], c});
@@ -98,15 +100,15 @@ const PRICED = [['primary', 1, 0], ['haiku', 2, 0], ['claude', 9, 0], ['flux', 5
 const web = (extra = {}) => load({search: '?data=' + b64(profile(PRICED)), hostname: 'gptstudioai.ru', ...extra});
 const fakeFile = (name, size = 1000, type = 'image/png') => ({name, size, type});
 
-test('compact currency: 🟡 on selects/cards, full "кредитов (CR)" only for balance and packages', () => {
+test('compact currency: 🪙 on selects/cards, full "кредитов (CR)" only for balance and packages', () => {
   const t = load({search: '?data=' + b64(profile(PRICED))});
   t.run('applyProfile()');
-  assert.strictEqual(t.run("priceLabel(models.find(m=>m.slot==='primary'))"), 'от 🟡 1');
-  assert.strictEqual(t.run("priceLabel(models.find(m=>m.slot==='edit_speed'))"), '🟡 18');
-  assert.ok(!script.includes('🪙'));
+  assert.strictEqual(t.run("priceLabel(models.find(m=>m.slot==='primary'))"), 'от 🪙 1');
+  assert.strictEqual(t.run("priceLabel(models.find(m=>m.slot==='edit_speed'))"), '🪙 18');
+  assert.ok(!script.includes('🟡'));
   assert.ok(/кредитов \(CR\)/.test(t.els['big-balance'].textContent), t.els['big-balance'].textContent);
   assert.ok(/кредитов \(CR\)/.test(t.els['paid-balance'].textContent));
-  assert.strictEqual(t.els['chip-balance'].textContent, '🟡 105');
+  assert.strictEqual(t.els['chip-balance'].textContent, '🪙 105');
   assert.ok(/^100 кредитов \(CR\) — 50 ⭐$/.test(t.run("packages.length?document.getElementById('package-list').children[0].children[0].textContent:''")));
 });
 
@@ -115,26 +117,26 @@ test('selects: dynamic one-line hint updates on change (engine, price, charge so
   t.run('applyProfile()');
   t.run("setTool('image')");
   t.els['gen-select'].value = 'flux'; t.els['gen-select'].handlers.change();
-  assert.strictEqual(t.els['gen-hint'].textContent, 'FLUX Schnell • 🟡 5 — быстрый арт, основной баланс');
+  assert.strictEqual(t.els['gen-hint'].textContent, 'Nano Banana Lite • 🪙 5 — быстрый арт, основной баланс');
   t.run("setTool('video')");
   t.els['gen-select'].value = 'veo'; t.els['gen-select'].handlers.change();
-  assert.strictEqual(t.els['gen-hint'].textContent, 'Veo 3.1 HD • 🟡 400 — кинокачество 5 сек, основной баланс');
+  assert.strictEqual(t.els['gen-hint'].textContent, 'Veo 3.1 HD • 🪙 400 — кинокачество 5 сек, основной баланс');
   t.run("setTool('chat')");
   t.els['text-select'].value = 'primary'; t.els['text-select'].handlers.change();
-  assert.strictEqual(t.els['text-hint'].textContent, 'DeepSeek V4 • от 🟡 1 — быстрые ответы, можно с бонусов');
+  assert.strictEqual(t.els['text-hint'].textContent, 'DeepSeek V4 • от 🪙 1 — быстрые ответы, можно с бонусов');
   t.els['text-select'].value = 'claude'; t.els['text-select'].handlers.change();
-  assert.ok(/^Claude Sonnet 4\.6 • от 🟡 9 — .*основной баланс$/.test(t.els['text-hint'].textContent));
+  assert.ok(/^Claude Sonnet 4\.6 • от 🪙 9 — .*основной баланс$/.test(t.els['text-hint'].textContent));
   t.els['assist-model'].value = 'haiku'; t.els['assist-model'].handlers.change();
-  assert.ok(t.els['assist-hint'].textContent.startsWith('Claude Haiku 5.5 • от 🟡 2 — '));
+  assert.ok(t.els['assist-hint'].textContent.startsWith('Claude Haiku 5.5 • от 🪙 2 — '));
 });
 
 test('photo editor: tier select hint, 8 scenarios, 1-2 photo slots with preview and removal', () => {
   const t = load({search: '?data=' + b64(profile(PRICED))});
   t.run('applyProfile()');
   t.run("setTool('edit')");
-  assert.strictEqual(t.els['edit-hint'].textContent, '⚡ Скорость • 🟡 18 — мгновенная правка для соцсетей');
+  assert.strictEqual(t.els['edit-hint'].textContent, '⚡ Скорость • 🪙 18 — мгновенная правка для соцсетей');
   t.els['edit-tier'].value = 'edit_quality'; t.els['edit-tier'].handlers.change();
-  assert.strictEqual(t.els['edit-hint'].textContent, '💎 Качество • 🟡 44 — высокая детализация и ретушь');
+  assert.strictEqual(t.els['edit-hint'].textContent, '💎 Качество • 🪙 44 — высокая детализация и ретушь');
   assert.strictEqual(t.run('EDIT_PRESETS.length'), 8);
   assert.strictEqual(t.els['edit-presets'].children.length, 8);
   t.els['edit-files'].handlers.change({target: {files: [fakeFile('a.png'), fakeFile('b.jpg', 10, 'image/jpeg'), fakeFile('c.png')], value: 'x'}});
@@ -168,7 +170,7 @@ test('web service: photo edit goes to POST /api/miniapp/generate as multipart, n
   assert.deepStrictEqual([body.get('initData'), body.get('action'), body.get('edit_tier'), body.get('edit_preset'), body.get('prompt')], ['init', 'photo_edit', 'quality', 'bg', 'пляж']);
   assert.strictEqual(body.getAll('images[]').length, 2);
   assert.ok(/^[A-Za-z0-9_-]{8,40}$/.test(body.get('request_id')));
-  assert.strictEqual(t.els['toast'].textContent, 'Задача в работе, пришлю результат в чат!');
+  assert.strictEqual(t.els['toast'].textContent, '✅ Запрос принят! Результат придёт в чат с ботом');
 });
 
 test('web service: no photo / unconfirmed catalog / server error never post silently', async () => {
