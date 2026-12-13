@@ -76,6 +76,7 @@ h1{font-size:clamp(26px,3.2vw,38px);margin:0 0 6px}.muted{color:var(--muted)}
 .card{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:18px;transition:transform 240ms var(--ease-premium),border-color 240ms}
 .card::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(73px circle at var(--mouse-x,50%) var(--mouse-y,50%),rgba(255,146,63,.047),transparent 70%);transition:opacity 240ms}
 .card h3{margin:0 0 4px;font-size:17px}.row{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+.hpanel{display:flex;flex-direction:column;gap:10px;padding:14px;margin-top:16px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.hpanel .hr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.hpanel .rp{border:1px solid var(--line);background:transparent;color:inherit;border-radius:999px;padding:6px 14px;font-size:14px;font-weight:600}.hpanel .rp[aria-pressed=true]{border-color:var(--copper);color:var(--copper2)}.hpanel .hs{font-size:13px}.hpanel .dng{border-color:#a33}
 .feed{display:flex;flex-direction:column;gap:12px;margin-top:16px}.st{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line)}
 .st.succeeded{color:#7ddc9a}.st.failed{color:#ff8a80}.st.running,.st.queued,.st.reconciliation{color:var(--copper2)}
 .note{border:1px dashed var(--line);border-radius:14px;padding:16px;margin-top:16px;color:var(--muted)}
@@ -353,6 +354,16 @@ function modelCards(kinds){const box=el('div',{});const grid=el('div',{});
  if(!g.children.length)g.append(el('div',{className:'note',textContent:'Каталог временно недоступен.'}));grid.append(g)};
  draw();box.append(sortBar(draw),grid);return box}
 function relative(s){return new Date(s).toLocaleString('ru-RU')}
+const RETENTION=[['1h','1 час'],['24h','1 день'],['7d','1 неделя'],['30d','1 месяц']];
+function historyPanel(feed){const cur=(state.user&&state.user.history_retention)||'30d';const st=el('div',{className:'muted hs',role:'status'});const pills=el('div',{className:'hr'});
+ RETENTION.forEach(([v,t])=>{const b=el('button',{type:'button',className:'rp',textContent:t});b.setAttribute('aria-pressed',String(v===cur));
+  b.onclick=async()=>{const r=await api('/api/history/settings',{method:'POST',body:JSON.stringify({history_retention:v})});if(r.ok){state.user.history_retention=v;pills.querySelectorAll('.rp').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));st.textContent='Срок хранения сохранён.';feed.textContent='';loadHistory(feed)}else st.textContent=r.error||'Не удалось сохранить.'};pills.append(b)});
+ const clr=el('button',{type:'button',className:'btn',textContent:'Очистить историю'});const ask=el('span',{className:'hr',hidden:true},el('span',{textContent:'Точно очистить?'}));
+ const yes=el('button',{type:'button',className:'btn dng',textContent:'Да, очистить'});const no=el('button',{type:'button',className:'btn',textContent:'Отмена'});ask.append(yes,no);
+ clr.onclick=()=>{clr.hidden=true;ask.hidden=false};no.onclick=()=>{ask.hidden=true;clr.hidden=false};
+ yes.onclick=async()=>{yes.disabled=true;const r=await api('/api/history/clear',{method:'POST',body:'{}'});yes.disabled=false;ask.hidden=true;clr.hidden=false;
+  if(r.ok){st.textContent='История очищена.';feed.textContent='';loadHistory(feed)}else st.textContent=r.error||'Не удалось очистить.'};
+ return el('div',{className:'hpanel'},el('strong',{textContent:'Хранение истории'}),pills,el('div',{className:'muted hs',textContent:'Автоочистка срабатывает автоматически по истечении срока, максимум 30 дней. Баланс и платежи не затрагиваются.'}),el('div',{className:'hr'},clr,ask),st)}
 async function loadHistory(box,cursor){const d=await api('/api/miniapp/history?limit=20'+(cursor?'&cursor='+encodeURIComponent(cursor):''));
  if(d.status===401){box.append(el('div',{className:'note',textContent:'Войдите, чтобы увидеть свои генерации.'}));return}
  if(!d.items||!d.items.length&&!cursor){box.append(el('div',{className:'note',textContent:'Пока нет генераций.'}));return}
@@ -545,7 +556,7 @@ async function route(){stopFeed();stopTg();let k=(location.hash.slice(1).split('
  else if(KIND[k])studio(v,k);
  else if(k==='music')v.append(el('div',{className:'note',textContent:'Музыка появится после подключения провайдера.'}));
  else if(k==='models')v.append(modelCards(['text','image','video','music','edit']));
- else if(k==='history'){const f=el('div',{className:'feed'});v.append(f);loadHistory(f)}
+ else if(k==='history'){const f=el('div',{className:'feed'});if(state.user)v.append(historyPanel(f));v.append(f);loadHistory(f)}
  else if(k==='profile'){v.append(state.user?el('div',{className:'card'},el('h3',{textContent:state.user.name||'Аккаунт'}),el('div',{className:'muted',textContent:`Основной: ${state.user.paid} · бонусный: ${state.user.bonus}`}),el('div',{className:'muted',textContent:'Способы входа: '+(state.user.providers.join(', ')||'—')+(state.user.telegram_linked?'':' · Telegram не привязан')}),state.user.telegram_linked||!state.methods.telegram?el('span'):el('button',{className:'btn',textContent:'Привязать Telegram',onclick:linkTelegram}),el('div',{className:'err',id:'link-msg',role:'status'})):el('div',{className:'note',textContent:'Войдите, чтобы увидеть профиль.'}))}
  else if(k==='wallet')v.append(el('div',{className:'note',textContent:'Пополнение сейчас доступно через Telegram Stars. Оплата другими способами пока не подключена.'}));
  else if(k==='support')v.append(el('div',{className:'note',textContent:'Поддержка: контакты будут добавлены владельцем сервиса.'}));
