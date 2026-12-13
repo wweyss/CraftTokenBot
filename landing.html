@@ -32,12 +32,22 @@ nav a:hover::after,nav a:focus-visible::after{transform:scaleX(1)}nav a:hover{co
 .btn .arr{transition:transform var(--motion-fast) var(--ease-premium)}
 .btn:active{transform:scale(.98)}
 .menu{display:none;background:none;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:8px 12px;font:inherit}
-.hero{position:relative;padding:clamp(72px,12vw,160px) 0 clamp(56px,8vw,110px);overflow:hidden;background:radial-gradient(60% 70% at 78% 20%,rgba(255,146,63,.22),transparent 70%),radial-gradient(40% 50% at 10% 90%,rgba(255,184,127,.10),transparent 70%)}
-.hero h1{font-size:clamp(40px,7vw,92px);line-height:1.02;margin:0 0 20px;letter-spacing:-.02em;max-width:12em}
+.hero{position:relative;padding:clamp(48px,7vw,96px) 0 clamp(48px,6vw,88px);overflow:hidden;background:radial-gradient(50% 60% at 85% 30%,rgba(255,146,63,.16),transparent 70%)}
+.hero .wrap{max-width:1200px;margin:0 auto;padding:0 24px;display:grid;grid-template-columns:1.15fr .85fr;align-items:center;gap:40px}
+.hero-l{min-width:0;text-align:left}.hero h1{font-size:clamp(36px,5.2vw,68px);line-height:1.05;margin:0 0 18px;letter-spacing:-.02em}
 .hero h1 em{font-style:normal;color:var(--copper)}
-.hero p{color:var(--muted);font-size:clamp(17px,1.6vw,21px);max-width:36em;margin:0 0 32px}
+.hero p{color:var(--muted);font-size:clamp(16px,1.4vw,19px);max-width:34em;margin:0 0 24px}
+.hero-r{position:relative;min-width:0}.hero-r img{display:block;width:100%;height:auto;border-radius:24px}
+.hero-r::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:24px;background:linear-gradient(90deg,#0b0b0e 0%,rgba(11,11,14,.85) 18%,rgba(11,11,14,0) 60%)}
+.pbox{border:1px solid rgba(255,146,63,.35);background:linear-gradient(160deg,#1a140d,#100d09);border-radius:20px;padding:16px;box-shadow:0 18px 40px rgba(0,0,0,.4)}
+.pmodes{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.pmodes button{font:inherit;font-size:14px;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer}
+.pmodes button[aria-pressed=true]{color:#1a0f05;background:linear-gradient(135deg,var(--copper),var(--copper2));border-color:transparent;font-weight:600}
+.pbox select,.pbox textarea{width:100%;font:inherit;color:var(--text);background:#0b0907;border:1px solid #3a2c1c;border-radius:12px;padding:10px 12px}
+.pbox textarea{min-height:92px;resize:vertical;margin-top:10px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.chips button{font:inherit;font-size:13px;color:var(--copper2);background:rgba(255,146,63,.08);border:1px solid rgba(255,146,63,.25);border-radius:999px;padding:5px 11px;cursor:pointer;text-align:left}
+.pbox .btn.main{width:100%;justify-content:center}
 .cta{display:flex;gap:14px;flex-wrap:wrap}
-.hero img{position:absolute;right:-4%;top:8%;width:min(52vw,760px);opacity:.55;border-radius:28px;mask-image:linear-gradient(90deg,transparent,#000 40%);pointer-events:none}
 section{padding:clamp(56px,7vw,100px) 0}
 h2{font-size:clamp(28px,3.4vw,46px);margin:0 0 12px;letter-spacing:-.01em}
 .lead{color:var(--muted);max-width:40em;margin:0 0 36px}
@@ -64,7 +74,7 @@ footer .cols{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:16px}footer a{co
  .btn.main:hover::after{content:"";position:absolute;top:0;bottom:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);animation:shine .8s var(--ease-premium) 1}
 }
 :focus-visible{outline:2px solid var(--copper2);outline-offset:3px}
-@media (max-width:900px){nav,.hide-m{display:none}.menu{display:inline-block}.grid{grid-template-columns:1fr}.hero img{display:none}
+@media (max-width:900px){nav,.hide-m{display:none}.menu{display:inline-block}.grid{grid-template-columns:1fr}.hero .wrap{grid-template-columns:1fr}.hero-r{order:-1;max-height:220px;overflow:hidden}.hero-r::before{background:linear-gradient(0deg,#0b0b0e,rgba(11,11,14,0) 70%)}
  header.open nav{display:flex;position:absolute;top:68px;left:0;right:0;flex-direction:column;background:var(--bg);padding:16px 24px;border-bottom:1px solid var(--line);gap:14px}}
 @media (min-width:901px) and (max-width:1100px){.grid{grid-template-columns:repeat(2,1fr)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}.js .reveal{opacity:1;transform:none}}
@@ -81,10 +91,21 @@ footer .cols{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:16px}footer a{co
  <button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Меню</button>
 </div></header>
 <main>
-<section class="hero"><img src="/hero.webp" alt="" width="760" height="520" fetchpriority="high"><div class="wrap">
+<section class="hero"><div class="wrap">
+ <div class="hero-l">
  <h1 class="reveal">Все нейросети. <em>Одна платформа.</em></h1>
  <p class="reveal">Тексты, изображения, видео и редактор фото в одном кабинете. Единый баланс кредитов и понятная цена каждой операции.</p>
- <div class="cta reveal"><a class="btn main" href="/app">Начать создавать <span class="arr" aria-hidden="true">→</span></a><a class="btn" href="#models">Исследовать модели</a></div>
+ <form class="pbox reveal" id="pbox" aria-label="Быстрый запрос">
+  <div class="pmodes" id="pmodes" role="group" aria-label="Режим">
+   <button type="button" data-m="text" aria-pressed="true">💬 Текст</button><button type="button" data-m="image" aria-pressed="false">🎨 Фото</button><button type="button" data-m="video" aria-pressed="false">🎬 Видео</button><button type="button" data-m="edit" aria-pressed="false">🪄 Редактор фото</button>
+  </div>
+  <select id="pmodel" aria-label="Модель"></select>
+  <textarea id="pprompt" maxlength="1000" aria-label="Запрос" placeholder="Опишите, что создать"></textarea>
+  <div class="chips" id="pchips"></div>
+  <button class="btn main" type="submit">Сгенерировать <span class="arr" aria-hidden="true">→</span></button>
+ </form>
+ </div>
+ <div class="hero-r"><img src="/hero.webp" alt="" width="760" height="520" fetchpriority="high"></div>
 </div></section>
 
 <section id="features"><div class="wrap">
@@ -158,6 +179,15 @@ fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{
   if(!i.unavailable){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','coin');const u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#i-gcoin');s.append(u);t.append(s)}
   pr.append(t);c.append(h,p,pr);g.append(c)});
 }).catch(()=>{document.getElementById('model-grid').textContent='';document.getElementById('model-note').hidden=false});
+// hero prompt box: remembers mode/model/text in sessionStorage and continues in /app
+(()=>{let items=[],mode='text';const sel=document.getElementById('pmodel'),ta=document.getElementById('pprompt'),chips=document.getElementById('pchips');
+ const EX={text:['Объясни блокчейн простыми словами','Напиши пост для блога про кофе'],image:['Золотой дракон над ночным городом','Уютная кофейня в стиле акварели'],video:['Волны разбиваются о скалы на закате','Робот идёт по неоновой улице'],edit:['Замени фон на студийный','Улучши качество фото']};
+ function fill(){sel.textContent='';items.filter(i=>i.kind===mode&&!i.unavailable&&!i.soon).forEach(i=>sel.append(new Option(i.name+' — '+(i.from?'от ':'')+'🪙 '+i.price,i.key)));
+  chips.textContent='';EX[mode].forEach(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>{ta.value=t;ta.focus()};chips.append(b)})}
+ document.querySelectorAll('#pmodes button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('#pmodes button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));fill()});
+ fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{items=d.items||[];fill()}).catch(fill);fill();
+ document.getElementById('pbox').onsubmit=e=>{e.preventDefault();try{sessionStorage.setItem('gs.hero',JSON.stringify({mode,model:sel.value,prompt:ta.value.slice(0,1000)}))}catch(x){}
+  location.href='/app?from=hero#'+({text:'chat',image:'images',video:'video',edit:'editor'}[mode])}})();
 fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.json()).then(d=>{if(d.user){const l=document.getElementById('login-link');l.textContent='Кабинет'}}).catch(()=>{});
 </script>
 </body>
