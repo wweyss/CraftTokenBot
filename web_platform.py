@@ -121,8 +121,9 @@ def public_message(row):
 
 
 class WebPlatform:
-    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None):
+    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None):
         self.db, self.config, self.jobs = db, config, jobs
+        self.enhance_prices = enhance_prices  # () -> {mode: credits}, the daily OpenRouter-derived price (main.py)
         self.enhancer = enhancer  # async (mode, kind, prompt) -> (text, api_usd, estimated, model), supplied by main.py
         self._enhancing = set()
         self.avatar = avatar  # async (telegram_id) -> (bytes, mime) | None, supplied by main.py (Bot API getUserProfilePhotos)
@@ -173,9 +174,9 @@ class WebPlatform:
     async def me(self, request):
         uid, token = await self.session(request)
         if uid is None:
-            return reply(200, {"ok": True, "user": None})
+            return reply(200, {"ok": True, "user": None, "enhance_prices": self.enhance_price_map()})
         profile = await self.db.account_profile(uid)
-        return reply(200, {"ok": True, "user": profile, "csrf": wa.csrf_token(token, self.config.session_secret)})
+        return reply(200, {"ok": True, "user": profile, "enhance_prices": self.enhance_price_map(), "csrf": wa.csrf_token(token, self.config.session_secret)})
 
     AVATAR_TTL = 3600
     AVATAR_MAX = 262144
@@ -504,11 +505,71 @@ class WebPlatform:
         await self.db.hide_history(uid)
         return reply(200, {"ok": True})
 
+    # ----------------------------------------------------------------- personal prompt library (soft delete)
+    PROMPT_CATEGORIES = ("chat", "image", "video", "photo_editor")
+
+    async def saved_prompts(self, request):
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы открыть «Мои промпты»."})
+        category = request.query.get("category")
+        if category is not None and category not in self.PROMPT_CATEGORIES:
+            return reply(400, {"ok": False, "error": "Неизвестная категория."})
+        return reply(200, {"ok": True, "prompts": await self.db.list_saved_prompts(uid, category)})
+
+    async def saved_prompt_create(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы сохранять промпты."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        body = body if isinstance(body, dict) else {}
+        text, title, category = body.get("prompt_text"), body.get("title"), body.get("category")
+        if (not isinstance(text, str) or not text.strip() or len(text) > 4000 or category not in self.PROMPT_CATEGORIES
+                or not (title is None or isinstance(title, str))):
+            return reply(400, {"ok": False, "error": "Введите текст промпта (до 4000 символов) и выберите раздел."})
+        text = text.strip()
+        title = " ".join((title or "").split())[:120] or " ".join(text.split())[:60]
+        if not await moderation.is_allowed(f"{title}\n{text}", visual=category != "chat"):
+            return reply(422, {"ok": False, "error": moderation.BLOCK_MESSAGE})
+        pid = await self.db.create_saved_prompt(uid, title, category, text)
+        if pid is None:
+            return reply(409, {"ok": False, "error": "Достигнут лимит: 200 сохранённых промптов. Удалите ненужные."})
+        return reply(200, {"ok": True, "id": pid})
+
+    async def saved_prompt_delete(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы управлять промптами."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        try:
+            pid = int(request.match_info["pid"])
+        except ValueError:
+            return reply(400, {"ok": False, "error": "Некорректный промпт."})
+        if not await self.db.archive_saved_prompt(uid, pid):
+            return reply(404, {"ok": False, "error": "Промпт не найден."})
+        return reply(200, {"ok": True})
+
     # ----------------------------------------------------------------- prompt enhancer (1 credit, Reserve -> model -> Capture / Refund)
-    ENHANCE_PRICE = 1
+    ENHANCE_PRICE = 1  # default / floor when no daily price is configured
     ENHANCE_MODES = ("fast", "creative")
     ENHANCE_KINDS = ("image", "video")
     ENHANCE_MAX_INPUT = 1000
+
+    def enhance_price(self, mode):
+        try:
+            value = int(self.enhance_prices()[mode]) if self.enhance_prices else self.ENHANCE_PRICE
+        except Exception:
+            value = self.ENHANCE_PRICE
+        return value if value >= 1 else self.ENHANCE_PRICE
+
+    def enhance_price_map(self):
+        return {mode: self.enhance_price(mode) for mode in self.ENHANCE_MODES}
 
     async def prompt_enhance(self, request):
         uid, token = await self.session(request)
@@ -526,6 +587,7 @@ class WebPlatform:
                 or mode not in self.ENHANCE_MODES or kind not in self.ENHANCE_KINDS):
             return reply(400, {"ok": False, "error": "Опишите идею (до 1000 символов) и выберите режим."})
         prompt = prompt.strip()
+        price = self.enhance_price(mode)
         if self.enhancer is None:
             return reply(503, {"ok": False, "error": "Помощник временно недоступен."})
         if not await moderation.is_allowed(prompt, visual=True):
@@ -534,9 +596,9 @@ class WebPlatform:
             return reply(429, {"ok": False, "error": "Подождите завершения предыдущего запроса."})
         self._enhancing.add(uid)
         try:
-            reservation = await self.db.reserve_credits(uid, self.ENHANCE_PRICE, "Улучшение промпта")
+            reservation = await self.db.reserve_credits(uid, price, "Улучшение промпта", paid_only=mode == "creative")
             if reservation is None:
-                return reply(402, {"ok": False, "error": f"Недостаточно кредитов: нужно {self.ENHANCE_PRICE}."})
+                return reply(402, {"ok": False, "error": f"Недостаточно кредитов: нужно {price}."})
             try:
                 text, api_usd, estimated, model = await self.enhancer(mode, kind, prompt)
                 if not isinstance(text, str) or not text.strip():
@@ -548,9 +610,9 @@ class WebPlatform:
                 log.warning("prompt enhance failed")
                 await self.db.refund_credits(uid, reservation, "Возврат: улучшение промпта")
                 return reply(502, {"ok": False, "error": "Не удалось улучшить промпт. Кредит возвращён."})
-            await self.db.capture_credits(uid, reservation, self.ENHANCE_PRICE, "Улучшение промпта", api_usd=api_usd,
+            await self.db.capture_credits(uid, reservation, price, "Улучшение промпта", api_usd=api_usd,
                                           model=model, api_estimated=estimated)
-            return reply(200, {"ok": True, "prompt": text.strip(), "credits": self.ENHANCE_PRICE})
+            return reply(200, {"ok": True, "prompt": text.strip(), "credits": price})
         finally:
             self._enhancing.discard(uid)
 
@@ -595,6 +657,9 @@ class WebPlatform:
         add("GET", "/api/history/settings", self.history_settings)
         add("POST", "/api/history/settings", self.history_settings_save)
         add("POST", "/api/history/clear", self.history_clear)
+        add("GET", "/api/prompts/saved", self.saved_prompts)
+        add("POST", "/api/prompts/saved", self.saved_prompt_create)
+        add("POST", "/api/prompts/saved/{pid}/delete", self.saved_prompt_delete)
         add("POST", "/api/prompts/enhance", self.prompt_enhance)
         add("GET", "/api/web/dialogs", self.dialogs)
         add("POST", "/api/web/dialogs", self.dialog_new)

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0013_grant_hidden_at_privileges"
+SCHEMA_REVISION = "0015_openrouter_price_cache"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -716,6 +716,50 @@ class Database:
             dialogs = await query(conn, f"UPDATE dialogs d SET hidden_at=now() FROM users u WHERE u.user_id=d.user_id AND d.hidden_at IS NULL "
                                         f"AND COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.dialog_id=d.id), d.created_at) < now() - {age}")
         return jobs.rowcount, dialogs.rowcount
+
+    PROMPT_CATEGORIES = ("chat", "image", "video", "photo_editor")
+    MAX_SAVED_PROMPTS = 200
+
+    async def load_price_cache(self):
+        """{mode: {model, prompt_usd, completion_usd, credits, synced_at}} from the daily OpenRouter sync."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT mode, model_id, prompt_usd, completion_usd, credits, synced_at FROM openrouter_price_cache")).mappings().all()
+        return {r["mode"]: {"model": r["model_id"], "prompt_usd": r["prompt_usd"], "completion_usd": r["completion_usd"],
+                            "credits": r["credits"], "synced_at": r["synced_at"]} for r in rows}
+
+    async def save_price_cache(self, rows):
+        """Upsert validated rows [(mode, model, prompt_usd, completion_usd, credits)] in one transaction."""
+        async with self.engine.begin() as conn:
+            for mode, model, prompt_usd, completion_usd, credits in rows:
+                await query(conn, """
+                    INSERT INTO openrouter_price_cache(mode, model_id, prompt_usd, completion_usd, credits, synced_at)
+                    VALUES (:m, :model, :p, :c, :cr, now())
+                    ON CONFLICT (mode) DO UPDATE SET model_id=:model, prompt_usd=:p, completion_usd=:c, credits=:cr, synced_at=now()
+                """, m=mode, model=model, p=prompt_usd, c=completion_usd, cr=credits)
+
+    async def list_saved_prompts(self, user_id, category=None):
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT id, title, category, prompt_text, created_at FROM saved_prompts "
+                                      "WHERE user_id=:uid AND deleted_at IS NULL AND (CAST(:cat AS text) IS NULL OR category=:cat) "
+                                      "ORDER BY created_at DESC, id DESC LIMIT 200", uid=user_id, cat=category)).mappings().all()
+        return [{**r, "created_at": r["created_at"].isoformat()} for r in rows]
+
+    async def create_saved_prompt(self, user_id, title, category, prompt_text):
+        """Returns the new id, or None when the per-user limit of active prompts is reached."""
+        async with self.engine.begin() as conn:
+            await query(conn, "SELECT pg_advisory_xact_lock(:ns, hashtext(:k))", ns=AI_USER_LOCK_NS, k=f"prompts:{user_id}")
+            count = (await query(conn, "SELECT count(*) FROM saved_prompts WHERE user_id=:uid AND deleted_at IS NULL", uid=user_id)).scalar_one()
+            if count >= self.MAX_SAVED_PROMPTS:
+                return None
+            return (await query(conn, "INSERT INTO saved_prompts(user_id, title, category, prompt_text) VALUES (:uid, :t, :c, :p) RETURNING id",
+                                uid=user_id, t=title, c=category, p=prompt_text)).scalar_one()
+
+    async def archive_saved_prompt(self, user_id, prompt_id):
+        """Soft delete: the app role has no DELETE right."""
+        async with self.engine.begin() as conn:
+            res = await query(conn, "UPDATE saved_prompts SET deleted_at=now() WHERE id=:id AND user_id=:uid AND deleted_at IS NULL",
+                              id=prompt_id, uid=user_id)
+        return res.rowcount > 0
 
     async def account_profile(self, user_id):
         async with self.engine.connect() as conn:
