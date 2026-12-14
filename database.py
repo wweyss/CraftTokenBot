@@ -797,7 +797,16 @@ class Database:
 
     HISTORY_KINDS = ("text", "image", "video", "edit", "music")
 
-    async def list_generations(self, user_id, limit=20, cursor=None, kind=None):
+    @staticmethod
+    def _search_clause(q, params):
+        """Escaped, length-capped substring filter over the prompt text (never concatenated into SQL)."""
+        q = " ".join(str(q or "").split())[:100]
+        if not q:
+            return ""
+        params["q"] = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        return " AND prompt ILIKE :q ESCAPE '\\'"
+
+    async def list_generations(self, user_id, limit=20, cursor=None, kind=None, q=None):
         """Newest first, only this account. cursor = (created_at ISO, id) of the last row of the previous page.
         kind (text | image | video | edit | music) narrows the section; an unknown kind is rejected by the caller."""
         limit = max(1, min(int(limit), 50))
@@ -813,6 +822,7 @@ class Database:
                 import models_catalog as mc
                 where += " AND action = 'generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))"
                 params["slots"] = [k for k, spec in mc.ALL.items() if spec.kind == kind]
+        where += self._search_clause(q, params)
         if cursor:
             where += " AND (created_at, id) < (CAST(:c AS TIMESTAMPTZ), CAST(:i AS UUID))"
             params.update(c=cursor[0], i=cursor[1])
@@ -821,6 +831,47 @@ class Database:
             rows = (await query(conn, f"SELECT {self.HISTORY_COLUMNS} FROM generation_jobs WHERE {where} "
                                       "ORDER BY created_at DESC, id DESC LIMIT :lim", **params)).mappings().all()
         return [dict(r) for r in rows[:limit]], len(rows) > limit
+
+    async def list_trash(self, user_id, limit=20, cursor=None, q=None):
+        """Works hidden by the user (or by clearing history) in the last 30 days; the rows are never deleted."""
+        limit = max(1, min(int(limit), 50))
+        params = {"uid": user_id, "lim": limit + 1, "secs": MAX_RETENTION_SECONDS}
+        where = "user_id=:uid AND hidden_at IS NOT NULL AND status NOT IN ('queued','running','reconciliation') " \
+                "AND created_at > now() - make_interval(secs => :secs)"
+        where += self._search_clause(q, params)
+        if cursor:
+            where += " AND (created_at, id) < (CAST(:c AS TIMESTAMPTZ), CAST(:i AS UUID))"
+            params.update(c=cursor[0], i=cursor[1])
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, f"SELECT {self.HISTORY_COLUMNS} FROM generation_jobs WHERE {where} "
+                                      "ORDER BY created_at DESC, id DESC LIMIT :lim", **params)).mappings().all()
+        return [dict(r) for r in rows[:limit]], len(rows) > limit
+
+    async def set_generation_hidden(self, user_id, generation_id, hidden):
+        """Move a finished work of THIS account to the trash / restore it (soft hide via UPDATE only).
+        Returns 'ok' | 'missing' | 'expired' (restoring something older than the user's retention would be hidden again at once)."""
+        import uuid
+        try:
+            uuid.UUID(str(generation_id))
+        except ValueError:
+            return "missing"
+        async with self.engine.begin() as conn:
+            secs = await self._retention_secs(conn, user_id)
+            row = (await query(conn, "SELECT hidden_at IS NOT NULL AS hid, created_at > now() - make_interval(secs => :secs) AS fresh "
+                                     "FROM generation_jobs WHERE user_id=:uid AND id=CAST(:id AS UUID) "
+                                     "AND status NOT IN ('queued','running','reconciliation') FOR UPDATE",
+                               uid=user_id, id=str(generation_id), secs=secs)).mappings().one_or_none()
+            if row is None:
+                return "missing"
+            if hidden:
+                await query(conn, "UPDATE generation_jobs SET hidden_at=COALESCE(hidden_at, now()) WHERE user_id=:uid AND id=CAST(:id AS UUID)",
+                            uid=user_id, id=str(generation_id))
+                return "ok"
+            if not row["fresh"]:
+                return "expired"
+            await query(conn, "UPDATE generation_jobs SET hidden_at=NULL WHERE user_id=:uid AND id=CAST(:id AS UUID)",
+                        uid=user_id, id=str(generation_id))
+        return "ok"
 
     async def get_generation(self, user_id, generation_id):
         """One job of THIS account (a foreign or malformed id is simply None -> 404)."""

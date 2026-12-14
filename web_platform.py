@@ -193,6 +193,15 @@ class WebPlatform:
     async def methods(self, request):
         return reply(200, {"ok": True, "methods": self.config.methods()})
 
+    async def topup(self, request):
+        """Display-only packages for the top-up window. The price, the credit amount and the payment itself stay on the server/bot side."""
+        from payments import PACKAGES
+        bot = self.config.bot_username if self.config.methods()["telegram"] else ""
+        channel = self.config.channel_url
+        return reply(200, {"ok": True, "bot": bot, "channel": channel,
+                           "methods": {"stars": bool(bot), "yookassa": False, "promo": False},
+                           "packages": [{"key": p.key, "credits": p.credits, "stars": p.stars, "bonus": 0} for p in PACKAGES.values()]})
+
     async def me(self, request):
         uid, token = await self.session(request)
         if uid is None:
@@ -487,8 +496,32 @@ class WebPlatform:
         kind = request.query.get("kind")
         if kind and kind not in ("text", "image", "video", "edit", "music"):
             return reply(400, {"ok": False, "error": "Некорректный раздел."})
-        rows, more = await (self.db.list_generations(uid, limit, cursor, kind=kind) if kind else self.db.list_generations(uid, limit, cursor))
+        search = request.query.get("q", "")[:100]
+        if request.query.get("trash") == "1":
+            rows, more = await self.db.list_trash(uid, limit, cursor, q=search)
+        else:
+            extra = {k: v for k, v in (("kind", kind), ("q", search)) if v}
+            rows, more = await self.db.list_generations(uid, limit, cursor, **extra)
         return reply(200, {"ok": True, "items": [public_job(r) for r in rows], "next": encode_cursor(rows[-1]) if more and rows else None})
+
+    async def history_visibility(self, request, hidden):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы управлять работами."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        outcome = await self.db.set_generation_hidden(uid, request.match_info["gid"], hidden)
+        if outcome == "missing":
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        if outcome == "expired":
+            return reply(409, {"ok": False, "error": "Срок хранения этой работы уже истёк, восстановить её нельзя."})
+        return reply(200, {"ok": True})
+
+    async def history_hide(self, request):
+        return await self.history_visibility(request, True)
+
+    async def history_restore(self, request):
+        return await self.history_visibility(request, False)
 
     async def history_item(self, request):
         uid, _ = await self.session(request)
@@ -710,6 +743,7 @@ class WebPlatform:
         add = app.router.add_route
         add("GET", "/api/auth/methods", self.methods)
         add("GET", "/api/auth/me", self.me)
+        add("GET", "/api/web/topup", self.topup)
         add("GET", "/api/user/avatar", self.user_avatar)
         add("POST", "/api/auth/logout", self.logout)
         add("POST", "/api/auth/email/send-code", self.email_send)
@@ -726,6 +760,8 @@ class WebPlatform:
         add("GET", "/api/miniapp/history", self.history)
         add("GET", "/api/miniapp/history/{gid}", self.history_item)
         add("GET", "/api/miniapp/history/{gid}/download", self.download)
+        add("POST", "/api/history/{gid}/hide", self.history_hide)
+        add("POST", "/api/history/{gid}/restore", self.history_restore)
         add("GET", "/api/history/settings", self.history_settings)
         add("POST", "/api/history/settings", self.history_settings_save)
         add("POST", "/api/history/clear", self.history_clear)

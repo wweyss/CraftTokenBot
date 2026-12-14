@@ -142,6 +142,7 @@ class Backend:
         return SimpleNamespace(data=self.data, filename="x.bin", api_usd=None)
 
     async def image(self, *a):
+        self.image_args = a
         return await self._out()
 
     video = edit = image
@@ -185,6 +186,21 @@ class JobCase(PlatformCase):
 
 
 class GenerateTests(JobCase):
+    async def test_image_ratio_is_validated_and_reaches_provider(self):
+        r = await self.post(self.form(ratio="9:16"))
+        self.assertEqual(r.status, 202)
+        await self.settle()
+        self.assertEqual(self.backend.image_args[-1], "9:16")
+        for bad in ("4:5", "1:0", "9:16 "):
+            self.assertEqual((await self.post(self.form(ratio=bad))).status, 400, bad)
+        self.assertEqual((await self.post(self.form(model="wan", ratio="16:9"))).status, 400)  # video has no aspect control
+        self.assertEqual(self.db.wallet["paid"], 93)
+
+    async def test_default_ratio_is_square(self):
+        await self.post(self.form())
+        await self.settle()
+        self.assertEqual(self.backend.image_args[-1], "1:1")
+
     async def test_image_job_succeeds_stores_privately_and_captures_once(self):
         r = await self.post(self.form())
         self.assertEqual(r.status, 202)

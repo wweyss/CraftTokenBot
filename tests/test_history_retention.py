@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 class RetentionDB(FakeDB):
     def __init__(self):
         super().__init__()
-        self.retention, self.cleared = {}, []
+        self.retention, self.cleared, self.hidden_calls, self.trash_calls, self.outcome = {}, [], [], [], "ok"
 
     async def history_retention(self, uid):
         return self.retention.get(uid, "30d")
@@ -26,6 +26,18 @@ class RetentionDB(FakeDB):
     async def hide_history(self, uid):
         self.cleared.append(uid)
         return 0, 0
+
+    async def list_generations(self, uid, limit=20, cursor=None, kind=None, q=None):
+        self.trash_calls.append(("lib", uid, q))
+        return [], False
+
+    async def list_trash(self, uid, limit=20, cursor=None, q=None):
+        self.trash_calls.append(("trash", uid, q))
+        return [], False
+
+    async def set_generation_hidden(self, uid, gid, hidden):
+        self.hidden_calls.append((uid, gid, hidden))
+        return self.outcome
 
 
 class RetentionUnits(unittest.TestCase):
@@ -64,7 +76,7 @@ class RetentionApi(PlatformCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.db.__class__ = RetentionDB
-        self.db.retention, self.db.cleared = {}, []
+        self.db.retention, self.db.cleared, self.db.hidden_calls, self.db.trash_calls, self.db.outcome = {}, [], [], [], "ok"
 
     async def post(self, path, body):
         return await self.client.post(path, json=body, headers={**ORIGIN, "X-CSRF-Token": await self.csrf()})
@@ -93,6 +105,52 @@ class RetentionApi(PlatformCase):
         r = await self.post("/api/history/clear", {})
         self.assertEqual(r.status, 200)
         self.assertEqual(len(self.db.cleared), 1)
+
+    async def test_trash_hide_restore_need_login_and_csrf(self):
+        gid = "6b0f0b52-6d5e-4f43-9d1c-0a0a0a0a0a0a"
+        for path in ("hide", "restore"):
+            self.assertEqual((await self.client.post(f"/api/history/{gid}/{path}", json={}, headers=ORIGIN)).status, 401)
+        await self.login()
+        for path in ("hide", "restore"):
+            self.assertEqual((await self.client.post(f"/api/history/{gid}/{path}", json={}, headers=ORIGIN)).status, 403)
+        self.assertEqual(self.db.hidden_calls, [])
+
+    async def test_hide_restore_outcomes(self):
+        await self.login()
+        gid = "6b0f0b52-6d5e-4f43-9d1c-0a0a0a0a0a0a"
+        self.assertEqual((await self.post(f"/api/history/{gid}/hide", {})).status, 200)
+        self.assertEqual((await self.post(f"/api/history/{gid}/restore", {})).status, 200)
+        self.assertEqual([c[2] for c in self.db.hidden_calls], [True, False])
+        self.db.outcome = "expired"
+        self.assertEqual((await self.post(f"/api/history/{gid}/restore", {})).status, 409)
+        self.db.outcome = "missing"
+        self.assertEqual((await self.post(f"/api/history/{gid}/restore", {})).status, 404)
+
+    async def test_trash_listing_and_search_are_scoped(self):
+        await self.login()
+        r = await self.client.get("/api/miniapp/history?trash=1&q=%D0%BA%D0%BE%D1%82")
+        self.assertEqual(r.status, 200)
+        r = await self.client.get("/api/miniapp/history?q=cat")
+        self.assertEqual(r.status, 200)
+        self.assertEqual([c[0] for c in self.db.trash_calls], ["trash", "lib"])
+        self.assertEqual(self.db.trash_calls[0][2], "кот")
+
+    async def test_topup_window_data_is_public_display_only(self):
+        r = await self.client.get("/api/web/topup")
+        body = await r.json()
+        self.assertEqual(r.status, 200)
+        self.assertFalse(body["methods"]["yookassa"] or body["methods"]["promo"])
+        self.assertTrue(body["packages"] and all(set(p) == {"key", "credits", "stars", "bonus"} for p in body["packages"]))
+        self.assertEqual({p["bonus"] for p in body["packages"]}, {0})
+
+    def test_trash_sql_is_update_only_and_owner_scoped(self):
+        src = (ROOT / "database.py").read_text(encoding="utf-8")
+        for name in ("list_trash", "set_generation_hidden"):
+            body = src.split(f"async def {name}", 1)[1].split("    async def ", 1)[0]
+            self.assertIn("user_id=:uid", body, name)
+            self.assertNotIn("DELETE", body, name)
+        self.assertIn("hidden_at IS NOT NULL", src.split("async def list_trash", 1)[1].split("    async def ", 1)[0])
+        self.assertIn("ESCAPE", src.split("def _search_clause", 1)[1].split("async def ", 1)[0])
 
 
 if __name__ == "__main__":

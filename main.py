@@ -322,6 +322,12 @@ async def start(message: types.Message, command: CommandObject | None = None):
     if command and (command.args or "").startswith("web_") and message.text and message.text.startswith("/start"):
         await confirm_web_code(message, command.args[4:])
         return
+    if command and (command.args or "").startswith("topup_") and message.text and message.text.startswith("/start"):
+        package = PACKAGES.get(command.args[6:])
+        if package is not None:
+            await register(message.from_user)
+            await message.answer_invoice(**invoice_kwargs(message.from_user.id, package))
+            return
     await welcome(message, referrer_from_args(command.args) if command else None)
 
 

@@ -281,7 +281,8 @@ MAX_IMAGE_FILE = 10 * 1024 * 1024    # one photo
 MAX_FORM_IMAGES = 2
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt")
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 3000, "request_id": 40}
+                "edit_preset": 20, "prompt": 3000, "request_id": 40, "ratio": 5}
+IMAGE_RATIOS = ("1:1", "9:16", "16:9")
 STATIC_FILES = {"/hero.webp": "hero.webp"}  # explicit allowlist: nothing else is ever served from disk
 log = logging.getLogger(__name__)
 
@@ -372,6 +373,10 @@ def validate_form(fields, images, *, browser=False):
         if fields.get("model") not in {s.key for s in (*IMAGE, *VIDEO)}:
             raise FormError("Модель недоступна.")
         out["model"] = fields["model"]
+        if "ratio" in fields:  # image aspect ratio; video has no aspect control, so it is refused rather than silently ignored
+            if not browser or fields["ratio"] not in IMAGE_RATIOS or fields["model"] not in {s.key for s in IMAGE}:
+                raise FormError("Неподдерживаемый формат изображения.")
+            out["ratio"] = fields["ratio"]
         return out
     pool = {s.key for s in (*IMAGE, *VIDEO)}
     if fields.get("model") not in TEXT_BY_KEY or fields.get("target_model") not in pool:

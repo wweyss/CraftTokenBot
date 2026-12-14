@@ -39,6 +39,8 @@ class WebConfig:
         self.yandex_id, self.yandex_secret, self.yandex_redirect = get("YANDEX_CLIENT_ID"), get("YANDEX_CLIENT_SECRET"), get("YANDEX_REDIRECT_URI")
         self.storage_path = get("GENERATION_STORAGE_PATH")
         self.bot_username = get("BOT_USERNAME").lstrip("@")
+        channel = get("TELEGRAM_CHANNEL_URL")
+        self.channel_url = channel if re.fullmatch(r"https://t\.me/[A-Za-z0-9_+/-]{3,64}", channel) else ""
         try:
             self.retention_days = max(1, int(get("GENERATION_RETENTION_DAYS", "30") or 30))
         except ValueError:

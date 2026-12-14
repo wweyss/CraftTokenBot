@@ -23,6 +23,8 @@ SAFE_ERROR = "Не удалось выполнить запрос. Кредит�
 def fingerprint(form, image_hashes=()):
     keys = ("action", "model", "prompt", "edit_tier", "edit_preset")
     body = {k: form.get(k) for k in keys}
+    if form.get("ratio"):
+        body["ratio"] = form["ratio"]
     body["images"] = list(image_hashes)
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
@@ -105,7 +107,7 @@ class WebJobs:
         keys = [{"key": self.storage.save(data, mime), "mime": mime} for data, mime in images]
         job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint(form, hashes),
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
-               "params": {"inputs": keys, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset")}}
+               "params": {"inputs": keys, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio")}}
         try:
             state, row = await self.db.create_job(uid, job, q.credits, self.label(spec, form), paid_only=paid_only)
         except Exception:
@@ -160,7 +162,7 @@ class WebJobs:
     async def _provide(self, job, spec, q, params):
         prompt = job["prompt"]
         if job["action"] == "generate" and spec.kind == "image":
-            out = await self.backend.image(q.model, prompt, "1:1")
+            out = await self.backend.image(q.model, prompt, params.get("ratio") or "1:1")
             return self._media(out.data, "image/png", out.filename, q, getattr(out, "api_usd", None), q.credits)
         if job["action"] == "generate":
             out = await self.backend.video(q.model, prompt, spec.duration, spec.resolution)

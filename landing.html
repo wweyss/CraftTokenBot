@@ -9,7 +9,7 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash) || /[?&](data|tok|sig)
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>GPT Studio — все нейросети в одной платформе</title>
-<meta name="description" content="GPT Studio: AI-чат, генерация изображений и видео, редактор фото в одном кабинете. Единый баланс кредитов, прозрачные цены.">
+<meta name="description" content="GPT Studio: AI-чат, генерация изображений и видео, редактор фото в одном кабинете. Единый баланс монеток, прозрачные цены.">
 <meta property="og:title" content="GPT Studio — все нейросети. Одна платформа.">
 <meta property="og:image" content="/hero.webp">
 <style>
@@ -194,6 +194,25 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 @media(max-width:900px){#trends .trow{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:700px){.hbg .fc{animation:none;opacity:.18}.hbg .fc:nth-child(n+5){display:none}#trends .trow.top .tc{transform:none}}
 @media(prefers-reduced-motion:reduce){.hbg .fc{animation:none}#trends .trow.top .tc,.tc .tov{transition:none}}
+/* === premium background, flagship row, marquee === */
+body::before,body::after{content:"";position:fixed;z-index:-1;pointer-events:none}
+body::before{width:62vw;height:62vw;max-width:780px;max-height:780px;left:-12vw;top:30vh;border-radius:50%;background:#ff923f;filter:blur(110px);opacity:.13;animation:gsdrift 40s ease-in-out infinite alternate}
+body::after{inset:0;background-image:radial-gradient(circle at 1px 1px,rgba(255,255,255,.07) 1px,transparent 0);background-size:28px 28px;-webkit-mask-image:radial-gradient(ellipse 75% 70% at 50% 40%,#000 25%,transparent 100%);mask-image:radial-gradient(ellipse 75% 70% at 50% 40%,#000 25%,transparent 100%)}
+@keyframes gsdrift{to{transform:translate3d(14vw,-6vh,0)}}
+.card,.mtile,.tc,.pbox{box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
+.balwrap{position:relative;display:inline-flex}.balwrap .bpop{left:0;pointer-events:none}.balwrap:hover .bpop,.balwrap:focus-within .bpop{opacity:1;visibility:visible;transform:none;pointer-events:auto}
+.linkbtn{color:var(--copper2);text-decoration:underline;font-size:13px}
+.flag{padding:0 0 28px}.flag .mtiles{grid-template-columns:repeat(5,1fr);margin-top:0}
+@media (max-width:1100px){.flag .mtiles{grid-template-columns:repeat(2,1fr)}}@media (max-width:520px){.flag .mtiles{grid-template-columns:1fr}}
+.marq{position:relative;margin-top:18px;overflow:hidden;border-radius:16px;border:1px solid var(--line);background:rgba(20,20,22,.5);padding:14px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.mtrack{display:flex;gap:44px;width:max-content;animation:gsmarq 46s linear infinite}
+.mitem{display:inline-flex;align-items:center;gap:10px;color:var(--muted);font-weight:600;white-space:nowrap}.mitem svg{width:26px;height:26px;flex:none}
+@keyframes gsmarq{to{transform:translateX(-50%)}}
+.mall{position:absolute;inset:0;display:grid;place-items:center;opacity:0;background:rgba(11,11,13,.6);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:opacity .3s ease;font-size:clamp(18px,2.4vw,26px);font-weight:800;letter-spacing:.04em}
+.mall span{padding:10px 26px;border-radius:999px;background:linear-gradient(135deg,var(--copper),var(--copper2));color:#1a0f05}
+.marq:hover .mall,.mall:focus-visible{opacity:1}.marq:hover .mtrack{animation-play-state:paused}
+@media (hover:none){.mall{opacity:1;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;inset:auto 0 0 0;height:100%;place-items:end center;padding-bottom:6px}.mall span{font-size:13px;padding:4px 14px}}
+@media (prefers-reduced-motion:reduce){.mtrack,body::before{animation:none}}
 </style>
 </head>
 <body>
@@ -201,10 +220,10 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-gcoin" viewBox="0 0 24 24"><defs><linearGradient id="gc-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset=".55" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient><linearGradient id="gc-b" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FDE68A"/><stop offset=".5" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient></defs><circle cx="12" cy="12" r="11.2" fill="url(#gc-a)" stroke="#92400E" stroke-width=".6"/><circle cx="12" cy="12" r="9.6" fill="none" stroke="url(#gc-b)" stroke-width="1.1"/><circle cx="12" cy="12" r="8.3" fill="url(#gc-a)" stroke="#FDE68A" stroke-width=".4" stroke-opacity=".7"/><polygon points="12.00,6.60 13.41,10.06 17.14,10.33 14.28,12.74 15.17,16.37 12.00,14.40 8.83,16.37 9.72,12.74 6.86,10.33 10.59,10.06" fill="#FEF3C7" stroke="#B45309" stroke-width=".5" stroke-linejoin="round"/><polygon points="12,12 12.00,6.60 13.41,10.06" fill="#92400E" opacity=".28"/><polygon points="12,12 17.14,10.33 14.28,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 15.17,16.37 12.00,14.40" fill="#92400E" opacity=".28"/><polygon points="12,12 8.83,16.37 9.72,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 6.86,10.33 10.59,10.06" fill="#92400E" opacity=".28"/><path d="M5.2 8.6A8.3 8.3 0 0 1 12 3.7c-3.2.9-5.4 2.9-6.8 4.9Z" fill="#fff" opacity=".45"/><ellipse cx="8.2" cy="6.6" rx="2.6" ry="1.2" transform="rotate(-35 8.2 6.6)" fill="#fff" opacity=".35"/></symbol></svg>
 <header id="top" class="authwait"><div class="wrap bar">
  <a class="logo" href="/" aria-label="GPT Studio — на главную"><span class="lg-mark"><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><defs><linearGradient id="lg-sp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBBF24"/><stop offset="1" stop-color="#EA580C"/></linearGradient></defs><rect x=".5" y=".5" width="27" height="27" rx="7.5" fill="#15151A" stroke="#F59E0B" stroke-opacity=".45"/><path fill="url(#lg-sp)" d="M14 5c.7 5.2 3.8 8.3 9 9-5.2.7-8.3 3.8-9 9-.7-5.2-3.8-8.3-9-9 5.2-.7 8.3-3.8 9-9z"/></svg></span><span class="lg-t"><span class="lg-g">GPT</span> <span class="lg-s">Studio</span></span></a>
- <nav id="nav" aria-label="Разделы"><a href="#features">Возможности</a><a href="#models">Нейросети</a><a href="#lab">Примеры работ</a><a href="#models">Тарифы</a><a href="#faq">FAQ</a></nav>
+ <nav id="nav" aria-label="Разделы"><a href="#features">Возможности</a><a href="#models">Нейросети</a><a href="#trends">Примеры работ</a><a href="#pricing">Цены</a></nav>
  <span class="sp"></span>
- <div class="acct" id="acct" hidden><a class="acc-bal" id="bal" href="/app#topup" aria-label="Баланс — пополнить"><span class="plus" aria-hidden="true">+</span><span id="bal-n">—</span><svg class="coin" role="img" aria-label="кредиты"><use href="#i-gcoin"/></svg>
-  <div class="bpop" role="tooltip"><div><span>Основной баланс:</span><b><span id="bp-paid">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div><span>Бонусные кредиты:</span><b><span id="bp-bonus">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div></div></a>
+ <div class="acct" id="acct" hidden><div class="balwrap"><a class="acc-bal" id="bal" href="/app#wallet" aria-label="Основной баланс — пополнить"><span class="plus" aria-hidden="true">+</span><span id="bal-n">—</span><svg class="coin" role="img" aria-label="монетки"><use href="#i-gcoin"/></svg></a>
+  <div class="bpop"><div><span>Основной баланс:</span><b><span id="bp-paid">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div><span>Бонусный баланс:</span><b><span id="bp-bonus">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div><a class="linkbtn" href="/app#bonus">Что за бонусы?</a></div></div></div>
   <span class="acc-sep" aria-hidden="true"></span><a class="pchip" id="pchip" href="/app#profile" hidden></a></div>
  <button class="lo-btn" type="button" id="logout-btn" title="Выйти из аккаунта" aria-label="Выйти из аккаунта" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg></button>
  <button class="btn hide-m" type="button" id="login-link">Войти</button>
@@ -215,7 +234,7 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 <section class="hero"><div class="hbg" id="hbg" aria-hidden="true"></div><div class="wrap">
   <div class="badge reveal">✨ Все топовые нейросети в едином окне</div>
  <h1 class="reveal"><span>Все нейросети.</span><em>Одна платформа.</em></h1>
- <p class="reveal">Тексты, изображения, видео и редактор фото в одном кабинете. Единый баланс кредитов и понятная цена каждой операции.</p>
+ <p class="reveal">Тексты, изображения, видео и редактор фото в одном кабинете. Единый баланс монеток и понятная цена каждой операции.</p>
  <form class="pbox reveal" id="pbox" aria-label="Быстрый запрос">
   <h2 class="pq">Что вы хотите создать?</h2>
   <div class="pmodes" id="pmodes" role="group" aria-label="Режим">
@@ -225,18 +244,23 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
    <div class="pfield"><span class="pph" id="pph" aria-hidden="true"><span id="pphx"></span><i class="pcur"></i></span><textarea id="pprompt" rows="1" maxlength="1000" aria-label="Запрос"></textarea></div>
    <button class="psend" type="submit" aria-label="Сгенерировать"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
  </form>
+
+</div></section>
+
+<section class="flag"><div class="wrap">
  <div class="mtiles" id="mtiles">
   <button type="button" class="mtile" data-model="astra" data-mode="text" data-icon="astra"><span class="mi"></span><span class="mt"><b><span class="nm">GPT Astra 6.3</span><span class="mbi rec" title="Выбор GPT Studio" role="img" data-crown></span></b><small>Флагман для сложных задач и рассуждений</small></span></button>
   <button type="button" class="mtile" data-model="banana3" data-mode="image" data-icon="banana"><span class="mi"></span><span class="mt"><b><span class="nm">Nano Banana 3</span><span class="mbi rec" title="Выбор GPT Studio" role="img" data-crown></span><span class="mbi new">NEW</span></b><small>Фотореализм и ретушь изображений</small></span></button>
-  <button type="button" class="mtile" data-model="primary" data-mode="text" data-icon="deepseek"><span class="mi"></span><span class="mt"><b><span class="nm">DeepSeek V4</span></b><small>Быстрый код, логика и диалоги</small></span></button>
+  <button type="button" class="mtile" data-model="primary" data-mode="text" data-icon="deepseek"><span class="mi"></span><span class="mt"><b><span class="nm">DeepSeek V4</span></b><small>Быстрый код, логика и переписка</small></span></button>
   <button type="button" class="mtile" data-model="claude" data-mode="text" data-icon="anthropic"><span class="mi"></span><span class="mt"><b><span class="nm">Claude Sonnet 4.6</span></b><small>Сильный русский язык, тексты и редактура</small></span></button>
   <button type="button" class="mtile" data-model="veo" data-mode="video" data-icon="google"><span class="mi"></span><span class="mt"><b><span class="nm">Veo 3.1 Lite</span><span class="mbi new" title="Новинка">NEW</span></b><small>Кинематографичные видео со звуком</small></span></button>
-  <button type="button" class="mtile" id="mtile-all"><span class="mi" data-icon="all"></span><span class="mt"><b><span class="nm">Выбрать нейросеть →</span></b><small>Полный список моделей с фильтрами</small></span></button>
 </div>
+ <div class="marq" id="marq" aria-label="Нейросети и лаборатории"><div class="mtrack" id="mtrack" aria-hidden="true"></div>
+  <a class="mall" href="#models" id="mall"><span>ВСЕ НЕЙРОСЕТИ →</span></a></div>
 </div></section>
 
 <section id="trends"><div class="wrap">
- <h2 class="reveal">Тренды и примеры работ</h2><p class="lead reveal">Нажмите на карточку — промпт и модель подставятся в студию. Результат зависит от модели и запроса.</p>
+ <h2 class="reveal">Тренды и примеры работ</h2><p class="lead reveal">Нажмите на карточку — запрос и нейросеть подставятся в студию. Результат зависит от нейросети и запроса.</p>
  <div class="trow top" id="trends-top"></div>
  <div class="trow main" id="trends-main"></div>
 </div></section>
@@ -244,18 +268,18 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 <section id="features"><div class="wrap">
  <h2 class="reveal">Возможности</h2><p class="lead reveal">Выберите инструмент и откройте его в кабинете.</p>
  <div class="grid big">
-  <a class="card reveal" href="/app#chat"><span class="ibadge" data-tool="chat"></span><h3>AI-чат</h3><p>Диалоги с текстовыми моделями, история и копирование ответа.</p></a>
-  <a class="card reveal" href="/app#images"><span class="ibadge" data-tool="image"></span><h3>Изображения</h3><p>Генерация по описанию в нескольких моделях.</p></a>
+  <a class="card reveal" href="/app#chat"><span class="ibadge" data-tool="chat"></span><h3>AI-чат</h3><p>Чаты с текстовыми нейросетями, история и копирование ответа.</p></a>
+  <a class="card reveal" href="/app#images"><span class="ibadge" data-tool="image"></span><h3>Изображения</h3><p>Генерация по описанию в нескольких нейросетях.</p></a>
   <a class="card reveal" href="/app#video"><span class="ibadge" data-tool="video"></span><h3>Видео</h3><p>Короткие ролики без звука по текстовому описанию.</p></a>
   <a class="card reveal" href="/app#editor"><span class="ibadge" data-tool="editor"></span><h3>Фоторедактор</h3><p>Восемь сценариев: фон, качество, стиль, одежда и другие.</p></a>
   <div class="card reveal"><span class="ibadge" data-tool="music"></span><h3>Музыка</h3><p>Генерация треков с вокалом и инструменталов (скоро)</p><span class="tag">Скоро</span></div>
-  <a class="card reveal" href="/app#chat"><span class="ibadge" data-tool="prompt"></span><h3>Помощник промптов</h3><p>Превращает идею в готовое описание для фото и видео.</p></a>
+  <a class="card reveal" href="/app#chat"><span class="ibadge" data-tool="prompt"></span><h3>Улучшение запросов</h3><p>Превращает идею в готовое описание для фото и видео.</p></a>
  </div></div></section>
 
 <section id="models"><div class="wrap">
- <h2 class="reveal">Нейросети</h2><p class="lead reveal">Актуальные модели и цены загружаются с сервера.</p>
+ <h2 class="reveal">Нейросети</h2><p class="lead reveal">Выберите нейросеть — она откроется в студии.</p>
  <div class="grid" id="model-grid"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
- <p class="lead" id="model-note" hidden>Каталог временно недоступен. Откройте кабинет, чтобы увидеть модели.</p>
+ <p class="lead" id="model-note" hidden>Каталог временно недоступен. Откройте кабинет, чтобы увидеть нейросети.</p>
 </div></section>
 
 <section id="lab"><div class="wrap">
@@ -271,23 +295,23 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 
 <section><div class="wrap"><h2 class="reveal">Как это работает</h2>
  <div class="grid steps">
-  <div class="card reveal"><h3>Выберите инструмент</h3><p>Чат, изображения, видео или редактор.</p></div>
+  <div class="card reveal"><h3>Выберите инструмент</h3><p>Текст, картинки, видео или обработка фото.</p></div>
   <div class="card reveal"><h3>Опишите идею</h3><p>Текст и, где нужно, 1–2 фото.</p></div>
   <div class="card reveal"><h3>Получите результат</h3><p>Смотрите в ленте и скачивайте. Баланс общий с Telegram после привязки.</p></div>
  </div></div></section>
 
 <section id="pricing"><div class="wrap">
- <h2 class="reveal">Тарифы</h2>
- <p class="lead reveal">Оплата кредитами <svg class="coin" role="img" aria-label="кредиты"><use href="#i-gcoin"/></svg>. Цена операции показывается до запуска и считается на сервере. Пополнение сейчас — через Telegram Stars; оплата картами в разработке.</p>
- <a class="btn main reveal" href="/app#wallet">Посмотреть пакеты <span class="arr" aria-hidden="true">→</span></a>
+ <h2 class="reveal">Цены</h2>
+ <p class="lead reveal">Оплата монетками <svg class="coin" role="img" aria-label="монетки"><use href="#i-gcoin"/></svg>. Цена операции показывается до запуска и считается на сервере. Пополнение сейчас — через Telegram Stars; оплата картами в разработке.</p>
+ <a class="btn main reveal" href="/app#wallet">Пополнить баланс <span class="arr" aria-hidden="true">→</span></a>
 </div></section>
 
 <section id="faq"><div class="wrap"><h2 class="reveal">FAQ</h2>
- <details><summary>Как рассчитывается цена?</summary><p>Цена каждой операции зависит от модели и показывается заранее. Итог проверяется сервером, не браузером.</p></details>
+ <details><summary>Как рассчитывается цена?</summary><p>Цена каждой операции зависит от нейросети и показывается заранее. Итог проверяется сервером, не браузером.</p></details>
  <details><summary>Как пополнить баланс?</summary><p>Через Telegram Stars после привязки Telegram. Другие способы оплаты пока не подключены.</p></details>
  <details><summary>Как привязать Telegram?</summary><p>В кабинете откройте «Личный кабинет» → «Привязать Telegram». Баланс станет общим.</p></details>
  <details><summary>Где хранятся результаты?</summary><p>Приватно, доступны только вам, скачиваются из ленты. Срок хранения ограничен.</p></details>
- <details><summary>Бывают ли возвраты?</summary><p>Если генерация не удалась, зарезервированные кредиты возвращаются автоматически после подтверждения в базе.</p></details>
+ <details><summary>Бывают ли возвраты?</summary><p>Если генерация не удалась, зарезервированные монетки возвращаются автоматически после подтверждения в базе.</p></details>
 </div></section>
 </main>
 <footer><div class="wrap"><div class="cols">
@@ -383,7 +407,7 @@ function sortMode(){try{const s=localStorage.getItem('gs.sort');return SORTS.som
 function sortItems(list,mode){const idx=new Map(list.map((x,i)=>[x,i]));const c=[...list];
  if(mode==='cheap')c.sort((a,b)=>(a.price>0?a.price:Infinity)-(b.price>0?b.price:Infinity)||idx.get(a)-idx.get(b));
  else{const f=mode==='new'?'is_new':'recommended';c.sort((a,b)=>(b[f]?1:0)-(a[f]?1:0)||idx.get(a)-idx.get(b))}return c}
-function sortBar(){const box=mk('div',{className:'sortbar',role:'group','aria-label':'Сортировка моделей'});
+function sortBar(){const box=mk('div',{className:'sortbar',role:'group','aria-label':'Сортировка нейросетей'});
  SORTS.forEach(([m,t])=>{const b=mk('button',{type:'button','aria-pressed':String(m===sortMode())});sortBtnFill(b,m,t);
   b.onclick=()=>{try{localStorage.setItem('gs.sort',m)}catch(e){}document.querySelectorAll('.sortbar').forEach(bx=>[...bx.children].forEach((x,j)=>x.setAttribute('aria-pressed',String(SORTS[j][0]===m))));window.dispatchEvent(new Event('gs-sort'))};box.append(b)});return box}
 function badgeTag(i){return (i.is_new?' · NEW':'')+(i.recommended?' · 👑':'')}
@@ -444,6 +468,7 @@ const HERO_AND_TRENDS_SHOWCASE=[
  {id:'copy',row:'top',title:'Текст для сайта',model:'claude',mode:'text',label:'Claude Sonnet 4.6',g:'linear-gradient(120deg,#0f172a,#1d4ed8 60%,#67e8f9)',prompt:'Напиши продающий текст для главной страницы сервиса доставки здоровой еды: заголовок, 3 преимущества, призыв к действию',media:null,float:true},
  {id:'anim',row:'top',title:'Оживить сцену',model:'veo',mode:'video',label:'Veo 3.1 Lite',g:'linear-gradient(120deg,#052e16,#16a34a 55%,#bef264)',prompt:'Лес на рассвете: туман между деревьями, лучи света, лёгкий ветер в листве, плавное движение камеры',media:null,float:true}
 ];
+for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[HERO_AND_TRENDS_SHOWCASE[i],HERO_AND_TRENDS_SHOWCASE[j]]=[HERO_AND_TRENDS_SHOWCASE[j],HERO_AND_TRENDS_SHOWCASE[i]]}
 (()=>{const SEC={text:'chat',image:'images',video:'video'},rm=matchMedia('(prefers-reduced-motion: reduce)');
  function poster(t){const d=document.createElement('div');d.className='tp';d.style.setProperty('--g',t.g);
   if(t.media&&t.media.webp){const im=document.createElement('img');im.loading='lazy';im.alt='';im.src=t.media.webp;d.append(im)}
@@ -452,10 +477,10 @@ const HERO_AND_TRENDS_SHOWCASE=[
  function go(t){try{sessionStorage.setItem('gs.hero',JSON.stringify({mode:t.mode,model:t.model,prompt:t.prompt}))}catch(x){}
   const to='/app?from=hero#'+SEC[t.mode];if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(to);return}location.href=to}
  HERO_AND_TRENDS_SHOWCASE.forEach((t,i)=>{
-  const b=document.createElement('button');b.type='button';b.className='tc reveal';b.setAttribute('aria-label','Повторить промпт: '+t.title);
+  const b=document.createElement('button');b.type='button';b.className='tc reveal';b.setAttribute('aria-label','Повторить запрос: '+t.title);
   if(t.row==='top')b.style.setProperty('--ry',((i%4)-1.5)*5+'deg');
   const bd=document.createElement('span');bd.className='tmb';bd.textContent=t.label;
-  const ov=document.createElement('div');ov.className='tov';ov.textContent=t.prompt;const cta=document.createElement('b');cta.textContent='Повторить промпт →';ov.append(cta);
+  const ov=document.createElement('div');ov.className='tov';ov.textContent=t.prompt;const cta=document.createElement('b');cta.textContent='Повторить запрос →';ov.append(cta);
   b.append(poster(t),bd,ov);b.onclick=()=>go(t);document.getElementById(t.row==='top'?'trends-top':'trends-main').append(b)});
  // levitating backdrop: GPU transforms only, paused when tab hidden, static on reduced motion
  const bg=document.getElementById('hbg');if(!bg)return;
@@ -471,11 +496,13 @@ const HERO_AND_TRENDS_SHOWCASE=[
 (()=>{const MODE={text:'text',image:'image',video:'video'},SEC={text:'chat',image:'images',video:'video'};
  document.querySelectorAll('#mtiles [data-crown]').forEach(e=>e.innerHTML=CROWN);
  document.querySelectorAll('#mtiles .mtile[data-icon]').forEach(b=>{b.querySelector('.mi').innerHTML=PROVIDER_ICONS[b.dataset.icon]||PROVIDER_ICONS.default});
- document.querySelector('#mtile-all .mi').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';
  document.querySelectorAll('#mtiles .mtile[data-model]').forEach(b=>b.onclick=()=>{const mode=MODE[b.dataset.mode];
   try{sessionStorage.setItem('gs.hero',JSON.stringify({mode,model:b.dataset.model,prompt:''}))}catch(x){}
-  const go='/app?from=hero#'+SEC[mode];if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(go);return}location.href=go});
- document.getElementById('mtile-all').onclick=()=>{const t=document.getElementById('models');t.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})}})();
+  const go='/app?from=hero#'+SEC[mode];if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(go);return}location.href=go});})();
+// marquee of networks and labs (duplicated track = seamless loop)
+(()=>{const T=document.getElementById('mtrack');if(!T)return;const L=[['openai','OpenAI'],['anthropic','Anthropic'],['google','Google'],['banana','Nano Banana'],['deepseek','DeepSeek'],['bytedance','ByteDance'],['grok','xAI Grok'],['minimax','MiniMax'],['wan','Wan'],['astra','GPT Astra']];
+ for(let n=0;n<2;n++)L.forEach(([k,t])=>{const i=document.createElement('span');i.className='mitem';i.innerHTML=(PROVIDER_ICONS[k]||PROVIDER_ICONS.default);const x=document.createElement('span');x.textContent=t;i.append(x);T.append(i)});
+ document.getElementById('mall').onclick=e=>{e.preventDefault();document.getElementById('models').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})}})();
 // ---- login modal (same endpoints as /app)
 (()=>{const $=id=>document.getElementById(id);let csrf='',methods={},tgTimer=0,opener=null,codeSent=false,goTo='/app';
  window.gsAuth={user:null,open(t){goTo=t||'/app';return openAuth()}};
@@ -484,7 +511,7 @@ const HERO_AND_TRENDS_SHOWCASE=[
  function setLabel(t){const l=$('tg-label');if(l.textContent===t)return;l.classList.add('sw');setTimeout(()=>{l.textContent=t;l.classList.remove('sw')},200)}
  function stopTg(){clearInterval(tgTimer);tgTimer=0}
  function setSoon(b,on){b.setAttribute('aria-disabled',on?'true':'false');const t=b.querySelector('.soon');if(t)t.hidden=!on}
- function showUser(u){$('top').classList.remove('authwait');window.gsAuth.user=u;$('acct').hidden=!u;if(u){$('bal-n').textContent=String(u.balance);$('bp-paid').textContent=String(u.paid??0);$('bp-bonus').textContent=String(u.bonus??0)}
+ function showUser(u){$('top').classList.remove('authwait');window.gsAuth.user=u;$('acct').hidden=!u;if(u){$('bal-n').textContent=String(u.paid??0);$('bp-paid').textContent=String(u.paid??0);$('bp-bonus').textContent=String(u.bonus??0)}
   $('login-link').hidden=!!u;$('logout-btn').hidden=!u;fillChip($('pchip'),u);$('cta-main').hidden=!!u}
  async function logout(){await api('/api/auth/logout',{method:'POST',body:'{}'});await refresh()}
  $('logout-btn').onclick=logout;
