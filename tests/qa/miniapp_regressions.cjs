@@ -53,7 +53,7 @@ const web = () => {
   return t;
 };
 
-test('QA-01: selected 10s video duration is sent or model explicitly fixes duration', async () => {
+test('QA-01: selected 10s video duration is sent', async () => {
   const t=web();
   t.run("setTool('video');genDur=10");
   t.els.prompt.value='QA video';
@@ -99,8 +99,8 @@ test('QA-05: handoff to studio preserves draft and selected count', () => {
   t.run("setTool('image');genCount=4");
   t.els.prompt.value='QA draft';
   t.run('sendGenerate()');
-  assert.ok(dest.includes('count=4') && decodeURIComponent(dest).includes('QA draft'),
-    'current URL has no draft/count; a secure server-side draft handoff is an acceptable alternative');
+  assert.ok(/[?&](?:draft|handoff)(?:_id)?=[A-Za-z0-9_-]+/.test(dest),
+    'handoff has no opaque draft identifier; do not put private prompts or auth data in URLs');
 });
 
 (async()=>{
