@@ -362,8 +362,10 @@ def validate_form(fields, images, *, browser=False):
             raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
         out.update(edit_tier=fields["edit_tier"], edit_preset=preset, images=list(zip(images, mimes)))
         return out
-    if images:
-        raise FormError("Фото принимает только фоторедактор.")
+    video_frame = (browser and action == "generate" and len(images) == 1
+                   and fields.get("model") in {s.key for s in VIDEO})
+    if images and not video_frame:
+        raise FormError("Фото принимает только фоторедактор и стартовый кадр видео.")
     if action == "text_request":
         if not 1 <= len(prompt) <= MAX_TEXT_PROMPT or fields.get("model") not in TEXT_BY_KEY:
             raise FormError(f"Введите вопрос (до {MAX_TEXT_PROMPT} символов) и выберите модель.")
@@ -375,6 +377,11 @@ def validate_form(fields, images, *, browser=False):
         if fields.get("model") not in {s.key for s in (*IMAGE, *VIDEO)}:
             raise FormError("Модель недоступна.")
         out["model"] = fields["model"]
+        if video_frame:
+            mime = sniff_image_mime(images[0])
+            if not mime:
+                raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
+            out["images"] = [(images[0], mime)]
         if "ratio" in fields:  # image aspect ratio; video has no aspect control, so it is refused rather than silently ignored
             if not browser or fields["ratio"] not in IMAGE_RATIOS or fields["model"] not in {s.key for s in IMAGE}:
                 raise FormError("Неподдерживаемый формат изображения.")

@@ -210,13 +210,22 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 .marq:hover .mall,.mall:focus-visible{opacity:1}.marq:hover .mtrack{animation-play-state:paused}
 @media (hover:none){.mall{opacity:1;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;inset:auto 0 0 0;height:100%;place-items:end center;padding-bottom:6px}.mall span{font-size:13px;padding:4px 14px}}
 @media (prefers-reduced-motion:reduce){.mtrack,body::before{animation:none}}
-.bgw{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}.bgw svg{position:absolute;left:0;top:0;width:200%;height:100%;animation:bgwm 70s linear infinite}
-.bgw path{fill:none;stroke:url(#bgwg);stroke-width:1.5;vector-effect:non-scaling-stroke}.bgw .w1{opacity:.3}.bgw .w2{opacity:.22}.bgw .w3{opacity:.26}
-@keyframes bgwm{to{transform:translateX(-50%)}}@media (prefers-reduced-motion:reduce){.bgw svg{animation:none}}
-body{overflow-x:clip}</style>
+body{overflow-x:clip}/* aurora borealis */
+.aur{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.aur i{position:absolute;display:block;border-radius:50%;mix-blend-mode:screen;filter:blur(55px);will-change:transform}
+.aur .a1{left:-20%;top:8%;width:95vw;height:26vh;opacity:.22;background:linear-gradient(100deg,transparent 0,rgba(255,179,71,.9) 35%,rgba(255,214,120,.75) 60%,transparent 100%);animation:aur1 19s ease-in-out infinite alternate}
+.aur .a2{right:-25%;top:30%;width:105vw;height:30vh;opacity:.18;background:radial-gradient(ellipse at 50% 50%,rgba(205,127,50,.95),rgba(251,191,36,.45) 50%,transparent 72%);animation:aur2 27s ease-in-out infinite alternate}
+.aur .a3{left:-5%;top:52%;width:90vw;height:24vh;opacity:.2;background:linear-gradient(80deg,transparent 0,rgba(184,115,51,.9) 30%,rgba(255,196,107,.7) 65%,transparent 100%);animation:aur3 33s ease-in-out infinite alternate}
+.aur .a4{left:15%;top:-8%;width:80vw;height:22vh;opacity:.16;background:radial-gradient(ellipse at 40% 50%,rgba(255,214,120,.8),rgba(234,138,36,.4) 55%,transparent 75%);animation:aur4 23s ease-in-out infinite alternate}
+@keyframes aur1{0%{transform:translate3d(-6vw,0,0) rotate(-14deg) scale(1)}50%{transform:translate3d(14vw,14vh,0) rotate(8deg) scale(1.2,.8)}100%{transform:translate3d(30vw,4vh,0) rotate(-6deg) scale(.9,1.3)}}
+@keyframes aur2{0%{transform:translate3d(4vw,-6vh,0) rotate(12deg) scale(1.1,.9)}50%{transform:translate3d(-18vw,10vh,0) rotate(-10deg) scale(.85,1.25)}100%{transform:translate3d(-28vw,-8vh,0) rotate(16deg) scale(1.15)}}
+@keyframes aur3{0%{transform:translate3d(10vw,6vh,0) rotate(9deg) scale(.9,1.2)}50%{transform:translate3d(-8vw,-14vh,0) rotate(-16deg) scale(1.2,.85)}100%{transform:translate3d(18vw,-4vh,0) rotate(4deg) scale(1)}}
+@keyframes aur4{0%{transform:translate3d(-10vw,2vh,0) rotate(-8deg) scale(1)}50%{transform:translate3d(8vw,22vh,0) rotate(14deg) scale(1.25,.8)}100%{transform:translate3d(20vw,34vh,0) rotate(-18deg) scale(.9,1.2)}}
+@media (prefers-reduced-motion:reduce){.aur i{animation:none}}
+</style>
 </head>
 <body>
-<div class="bgw" aria-hidden="true"><svg viewBox="0 0 1600 800" preserveAspectRatio="none"><defs><linearGradient id="bgwg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffb347" stop-opacity="0"/><stop offset=".5" stop-color="#ffc46b"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></linearGradient></defs><path class="w1" d="M0,250 C100,160 300,160 400,250 S700,340 800,250 C900,160 1100,160 1200,250 S1500,340 1600,250"/><path class="w2" d="M0,430 C100,360 300,360 400,430 S700,500 800,430 C900,360 1100,360 1200,430 S1500,500 1600,430"/><path class="w3" d="M0,620 C100,520 300,520 400,620 S700,720 800,620 C900,520 1100,520 1200,620 S1500,720 1600,620"/></svg></div>
+<div class="aur" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="a4"></i></div>
 <div class="spot" id="spot" aria-hidden="true"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-gcoin" viewBox="0 0 24 24"><defs><linearGradient id="gc-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset=".55" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient><linearGradient id="gc-b" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FDE68A"/><stop offset=".5" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient></defs><circle cx="12" cy="12" r="11.2" fill="url(#gc-a)" stroke="#92400E" stroke-width=".6"/><circle cx="12" cy="12" r="9.6" fill="none" stroke="url(#gc-b)" stroke-width="1.1"/><circle cx="12" cy="12" r="8.3" fill="url(#gc-a)" stroke="#FDE68A" stroke-width=".4" stroke-opacity=".7"/><polygon points="12.00,6.60 13.41,10.06 17.14,10.33 14.28,12.74 15.17,16.37 12.00,14.40 8.83,16.37 9.72,12.74 6.86,10.33 10.59,10.06" fill="#FEF3C7" stroke="#B45309" stroke-width=".5" stroke-linejoin="round"/><polygon points="12,12 12.00,6.60 13.41,10.06" fill="#92400E" opacity=".28"/><polygon points="12,12 17.14,10.33 14.28,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 15.17,16.37 12.00,14.40" fill="#92400E" opacity=".28"/><polygon points="12,12 8.83,16.37 9.72,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 6.86,10.33 10.59,10.06" fill="#92400E" opacity=".28"/><path d="M5.2 8.6A8.3 8.3 0 0 1 12 3.7c-3.2.9-5.4 2.9-6.8 4.9Z" fill="#fff" opacity=".45"/><ellipse cx="8.2" cy="6.6" rx="2.6" ry="1.2" transform="rotate(-35 8.2 6.6)" fill="#fff" opacity=".35"/></symbol></svg>
 <header id="top" class="authwait"><div class="wrap bar">

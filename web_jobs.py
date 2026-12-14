@@ -192,7 +192,14 @@ class WebJobs:
             out = await self.backend.image(q.model, prompt, params.get("ratio") or "1:1")
             return self._media(out.data, "image/png", out.filename, q, getattr(out, "api_usd", None), q.credits)
         if job["action"] == "generate":
-            out = await self.backend.video(q.model, prompt, spec.duration, spec.resolution)
+            frames = []
+            for item in params.get("inputs", [])[:1]:
+                data = self.storage.read(item["key"])
+                if data is None:
+                    raise AIError("Стартовый кадр недоступен.")
+                frames.append((data, item["mime"]))
+            extra = {"first_frame": frames[0]} if frames else {}
+            out = await self.backend.video(q.model, prompt, spec.duration, spec.resolution, **extra)
             return self._media(out.data, "video/mp4", out.filename, q, getattr(out, "api_usd", None), q.credits)
         if job["action"] == "photo_edit":
             label, system, _ = mc.EDIT_ACTIONS[params["edit_preset"]]

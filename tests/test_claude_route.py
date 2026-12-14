@@ -86,6 +86,13 @@ class OpenRouterTests(unittest.TestCase):
         with self.assertRaises(AIError):
             video_request_body("alibaba/wan-2.1", "")
 
+    def test_video_body_first_frame(self):
+        body = video_request_body("alibaba/wan-2.1", "sea", 5, "", (PNG, "image/png"))
+        frame = body["frame_images"][0]
+        self.assertEqual(frame["frame_type"], "first_frame")
+        self.assertEqual(frame["image_url"]["url"], data_url(PNG))
+        self.assertNotIn("frame_images", video_request_body("alibaba/wan-2.1", "sea", 5))
+
     def test_parse_image(self):
         payload = {"choices": [{"message": {"images": [{"image_url": {"url": data_url(PNG)}}]}}]}
         self.assertEqual(parse_image(payload).data, PNG)
