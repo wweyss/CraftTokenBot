@@ -1767,20 +1767,27 @@ class WebBackend:
     async def edit(self, model, system, photos):
         return await edit_image(ai_config, model, system, photos)
 
-    async def text(self, uid, spec, q, prompt):
+    async def text(self, uid, spec, q, prompt, continue_last=False):
         """-> (answer, api_usd, estimated, final credits). Uses the account's shared dialog; over-long history -> ask for a new dialog."""
         mode = await db.mode(uid)
         rows = await db.ai_history(uid, model_slot=spec.key)  # context is isolated per model
         if rows and cc.is_idle(rows[-1]["created_at"], datetime.now(timezone.utc), spec.category):
             await db.new_dialog(uid)
             rows = []
-        plan = cc.plan(rows, spec.category, extension_priceable=q.live_rates, window=q.window, prompt=prompt)
+        pair = [{"role": r["role"], "content": r["content"]} for r in rows[-2:]]
+        if continue_last and [m["role"] for m in pair] == ["user", "assistant"]:
+            # «Продолжить генерацию»: the cut answer must stay in the context however long it is (only the model window limits it)
+            context, _ = cc.fit_window(pair, prompt, q.window)
+            plan = cc.Plan(context, None, False)
+        else:
+            plan = cc.plan(rows, spec.category, extension_priceable=q.live_rates, window=q.window, prompt=prompt)
         if plan.over_base:
             await db.new_dialog(uid)  # browser has no confirmation step for extended context: start fresh instead of paying more
             plan = cc.plan([], spec.category, extension_priceable=q.live_rates, window=q.window, prompt=prompt)
-        result = await generate_with_usage(ai_config, q.model, mode, plan.base, prompt, model_name=spec.title, max_tokens=TEXT_MAX_TOKENS)
+        result = await generate_with_usage(ai_config, q.model, mode, plan.base, prompt, model_name=spec.title, max_tokens=TEXT_MAX_TOKENS, reasoning=True)
         api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
-        return result.text, api_usd, estimated, text_price(api_usd, await get_usd_rub(), spec.category)
+        meta = {"reasoning": result.reasoning, "truncated": result.finish_reason == "length"}
+        return result.text, api_usd, estimated, text_price(api_usd, await get_usd_rub(), spec.category), meta
 
 
 def start_balance_monitor(bot):
@@ -1872,7 +1879,7 @@ async def main():
                 jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend(), guard=guard)
                 await jobs.start()
             try:
-                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices, guard=guard)), os.getenv("WEB_HOST", "0.0.0.0"),
+                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices, guard=guard, support_notify=alert_admins)), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")

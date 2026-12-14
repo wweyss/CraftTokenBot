@@ -331,10 +331,10 @@ class ConfigAndTokenTests(unittest.TestCase):
 
     def test_max_tokens_has_a_hard_ceiling(self):
         import ai_provider
-        self.assertEqual(ai_provider.MAX_TOKENS_CEILING, 4000)
+        self.assertEqual(ai_provider.MAX_TOKENS_CEILING, 10000)
         from types import SimpleNamespace
         cfg = SimpleNamespace(providers=())
-        self.assertEqual(ai_provider.request_body(cfg, "a/b", "fast", [], "hi", max_tokens=10 ** 6)["max_tokens"], 4000)
+        self.assertEqual(ai_provider.request_body(cfg, "a/b", "fast", [], "hi", max_tokens=10 ** 6)["max_tokens"], 10000)
         self.assertEqual(ai_provider.request_body(cfg, "a/b", "fast", [], "hi", max_tokens=500)["max_tokens"], 500)
         self.assertLessEqual(aa.TEXT_MAX_TOKENS, ai_provider.MAX_TOKENS_CEILING)
 

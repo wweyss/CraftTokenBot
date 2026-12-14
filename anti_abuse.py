@@ -16,8 +16,8 @@ MAX_MEDIA_PROMPT = 1500         # characters, image / video / photo editor / pro
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
 MAX_PHOTO_SIDE = 2048           # longer side is downscaled before the provider call
 MAX_PHOTO_PIXELS = 80_000_000   # refuse decompression bombs before decoding
-TEXT_MAX_TOKENS = 2000          # explicit completion ceiling for browser text generations
-MAX_TOKENS_CEILING = 4000       # nothing may ask OpenRouter for more than this
+TEXT_MAX_TOKENS = 10000         # explicit completion ceiling for browser text generations
+MAX_TOKENS_CEILING = 10000      # nothing may ask OpenRouter for more than this
 
 ERR_BUSY = "Дождитесь завершения текущих генераций."
 ERR_USER_LIMIT = "Достигнут часовой лимит трат ({limit} монеток в час). Попробуйте позже."

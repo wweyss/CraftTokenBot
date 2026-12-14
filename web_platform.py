@@ -137,6 +137,8 @@ def public_job(row):
             "status": row["status"], "credits": row["charged_credits"], "refunded": bool(row["refunded"]),
             "created_at": row["created_at"].isoformat(), "files": files if ready else [],
             "text": result.get("text") if ready else None,
+            "reasoning": result.get("reasoning") if ready and isinstance(result.get("reasoning"), str) else None,
+            "truncated": bool(ready and result.get("truncated")),
             "error": "Не удалось выполнить запрос." if row["status"] == "failed" else None}
 
 
@@ -169,7 +171,9 @@ def public_operation(o) -> dict:
 
 
 class WebPlatform:
-    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None, guard=None):
+    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None, guard=None, support_notify=None):
+        self.support_notify = support_notify  # async (text) -> None, delivers a user note to the admins (main.py)
+        self._support_log = {}
         self.guard = guard  # anti_abuse.AbuseGuard (hourly spend cap, circuit breaker, per-IP limit); optional
         self.db, self.config, self.jobs = db, config, jobs
         self.enhance_prices = enhance_prices  # () -> {mode: credits}, the daily OpenRouter-derived price (main.py)
@@ -591,6 +595,41 @@ class WebPlatform:
         raw = request.match_info["did"]
         return int(raw) if raw.isdigit() and len(raw) <= 18 else None
 
+    SUPPORT_LIMIT = (3, 3600)  # notes per identity per window (seconds)
+
+    async def support(self, request):
+        """«Не нашли нейросеть?»: a short wish for a model is forwarded to the admins. Anonymous allowed (landing page):
+        same-origin only, text-only, length-limited, rate-limited per account / IP."""
+        if not self.writes_ok(request):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        if not request.content_type.startswith("application/json") or (request.content_length or 0) > 2048:
+            return reply(400, {"ok": False, "error": "Некорректный запрос."})
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        text = body.get("text") if isinstance(body, dict) else None
+        if not isinstance(text, str) or not 2 <= len(text.strip()) <= 200 or body.get("kind") != "model_request":
+            return reply(400, {"ok": False, "error": "Напишите название нейросети (до 200 символов)."})
+        if self.support_notify is None:
+            return reply(503, {"ok": False, "error": "Сервис временно недоступен."})
+        uid, _ = await self.session(request)
+        who = f"u{uid}" if uid is not None else "ip:" + wa.ip_hash(client_ip(request), self.config.session_secret)
+        now, (limit, window) = asyncio.get_running_loop().time(), self.SUPPORT_LIMIT
+        recent = [t for t in self._support_log.get(who, []) if now - t < window]
+        if len(recent) >= limit:
+            return reply(429, {"ok": False, "error": "Вы уже отправили несколько заявок. Попробуйте позже."})
+        if len(self._support_log) > 5000:
+            self._support_log = {k: v for k, v in self._support_log.items() if v and now - v[-1] < window}
+        self._support_log[who] = [*recent, now]
+        clean = " ".join(text.split())
+        try:
+            await self.support_notify("💬 Заявка на нейросеть" + (f" (аккаунт {uid})" if uid is not None else " (гость)") + ": " + clean)
+        except Exception:
+            log.warning("support note was not delivered")
+            return reply(503, {"ok": False, "error": "Не удалось отправить. Попробуйте позже."})
+        return reply(200, {"ok": True})
+
     async def dialogs(self, request):
         uid, _ = await self.session(request)
         if uid is None:
@@ -870,6 +909,7 @@ class WebPlatform:
         add("POST", "/api/prompts/saved", self.saved_prompt_create)
         add("POST", "/api/prompts/saved/{pid}/delete", self.saved_prompt_delete)
         add("POST", "/api/prompts/enhance", self.prompt_enhance)
+        add("POST", "/api/web/support", self.support)
         add("GET", "/api/web/dialogs", self.dialogs)
         add("POST", "/api/web/dialogs", self.dialog_new)
         add("GET", "/api/web/dialogs/{did}/messages", self.dialog_messages)

@@ -280,10 +280,11 @@ def init_data_user(init_data):
 # ------------------------------------------------------------------ web service (Nginx -> 127.0.0.1:8080)
 MAX_UPLOAD = 25 * 1024 * 1024        # whole multipart body
 MAX_IMAGE_FILE = 10 * 1024 * 1024    # one photo
-MAX_FORM_IMAGES = 2
+MAX_EDIT_FORM_IMAGES = 2
+MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1..2)
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 16000, "request_id": 40, "ratio": 5, "lyrics": 4000, "count": 2, "duration": 3}
+                "edit_preset": 20, "prompt": 16000, "request_id": 40, "ratio": 5, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1}
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
 STATIC_FILES = {"/hero.webp": "hero.webp"}  # explicit allowlist: nothing else is ever served from disk
 PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
@@ -361,12 +362,14 @@ def validate_form(fields, images, *, browser=False):
     if not REQUEST_ID.fullmatch(rid):
         raise FormError("Некорректный идентификатор запроса.")
     prompt = fields.get("prompt", "").strip()
+    if "continue" in fields and action != "text_request":
+        raise FormError("Неподдерживаемый параметр.")
     out = {"action": action, "request_id": rid, "prompt": prompt}
     if action == "photo_edit":
         preset = fields.get("edit_preset", "")
         if fields.get("edit_tier") not in EDIT_TIERS or preset not in EDIT_ACTIONS:
             raise FormError("Выбери уровень и сценарий редактора.")
-        if not 1 <= len(images) <= MAX_FORM_IMAGES:
+        if not 1 <= len(images) <= MAX_EDIT_FORM_IMAGES:
             raise FormError("Прикрепи 1 или 2 фото.")
         if len(prompt) > MAX_MEDIA_PROMPT or (EDIT_ACTIONS[preset][2] and not prompt):
             raise FormError(f"Опиши, что изменить (до {MAX_MEDIA_PROMPT} символов).")
@@ -386,8 +389,12 @@ def validate_form(fields, images, *, browser=False):
     if images and not video_frame and not image_refs:
         raise FormError("Фото принимает только фоторедактор, стартовый кадр видео и модели с загрузкой референса.")
     if action == "text_request":
-        if set(fields) - {"initData", "token", "action", "model", "request_id", "prompt"}:
+        if set(fields) - {"initData", "token", "action", "model", "request_id", "prompt", "continue"}:
             raise FormError("Неподдерживаемый параметр.")
+        if "continue" in fields:  # browser only: «Продолжить генерацию» keeps the previous answer in the context
+            if not browser or fields["continue"] != "1":
+                raise FormError("Неподдерживаемый параметр.")
+            out["continue"] = True
         if not 1 <= len(prompt) <= MAX_TEXT_PROMPT or fields.get("model") not in TEXT_BY_KEY:
             raise FormError(f"Введите вопрос (до {MAX_TEXT_PROMPT} символов) и выберите модель.")
         out["model"] = fields["model"]
@@ -509,7 +516,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         if not items:
             return web.json_response({"ok": False, "error": "Каталог временно недоступен."}, status=503, headers={"Cache-Control": "no-store"})
         presets = [{"key": k, "label": v[0], "needs_text": bool(v[2])} for k, v in EDIT_ACTIONS.items()]
-        body = {"ok": True, "items": items, "c": compact_catalog(items), "edit_presets": presets, "max_edit_images": MAX_EDIT_IMAGES}
+        body = {"ok": True, "items": items, "c": compact_catalog(items), "edit_presets": presets, "max_edit_images": MAX_EDIT_IMAGES, "max_ref_images": MAX_FORM_IMAGES}
         return web.json_response(body, headers={"Cache-Control": "public, max-age=30", "X-Content-Type-Options": "nosniff"})
 
     async def miniapp_profile(request):

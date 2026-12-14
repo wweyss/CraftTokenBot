@@ -171,10 +171,6 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 #ny-snow-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999}
 /* === NEW YEAR THEME END === */
 /* hero levitating backdrop + trends showcase */
-.hbg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;-webkit-mask-image:radial-gradient(ellipse 46% 62% at 50% 50%,transparent 55%,#000 100%);mask-image:radial-gradient(ellipse 46% 62% at 50% 50%,transparent 55%,#000 100%)}
-.hbg .fc{position:absolute;width:150px;height:200px;border-radius:18px;opacity:.24;filter:saturate(.5);overflow:hidden;will-change:transform;animation:flo var(--d,16s) cubic-bezier(.45,.05,.55,.95) var(--dl,0s) infinite alternate}
-.hbg.paused .fc{animation-play-state:paused}
-@keyframes flo{0%{transform:translate3d(0,0,0) rotate(var(--r,0deg)) scale(1)}50%{transform:translate3d(calc(var(--dx,10px)*.4),calc(var(--dy,-22px)*1.1),0) rotate(calc(var(--r,0deg) + 2.5deg)) scale(1.03)}100%{transform:translate3d(var(--dx,10px),var(--dy,-22px),0) rotate(calc(var(--r,0deg) - 1.5deg)) scale(1)}}
 .tp{position:relative;width:100%;height:100%;display:flex;flex-direction:column;justify-content:flex-end;padding:14px;color:#fff;text-align:left;background:var(--g);overflow:hidden}
 .tp video,.tp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tp .tt{position:relative;font-weight:800;line-height:1.05;letter-spacing:-.01em;font-size:var(--fs,22px);text-shadow:0 2px 14px rgba(0,0,0,.35)}
@@ -187,8 +183,7 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 .tc:hover .tov,.tc:focus-visible .tov{transform:none}
 .tc .tov b{display:block;color:#FBBF24;margin-top:6px}
 .tmb{position:absolute;top:12px;left:12px;z-index:1;padding:3px 10px;border-radius:999px;font-size:11px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.2);color:#fff;backdrop-filter:blur(4px)}
-@media(max-width:700px){.hbg .fc{animation:none;opacity:.18}.hbg .fc:nth-child(n+5){display:none}#trends{--u:150px}}
-@media(prefers-reduced-motion:reduce){.hbg .fc{animation:none}.tc .tov{transition:none}.tfl{animation:none!important}.tflow{overflow-x:auto}.tfl+.tfl{display:none}}
+@media(prefers-reduced-motion:reduce){.tc .tov{transition:none}.tfl{animation:none!important}.tflow{overflow-x:auto}.tfl+.tfl{display:none}}
 /* trends: bento flow */
 #trends{--u:190px}
 .tflow{display:flex;width:100%;overflow:hidden;margin:26px 0 18px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
@@ -196,7 +191,6 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 .tflow:hover .tfl,.tflow:focus-within .tfl{animation-play-state:paused}
 @keyframes tflow{to{transform:translate3d(-100%,0,0)}}
 .tflow .tc{width:100%;height:100%;grid-column:span 1;grid-row:span 1}.tflow .tc.w2{grid-column:span 2}.tflow .tc.h2{grid-row:span 2}
-.tflow .tc:hover{transform:translateY(-3px)}
 .tgo{position:absolute;right:10px;bottom:10px;z-index:15;pointer-events:auto;border:1px solid rgba(245,158,11,.5);background:rgba(20,22,28,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#FBBF24;border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s}
 .tc:hover .tgo,.tc:focus-within .tgo{opacity:1;transform:none}@media(hover:none){.tgo{opacity:1;transform:none}}
 .tc .tov{display:none}
@@ -208,7 +202,7 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 .ba:focus-within .bar{box-shadow:0 0 0 2px var(--copper2)}
 /* === premium background, flagship row, marquee === */
 @keyframes gsdrift{to{transform:translate3d(14vw,-6vh,0)}}
-.card,.mtile,.tc,.pbox{box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
+.card,.mtile,.tc{box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
 .balwrap{position:relative;display:inline-flex}.balwrap .bpop{left:0;pointer-events:none}.balwrap:hover .bpop,.balwrap:focus-within .bpop{opacity:1;visibility:visible;transform:none;pointer-events:auto}
 .linkbtn{color:var(--copper2);text-decoration:underline;font-size:13px}
 .flag{padding:0 0 28px}.flag .mtiles{grid-template-columns:repeat(5,1fr);margin-top:0}
@@ -292,6 +286,58 @@ nav .ddm a{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radi
 .acc-bal:hover,.acc-bal:focus-visible{background:rgba(245,158,11,.14)}
 .bpop .bp-top{display:flex;justify-content:center;align-items:center;width:100%;box-sizing:border-box;margin-top:8px;padding:10px 14px;border-radius:12px;border:1px solid rgba(245,158,11,.5);background:linear-gradient(135deg,rgba(251,191,36,.22),rgba(234,88,12,.18));-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#FDE68A;font-weight:700;font-size:14px;text-decoration:none;transition:all .22s cubic-bezier(.22,1,.36,1)}
 .bpop .bp-top:hover,.bpop .bp-top:focus-visible{background:linear-gradient(135deg,rgba(251,191,36,.36),rgba(234,88,12,.3));box-shadow:0 0 14px rgba(245,158,11,.35);transform:translateY(-1px)}
+/* ---- landing v3: chevrons, «Нейросети» mega menu, 3D panorama, confident send arrow ---- */
+.ddb .chev{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s var(--ease-premium,ease)}
+.dd.open .ddb .chev{transform:rotate(180deg)}
+@media (hover:hover){.dd:hover .ddb .chev{transform:rotate(180deg)}}
+#dd2{position:static}
+.ddm.ddmega{left:50%;right:auto;top:100%;width:min(980px,calc(100vw - 32px));margin-top:-1px;padding:16px 16px 12px;flex-direction:column;gap:0;transform:translate(-50%,-6px)}
+.dd.open .ddm.ddmega{transform:translate(-50%,0)}
+@media (hover:hover){.dd:hover .ddm.ddmega{transform:translate(-50%,0)}}
+.ddm.ddmega::before{top:-18px;height:18px}
+.mgcols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 18px}
+.mgcol{min-width:0}.mgh{padding:4px 10px 8px;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#FBBF24}
+nav .ddm .mgi{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:12px;min-width:0}
+.mgi .pv{flex:none;width:22px;height:22px;display:grid;place-items:center}.mgi .pv svg{width:20px;height:20px}
+.mgi .mgn{flex:1;min-width:0;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mgi .ddp{font-size:12px;gap:3px}.mgi .ddp .coin{width:13px;height:13px}
+.mgfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding-top:12px;border-top:1px solid rgba(255,255,255,.09)}
+.mgwish{background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.2);border-radius:999px;padding:8px 16px;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;transition:color .2s,border-color .2s,background .2s}
+.mgwish:hover,.mgwish:focus-visible{color:#FBBF24;border-color:rgba(245,158,11,.6);background:rgba(245,158,11,.08)}
+nav .mgall{font-size:13px;color:var(--copper2)}
+.mgempty{padding:12px 10px;color:var(--muted);font-size:13px}
+@media (max-width:900px){
+ #dd2{display:flex;flex-direction:column}
+ header.open #dd2 .ddb{display:inline-flex}
+ header.open #dd2 .ddm.ddmega{display:none;position:static;width:auto;margin:6px 0 0;transform:none;opacity:1;visibility:visible;pointer-events:auto;max-height:60vh;overflow-y:auto}
+ header.open #dd2.open .ddm.ddmega{display:flex}
+ .mgcols{grid-template-columns:1fr}
+}
+dialog#wish{width:min(420px,92vw);text-align:left}dialog#wish h2{padding-right:34px}
+#wish-x{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--text);font-size:15px;line-height:1;padding:0;cursor:pointer;transition:all .2s ease}#wish-x:hover{border-color:var(--copper);color:var(--copper2)}
+#wish input{width:100%;box-sizing:border-box;margin:6px 0 8px;padding:12px 14px;border-radius:12px;font:inherit;font-size:15px;color:var(--text);background:rgba(255,255,255,.05);border:1px solid var(--line)}
+#wish input:focus{outline:none;border-color:var(--copper)}#wish-msg{min-height:1.4em;margin:0 0 10px;font-size:13px;color:var(--muted)}#wish-msg.ok{color:#10b981}#wish .btn{width:100%;justify-content:center}
+/* panorama */
+#tstage{position:relative;width:100vw;margin:26px 0 18px calc(50% - 50vw)}
+.tflow{position:relative;display:block;width:100%;overflow:hidden;margin:0;padding:26px 0;perspective:1400px;perspective-origin:50% 50%;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
+.tflow.drag{cursor:grabbing}.tflow:focus-visible{outline:2px solid rgba(245,158,11,.5);outline-offset:-2px}
+.ttrack{position:relative;display:flex;width:max-content;transform-style:preserve-3d;will-change:transform}
+.tfl{display:grid;flex:none;grid-auto-flow:column dense;grid-template-rows:repeat(2,var(--u));grid-auto-columns:var(--u);gap:14px;padding-right:14px;animation:none;transform-style:preserve-3d}
+.tflow .tc{transform:rotateY(var(--ry,0deg));transition:translate .3s var(--ease-premium,ease),box-shadow .25s ease,border-color .2s ease;backface-visibility:hidden}
+.tflow .tc:hover{transform:rotateY(var(--ry,0deg));translate:0 -4px}
+#trends{--u:clamp(180px,12vw,240px)}
+.tarr{position:absolute;top:50%;z-index:6;width:46px;height:46px;margin-top:-23px;display:grid;place-items:center;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(24,22,20,.55);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#fff;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.4);opacity:.85;transition:opacity .2s,transform .2s,border-color .2s,background .2s}
+.tarr.l{left:clamp(10px,2.4vw,40px)}.tarr.r{right:clamp(10px,2.4vw,40px)}
+.tarr svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tarr:hover,.tarr:focus-visible{opacity:1;border-color:rgba(245,158,11,.7);background:rgba(245,158,11,.16);transform:scale(1.06)}
+@media (hover:hover) and (min-width:901px){.tarr{opacity:0}#tstage:hover .tarr,.tarr:focus-visible{opacity:.9}}
+@media (max-width:700px){#trends{--u:150px}.tarr{width:38px;height:38px;margin-top:-19px}.tflow{padding:16px 0}}
+@media (prefers-reduced-motion:reduce){.tflow .tc,.ddb .chev{transition:none}}
+/* before / after: the glowing divider spans the whole card and follows the pointer with no easing */
+.ba .bar{height:100%;display:block;gap:0;transition:none;background:linear-gradient(180deg,#fff6e0,#fff6e0)}
+/* confident arrow in the hero send button */
+.psend svg{transition:transform .2s var(--ease-premium,ease)}.psend:hover svg,.psend:focus-visible svg{transform:translateX(2px)}
+@media (prefers-reduced-motion:reduce){.psend svg{transition:none}}
 </style>
 </head>
 <body>
@@ -300,7 +346,7 @@ nav .ddm a{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radi
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-gcoin" viewBox="0 0 24 24"><defs><linearGradient id="gc-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset=".55" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient><linearGradient id="gc-b" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FDE68A"/><stop offset=".5" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient></defs><circle cx="12" cy="12" r="11.2" fill="url(#gc-a)" stroke="#92400E" stroke-width=".6"/><circle cx="12" cy="12" r="9.6" fill="none" stroke="url(#gc-b)" stroke-width="1.1"/><circle cx="12" cy="12" r="8.3" fill="url(#gc-a)" stroke="#FDE68A" stroke-width=".4" stroke-opacity=".7"/><polygon points="12.00,6.60 13.41,10.06 17.14,10.33 14.28,12.74 15.17,16.37 12.00,14.40 8.83,16.37 9.72,12.74 6.86,10.33 10.59,10.06" fill="#FEF3C7" stroke="#B45309" stroke-width=".5" stroke-linejoin="round"/><polygon points="12,12 12.00,6.60 13.41,10.06" fill="#92400E" opacity=".28"/><polygon points="12,12 17.14,10.33 14.28,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 15.17,16.37 12.00,14.40" fill="#92400E" opacity=".28"/><polygon points="12,12 8.83,16.37 9.72,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 6.86,10.33 10.59,10.06" fill="#92400E" opacity=".28"/><path d="M5.2 8.6A8.3 8.3 0 0 1 12 3.7c-3.2.9-5.4 2.9-6.8 4.9Z" fill="#fff" opacity=".45"/><ellipse cx="8.2" cy="6.6" rx="2.6" ry="1.2" transform="rotate(-35 8.2 6.6)" fill="#fff" opacity=".35"/></symbol></svg>
 <header id="top" class="authwait"><div class="wrap bar">
  <a class="logo" href="/" aria-label="GPT Studio — на главную"><span class="lg-mark"><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><defs><linearGradient id="lg-sp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBBF24"/><stop offset="1" stop-color="#EA580C"/></linearGradient></defs><rect x=".5" y=".5" width="27" height="27" rx="7.5" fill="#15151A" stroke="#F59E0B" stroke-opacity=".45"/><path fill="url(#lg-sp)" d="M14 5c.7 5.2 3.8 8.3 9 9-5.2.7-8.3 3.8-9 9-.7-5.2-3.8-8.3-9-9 5.2-.7 8.3-3.8 9-9z"/></svg></span><span class="lg-t"><span class="lg-g">GPT</span> <span class="lg-s">Studio</span></span></a>
- <nav id="nav" aria-label="Разделы"><div class="dd" id="dd"><button class="ddb" type="button" id="ddb" aria-haspopup="true" aria-expanded="false" aria-controls="ddm">Инструменты <span class="car" aria-hidden="true">▾</span></button><div class="ddm" id="ddm" role="menu" aria-label="Инструменты"><a role="menuitem" href="/app?mode=chat"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ddt"><b>Текст и код</b><small>Чат с Claude, GPT и другими, код и тексты</small></span><span class="ddp">от 1 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=images"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg></span><span class="ddt"><b>Картинки</b><small>Генерация и стили, пачки по 1/2/4 фото</small></span><span class="ddp">от 3 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=video"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="M16 10l5-3v10l-5-3z"/></svg></span><span class="ddt"><b>Видео</b><small>Ролики из текста или стартового кадра</small></span><span class="ddp">от 18 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=music"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span><span class="ddt"><b>Музыка</b><small>Песни и мелодии по описанию</small></span><span class="ddp">от 4 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=editor"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></span><span class="ddt"><b>Редактор фото</b><small>Фон, качество, стиль, реставрация</small></span><span class="ddp">от 4 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a></div></div><a href="#models">Нейросети</a><a href="#trends">Тренды 🔥 <span class="newb">NEW</span></a><a href="#pricing">Цены</a></nav>
+ <nav id="nav" aria-label="Разделы"><div class="dd" id="dd"><button class="ddb" type="button" id="ddb" aria-haspopup="true" aria-expanded="false" aria-controls="ddm">Инструменты <svg class="car chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button><div class="ddm" id="ddm" role="menu" aria-label="Инструменты"><a role="menuitem" href="/app?mode=chat"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ddt"><b>Текст и код</b><small>Чат с Claude, GPT и другими, код и тексты</small></span><span class="ddp">от 1 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=images"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg></span><span class="ddt"><b>Картинки</b><small>Генерация и стили, пачки по 1/2/4 фото</small></span><span class="ddp">от 3 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=video"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="M16 10l5-3v10l-5-3z"/></svg></span><span class="ddt"><b>Видео</b><small>Ролики из текста или стартового кадра</small></span><span class="ddp">от 18 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=music"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span><span class="ddt"><b>Музыка</b><small>Песни и мелодии по описанию</small></span><span class="ddp">от 4 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=editor"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></span><span class="ddt"><b>Редактор фото</b><small>Фон, качество, стиль, реставрация</small></span><span class="ddp">от 4 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a></div></div><div class="dd" id="dd2"><button class="ddb" type="button" id="ddb2" aria-haspopup="true" aria-expanded="false" aria-controls="ddm2">Нейросети <svg class="car chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button><div class="ddm ddmega" id="ddm2" role="menu" aria-label="Нейросети"><div class="mgempty">Загружаем нейросети…</div></div></div><a href="#trends">Тренды 🔥 <span class="newb">NEW</span></a><a href="#pricing">Цены</a></nav>
  <span class="sp"></span>
  <div class="acct" id="acct" hidden><div class="balwrap"><a class="acc-bal" id="bal" href="/app#wallet" aria-label="Основной баланс — пополнить"><span id="bal-n">—</span><svg class="coin" role="img" aria-label="монетки"><use href="#i-gcoin"/></svg><span class="car" aria-hidden="true">▾</span></a>
   <div class="bpop"><div><span>Основной баланс:</span><b><span id="bp-paid">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div><span>Бонусный баланс:</span><b><span id="bp-bonus">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div><a class="linkbtn" href="/app#bonus">Что за бонусы?</a></div><a class="bp-top" href="/app#wallet">Пополнить баланс</a></div></div>
@@ -310,7 +356,7 @@ nav .ddm a{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radi
  <button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Меню</button>
 </div></header>
 <main>
-<section class="hero"><div class="hbg" id="hbg" aria-hidden="true"></div><div class="wrap">
+<section class="hero"><div class="wrap">
   <div class="badge reveal">✨ Все топовые нейросети в едином окне</div>
  <h1 class="reveal"><span>Все нейросети.</span><em>Одна платформа.</em></h1>
  <p class="reveal">Тексты, изображения, видео и редактор фото в одном кабинете. Единый баланс монеток и понятная цена каждой операции.</p>
@@ -321,7 +367,7 @@ nav .ddm a{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radi
   </div>
   <div class="pbar">
    <div class="pfield"><span class="pph" id="pph" aria-hidden="true"><span id="pphx"></span><i class="pcur"></i></span><textarea id="pprompt" rows="1" maxlength="1000" aria-label="Запрос"></textarea></div>
-   <button class="psend" type="submit" aria-label="Сгенерировать"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+   <button class="psend" type="submit" aria-label="Сгенерировать"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12h15M13.5 6l6 6-6 6"/></svg></button></div>
  </form>
 
 </div></section>
@@ -340,7 +386,7 @@ nav .ddm a{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radi
 
 <section id="trends"><div class="wrap">
  <h2 class="reveal">Тренды и примеры работ</h2><p class="lead reveal">Нажмите на карточку — запрос и нейросеть подставятся в студию. Результат зависит от нейросети и запроса.</p>
- <div class="tflow" id="trends-flow" aria-label="Примеры работ"></div>
+ <div id="tstage"><div class="tflow" id="trends-flow" aria-label="Примеры работ — лента: листайте или перетаскивайте"></div><button class="tarr l" type="button" data-dir="l" aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button class="tarr r" type="button" data-dir="r" aria-label="Вперёд"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
 </div></section>
 
 <section id="features"><div class="wrap">
@@ -395,6 +441,13 @@ nav .ddm a{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radi
 <footer><div class="wrap"><div class="cols">
  <a href="https://t.me/" rel="noopener">Поддержка</a></div>
  <p>GPT Studio. Юридические документы находятся в подготовке; реквизиты продавца будут добавлены владельцем сервиса.</p></div></footer>
+<dialog id="wish" aria-modal="true" aria-labelledby="wish-title">
+ <button id="wish-x" type="button" aria-label="Закрыть">✕</button>
+ <h2 id="wish-title">Нужна другая нейросеть?</h2>
+ <p class="sub">Напишите, какой нейросети вам не хватает, — мы рассмотрим добавление.</p>
+ <form id="wish-form"><input id="wish-in" type="text" maxlength="200" required placeholder="Например: Grok 4, Mistral Large" aria-label="Название нейросети" autocomplete="off">
+  <div id="wish-msg" role="status"></div><button class="btn main" id="wish-go" type="submit">Отправить</button></form>
+</dialog>
 <dialog id="auth" aria-modal="true" aria-labelledby="auth-title">
  <button id="auth-x" type="button" aria-label="Закрыть">✕</button>
  <h2 id="auth-title">Вход в GPT Studio</h2>
@@ -505,7 +558,28 @@ function drawGrid(){
   if(!i.unavailable){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','coin');const u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#i-gcoin');s.append(u);t.append(s)}
   pr.append(t);c.append(hd,h,p,pr);g.append(c)});
 }
-fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{allItems=(d.items||[]).filter(i=>!i.bot_only&&!(i.group&&i.seconds>(((d.items||[]).filter(z=>z.group===i.group).map(z=>z.seconds).sort((x,y)=>x-y))[0])));drawGrid()}).catch(()=>{document.getElementById('model-grid').textContent='';document.getElementById('model-note').hidden=false});
+// «Нейросети» mega menu: 4 columns from the live catalog, cheapest price per model, hand-off to /app?model=<key>
+function drawMega(){const box=document.getElementById('ddm2');if(!box)return;box.textContent='';
+ const COLS=[['text','Текст'],['image','Картинки'],['video','Видео'],['music','Музыка']],cols=document.createElement('div');cols.className='mgcols';
+ COLS.forEach(([kind,title])=>{const col=document.createElement('div');col.className='mgcol';const h=document.createElement('div');h.className='mgh';h.textContent=title;col.append(h);
+  const seen=new Set(),list=[];allItems.filter(i=>i.kind===kind&&!i.unavailable).forEach(i=>{const k=i.group||i.key;if(seen.has(k))return;seen.add(k);list.push(i)});
+  list.sort((a,b)=>(b.recommended?1:0)-(a.recommended?1:0)||(b.is_new?1:0)-(a.is_new?1:0)).slice(0,10).forEach(i=>{const a=document.createElement('a');a.className='mgi';a.setAttribute('role','menuitem');a.href='/app?model='+encodeURIComponent(i.key);
+   const pv=document.createElement('span');pv.className='pv';pv.innerHTML=PROVIDER_ICONS[providerKey(i)]||'';const nm=document.createElement('span');nm.className='mgn';nm.textContent=i.name;
+   const pr=document.createElement('span');pr.className='ddp';pr.append('от '+i.price+' ');const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','coin');s.setAttribute('aria-hidden','true');const u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#i-gcoin');s.append(u);pr.append(s);
+   a.append(pv,nm,pr);col.append(a)});
+  cols.append(col)});
+ const foot=document.createElement('div');foot.className='mgfoot';const wb=document.createElement('button');wb.type='button';wb.className='mgwish';wb.id='wish-open';wb.textContent='Не нашли подходящую нейросеть?';
+ const all=document.createElement('a');all.className='mgall';all.href='#models';all.textContent='Все нейросети →';foot.append(wb,all);box.append(cols,foot);
+ wb.onclick=()=>{const dd=document.getElementById('dd2');if(dd){dd.classList.remove('open');document.getElementById('ddb2').setAttribute('aria-expanded','false')}document.getElementById('wish').showModal();document.getElementById('wish-in').focus()}}
+fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{allItems=(d.items||[]).filter(i=>!i.bot_only&&!(i.group&&i.seconds>(((d.items||[]).filter(z=>z.group===i.group).map(z=>z.seconds).sort((x,y)=>x-y))[0])));drawGrid();drawMega()}).catch(()=>{document.getElementById('model-grid').textContent='';document.getElementById('model-note').hidden=false;const m=document.getElementById('ddm2');if(m)m.innerHTML='<a class="mgall" href="/app">Открыть кабинет →</a>'});
+// «Не нашли подходящую нейросеть?»: the wish goes to the admins through /api/web/support
+(()=>{const dlg=document.getElementById('wish'),f=document.getElementById('wish-form'),inp=document.getElementById('wish-in'),msg=document.getElementById('wish-msg'),go=document.getElementById('wish-go');if(!dlg||!f)return;
+ document.getElementById('wish-x').onclick=()=>dlg.close();dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
+ f.onsubmit=async e=>{e.preventDefault();const t=inp.value.trim();msg.className='';if(t.length<2){msg.textContent='Введите название нейросети.';return}go.disabled=true;msg.textContent='';
+  try{const r=await fetch('/api/web/support',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'model_request',text:t})});let j={};try{j=await r.json()}catch(x){}
+   if(r.ok&&j.ok){msg.className='ok';msg.textContent='Спасибо! Мы рассмотрим вашу заявку.';inp.value='';setTimeout(()=>{if(dlg.open)dlg.close();msg.textContent='';msg.className=''},1600)}else msg.textContent=j.error||'Не удалось отправить. Попробуйте позже.'}
+  catch(x){msg.textContent='Нет связи с сервисом. Попробуйте позже.'}finally{go.disabled=false}}})();
+
 // hero prompt box: remembers mode/model/text in sessionStorage and continues in /app
 (()=>{let items=[],mode='text';const ta=document.getElementById('pprompt');
  const EX=EXAMPLES;
@@ -569,19 +643,41 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   g.onclick=e=>{e.stopPropagation();go(t)};g.onpointermove=g.onmousemove=g.ontouchmove=e=>e.stopPropagation();b.append(g);
   if(!(t.sz&&t.sz.includes('cmp'))){b.style.cursor='pointer';b.onclick=()=>go(t)}return b}
  const FLOW_ORDER=['restore','poster','interior','product','cinema','logo','copy','bgremove','anim'];
+ // full-width 3D panorama: a JS-driven track (auto-drift, paused on hover / focus / drag, swipe, glass arrows); the edge cards turn toward the centre
  const flow=document.getElementById('trends-flow');
- if(flow)[0,1].forEach(n=>{const tr=document.createElement('div');tr.className='tfl';if(n){tr.setAttribute('aria-hidden','true');tr.inert=true}
-  FLOW_ORDER.map(id=>HERO_AND_TRENDS_SHOWCASE.find(t=>t.id===id)).filter(Boolean).forEach(t=>tr.append(card(t,n)));flow.append(tr)});
- // levitating backdrop: GPU transforms only, paused when tab hidden, static on reduced motion
- const bg=document.getElementById('hbg');if(!bg)return;
- const POS=[[2,6,-6],[10,52,5],[84,6,6],[88,48,-5],[20,26,3],[74,28,-3],[-1,60,4],[91,60,-4]];
- HERO_AND_TRENDS_SHOWCASE.filter(t=>t.float).slice(0,POS.length).forEach((t,i)=>{const f=document.createElement('div');f.className='fc';
-  const p=POS[i];f.style.cssText='left:'+p[0]+'%;top:'+p[1]+'%;--r:'+p[2]+'deg;--d:'+(9+i*1.3)+'s;--dl:-'+(i*2)+'s;--dx:'+((i%2?-1:1)*(18+i*3))+'px;--dy:'+(-26-i*3)+'px';
-  f.append(poster(t));bg.append(f)});
- if(rm.matches)bg.classList.add('paused');
- document.addEventListener('visibilitychange',()=>bg.classList.toggle('paused',document.hidden||rm.matches));
- // lazy-load optional looping clips after first paint (desktop only)
- if(!matchMedia('(max-width:700px)').matches&&!rm.matches)setTimeout(()=>bg.querySelectorAll('video[data-src]').forEach(v=>{v.src=v.dataset.src;v.play().catch(()=>{})}),1500)})();
+ if(flow){const order=FLOW_ORDER.map(id=>HERO_AND_TRENDS_SHOWCASE.find(t=>t.id===id)).filter(Boolean);
+  const track=document.createElement('div');track.className='ttrack';flow.append(track);
+  const mkTfl=n=>{const tr=document.createElement('div');tr.className='tfl';order.forEach(t=>tr.append(card(t,n)));if(n){tr.setAttribute('aria-hidden','true');tr.querySelectorAll('input,button').forEach(i=>{i.tabIndex=-1})}return tr};
+  track.append(mkTfl(0));
+  const SPEED=34,TILT=6;let x=0,loopW=0,target=null,dragging=false,hold=false,vis=true,last=0,geo=[],W=0;
+  const measure=()=>{W=flow.clientWidth;loopW=track.firstElementChild.offsetWidth;if(!loopW||!W)return;
+   while(track.children.length*loopW<W+2*loopW)track.append(mkTfl(1));
+   const offX=c=>{let l=0,e=c;while(e&&e!==track){l+=e.offsetLeft;e=e.offsetParent}return l};
+   geo=[...track.querySelectorAll('.tc')].map(c=>({c,m:offX(c)+c.offsetWidth/2}))};
+  const paint=()=>{track.style.transform='translate3d('+x.toFixed(2)+'px,0,0)';const half=W/2;
+   for(const g of geo){const rel=(g.m+x-half)/half;if(rel<-1.4||rel>1.4){if(g.on){g.c.style.setProperty('--ry','0deg');g.on=false}continue}
+    const r=Math.max(-1,Math.min(1,rel)),v=(-r*Math.abs(r)*TILT).toFixed(2)+'deg';g.on=true;g.c.style.setProperty('--ry',v)}};
+  const wrap=()=>{if(!loopW)return;while(x<=-loopW){x+=loopW;if(target!==null)target+=loopW}while(x>0){x-=loopW;if(target!==null)target-=loopW}};
+  const tick=t=>{requestAnimationFrame(tick);const dt=Math.min(64,t-last||16);last=t;if(!loopW||!vis||document.hidden)return;
+   if(target!==null){x+=(target-x)*Math.min(1,dt/130);if(Math.abs(target-x)<.4){x=target;target=null}}
+   else if(!dragging&&!hold&&!rm.matches)x-=SPEED*dt/1000;
+   wrap();paint()};
+  measure();requestAnimationFrame(tick);
+  new ResizeObserver(()=>{const w=flow.clientWidth;if(w!==W){measure();paint()}}).observe(flow);
+  if('IntersectionObserver' in window)new IntersectionObserver(es=>{vis=es[0].isIntersecting}).observe(flow);
+  flow.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')hold=true});flow.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hold=false});
+  flow.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))hold=true});flow.addEventListener('focusout',()=>{hold=false});
+  // swipe / drag
+  let sx=0,sp=0,down=false,moved=false,pid=-1;
+  flow.addEventListener('pointerdown',e=>{if(e.button>0||e.target.closest('.tgo,.tarr'))return;down=true;moved=false;sx=e.clientX;sp=x;pid=e.pointerId;target=null});
+  flow.addEventListener('pointermove',e=>{if(!down||e.pointerId!==pid)return;const dx=e.clientX-sx;if(!moved&&Math.abs(dx)>6){moved=true;dragging=true;try{flow.setPointerCapture(pid)}catch(_){}flow.classList.add('drag')}if(moved){x=sp+dx;wrap();paint()}});
+  const end=e=>{if(!down||(e&&e.pointerId!==pid))return;down=false;dragging=false;flow.classList.remove('drag');try{flow.releasePointerCapture(pid)}catch(_){}if(moved)setTimeout(()=>{moved=false},0)};
+  flow.addEventListener('pointerup',end);flow.addEventListener('pointercancel',end);
+  flow.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault()}},true);
+  const step=dir=>{const s=Math.max(240,Math.min(W*.6,720));target=(target===null?x:target)+dir*s};
+  document.querySelectorAll('#tstage .tarr').forEach(b=>b.addEventListener('click',()=>step(b.dataset.dir==='l'?1:-1)));
+  flow.setAttribute('tabindex','0');flow.addEventListener('keydown',e=>{if(e.target!==flow)return;if(e.key==='ArrowLeft'){e.preventDefault();step(1)}else if(e.key==='ArrowRight'){e.preventDefault();step(-1)}})}
+})();
 // hero model tiles: same hand-off as the prompt box, with the chosen model
 (()=>{const MODE={text:'text',image:'image',video:'video'},SEC={text:'chat',image:'images',video:'video'};
  document.querySelectorAll('#mtiles [data-crown]').forEach(e=>e.innerHTML=CROWN);
@@ -651,11 +747,11 @@ const wt=document.createElement('div');wt.className='pk-w-t';wt.textContent='Н�
 const btn=document.createElement('button');btn.type='button';btn.className='gbtn';btn.textContent='Пополнить';btn.onclick=()=>window.gsAuth.open('/app#wallet');c.append(btn);box.append(c)})}).catch(()=>{box.hidden=true})})();
 
 // ---- tools dropdown (click/keyboard; hover handled in CSS)
-(()=>{const dd=document.getElementById('dd'),b=document.getElementById('ddb');if(!dd||!b)return;
- const set=o=>{dd.classList.toggle('open',o);b.setAttribute('aria-expanded',String(o))};
- b.addEventListener('click',e=>{e.stopPropagation();set(!dd.classList.contains('open'))});
- document.addEventListener('click',e=>{if(!e.target.closest('#dd'))set(false)});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&dd.classList.contains('open')){set(false);b.focus()}});})();
+(()=>{const dds=[...document.querySelectorAll('.dd')];if(!dds.length)return;
+ const set=(dd,o)=>{dd.classList.toggle('open',o);const b=dd.querySelector('.ddb');if(b)b.setAttribute('aria-expanded',String(o))};
+ dds.forEach(dd=>{const b=dd.querySelector('.ddb');if(!b)return;b.addEventListener('click',e=>{e.stopPropagation();const o=!dd.classList.contains('open');dds.forEach(x=>set(x,false));set(dd,o)})});
+ document.addEventListener('click',e=>{dds.forEach(dd=>{if(!dd.contains(e.target))set(dd,false)})});
+ document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;dds.forEach(dd=>{if(dd.classList.contains('open')){set(dd,false);const b=dd.querySelector('.ddb');if(b)b.focus()}})});})();
 // ---- profile popup (same items as the studio)
 (()=>{const chip=document.getElementById('pchip'),m=document.getElementById('ppop');if(!chip||!m)return;
  const mk2=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};

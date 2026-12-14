@@ -513,6 +513,52 @@ body.libmode #legal-footer{display:none}
 .chandle{display:none;position:absolute;left:-18px;top:50%;transform:translateY(-50%);width:18px;height:48px;padding:0;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.14);border-right:0;border-radius:10px 0 0 10px;background:rgba(18,19,22,.82);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:var(--muted);font-size:14px;line-height:1;cursor:pointer;z-index:3;transition:color .2s,background-color .2s}
 .chandle:hover,.chandle:focus-visible{color:#FBBF24;background:rgba(245,158,11,.14)}
 @media (max-width:959px){.cdrawer{position:absolute;top:0;right:0;bottom:0;width:min(360px,100%)}.cdin{display:flex;flex-direction:column;flex:1;min-height:0}}
+/* ---- chat redesign v3: reasoning plate, typography, glass code, intro screen, chats column, reference lock ---- */
+.usend .arrow{width:18px;height:18px;flex:none;transition:transform .2s var(--pop-ease,cubic-bezier(.22,1,.36,1))}
+.usend:hover:not(:disabled) .arrow,.usend:focus-visible .arrow{transform:translateX(2px)}
+.usend.retry:not(:disabled){opacity:1;filter:brightness(1.08);box-shadow:0 0 0 3px rgba(245,158,11,.38),0 8px 22px rgba(234,88,12,.5);animation:retrypulse 1.6s ease-in-out 3}
+@keyframes retrypulse{50%{box-shadow:0 0 0 7px rgba(245,158,11,.12),0 8px 22px rgba(234,88,12,.5)}}
+.mh{font-weight:700;line-height:1.35;margin:14px 0 6px;color:var(--text);overflow-wrap:anywhere}.mh:first-child{margin-top:0}
+.mh1{font-size:18px}.mh2{font-size:16px}.mh3{font-size:15px;color:#e8dfd4}
+.mtxt strong{font-weight:650;color:#fff}.mtxt .ic{font:12.5px ui-monospace,SFMono-Regular,Consolas,monospace;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.08);border-radius:6px;padding:1px 5px}
+.code{border:1px solid rgba(255,255,255,.09);border-radius:14px;background:rgba(10,10,13,.72);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 10px 28px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05)}
+.code .ch{padding:7px 8px 7px 14px;background:rgba(255,255,255,.045);border-bottom:1px solid rgba(255,255,255,.07);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+.code .ch .cbtn{text-transform:none;letter-spacing:0;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.1);border-radius:999px;padding:3px 11px}
+.code pre{padding:14px 16px;color:#efe7dc}
+.think{margin:0 0 10px;border:1px solid rgba(255,255,255,.09);border-radius:14px;background:rgba(12,12,15,.62);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);overflow:hidden}
+.thead{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:9px 14px;background:none;border:0;color:var(--muted);font-size:13px;font-weight:600;text-align:left;cursor:pointer;transition:color .2s}.thead:hover,.thead:focus-visible{color:var(--text)}
+.tchev{display:inline-flex;transition:transform .28s var(--pop-ease,cubic-bezier(.22,1,.36,1))}.think.open .tchev{transform:rotate(180deg)}
+.twrap{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s var(--pop-ease,cubic-bezier(.22,1,.36,1))}.think.open .twrap{grid-template-rows:1fr}
+.tin{min-height:0;overflow:hidden;padding:0 14px;color:var(--muted);font-size:13.5px;line-height:1.55;max-height:340px;overflow-y:auto;scrollbar-width:thin}.think.open .tin{padding:2px 14px 12px;border-top:1px solid rgba(255,255,255,.06)}
+.tin .mh{font-size:14px;color:#cfc6bb}
+.mcont{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:9px 18px;border-radius:999px;border:1px solid rgba(245,158,11,.4);background:rgba(245,158,11,.1);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#FBBF24;font-weight:600;font-size:14px;line-height:1;cursor:pointer;transition:background .2s,transform .2s,border-color .2s}
+.mcont:hover:not(:disabled),.mcont:focus-visible{background:rgba(245,158,11,.2);border-color:rgba(245,158,11,.7);transform:translateY(-1px)}.mcont:disabled{opacity:.55;cursor:default}
+.welcome{position:relative;isolation:isolate}.welcome .wglow{position:absolute;left:50%;top:-34px;width:min(520px,90%);height:190px;transform:translateX(-50%);z-index:-1;background:radial-gradient(closest-side,rgba(245,158,11,.26),rgba(234,88,12,.1) 55%,transparent);filter:blur(18px);pointer-events:none}
+.welcome h2{font-size:clamp(26px,3.2vw,38px);letter-spacing:-.01em}
+.welcome .sug{border-radius:16px;border:1px solid rgba(255,255,255,.09);background:rgba(20,17,14,.6);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);padding:14px 16px;transition:transform .2s,border-color .2s,background .2s}
+.welcome .sug:hover,.welcome .sug:focus-visible{transform:translateY(-2px);border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.07)}
+.welcome .wstart{display:flex;margin:26px auto 0;padding:14px 38px;font-size:16px;font-weight:700;border-radius:999px;background:linear-gradient(135deg,#FFB020,#FF6A00);color:#1a0f05;box-shadow:0 12px 30px rgba(255,106,0,.4);transition:transform .15s,box-shadow .2s,filter .2s}
+.welcome .wstart:hover,.welcome .wstart:focus-visible{transform:translateY(-1px);filter:brightness(1.07);box-shadow:0 16px 36px rgba(255,106,0,.5)}
+.ucomposer .ucomp,.ucomposer .uprow{transition:opacity .28s ease,transform .28s ease,visibility 0s}
+.ucomposer.introhide .ucomp,.ucomposer.introhide .uprow{opacity:0;visibility:hidden;pointer-events:none;transform:translateY(10px)}
+.cdrawer header.cdh{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:10px;padding:14px 12px 12px}
+.cdh .cdtop{display:flex;justify-content:space-between;align-items:center;font-weight:700}
+.cdh .cdnewb{width:100%;box-sizing:border-box;margin:0;justify-content:center;border-radius:12px}
+.cdsw{position:relative}.cdsearch{width:100%;box-sizing:border-box;margin:0;border-radius:10px;padding:7px 10px 7px 32px;font-size:13px;background:rgba(255,255,255,.06) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a39a90' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") 9px center/15px no-repeat;border:1px solid rgba(255,255,255,.08);color:var(--text)}
+.cdsearch:focus{outline:none;border-color:rgba(245,158,11,.5)}
+.chatgrid .cdin .cdtop .cbtn{display:none}
+@media (max-width:959px){.chatgrid .cdin .cdtop .cbtn{display:inline-flex}}
+.ucnt{margin-left:auto;align-self:center;font-size:12px;color:var(--muted);padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.06);white-space:nowrap}
+.uplus{position:relative}
+.uplus.locked,.uplus.locked:hover,.uplus.locked:focus-visible{cursor:default;background:rgba(255,255,255,.1);border-color:transparent;transform:none}
+.uplus.locked .pl,.uplus.locked:hover .pl{transform:none}.uplus.locked .pl svg{opacity:.45}
+.uplus[data-tip]:not([data-tip=""]):hover::after,.uplus.locked:focus-visible::after,.uplus.locked.tip::after{content:attr(data-tip);position:absolute;left:0;bottom:calc(100% + 10px);z-index:30;white-space:nowrap;padding:8px 12px;border-radius:10px;font-size:12.5px;line-height:1.2;color:var(--text);background:rgba(24,21,18,.9);border:1px solid rgba(255,255,255,.12);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 10px 26px rgba(0,0,0,.45);pointer-events:none}
+.ffoot{margin-top:6px;padding:8px 2px 0;border-top:1px solid rgba(255,255,255,.07)}
+.fwish{display:block;width:100%;padding:9px 12px;border-radius:10px;border:1px dashed rgba(255,255,255,.18);background:rgba(255,255,255,.03);color:var(--muted);font-size:13px;text-align:center;cursor:pointer;transition:color .2s,border-color .2s,background .2s}
+.fwish:hover,.fwish:focus-visible,.ffoot.hot .fwish{color:#FBBF24;border-color:rgba(245,158,11,.55);background:rgba(245,158,11,.08)}
+dialog.wishdlg{width:min(420px,94vw)}.wishin{width:100%;box-sizing:border-box;margin:10px 0 6px;border-radius:12px;padding:11px 14px;font-size:15px}.wishmsg{min-height:1.3em;margin-bottom:10px;font-size:13px}
+@media (max-width:899px){.welcome{display:flex;flex-direction:column}.welcome .wstart{order:1;margin:20px auto 0}.welcome .cards{order:2}}
+@media (prefers-reduced-motion:reduce){.twrap,.tchev,.ucomposer .ucomp,.ucomposer .uprow,.usend .arrow{transition:none}.usend.retry{animation:none}}
 </style>
 </head>
 <body data-mode="browser">
@@ -719,7 +765,8 @@ function familyPicker({id,k,items,get,set}){const root=el('div',{className:'mpic
  const famRow=fam=>{const m0=fam.items[0];const b=el('button',{type:'button',className:'frow fam','aria-haspopup':'true'},logoEl(m0),el('span',{className:'fm'},el('span',{className:'ft'},el('span',{className:'fn',textContent:fam.name})),el('span',{className:'fs',textContent:fam.by})),el('span',{className:'fch',textContent:'›'}));
   b.onclick=e=>{e.stopPropagation();if(!sub.hidden&&fam.rowEl===b){sub.hidden=true;b.classList.remove('on')}else showSub(fam,b)};if(matchMedia('(hover:hover)').matches)b.onmouseenter=()=>{if(!matchMedia('(max-width:640px)').matches)showSub(fam,b)};return b};
  const list=()=>{body.textContent='';sub.hidden=true;const all=tabItems(),ql=q.trim().toLowerCase();
-  if(ql){const hit=all.filter(m=>(m.name+' '+familyOf(m).name).toLowerCase().includes(ql));if(!hit.length)body.append(el('div',{className:'fempty',textContent:'Ничего не найдено'}));hit.forEach(m=>body.append(row(m)));return}
+  if(ql){const hit=all.filter(m=>(m.name+' '+familyOf(m).name).toLowerCase().includes(ql));foot.classList.toggle('hot',!hit.length);if(!hit.length)body.append(el('div',{className:'fempty',textContent:'Ничего не найдено'}));hit.forEach(m=>body.append(row(m)));return}
+  foot.classList.remove('hot');
   const rec=all.filter(m=>m.recommended||m.is_new).sort((a,b)=>(b.recommended?1:0)-(a.recommended?1:0)).slice(0,3);
   if(rec.length){body.append(el('div',{className:'fh'},'⚡ Рекомендуем'));rec.forEach(m=>body.append(row(m)))}
   const fams=[];all.forEach(m=>{const f=familyOf(m);let g=fams.find(x=>x.name===f.name);if(!g){g={name:f.name,by:f.by,items:[]};fams.push(g)}g.items.push(m)});
@@ -727,7 +774,8 @@ function familyPicker({id,k,items,get,set}){const root=el('div',{className:'mpic
  const tabs=el('div',{className:'ftabs',role:'tablist'});const syncTabs=()=>tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.k===tab)));
  FAM_TABS.forEach(([key,t])=>{const b=el('button',{type:'button',role:'tab',textContent:t,'aria-selected':String(key===tab)});b.dataset.k=key;b.onclick=e=>{e.stopPropagation();if(key===tab)return;tab=key;syncTabs();list()};tabs.append(b)});
  const search=el('input',{type:'search',className:'fsearch',placeholder:'Найти нейросеть','aria-label':'Найти нейросеть',maxLength:40,autocomplete:'off'});search.oninput=()=>{q=search.value;list()};
- panel.append(el('div',{className:'fsw'},search),tabs,body);
+ const wish=el('button',{type:'button',className:'fwish',textContent:'Не нашли подходящую нейросеть?'});wish.onclick=e=>{e.stopPropagation();close();openModelWish(q.trim())};const foot=el('div',{className:'ffoot'},wish);
+ panel.append(el('div',{className:'fsw'},search),tabs,body,foot);
  btn.onclick=e=>{e.stopPropagation();const o=!root.classList.contains('open');if(o){document.dispatchEvent(new CustomEvent('gs-closepop'));q='';tab=k;syncTabs();search.value='';list();root.classList.add('open');btn.setAttribute('aria-expanded','true');panel.style.right='';const left=root.getBoundingClientRect().right-panel.offsetWidth;if(left<8)panel.style.right=(left-8)+'px';if(!matchMedia('(max-width:899px)').matches)search.focus({preventScroll:true})}else close()};
  document.addEventListener('click',e=>{if(!root.isConnected)return;if(!root.contains(e.target))close()});document.addEventListener('gs-closepop',()=>{if(root.isConnected)close()});root.addEventListener('keydown',e=>{if(e.key==='Escape'){close();btn.focus()}});
  root.append(btn,panel);root.refresh=()=>{label();if(root.classList.contains('open'))list()};label();return root}
@@ -909,6 +957,7 @@ function enhanceBtn(k,ta,d,note){let busy=false,creative=false,erid=null,esig=''
  return [p]}
 // priced units of one request: photos in the batch or 10 s video segments
 function unitsOf(k,d,m){if(k==='images'||k==='editor')return [1,2,4].includes(d.count)?d.count:1;if(k==='video'&&d.long&&m&&m.seconds===10)return d.long/10;return 1}
+const REF_MAX=4,REF_TOTAL=24*1048576,LOCK_SVG='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 function draftOf(k){return state.drafts[k]||(state.drafts[k]={prompt:'',model:'',preset:'',files:[]})}
 let libEmbed=false;
 function studioView(v,k,lib){const run=++chatRun,d=draftOf(k),mode=KIND[k],models=studioModels(k);libEmbed=!!lib;if(!lib)document.body.classList.add('studiomode');
@@ -926,7 +975,7 @@ function studioView(v,k,lib){const run=++chatRun,d=draftOf(k),mode=KIND[k],model
  const ta=el('textarea',{id:'st-prompt',rows:1,maxLength:k==='chat'?4000:(k==='editor'?1500:(k==='music'?500:900)),placeholder:MODE_PH[mode],value:d.prompt,'aria-label':'Запрос'});
  const grow=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,200)+'px'};
  const note=el('div',{className:'err unote',id:'st-note',role:'status'});const say=t=>{note.textContent=t};
- const pv=el('span',{className:'uprice',id:'st-price'}),pl=el('span',{id:'st-price-l',textContent:'Стоимость 1 генерации — '});const go=el('button',{className:'usend',id:'st-go',type:'submit','aria-label':k==='chat'?'Отправить':'Запустить',});go.innerHTML='<svg class="plane" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 3.4 2.6 10.8c-.8.3-.8 1.4 0 1.7l4.9 1.8 1.9 5.9c.2.7 1.1.9 1.6.4l2.7-2.6 4.9 3.6c.6.4 1.4.1 1.6-.6L23 4.5c.2-.8-.5-1.4-1.1-1.1zM9.2 13.6l9-6.4-6.9 7.7-.3 3.1z"/></svg>';
+ const pv=el('span',{className:'uprice',id:'st-price'}),pl=el('span',{id:'st-price-l',textContent:'Стоимость 1 генерации — '});const go=el('button',{className:'usend',id:'st-go',type:'submit','aria-label':k==='chat'?'Отправить':'Запустить',});go.innerHTML='<svg class="arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12h15M13.5 6l6 6-6 6"/></svg>';
  const ctx={onModel:null};
  const upd=()=>{const m=currentModel(k);const un=unitsOf(k,d,m);pl.textContent=un>1?'Стоимость '+un+' генераций — ':'Стоимость 1 генерации — ';pv.textContent='';pv.append((m.from?'от ':'')+m.price*unitsOf(k,d,m)+' ',coin())};
  let durP=null;
@@ -960,13 +1009,14 @@ function studioView(v,k,lib){const run=++chatRun,d=draftOf(k),mode=KIND[k],model
    const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',multiple:true,hidden:true,'aria-label':'Фото-референс'});
    const up=el('div',{className:'uup uframe',hidden:true});const th=el('div',{className:'uthumbs'});
    const fb=el('button',{type:'button',className:'uplus','aria-label':'Фото-референс','aria-expanded':'false'},el('span',{className:'pl',textContent:'+'}));plusB=fb;
-   const addB=el('button',{type:'button',className:'uadd',onclick:()=>fi.click()},el('span',{textContent:'+'}),el('small',{textContent:'Фото'}));
+   const addB=el('button',{type:'button',className:'uadd',onclick:()=>fi.click()},el('span',{textContent:'+'}),el('small',{textContent:'Фото'}));const cnt=el('span',{className:'ucnt','aria-live':'polite'});
    const draw=()=>{th.textContent='';d.files.forEach((f,i)=>{const u=URL.createObjectURL(f);const x=el('button',{type:'button',textContent:'×','aria-label':'Убрать фото'});x.onclick=()=>{d.files.splice(i,1);draw()};const im=el('img',{src:u,alt:'Референс '+(i+1)});im.onload=()=>URL.revokeObjectURL(u);th.append(el('div',{},im,x))});
-    addB.hidden=d.files.length>=2;fb.classList.toggle('on',d.files.length>0);if(d.files.length)up.hidden=false};
-   fi.onchange=()=>{for(const f of fi.files){if(d.files.length>=2){say('Можно не больше 2 фото.');break}if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>10485760){say('Только JPG, PNG, WEBP до 10 МБ.');continue}say('');d.files.push(f)}fi.value='';draw()};
-   fb.onclick=()=>{up.hidden=!up.hidden;fb.setAttribute('aria-expanded',String(!up.hidden))};
-   const sync=()=>{const ok=!!(currentModel(k)||{}).ref;fb.disabled=!ok;fb.title=ok?'Прикрепить фото-референс (JPG, PNG, WEBP до 10 МБ)':'Эта нейросеть работает только по тексту. Для референса выберите Nano Banana, GPT Image 2 или Seedream 5.0';if(!ok)up.hidden=true;else if(d.files.length)up.hidden=false};
-   up.append(el('div',{className:'urow'},th,addB),el('div',{className:'uhint',textContent:'Необязательно: до 2 фото. Нейросеть возьмёт их за основу (JPG, PNG, WEBP до 10 МБ).'}),fi);head.push(up);ctx.onModel=sync;draw();sync()}
+    addB.hidden=d.files.length>=REF_MAX;cnt.textContent=d.files.length+' / '+REF_MAX;fb.classList.toggle('on',d.files.length>0);if(d.files.length)up.hidden=false};
+   fi.onchange=()=>{for(const f of fi.files){if(d.files.length>=REF_MAX){say('Можно не больше '+REF_MAX+' фото.');break}if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>10485760){say('Только JPG, PNG, WEBP до 10 МБ.');continue}if(d.files.reduce((n,x)=>n+x.size,f.size)>REF_TOTAL){say('Общий размер фото — не больше 24 МБ.');continue}say('');d.files.push(f)}fi.value='';draw()};
+   fb.onclick=()=>{if(fb.classList.contains('locked')){fb.classList.add('tip');clearTimeout(fb._t);fb._t=setTimeout(()=>fb.classList.remove('tip'),2200);return}up.hidden=!up.hidden;fb.setAttribute('aria-expanded',String(!up.hidden))};
+   // a model without reference photos: a delicate white lock instead of «+» (plain cursor, glass hint on hover / tap), never struck through
+   const sync=()=>{const ok=!!(currentModel(k)||{}).ref;fb.classList.toggle('locked',!ok);fb.setAttribute('aria-disabled',String(!ok));fb.dataset.tip=ok?'':'Недоступно для выбранной модели';fb.title='';fb.setAttribute('aria-label',ok?'Фото-референс':'Недоступно для выбранной модели');const pl=fb.querySelector('.pl');pl.textContent='';if(ok)pl.textContent='+';else pl.innerHTML=LOCK_SVG;if(!ok){up.hidden=true;fb.setAttribute('aria-expanded','false')}else if(d.files.length)up.hidden=false};
+   up.append(el('div',{className:'urow'},th,addB,cnt),el('div',{className:'uhint',textContent:'Необязательно: до '+REF_MAX+' фото. Нейросеть возьмёт их за основу (JPG, PNG, WEBP до 10 МБ).'}),fi);head.push(up);ctx.onModel=sync;draw();sync()}
   if(k==='video'){
    const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',hidden:true,'aria-label':'Стартовый кадр'});
    const up=el('div',{className:'uup uframe',hidden:true});const th=el('div',{className:'uthumbs'});
@@ -995,7 +1045,7 @@ function studioView(v,k,lib){const run=++chatRun,d=draftOf(k),mode=KIND[k],model
  upd();ta.oninput=()=>{d.prompt=ta.value;grow()};grow();
  ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();comp.requestSubmit()}};
  comp.onsubmit=e=>{e.preventDefault();send(k,false)};
- if(k==='chat')textStage(stage,{run,ta,d,say,go,ctx,grow});
+ if(k==='chat')textStage(stage,{run,ta,d,say,go,ctx,grow,comp});
  else if(!lib){const feed=el('div',{className:'ufeed',id:'st-feed'});stage.append(feed,ideasPanel(k,ta,d));startFeed(feed,FEED_KIND[k])}
  if(!lib&&!mq.matches)ta.focus({preventScroll:true})}
 async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();const d=state.drafts[k],m=currentModel(k);notice('');
@@ -1015,56 +1065,72 @@ async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();con
  if(k==='video'&&d.long&&m.seconds===10)fd.append('duration',String(d.long));
  if(k==='video'&&d.files[0])fd.append('images[]',d.files[0]);
  if(k==='music'&&d.lyricsOn&&(d.lyrics||'').trim())fd.append('lyrics',d.lyrics.trim());
- const b=$('st-go');if(b)b.disabled=true;
+ const b=$('st-go');if(b){b.disabled=true;b.classList.remove('retry')}
  try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}
   if(r.status===202){d.rid=null;d.prompt='';d.files=[];if(k==='music'){d.lyrics='';const ly=document.querySelector('.ulyrics');if(ly)ly.value=''}if(libEmbed){libEmbed=false;await refresh();location.hash='#'+k;return}if(k==='video')route();const ta=$('st-prompt');if(ta){ta.value='';ta.dispatchEvent(new Event('input'))}await refresh();await loadFeed();if(k==='editor')route()}
   else if(r.status===401){state.pending={k,model:m.key,price:m.price};openAuth()}
   else if(r.status===402){notice((j.error||'Недостаточно монеток.')+' Откройте баланс справа вверху и нажмите «Пополнить баланс».')}
   else notice(j.error||'Не удалось отправить запрос.')}
- catch(e){notice('Сеть недоступна. Повторите — запрос не будет продублирован.')}
+ catch(e){notice('Сеть недоступна. Повторите — запрос не будет продублирован.');const g=$('st-go');if(g)g.classList.add('retry')}
  finally{if($('st-go'))$('st-go').disabled=false}}
 // ---- «Текст»: messenger stage over the shared dialogs/messages (the same history as the Telegram bot); the input is the shared composer
-function textStage(stage,{run,ta,d,say,go,ctx,grow}){
+function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  let busy=false,lastModel='';const wrapF=el('div',{className:'cwrap'});const main=el('div',{className:'cmain'});const wide=matchMedia('(min-width:960px)');const down=()=>{const sc=wide.matches?main:stage;sc.scrollTop=sc.scrollHeight};
- const welcome=()=>{wrapF.textContent='';const cards=el('div',{className:'cards'});SUG.forEach(([e,t,p])=>{const b=el('button',{type:'button',className:'card sug'},el('b',{textContent:e+' '+t}),el('span',{textContent:p}));b.onclick=()=>{ta.value=p;d.prompt=p;grow();ta.focus()};cards.append(b)});
-  wrapF.append(el('div',{className:'welcome'},el('h2',{textContent:'Чем могу помочь?'}),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards))};
+ const CONT='Продолжи ответ ровно с того места, где он оборвался. Не повторяй уже написанное.';
+ // the capsule stays hidden (but keeps its space, so nothing jumps) until «Начать общение» or a suggestion is picked
+ const intro=on=>{comp.classList.toggle('introhide',!!on)};
+ const start=()=>{intro(false);setTimeout(()=>ta.focus({preventScroll:true}),60)};
+ const welcome=reveal=>{wrapF.textContent='';intro(!reveal);const cards=el('div',{className:'cards'});SUG.forEach(([e,t,p])=>{const b=el('button',{type:'button',className:'card sug'},el('b',{textContent:e+' '+t}),el('span',{textContent:p}));b.onclick=()=>{ta.value=p;d.prompt=p;grow();start()};cards.append(b)});
+  const go2=el('button',{type:'button',className:'btn main wstart',textContent:'Начать общение'});go2.onclick=start;
+  wrapF.append(el('div',{className:'welcome'},el('div',{className:'wglow','aria-hidden':'true'}),el('h2',{textContent:'Чем могу помочь?'}),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards,go2))};
  const divider=mk=>el('div',{className:'mdiv',role:'separator'},el('span',{textContent:'Переключено на нейросеть: '+(modelName(mk)||mk)}));
- const show=items=>{wrapF.textContent='';lastModel='';if(!items.length)welcome();else items.forEach(m=>{if(m.model&&lastModel&&m.model!==lastModel)wrapF.append(divider(m.model));if(m.model)lastModel=m.model;wrapF.append(bubble(m.role,m.content,false,m.model))});down()};
+ const show=items=>{wrapF.textContent='';lastModel='';if(!items.length)welcome(false);else{intro(false);items.forEach(m=>{if(m.model&&lastModel&&m.model!==lastModel)wrapF.append(divider(m.model));if(m.model)lastModel=m.model;wrapF.append(bubble(m.role,m.content,false,m.model))})}down()};
  ctx.onModel=()=>{};
  const typing=()=>el('div',{className:'msg ai'},el('span',{className:'mav',textContent:'✦'}),el('div',{className:'mbody'},el('span',{className:'typing','aria-label':'Печатает'},el('i'),el('i'),el('i'))));
  const loadMsgs=async id=>{const r=await api('/api/web/dialogs/'+id+'/messages');if(run!==chatRun)return;if(r.ok)show(r.items||[]);else say(r.error||'Не удалось загрузить чат.')};
- const dl=el('div',{className:'cdl'}),handle=el('button',{type:'button',className:'chandle','aria-label':'Свернуть «Мои чаты»','aria-expanded':'true',title:'Мои чаты',textContent:'›'}),drawer=el('aside',{className:'cdrawer',hidden:!wide.matches,'aria-label':'Мои чаты'},handle,el('div',{className:'cdin'},el('header',{},el('span',{textContent:'Мои чаты'}),el('button',{type:'button',className:'cbtn',textContent:'✕','aria-label':'Закрыть',onclick:()=>{drawer.hidden=true}})),dl));
+ // right column «Мои чаты»: title, full-width «+ Новый чат» and a compact search live in the column header
+ const dl=el('div',{className:'cdl'}),handle=el('button',{type:'button',className:'chandle','aria-label':'Свернуть «Мои чаты»','aria-expanded':'true',title:'Мои чаты',textContent:'›'});
+ const nb=el('button',{type:'button',className:'btn main sm cdnewb',textContent:'+ Новый чат'});
+ const sq=el('input',{type:'search',className:'cdsearch',placeholder:'Поиск по чатам','aria-label':'Поиск по чатам',maxLength:60,autocomplete:'off'});
+ const drawer=el('aside',{className:'cdrawer',hidden:!wide.matches,'aria-label':'Мои чаты'},handle,el('div',{className:'cdin'},el('header',{className:'cdh'},el('div',{className:'cdtop'},el('span',{textContent:'Мои чаты'}),el('button',{type:'button',className:'cbtn',textContent:'✕','aria-label':'Закрыть',onclick:()=>{drawer.hidden=true}})),nb,el('div',{className:'cdsw'},sq)),dl));
  stage.classList.add('chatgrid');
  const setCol=c=>{drawer.classList.toggle('collapsed',c);handle.textContent=c?'‹':'›';handle.setAttribute('aria-expanded',String(!c));handle.setAttribute('aria-label',c?'Развернуть «Мои чаты»':'Свернуть «Мои чаты»')};handle.onclick=()=>setCol(!drawer.classList.contains('collapsed'));
  const closeDr=()=>{if(wide.matches)openList();else drawer.hidden=true};
- const openList=async()=>{drawer.hidden=false;dl.textContent='';const r=await api('/api/web/dialogs');if(run!==chatRun)return;
-  if(!r.ok||!(r.items||[]).length){dl.append(el('div',{className:'note',textContent:r.ok?'Сохранённых чатов пока нет.':(r.error||'Войдите, чтобы увидеть чаты.')}));return}
-  r.items.forEach(x=>{const b=el('button',{type:'button',className:'ditem'+(x.id===r.current?' cur':'')},el('b',{textContent:x.title}),el('span',{textContent:relative(x.updated_at)+' · сообщений: '+x.count}));
+ let dItems=[],dCur=null,dNote='';
+ const drawList=()=>{dl.textContent='';if(dNote){dl.append(el('div',{className:'note',textContent:dNote}));return}
+  const ql=sq.value.trim().toLowerCase(),vis=dItems.filter(x=>!ql||String(x.title).toLowerCase().includes(ql));
+  if(!vis.length){dl.append(el('div',{className:'note',textContent:ql?'Ничего не найдено.':'Сохранённых чатов пока нет.'}));return}
+  vis.forEach(x=>{const b=el('button',{type:'button',className:'ditem'+(x.id===dCur?' cur':'')},el('b',{textContent:x.title}),el('span',{textContent:relative(x.updated_at)+' · сообщений: '+x.count}));
    b.onclick=async()=>{if(busy){say('Дождитесь ответа, затем переключайте чат.');return}say('');const s=await api('/api/web/dialogs/'+x.id+'/select',{method:'POST',body:'{}'});if(!s.ok){say(s.error||'Не удалось открыть чат.');return}closeDr();await loadMsgs(x.id)};dl.append(b)})};
- const nb=el('button',{type:'button',className:'btn main sm',textContent:'+ Новый чат'});nb.onclick=async()=>{if(busy){say('Дождитесь ответа, затем начинайте новый чат.');return}say('');const r=await api('/api/web/dialogs',{method:'POST',body:'{}'});if(!r.ok){say(r.error||'Не удалось создать чат.');return}closeDr();show([]);ta.focus()};
+ sq.oninput=drawList;
+ const openList=async()=>{drawer.hidden=false;const r=await api('/api/web/dialogs');if(run!==chatRun)return;
+  if(!r.ok){dItems=[];dNote=r.error||'Войдите, чтобы увидеть чаты.'}else{dNote='';dItems=r.items||[];dCur=r.current}drawList()};
+ nb.onclick=async()=>{if(busy){say('Дождитесь ответа, затем начинайте новый чат.');return}say('');const r=await api('/api/web/dialogs',{method:'POST',body:'{}'});if(!r.ok){say(r.error||'Не удалось создать чат.');return}closeDr();wrapF.textContent='';lastModel='';welcome(true);ta.focus()};
  const hb=el('button',{type:'button',className:'btn sm hbchats',textContent:'🗂 Мои чаты'});hb.onclick=()=>{if(drawer.hidden)openList();else drawer.hidden=true};
- main.append(el('div',{className:'uhead'},el('span',{className:'csp'}),hb),wrapF);drawer.querySelector('.cdin').insertBefore(el('div',{className:'cdnew'},nb),dl);stage.append(main,drawer);
+ main.append(el('div',{className:'uhead'},el('span',{className:'csp'}),hb),wrapF);stage.append(main,drawer);
  if(wide.matches)openList();wide.addEventListener('change',()=>{if(!stage.isConnected)return;if(wide.matches)openList();else drawer.hidden=true});
  const waitJob=async(id,t,mk)=>{const until=Date.now()+300000;let delay=1500;
   while(run===chatRun&&Date.now()<until){await new Promise(r=>setTimeout(r,delay));if(run!==chatRun)return;if(document.hidden){delay=4000;continue}delay=2000;let r;try{r=await api('/api/miniapp/history/'+id)}catch(e){continue}const j=r.item;if(!j)continue;
-   if(j.status==='succeeded'&&j.text){t.remove();wrapF.append(bubble('ai',j.text,false,mk));down();refresh();return}
+   if(j.status==='succeeded'&&j.text){t.remove();wrapF.append(bubble('ai',j.text,false,mk,{reasoning:j.reasoning,truncated:!!j.truncated,onContinue:()=>submit(CONT,mk)}));down();refresh();return}
    if(j.status==='failed'){t.remove();wrapF.append(bubble('ai','Не удалось выполнить запрос.'+(j.refunded?' Монетки возвращены.':''),true));down();refresh();return}}
   if(run===chatRun){t.remove();say('Ответ ещё готовится — он появится в чате, откройте его позже в «Мои чаты».')}};
- const submit=async()=>{if(busy)return;say('');const m=currentModel('chat'),text=ta.value.trim();
-  if(!state.user){state.pending={k:'chat',model:m.key,price:m.price};openAuth();return}
-  if(!text){say('Введите сообщение.');return}
-  d.prompt=ta.value;d.rid=d.rid||rid();const fd=new FormData();fd.append('action','text_request');fd.append('request_id',d.rid);fd.append('prompt',text);fd.append('model',m.key);
-  busy=true;go.disabled=true;drawer.hidden=true;
+ // `over` = the fixed continuation prompt: sent to the SAME model as the cut answer, the draft in the capsule is left untouched
+ const submit=async(over,mkey)=>{if(busy)return false;say('');go.classList.remove('retry');const m=(over&&mkey&&studioModels('chat').find(x=>x.key===mkey))||currentModel('chat'),text=over||ta.value.trim();let ok=false;
+  if(!state.user){state.pending={k:'chat',model:m.key,price:m.price};openAuth();return false}
+  if(!text){say('Введите сообщение.');return false}
+  let myRid;if(over)myRid=rid();else{d.prompt=ta.value;d.rid=d.rid||rid();myRid=d.rid}
+  const fd=new FormData();fd.append('action','text_request');fd.append('request_id',myRid);fd.append('prompt',text);fd.append('model',m.key);if(over)fd.append('continue','1');
+  busy=true;go.disabled=true;if(!wide.matches)drawer.hidden=true;
   try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}
-   if(r.status===202){d.rid=null;d.prompt='';ta.value='';grow();if(!wrapF.querySelector('.msg'))wrapF.textContent='';if(lastModel&&lastModel!==m.key)wrapF.append(divider(m.key));lastModel=m.key;wrapF.append(bubble('user',text,false,m.key));const t=typing();wrapF.append(t);down();await refresh();await waitJob(j.generation_id,t,m.key)}
+   if(r.status===202){ok=true;if(!over){d.rid=null;d.prompt='';ta.value='';grow()}intro(false);if(!wrapF.querySelector('.msg'))wrapF.textContent='';if(lastModel&&lastModel!==m.key)wrapF.append(divider(m.key));lastModel=m.key;if(!over)wrapF.append(bubble('user',text,false,m.key));const t=typing();wrapF.append(t);down();await refresh();await waitJob(j.generation_id,t,m.key)}
    else if(r.status===401){state.pending={k:'chat',model:m.key,price:m.price};openAuth()}
    else if(r.status===402)say((j.error||'Недостаточно монеток.')+' Откройте баланс справа вверху и нажмите «Пополнить баланс».');
    else say(j.error||'Не удалось отправить запрос.')}
-  catch(e){say('Сеть недоступна. Повторите — запрос не будет продублирован.')}
-  finally{busy=false;go.disabled=false}};
- chatSendFn=submit;
- (async()=>{if(!state.user){welcome();return}const r=await api('/api/web/dialogs');if(run!==chatRun)return;
-  if(r.ok&&r.current&&(r.items||[]).some(x=>x.id===r.current))await loadMsgs(r.current);else welcome()})()}
+  catch(e){say('Сеть недоступна. Повторите — запрос не будет продублирован.');go.classList.add('retry')}
+  finally{busy=false;go.disabled=false}return ok};
+ chatSendFn=()=>submit();
+ (async()=>{if(!state.user){welcome(false);return}const r=await api('/api/web/dialogs');if(run!==chatRun)return;
+  if(r.ok&&r.current&&(r.items||[]).some(x=>x.id===r.current))await loadMsgs(r.current);else welcome(false)})()}
 // ---- «Библиотека | Корзина»: visual gallery of the user's works (hidden_at IS NULL / NOT NULL; restore = UPDATE, never DELETE)
 const dlUrl=(j,pv,i=0)=>`/api/miniapp/history/${j.id}/download?i=${i}`+(pv?'&preview=1':'');
 function svgBtn(name,title,fn){/* icon set in ico() */const b=el('button',{type:'button',title,'aria-label':title});b.append(ico(name));b.onclick=e=>{e.stopPropagation();fn()};return b}
@@ -1154,6 +1220,14 @@ async function libEditPhoto(j,i,mount){try{const r=await fetch(dlUrl(j,0,i),{cre
 // ---- balance helpers: top-up calculator and the «Что за бонусы?» window
 function modalShell(title,cls){const dlg=el('dialog',{className:'mdlg '+(cls||'')});dlg.append(el('header',{style:'display:flex;justify-content:space-between;align-items:center'},el('h2',{textContent:title}),el('button',{type:'button',className:'cbtn',textContent:'✕','aria-label':'Закрыть',onclick:()=>dlg.close()})));
  dlg.addEventListener('close',()=>dlg.remove());document.body.append(dlg);return dlg}
+// «Не нашли подходящую нейросеть?»: a short glass dialog; the wish goes to the admins through /api/web/support
+function openModelWish(pre){const dlg=modalShell('Нужна другая нейросеть?','wishdlg');
+ const inp=el('input',{type:'text',className:'wishin',maxLength:200,placeholder:'Название нейросети, например: Grok 4, Mistral Large',value:pre||'','aria-label':'Название нейросети',autocomplete:'off'}),msg=el('div',{className:'muted wishmsg',role:'status'}),send=el('button',{type:'button',className:'btn main',textContent:'Отправить'});
+ send.onclick=async()=>{const t=inp.value.trim();if(t.length<2){msg.textContent='Введите название нейросети.';return}send.disabled=true;msg.textContent='';
+  const r=await api('/api/web/support',{method:'POST',body:JSON.stringify({kind:'model_request',text:t})});
+  if(r.ok){dlg.close();toast('Спасибо! Мы рассмотрим вашу заявку.')}else{msg.textContent=r.error||'Не удалось отправить. Попробуйте позже.';send.disabled=false}};
+ inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send.click()}};
+ dlg.append(el('p',{className:'muted',textContent:'Напишите, какой нейросети вам не хватает, — мы рассмотрим добавление.'}),inp,msg,send);dlg.showModal();inp.focus()}
 async function openBonusInfo(){const dlg=modalShell('Что за бонусы?');let ch='';try{ch=(await fetch('/api/web/topup').then(r=>r.json())).channel||''}catch(e){}
  const big=el('div',{style:'display:flex;justify-content:center;margin:6px 0'},(()=>{const c=coin();c.style.width='64px';c.style.height='64px';return c})());
  dlg.append(big,el('p',{className:'muted',textContent:'Бонусные монетки — подарок от GPT Studio: приветственный бонус и акционные награды (например, за приглашённых друзей).'}),
@@ -1280,7 +1354,7 @@ function linkEmailForm(row){const msg=$('link-msg');const em=el('input',{type:'e
  row.replaceChildren(em,cd,go)}
 async function linkTelegram(){await tgFlow('/api/auth/link/telegram','link-msg',async()=>{await refresh();route()})}
 const PH={chat:'Спросите о чём угодно или опишите задачу...',text:'Спросите о чём угодно или опишите задачу...',images:'Опишите изображение, стиль, свет и детали...',image:'Опишите изображение, стиль, свет и детали...',video:'Опишите сюжет видео, сцену и движение камеры...',editor:'Опишите, что нужно изменить или улучшить на фото...',edit:'Опишите, что нужно изменить или улучшить на фото...'};
-const HERO_SECTION={text:'chat',image:'images',video:'video',edit:'editor'};
+const HERO_SECTION={text:'chat',image:'images',video:'video',music:'music',edit:'editor'};
 // ---- «🔥 Идеи и тренды»: ready prompts per mode; a click fills the form on the left
 const IDEAS={
  images:[['🐉','Золотой дракон','Эпичное фэнтези','Золотой дракон парит над ночным городом, кинематографичный свет, высокая детализация','#f59e0b','#7c2d12'],
@@ -1317,10 +1391,20 @@ function ideasPanel(k,ta,d){const box=el('section',{className:'ideas','aria-labe
 // ---- «Чат»: messenger over the shared dialogs/messages (the same history as the Telegram bot)
 const SUG=[['✍️','Написать пост','Напиши вдохновляющий пост для блога про утренние привычки'],['🧠','Объяснить просто','Объясни, как работает блокчейн, простыми словами и с примерами'],['💻','Помочь с кодом','Напиши на Python функцию проверки палиндрома и объясни, как она работает'],['🗺','Спланировать поездку','Составь маршрут поездки в Токио на 5 дней с примерным бюджетом']];
 let chatRun=0,chatSendFn=null;
-function copyBtn(get){const b=el('button',{type:'button',className:'cbtn',textContent:'Копировать'});b.onclick=async()=>{try{await navigator.clipboard.writeText(get());b.textContent='Скопировано'}catch(e){b.textContent='Не удалось'}setTimeout(()=>{b.textContent='Копировать'},1600)};return b}
+function copyBtn(get){const b=el('button',{type:'button',className:'cbtn',textContent:'Копировать'});b.onclick=async()=>{try{await navigator.clipboard.writeText(get());b.textContent='✓ Скопировано'}catch(e){b.textContent='Не удалось'}setTimeout(()=>{b.textContent='Копировать'},1600)};return b}
 function mdParts(text){const out=[],re=/```([\w+#.-]*)\n?([\s\S]*?)(?:```|$)/g;let i=0,m;while((m=re.exec(text))){if(m.index>i)out.push({t:text.slice(i,m.index)});out.push({code:m[2].replace(/\n$/,''),lang:m[1]});i=re.lastIndex}if(i<text.length)out.push({t:text.slice(i)});return out}
-function bubble(role,text,err,mk){const ai=role!=='user',b=el('div',{className:'mbody'});
- mdParts(text).forEach(p=>{if(p.code!==undefined)b.append(el('div',{className:'code'},el('div',{className:'ch'},el('span',{textContent:p.lang||'код'}),copyBtn(()=>p.code)),el('pre',{},el('code',{textContent:p.code}))));else if(p.t.trim())b.append(el('div',{className:'mtxt',textContent:p.t.trim()}))});
+// light, injection-safe markdown: headings (#, ##, ###), **bold** and `code`; everything is inserted through textContent
+function inlineMd(t){const f=document.createDocumentFragment();t.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).forEach(x=>{if(!x)return;if(x.length>4&&x.startsWith('**')&&x.endsWith('**'))f.append(el('strong',{textContent:x.slice(2,-2)}));else if(x.length>2&&x.startsWith('`')&&x.endsWith('`'))f.append(el('code',{className:'ic',textContent:x.slice(1,-1)}));else f.append(x)});return f}
+function mdBlocks(t){const out=[];let buf=[];const flush=()=>{const x=buf.join('\n').replace(/^\n+|\n+$/g,'');if(x.trim()){const d=el('div',{className:'mtxt'});d.append(inlineMd(x));out.push(d)}buf=[]};
+ String(t).split('\n').forEach(line=>{const h=/^(#{1,4})\s+(.+?)\s*#*\s*$/.exec(line);if(h){flush();const lv=Math.min(h[1].length,3),d=el('div',{className:'mh mh'+lv,role:'heading','aria-level':String(lv+1)});d.append(inlineMd(h[2]));out.push(d)}else buf.push(line)});flush();return out}
+// «💭 Ход мыслей»: collapsible dark-glass plate with the model's chain of thought (shown before the answer)
+function thinkPlate(text){const box=el('div',{className:'think'}),hd=el('button',{type:'button',className:'thead','aria-expanded':'false'},el('span',{className:'tt',textContent:'💭 Ход мыслей'}),el('span',{className:'tchev','aria-hidden':'true',innerHTML:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'})),
+ wrap=el('div',{className:'twrap'}),inner=el('div',{className:'tin'});inner.append(...mdBlocks(text));wrap.append(inner);
+ hd.onclick=()=>{const o=!box.classList.contains('open');box.classList.toggle('open',o);hd.setAttribute('aria-expanded',String(o))};box.append(hd,wrap);return box}
+function bubble(role,text,err,mk,opt){const ai=role!=='user',b=el('div',{className:'mbody'});opt=opt||{};
+ if(ai&&!err&&typeof opt.reasoning==='string'&&opt.reasoning.trim())b.append(thinkPlate(opt.reasoning));
+ mdParts(text).forEach(p=>{if(p.code!==undefined)b.append(el('div',{className:'code'},el('div',{className:'ch'},el('span',{className:'cl',textContent:p.lang||'код'}),copyBtn(()=>p.code)),el('pre',{},el('code',{textContent:p.code}))));else if(p.t.trim()){if(ai&&!err)b.append(...mdBlocks(p.t.trim()));else b.append(el('div',{className:'mtxt',textContent:p.t.trim()}))}});
+ if(ai&&!err&&opt.truncated&&typeof opt.onContinue==='function'){const c=el('button',{type:'button',className:'mcont',textContent:'Продолжить генерацию →'});c.onclick=async()=>{if(c.disabled)return;c.disabled=true;let ok=false;try{ok=await opt.onContinue()}catch(e){}if(ok)c.remove();else c.disabled=false};b.append(c)}
  if(ai&&!err)b.append(el('div',{className:'mact'},mk&&modelName(mk)?el('span',{className:'mgen',textContent:modelName(mk),title:'Нейросеть: '+modelName(mk)}):null,copyBtn(()=>text),saveBtn(()=>text,'chat')));
  else if(!ai&&!err)b.append(el('div',{className:'mact'},copyBtn(()=>text),saveBtn(()=>text,'chat')));
  return el('div',{className:'msg '+(ai?'ai':'user')+(err?' err':'')},el('span',{className:'mav',textContent:ai?'✦':(((state.user&&state.user.name)||'Я').trim().charAt(0).toUpperCase()||'Я')}),b)}
@@ -1373,11 +1457,14 @@ async function restoreStudioHandoff(){
   history.replaceState(null,'','/app#'+k);await route();notice('Черновик перенесён. Проверь настройки и стоимость перед запуском.');return true
 }
 async function heroHandoff(){if(await restoreStudioHandoff())return true;let h=null;try{h=JSON.parse(sessionStorage.getItem('gs.hero')||'null');sessionStorage.removeItem('gs.hero')}catch(e){}
+ if(!h)h=paramHandoff();
  return launch(h,false)}
+// «/app?model=<key>» (landing mega menu): open the model's section with that model selected; a guest keeps it for after the login
+function paramHandoff(){try{const key=new URLSearchParams(location.search).get('model');if(!key||key.length>40)return null;const m=state.catalog.find(i=>i.key===key&&!i.unavailable&&!i.soon);if(!m||!HERO_SECTION[m.kind])return null;history.replaceState(null,'','/app');return{mode:m.kind,model:key,prompt:''}}catch(e){return null}}
 async function launch(h,auto=true){const k=h&&HERO_SECTION[h.mode];if(!k||typeof h.prompt!=='string')return false;
  const ms=studioModels(k);state.drafts[k]={prompt:h.prompt.slice(0,k==='chat'?4000:1500),model:(ms.find(m=>m.key===h.model)||ms[0]||{}).key||'',preset:'',files:[]};
  location.hash='#'+k;await route();if(auto&&k!=='editor'&&h.prompt.trim())await send(k,false);return true}
-Promise.all([refresh(),loadCatalog(),api('/api/auth/methods').then(d=>{state.methods=d.methods||{}})]).then(async()=>{if(!state.user){route();gate();return}if(!(await heroHandoff()))route()}).finally(()=>{$('login-btn').hidden=!!state.user});
+Promise.all([refresh(),loadCatalog(),api('/api/auth/methods').then(d=>{state.methods=d.methods||{}})]).then(async()=>{if(!state.user){const g=paramHandoff();if(g)try{sessionStorage.setItem('gs.hero',JSON.stringify(g))}catch(e){}route();gate();return}if(!(await heroHandoff()))route()}).finally(()=>{$('login-btn').hidden=!!state.user});
 // === NEW YEAR THEME START ===
 (function(){
  if(typeof matchMedia!=='function'||!document.body||!document.createElement)return;
