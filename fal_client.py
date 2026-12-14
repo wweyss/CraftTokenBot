@@ -102,10 +102,13 @@ async def _wait(session, status_url, deadline, interval):
             async with session.get(status_url, proxy=proxy_url(), headers=_auth(), allow_redirects=False) as response:
                 if response.status in RETRY_STATUSES:
                     raise TransientError("status")
-                if response.status != 200:
+                if response.status == 202:  # Accepted: still IN_QUEUE / IN_PROGRESS, keep polling
+                    status = {"status": "IN_PROGRESS"}
+                elif response.status != 200:
                     log.warning("fal status HTTP %s", response.status)
                     raise AIError("Не удалось получить статус генерации.")
-                status = await response.json()
+                else:
+                    status = await response.json()
             errors = 0
         except (TransientError, aiohttp.ClientError, TimeoutError):
             errors += 1
