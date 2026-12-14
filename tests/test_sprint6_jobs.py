@@ -349,6 +349,44 @@ class GenerateTests(JobCase):
         self.assertEqual(sum(len(f) for _, _, f in os.walk(self.tmp.name)), 2)  # only the edit + video results remain
         self.assertTrue(inputs)
 
+    async def test_text_job_keeps_reasoning_truncation_and_continue_flag(self):
+        seen = []
+
+        async def text(uid, spec, q, prompt, continue_last=False):
+            seen.append(continue_last)
+            return "Ответ", Decimal("0.002"), True, 3, {"reasoning": "Сначала подумаю.", "truncated": True}
+        self.backend.text = text
+        first = (await (await self.post(self.form(action="text_request", model="primary"))).json())["generation_id"]
+        await self.settle()
+        cont = (await (await self.post(self.form(action="text_request", model="primary", **{"continue": "1"}))).json())["generation_id"]
+        await self.settle()
+        self.assertEqual(seen, [False, True])
+        self.assertEqual(self.db.by_id[first]["result"]["reasoning"], "Сначала подумаю.")
+        item = (await (await self.client.get(f"/api/miniapp/history/{first}")).json())["item"]
+        self.assertEqual((item["reasoning"], item["truncated"], item["text"]), ("Сначала подумаю.", True, "Ответ"))
+        self.assertEqual(self.db.by_id[cont]["params"]["continue"], True)
+
+    async def test_continue_flag_is_text_only_and_strict(self):
+        bad = self.form(model="flux", **{"continue": "1"})
+        self.assertEqual((await self.post(bad)).status, 400)
+        self.assertEqual((await self.post(self.form(action="text_request", model="primary", **{"continue": "yes"}))).status, 400)
+
+    async def test_support_model_request_is_validated_limited_and_forwarded(self):
+        sent = []
+
+        async def notify(text):
+            sent.append(text)
+        self.platform.support_notify = notify
+        url, body = "/api/web/support", {"kind": "model_request", "text": "Grok 4"}
+        self.assertEqual((await self.client.post(url, headers={"Origin": "https://evil.example"}, json=body)).status, 403)
+        for bad in ({"kind": "other", "text": "Grok"}, {"kind": "model_request", "text": "x"}, {"kind": "model_request", "text": "я" * 201}, {"kind": "model_request"}):
+            self.assertEqual((await self.client.post(url, headers=ORIGIN, json=bad)).status, 400)
+        for _ in range(3):
+            self.assertEqual((await self.client.post(url, headers=ORIGIN, json=body)).status, 200)
+        self.assertEqual((await self.client.post(url, headers=ORIGIN, json=body)).status, 429)
+        self.assertEqual(len(sent), 3)
+        self.assertIn("Grok 4", sent[0])
+
     async def test_browser_rejects_assistant_and_bad_edit(self):
         bad = self.form(action="enhance_prompt", model="primary", target_model="flux")
         self.assertEqual((await self.post(bad)).status, 400)

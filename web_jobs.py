@@ -49,7 +49,7 @@ def fingerprint(form, image_hashes=()):
         body["lyrics"] = form["lyrics"]
     if form.get("ratio"):
         body["ratio"] = form["ratio"]
-    for extra in ("count", "duration"):
+    for extra in ("count", "duration", "continue"):
         if form.get(extra):
             body[extra] = form[extra]
     body["images"] = list(image_hashes)
@@ -255,6 +255,7 @@ class WebJobs:
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
                "params": {"inputs": keys, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"),
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
+                          "continue": bool(form.get("continue")) or None,
                           # the price and model the user was shown are frozen with the job: execution never charges above them
                           "quote": {"model": q.model, "credits": q.credits, "units": units, "ceiling": getattr(q, "ceiling", None)},
                           "lane": lane}}
@@ -437,11 +438,17 @@ class WebJobs:
             async with self._api_slots:
                 out = await self.backend.edit(q.model, system, photos)
             return self._media(out.data, "image/png", out.filename, q, None, q.credits)
-        text, usd, estimated, final = await self.backend.text(job["user_id"], spec, q, prompt)
+        extra = {"continue_last": True} if params.get("continue") else {}  # only a real continuation passes the flag
+        text, usd, estimated, final, *rest = await self.backend.text(job["user_id"], spec, q, prompt, **extra)
+        meta = rest[0] if rest and isinstance(rest[0], dict) else {}
         ceiling = int((params.get("quote") or {}).get("ceiling") or 0)
         if ceiling:
             final = min(final, ceiling)  # a text answer is never charged above the ceiling the user was shown
         stored = {"text": text, "final": final}
+        if meta.get("reasoning"):
+            stored["reasoning"] = str(meta["reasoning"])[:20000]
+        if meta.get("truncated"):
+            stored["truncated"] = True
         return {"stored": stored, "usd": usd, "estimated": estimated, "model": q.model}
 
     @staticmethod

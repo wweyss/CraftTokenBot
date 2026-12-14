@@ -10,7 +10,7 @@ from cbr_rate import get_usd_rub
 from pricing import PAID_ONLY_CATEGORIES, fixed_price, start_cost_usd, text_price, tokens_cost_usd
 
 TEXT_CEILING_PROMPT_TOKENS = 8000      # context assumed for the price ceiling shown / enforced for one browser text answer
-TEXT_CEILING_COMPLETION_TOKENS = 2000  # = anti_abuse.TEXT_MAX_TOKENS (explicit completion cap)
+TEXT_CEILING_COMPLETION_TOKENS = 10000  # = anti_abuse.TEXT_MAX_TOKENS (explicit completion cap)
 
 
 @dataclass(frozen=True)
@@ -39,7 +39,7 @@ class ModelSpec:
     provider: str = ""            # "fal" = served by fal.ai (needs FAL_KEY); empty = OpenRouter
     group: str = ""               # display-only: slots of one model that differ only by duration share a group
     web_only: bool = False        # sold in the browser studio only (not offered in the Telegram bot / Mini App)
-    ref_image: bool = False       # image: accepts 1-2 reference photos (image-to-image / multimodal input) in the browser studio
+    ref_image: bool = False       # image: accepts 1-4 reference photos (image-to-image / multimodal input) in the browser studio
     bot_only: bool = False        # offered in the Telegram bot only (the browser studio has a unified equivalent)
 
     @property
@@ -78,6 +78,28 @@ TEXT = (
     ModelSpec("qwen_max", "text", "qwen/qwen-max", "Qwen Max", "flagship_text",
               "Qwen Max — Флагман Alibaba для сложных задач и кода", "Q", brand="qwen", hint="флагман Alibaba",
               fallback_rates=("1.60", "6.40")),
+    # Added 2026-12-14 from the live OpenRouter list (rates are USD per 1M tokens; the live price always wins at sale time).
+    ModelSpec("deepseek_flash", "text", "deepseek/deepseek-v4.1-flash-1214", "DeepSeek V4.1 Flash", "mass_text",
+              "DeepSeek V4.1 Flash — Очень быстрые и дешёвые ответы, контекст 1M", "D", brand="deepseek", hint="быстро и дёшево",
+              bonus_ok=True, fallback_rates=("0.15", "0.60"), is_new=True),
+    ModelSpec("sonnet55", "text", "anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5", "flagship_text",
+              "Claude Sonnet 5.5 — Новый Sonnet: код, тексты и рассуждения", "✳", brand="anthropic", hint="новый Sonnet",
+              fallback_rates=("2", "10"), is_new=True),
+    ModelSpec("fable52", "text", "anthropic/claude-fable-5.2", "Claude Fable 5.2", "flagship_text",
+              "Claude Fable 5.2 — Топовый Claude для сложных задач", "✳", brand="anthropic", hint="топовый Claude",
+              fallback_rates=("8", "40"), is_new=True),
+    ModelSpec("sol62", "text", "openai/gpt-6.2-sol", "GPT Sol 6.2", "flagship_text",
+              "OpenAI GPT Sol 6.2 — Мощный GPT по доступной цене", "GPT", brand="openai", hint="мощный GPT",
+              fallback_rates=("2", "10"), is_new=True),
+    ModelSpec("gemini4", "text", "google/gemini-4-neon", "Gemini 4 Neon", "flagship_text",
+              "Google Gemini 4 Neon — Мультимодальный флагман, контекст 1M", "G", brand="google", hint="флагман Google",
+              fallback_rates=("3", "15"), is_new=True),
+    ModelSpec("qwen4_max", "text", "qwen/qwen4-max", "Qwen4 Max", "flagship_text",
+              "Qwen4 Max — Новый флагман Alibaba для кода и логики", "Q", brand="qwen", hint="флагман Alibaba",
+              fallback_rates=("1.425", "4.275"), is_new=True),
+    ModelSpec("qwen4_fast", "text", "qwen/qwen4-35b-a3b", "Qwen4 35B", "mass_text",
+              "Qwen4 35B — Сверхдешёвая модель для повседневных задач", "Q", brand="qwen", hint="сверхдёшево",
+              bonus_ok=True, fallback_rates=("0.03", "0.15"), is_new=True),
 )
 
 # Photo/video: the specialised media APIs are not listed in the text catalog, so a missing slug never blocks

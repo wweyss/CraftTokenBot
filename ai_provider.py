@@ -18,9 +18,11 @@ VIDEO_URL = "https://openrouter.ai/api/v1/videos"
 HTTP_REFERER = "https://gptstudio.local/"
 
 MAX_IMAGE = 10 * 1024 * 1024
-MAX_TOKENS_CEILING = 4000
+MAX_TOKENS_CEILING = 10000
 MAX_JSON = 14 * 1024 * 1024
 MAX_VIDEO = 49 * 1024 * 1024  # Telegram bots may upload up to 50 MB
+# Families that can return a chain of thought (OpenRouter `reasoning`): DeepSeek, Claude Sonnet/Opus, OpenAI o-series / GPT-5, Gemini Pro, Qwen3.
+REASONING_MODELS = re.compile(r"^(deepseek/|anthropic/claude-(sonnet|opus)|openai/(o\d|gpt-5)|google/gemini-[\d.]+-pro|qwen/qwen3)")
 MODEL_PATTERN = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.:-]+"
 
 
@@ -69,7 +71,11 @@ def proxy_url() -> str | None:
     return value
 
 
-def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None):
+def supports_reasoning(model: str) -> bool:
+    return bool(REASONING_MODELS.match(model_id(model)))
+
+
+def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False):
     own = (f"Сейчас ты отвечаешь как модель «{model_name}». Если спросят, какая ты модель, назови это название. " if model_name else "")
     identity = (
         "Ты универсальный текстовый AI-ассистент в Telegram-сервисе GPT Studio. "
@@ -93,6 +99,8 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
         "stream": False,
         "usage": {"include": True},  # ask OpenRouter for the real usage.cost
     }
+    if reasoning and supports_reasoning(model):
+        body["reasoning"] = {"effort": "low"}  # visible chain of thought; its tokens count inside max_tokens and the real usage.cost
     if config.providers:
         body["provider"] = {"only": list(config.providers), "allow_fallbacks": False}
     return body
@@ -126,6 +134,24 @@ def headers(config: AIConfig):
 class TextResult:
     text: str
     usage: dict
+    reasoning: str = ""
+    finish_reason: str = ""
+
+
+def extract_reasoning(message) -> str:
+    """Chain of thought from an OpenRouter message: `reasoning` text, else the text parts of `reasoning_details`."""
+    if not isinstance(message, dict):
+        return ""
+    text = message.get("reasoning")
+    if not isinstance(text, str) or not text.strip():
+        parts = []
+        for item in message.get("reasoning_details") or []:
+            if isinstance(item, dict):
+                value = item.get("text") or item.get("summary")
+                if isinstance(value, str) and value.strip():
+                    parts.append(value.strip())
+        text = "\n\n".join(parts)
+    return text.strip()[:20000]
 
 
 async def generate_with_usage(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, **options) -> TextResult:
@@ -156,7 +182,8 @@ async def _generate_once(config: AIConfig, model: str, mode: str, context: list[
                 if not isinstance(result, str) or not result.strip():
                     raise AIError("Модель вернула пустой ответ.")
                 usage = data.get("usage")
-                return TextResult(result.strip(), usage if isinstance(usage, dict) else {})
+                return TextResult(result.strip(), usage if isinstance(usage, dict) else {}, extract_reasoning(choice["message"]),
+                                  str(choice.get("finish_reason") or ""))
     except (aiohttp.ClientError, TimeoutError):
         raise TransientError("Не удалось получить ответ от AI. Попробуй позже.") from None
     except (ValueError, KeyError, IndexError, TypeError):
@@ -173,7 +200,7 @@ IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
 
 
 def image_request_body(model: str, prompt: str, ratio: str = "1:1", refs=None):
-    """Text-to-image; with `refs` ([(bytes, mime), ...], 1..2) the photos are sent as reference images (image-to-image).
+    """Text-to-image; with `refs` ([(bytes, mime), ...], 1..4) the photos are sent as reference images (image-to-image).
     ratio "auto" sends no aspect_ratio: the model decides (or follows the reference)."""
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
         raise AIError("Описание должно содержать от 1 до 1000 символов.")
@@ -182,8 +209,8 @@ def image_request_body(model: str, prompt: str, ratio: str = "1:1", refs=None):
     image_only = model.startswith(("black-forest-labs/", "sourceful/"))
     content = prompt.strip()
     if refs:
-        if len(refs) > MAX_EDIT_IMAGES:
-            raise AIError("Можно прикрепить не больше 2 фото.")
+        if len(refs) > MAX_REF_IMAGES:
+            raise AIError("Можно прикрепить не больше 4 фото.")
         content = [{"type": "text", "text": content}]
         for image, kind in refs:
             if not image or len(image) > MAX_IMAGE:
@@ -258,7 +285,8 @@ async def _image_once(config: AIConfig, body) -> ImageResult:
         raise AIError("GPTStudio не смог создать изображение. Попробуй позже.") from None
 
 
-MAX_EDIT_IMAGES = 2
+MAX_EDIT_IMAGES = 2   # photo editor
+MAX_REF_IMAGES = 4    # image generation: reference photos
 
 
 def sniff_image_mime(data: bytes) -> str | None:

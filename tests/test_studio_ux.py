@@ -45,7 +45,8 @@ class RatioAndReferenceTests(unittest.TestCase):
         with self.assertRaises(mini_app.FormError):  # the Telegram Mini App path never takes references
             mini_app.validate_form(fields(), [PNG], browser=False)
         with self.assertRaises(mini_app.FormError):
-            mini_app.validate_form(fields(), [PNG, PNG, PNG], browser=True)
+            mini_app.validate_form(fields(), [PNG] * 5, browser=True)
+        self.assertEqual(len(mini_app.validate_form(fields(), [PNG] * 4, browser=True)["images"]), 4)
         with self.assertRaises(mini_app.FormError):
             mini_app.validate_form(fields(), [b"not an image"], browser=True)
 

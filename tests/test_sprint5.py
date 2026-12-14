@@ -273,6 +273,13 @@ class MigrationTests(unittest.TestCase):
         old = load_migration("0010_astra_slot")
         self.assertEqual(migration.down_revision, "0018_finance_stage_b")
         self.assertTrue(set(old.SLOTS) < set(migration.SLOTS))
+        with self.assertRaises(RuntimeError):
+            migration.downgrade()
+
+    def test_0021_adds_the_2026_12_text_slots(self):
+        migration = load_migration("0021_more_text_slots")
+        self.assertEqual(migration.down_revision, "0020_miniapp_intake")
+        self.assertTrue(set(load_migration("0019_qwen_slots").SLOTS) < set(migration.SLOTS))
         self.assertTrue(set(mc.TEXT_BY_KEY) <= set(migration.SLOTS))
         with self.assertRaises(RuntimeError):
             migration.downgrade()
