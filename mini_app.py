@@ -283,7 +283,7 @@ MAX_IMAGE_FILE = 10 * 1024 * 1024    # one photo
 MAX_FORM_IMAGES = 2
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt")
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 16000, "request_id": 40, "ratio": 5}
+                "edit_preset": 20, "prompt": 16000, "request_id": 40, "ratio": 5, "lyrics": 4000}
 IMAGE_RATIOS = ("1:1", "9:16", "16:9")
 STATIC_FILES = {"/hero.webp": "hero.webp"}  # explicit allowlist: nothing else is ever served from disk
 log = logging.getLogger(__name__)
@@ -340,7 +340,7 @@ def validate_form(fields, images, *, browser=False):
     """Strict schema for POST /api/miniapp/generate; returns a normalised dict or raises FormError.
     browser=True (cookie session) additionally accepts text_request and refuses the Telegram-only prompt assistant."""
     from ai_provider import sniff_image_mime
-    from models_catalog import EDIT_ACTIONS, EDIT_TIERS, IMAGE, TEXT_BY_KEY, VIDEO
+    from models_catalog import EDIT_ACTIONS, EDIT_TIERS, IMAGE, MUSIC_WEB, TEXT_BY_KEY, VIDEO, VIDEO_WEB
     action = fields.get("action")
     if action not in ((*WEB_ACTIONS[:2], "text_request") if browser else WEB_ACTIONS):
         raise FormError("Неподдерживаемое действие.")
@@ -363,7 +363,7 @@ def validate_form(fields, images, *, browser=False):
         out.update(edit_tier=fields["edit_tier"], edit_preset=preset, images=list(zip(images, mimes)))
         return out
     video_frame = (browser and action == "generate" and len(images) == 1
-                   and fields.get("model") in {s.key for s in VIDEO})
+                   and fields.get("model") in {s.key for s in (*VIDEO, *VIDEO_WEB)})
     if images and not video_frame:
         raise FormError("Фото принимает только фоторедактор и стартовый кадр видео.")
     if action == "text_request":
@@ -374,9 +374,17 @@ def validate_form(fields, images, *, browser=False):
     if not 1 <= len(prompt) <= MAX_MEDIA_PROMPT:
         raise FormError(f"Описание должно содержать от 1 до {MAX_MEDIA_PROMPT} символов.")
     if action == "generate":
-        if fields.get("model") not in {s.key for s in (*IMAGE, *VIDEO)}:
+        music = browser and fields.get("model") in {s.key for s in MUSIC_WEB}
+        if not music and fields.get("model") not in {s.key for s in (*IMAGE, *VIDEO, *(VIDEO_WEB if browser else ()))}:
             raise FormError("Модель недоступна.")
         out["model"] = fields["model"]
+        if music:  # ACE-Step: style description (<=500) + optional lyrics (<=2000); duration is fixed by the slot
+            lyrics = fields.get("lyrics", "").strip()
+            if len(prompt) > 500 or len(lyrics) > 2000:
+                raise FormError("Стиль музыки — до 500 символов, текст песни — до 2000.")
+            out["lyrics"] = lyrics
+        elif "lyrics" in fields:
+            raise FormError("Текст песни доступен только для музыки.")
         if video_frame:
             mime = sniff_image_mime(images[0])
             if not mime:

@@ -1,0 +1,208 @@
+"""fal.ai Queue API client: submit -> poll status -> fetch result -> download the file.
+
+Used for ACE-Step music and Kling video. Enabled only when FAL_KEY is set; without it every call raises FalUnavailable
+(a safe Russian message) and the app keeps working. Requests go through the same explicit Xray proxy (HTTPS_PROXY) as all
+other external AI traffic, with timeouts and retries; the key is only ever sent to queue.fal.run and never logged.
+Any failure raises AIError, so the caller (Reserve -> API -> Capture/Refund) always returns the reservation.
+"""
+import asyncio
+import logging
+import os
+import re
+from dataclasses import dataclass
+from decimal import Decimal
+from urllib.parse import urlsplit
+
+import aiohttp
+
+from ai_provider import AIError, TransientError, proxy_url, with_retry
+
+QUEUE_URL = "https://queue.fal.run"
+QUEUE_HOST = "queue.fal.run"
+MAX_FILE = 49 * 1024 * 1024
+DEADLINE = 290.0        # seconds for the whole queue job (music / video)
+POLL_INTERVAL = 3.0
+MAX_POLL_ERRORS = 5     # consecutive transient status failures tolerated
+RETRY_STATUSES = {429, 500, 502, 503, 504}
+UNAVAILABLE = "Модели fal.ai временно недоступны. Попробуйте позже."
+ENDPOINT = re.compile(r"[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*){1,5}")
+REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{6,80}")
+log = logging.getLogger(__name__)
+
+
+class FalUnavailable(AIError):
+    """FAL_KEY is not configured: fal.ai models are temporarily unavailable."""
+
+
+def api_key() -> str:
+    return os.getenv("FAL_KEY", "").strip()
+
+
+def enabled() -> bool:
+    return bool(api_key())
+
+
+def _session(total):
+    # trust_env=False: no implicit env proxies; the Xray proxy is passed explicitly per request.
+    return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=total, connect=10, sock_read=60), trust_env=False)
+
+
+def _auth():
+    return {"Authorization": f"Key {api_key()}"}
+
+
+def _queue_url(value) -> str | None:
+    """Only https URLs on queue.fal.run are trusted (the key is sent there)."""
+    if isinstance(value, str):
+        parts = urlsplit(value)
+        if parts.scheme == "https" and parts.hostname == QUEUE_HOST and not parts.username:
+            return value
+    return None
+
+
+def _fallback_urls(endpoint, request_id):
+    # fal addresses status/result by "owner/app" even for sub-paths (e.g. fal-ai/kling-video/v2.1/...)
+    app = "/".join(endpoint.split("/")[:2])
+    base = f"{QUEUE_URL}/{app}/requests/{request_id}"
+    return base + "/status", base
+
+
+async def _submit(session, endpoint, body):
+    async with session.post(f"{QUEUE_URL}/{endpoint}", proxy=proxy_url(), headers=_auth(), json=body,
+                            allow_redirects=False) as response:
+        if response.status in RETRY_STATUSES:
+            raise TransientError("Сервис генерации перегружен. Попробуйте позже.")
+        if response.status not in (200, 201, 202):
+            log.warning("fal submit HTTP %s", response.status)
+            raise AIError("Не удалось запустить генерацию. Попробуйте позже.")
+        job = await response.json()
+    request_id = job.get("request_id") if isinstance(job, dict) else None
+    if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):
+        raise AIError("Не удалось запустить генерацию. Попробуйте позже.")
+    status_url, result_url = _fallback_urls(endpoint, request_id)
+    return request_id, _queue_url(job.get("status_url")) or status_url, _queue_url(job.get("response_url")) or result_url
+
+
+async def _wait(session, status_url, deadline, interval):
+    errors, waited = 0, 0.0
+    while True:
+        try:
+            async with session.get(status_url, proxy=proxy_url(), headers=_auth(), allow_redirects=False) as response:
+                if response.status in RETRY_STATUSES:
+                    raise TransientError("status")
+                if response.status != 200:
+                    log.warning("fal status HTTP %s", response.status)
+                    raise AIError("Не удалось получить статус генерации.")
+                status = await response.json()
+            errors = 0
+        except (TransientError, aiohttp.ClientError, TimeoutError):
+            errors += 1
+            if errors >= MAX_POLL_ERRORS:
+                raise AIError("Сервис генерации не отвечает. Попробуйте позже.") from None
+            status = {}
+        state = str(status.get("status", "")).upper() if isinstance(status, dict) else ""
+        if state == "COMPLETED":
+            if isinstance(status, dict) and status.get("error"):
+                raise AIError("Не удалось выполнить генерацию. Попробуйте позже.")
+            return
+        if state in ("FAILED", "ERROR", "CANCELLED", "CANCELED"):
+            raise AIError("Не удалось выполнить генерацию. Попробуйте позже.")
+        if waited >= deadline:
+            raise AIError("Генерация не успела завершиться. Попробуйте позже.")
+        await asyncio.sleep(interval)
+        waited += interval
+
+
+async def _result(session, result_url):
+    async with session.get(result_url, proxy=proxy_url(), headers=_auth(), allow_redirects=False) as response:
+        if response.status in RETRY_STATUSES:
+            raise TransientError("Сервис генерации перегружен. Попробуйте позже.")
+        if response.status != 200:
+            log.warning("fal result HTTP %s", response.status)
+            raise AIError("Не удалось получить результат генерации.")
+        payload = await response.json()
+    if not isinstance(payload, dict):
+        raise AIError("Не удалось получить результат генерации.")
+    return payload
+
+
+async def _download(session, url, label):
+    if not isinstance(url, str) or urlsplit(url).scheme != "https":
+        raise AIError(f"Сервис не вернул {label}. Попробуйте позже.")
+    async with session.get(url, proxy=proxy_url(), allow_redirects=False) as response:
+        if response.status != 200:
+            raise AIError(f"Сервис не вернул {label}. Попробуйте позже.")
+        data = bytearray()
+        async for chunk in response.content.iter_chunked(65536):
+            data.extend(chunk)
+            if len(data) > MAX_FILE:
+                raise AIError("Файл слишком большой.")
+    if not data:
+        raise AIError("Сервис вернул пустой файл.")
+    return bytes(data)
+
+
+def file_url(payload, key):
+    """URL of payload[key] ({'url': ...}); also accepts the first element of a list. None when absent."""
+    item = payload.get(key) if isinstance(payload, dict) else None
+    if isinstance(item, list) and item:
+        item = item[0]
+    url = item.get("url") if isinstance(item, dict) else None
+    return url if isinstance(url, str) and urlsplit(url).scheme == "https" else None
+
+
+async def run(endpoint: str, body: dict, output_key: str, label: str, *, deadline: float | None = None,
+              interval: float | None = None) -> tuple[bytes, dict]:
+    """Queue a job, wait for it and download payload[output_key].url -> (file bytes, result payload)."""
+    if not enabled():
+        raise FalUnavailable(UNAVAILABLE)
+    if not ENDPOINT.fullmatch(endpoint):
+        raise AIError("Неизвестная модель.")
+    deadline = DEADLINE if deadline is None else deadline
+    interval = POLL_INTERVAL if interval is None else interval
+    try:
+        async with _session(deadline + 120) as session:
+            request_id, status_url, result_url = await with_retry(lambda: _submit(session, endpoint, body), attempts=3)
+            await _wait(session, status_url, deadline, interval)
+            payload = await with_retry(lambda: _result(session, result_url), attempts=3)
+            url = file_url(payload, output_key)
+            if not url:
+                raise AIError(f"Сервис не вернул {label}. Попробуйте позже.")
+            return await with_retry(lambda: _download(session, url, label), attempts=2), payload
+    except (aiohttp.ClientError, TimeoutError):
+        raise TransientError("Не удалось выполнить генерацию. Попробуйте позже.") from None
+    except (ValueError, TypeError, AttributeError):
+        raise AIError("Не удалось выполнить генерацию. Попробуйте позже.") from None
+
+
+# ------------------------------------------------------------------ Kling video
+KLING_BASE = "fal-ai/kling-video/v2.1/standard"
+
+
+@dataclass(frozen=True)
+class FalVideo:
+    data: bytes
+    api_usd: Decimal | None = None
+    filename: str = "gpt-studio.mp4"
+
+
+def kling_request(prompt: str, duration: int, first_frame=None):
+    """-> (endpoint, body). With a start frame: image-to-video (image_url as a data URI); otherwise text-to-video."""
+    import base64
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
+        raise AIError("Описание должно содержать от 1 до 1000 символов.")
+    if duration not in (5, 10):
+        raise AIError("Длительность видео: 5 или 10 секунд.")
+    body = {"prompt": prompt.strip(), "duration": str(duration)}
+    if first_frame:
+        data, mime = first_frame
+        body["image_url"] = f"data:{mime};base64,{base64.b64encode(data).decode()}"
+        return f"{KLING_BASE}/image-to-video", body
+    body["aspect_ratio"] = "16:9"
+    return f"{KLING_BASE}/text-to-video", body
+
+
+async def generate_kling(prompt: str, duration: int = 5, first_frame=None, **kw) -> FalVideo:
+    endpoint, body = kling_request(prompt, duration, first_frame)
+    data, _ = await run(endpoint, body, "video", "видео", **kw)
+    return FalVideo(data)

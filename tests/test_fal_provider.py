@@ -1,0 +1,293 @@
+"""fal.ai provider: Queue API client (mocked HTTP, no real calls), ACE-Step music and Kling video jobs, refunds on failure."""
+import asyncio
+import os
+import unittest
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import fal_client
+import models_catalog as mc
+import music_provider
+from ai_provider import AIError
+from test_sprint6_jobs import JobCase, MP4, Backend
+
+KEY = "test-fal-key"
+MP3 = b"ID3" + b"a" * 64
+Q = "https://queue.fal.run"
+
+
+class Resp:
+    def __init__(self, status=200, body=None, data=b""):
+        self.status, self._body, self._data = status, body, data
+        self.content = SimpleNamespace(iter_chunked=self._chunks)
+
+    async def _chunks(self, n):
+        for i in range(0, len(self._data), n):
+            yield self._data[i:i + n]
+
+    async def json(self):
+        return self._body
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+
+class FakeSession:
+    """Scripted queue.fal.run: routes by (method, url); a list of responses is consumed one per call, the last repeats."""
+
+    def __init__(self, routes):
+        self.routes, self.calls = routes, []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+    def _go(self, method, url, kw):
+        self.calls.append((method, url, kw))
+        r = self.routes[(method, url)]
+        if isinstance(r, list):
+            r = r.pop(0) if len(r) > 1 else r[0]
+        return r
+
+    def post(self, url, **kw):
+        return self._go("POST", url, kw)
+
+    def get(self, url, **kw):
+        return self._go("GET", url, kw)
+
+
+def job_routes(endpoint="fal-ai/ace-step", app="fal-ai/ace-step", statuses=("COMPLETED",), result=None, submit=None, file=MP3, key="audio"):
+    rid = "req-12345678"
+    base = f"{Q}/{app}/requests/{rid}"
+    return {
+        ("POST", f"{Q}/{endpoint}"): submit or Resp(200, {"request_id": rid, "status_url": base + "/status", "response_url": base}),
+        ("GET", base + "/status"): [Resp(200, {"status": s}) for s in statuses],
+        ("GET", base): Resp(200, result or {key: {"url": "https://v3.fal.media/files/out"}}),
+        ("GET", "https://v3.fal.media/files/out"): Resp(200, data=file),
+    }
+
+
+def patched(session):
+    return patch.object(fal_client, "_session", lambda total: session)
+
+
+ENV = {"FAL_KEY": KEY, "HTTPS_PROXY": "http://xray-client:1081"}
+
+
+class QueueClientTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.env = patch.dict(os.environ, ENV)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    async def test_music_submit_poll_result_download_with_key_and_proxy(self):
+        s = FakeSession(job_routes(statuses=("IN_QUEUE", "IN_PROGRESS", "COMPLETED")))
+        with patched(s):
+            data, payload = await fal_client.run("fal-ai/ace-step", {"tags": "pop"}, "audio", "аудио", interval=0)
+        self.assertEqual(data, MP3)
+        methods = [(m, u.rsplit("/", 1)[-1]) for m, u, _ in s.calls]
+        self.assertEqual(methods, [("POST", "ace-step"), ("GET", "status"), ("GET", "status"), ("GET", "status"),
+                                   ("GET", "req-12345678"), ("GET", "out")])
+        submit = s.calls[0][2]
+        self.assertEqual(submit["headers"], {"Authorization": f"Key {KEY}"})
+        self.assertEqual(submit["json"], {"tags": "pop"})
+        self.assertEqual(submit["proxy"], "http://xray-client:1081")
+        self.assertTrue(all(kw["proxy"] == "http://xray-client:1081" for _, _, kw in s.calls))
+        self.assertNotIn("headers", s.calls[-1][2])  # the key is never sent to the CDN
+
+    async def test_without_key_everything_is_unavailable_and_nothing_is_sent(self):
+        with patch.dict(os.environ, {"FAL_KEY": ""}), patched(FakeSession({})) as _:
+            with self.assertRaises(fal_client.FalUnavailable):
+                await fal_client.run("fal-ai/ace-step", {}, "audio", "аудио")
+            self.assertFalse(music_provider.enabled())
+            q = await mc.quote(mc.ALL["kling_5"], catalog={}, cbr=Decimal(90), media={})
+            self.assertFalse(q.available)
+            self.assertFalse((await mc.quote(mc.ALL["ace_30"], catalog={}, cbr=Decimal(90), media={})).available)
+
+    async def test_kling_uses_app_level_status_and_result_urls_when_not_returned(self):
+        ep = "fal-ai/kling-video/v2.1/standard/image-to-video"
+        routes = job_routes(endpoint=ep, app="fal-ai/kling-video", result={"video": {"url": "https://v3.fal.media/files/out"}},
+                            submit=Resp(200, {"request_id": "req-12345678"}), file=MP4, key="video")
+        s = FakeSession(routes)
+        with patched(s):
+            data, _ = await fal_client.run(ep, {"prompt": "x"}, "video", "видео", interval=0)
+        self.assertEqual(data, MP4)
+        self.assertEqual(s.calls[1][1], f"{Q}/fal-ai/kling-video/requests/req-12345678/status")
+
+    async def test_foreign_status_url_is_ignored(self):
+        rid, base = "req-12345678", f"{Q}/fal-ai/ace-step/requests/req-12345678"
+        routes = job_routes(submit=Resp(200, {"request_id": rid, "status_url": "https://evil.example/s", "response_url": "http://queue.fal.run/x"}))
+        s = FakeSession(routes)
+        with patched(s):
+            await fal_client.run("fal-ai/ace-step", {}, "audio", "аудио", interval=0)
+        self.assertTrue(all("evil.example" not in u for _, u, _ in s.calls))
+        self.assertEqual(s.calls[1][1], base + "/status")
+
+    async def test_failed_status_raises_ai_error(self):
+        for status in ("FAILED", "ERROR"):
+            with patched(FakeSession(job_routes(statuses=("IN_PROGRESS", status)))):
+                with self.assertRaises(AIError):
+                    await fal_client.run("fal-ai/ace-step", {}, "audio", "аудио", interval=0)
+
+    async def test_completed_with_error_payload_raises(self):
+        routes = job_routes()
+        routes[("GET", f"{Q}/fal-ai/ace-step/requests/req-12345678/status")] = Resp(200, {"status": "COMPLETED", "error": "boom"})
+        with patched(FakeSession(routes)):
+            with self.assertRaises(AIError):
+                await fal_client.run("fal-ai/ace-step", {}, "audio", "аудио", interval=0)
+
+    async def test_poll_deadline_raises_instead_of_hanging(self):
+        with patched(FakeSession(job_routes(statuses=("IN_PROGRESS",)))):
+            with self.assertRaises(AIError) as cm:
+                await fal_client.run("fal-ai/ace-step", {}, "audio", "аудио", deadline=0.0, interval=0)
+        self.assertIn("не успела", str(cm.exception))
+
+    async def test_overloaded_submit_is_retried_then_succeeds(self):
+        routes = job_routes()
+        good = routes[("POST", f"{Q}/fal-ai/ace-step")]
+        routes[("POST", f"{Q}/fal-ai/ace-step")] = [Resp(503), Resp(429), good]
+        s = FakeSession(routes)
+        with patched(s), patch("ai_provider.asyncio.sleep", AsyncMock()):
+            data, _ = await fal_client.run("fal-ai/ace-step", {}, "audio", "аудио", interval=0)
+        self.assertEqual(data, MP3)
+        self.assertEqual(sum(m == "POST" for m, _, _ in s.calls), 3)
+
+    async def test_persistent_overload_and_bad_results_fail_safely(self):
+        routes = job_routes()
+        routes[("POST", f"{Q}/fal-ai/ace-step")] = Resp(503)
+        with patched(FakeSession(routes)), patch("ai_provider.asyncio.sleep", AsyncMock()):
+            with self.assertRaises(AIError):
+                await fal_client.run("fal-ai/ace-step", {}, "audio", "аудио", interval=0)
+        for result in ({"x": 1}, {"audio": {"url": "http://insecure/x"}}, {"audio": {}}):
+            with patched(FakeSession(job_routes(result=result))):
+                with self.assertRaises(AIError):
+                    await fal_client.run("fal-ai/ace-step", {}, "audio", "аудио", interval=0)
+        with patched(FakeSession(job_routes(file=b""))):
+            with self.assertRaises(AIError):
+                await fal_client.run("fal-ai/ace-step", {}, "audio", "аудио", interval=0)
+
+    async def test_endpoint_is_validated(self):
+        with self.assertRaises(AIError):
+            await fal_client.run("../evil", {}, "audio", "аудио")
+
+
+class RequestBodyTests(unittest.TestCase):
+    def test_music_bodies(self):
+        vocal = music_provider.music_request_body("track", "pop", "la la", 30)
+        self.assertEqual(vocal, {"tags": "pop", "lyrics": "la la", "duration": 30})
+        inst = music_provider.music_request_body("track", "lo-fi", "", 60)
+        self.assertEqual((inst["lyrics"], inst["duration"]), ("[instrumental]", 60))
+        self.assertIn("instrumental", inst["tags"])
+        for bad in (("track", "x", "", 45), ("track", "", "", 30), ("track", "a" * 501, "", 30), ("track", "x", "l" * 2001, 30)):
+            with self.assertRaises(AIError, msg=bad):
+                music_provider.music_request_body(*bad)
+
+    def test_kling_text_and_image_to_video(self):
+        ep, body = fal_client.kling_request("волна", 5)
+        self.assertEqual(ep, "fal-ai/kling-video/v2.1/standard/text-to-video")
+        self.assertEqual((body["duration"], body["prompt"]), ("5", "волна"))
+        ep, body = fal_client.kling_request("волна", 10, (b"\x89PNG", "image/png"))
+        self.assertEqual(ep, "fal-ai/kling-video/v2.1/standard/image-to-video")
+        self.assertTrue(body["image_url"].startswith("data:image/png;base64,"))
+        for bad in (("", 5), ("x", 7), ("x" * 1001, 5)):
+            with self.assertRaises(AIError):
+                fal_client.kling_request(*bad)
+
+    def test_catalog_entries(self):
+        a30, a60, k5, k10 = (mc.ALL[k] for k in ("ace_30", "ace_60", "kling_5", "kling_10"))
+        self.assertEqual((a30.title, a30.duration, a60.duration, a30.group, a30.is_new), ("ACE-Step Music", 30, 60, "ace", True))
+        self.assertEqual((k5.title, k5.duration, k10.duration, k5.provider), ("Kling 2.1", 5, 10, "fal"))
+        self.assertTrue(all(s.web_only for s in (a30, a60, k5, k10)))
+        self.assertNotIn("kling_5", mc.static_meta())  # not offered in the Telegram Mini App
+        self.assertTrue(mc.is_fal_model(k5.model) and not mc.is_fal_model("alibaba/happywan"))
+
+
+class FalBackend(Backend):
+    async def music(self, prompt, lyrics, duration):
+        self.music_args = (prompt, lyrics, duration)
+        return await self._out()
+
+    async def video(self, model, prompt, duration, resolution, first_frame=None):
+        self.video_args = (model, prompt, duration, resolution, first_frame)
+        return await self._out()
+
+
+class FalJobTests(JobCase):
+    async def asyncSetUp(self):
+        self.env = patch.dict(os.environ, ENV)
+        self.env.start()
+        await super().asyncSetUp()
+        self.backend = self.jobs.backend = FalBackend()
+
+    async def asyncTearDown(self):
+        await super().asyncTearDown()
+        self.env.stop()
+
+    async def test_music_job_captures_and_stores_mp3(self):
+        self.backend.data = MP3
+        r = await self.post(self.form(model="ace_30", prompt="lo-fi", lyrics="la la"))
+        self.assertEqual(r.status, 202)
+        gid = (await r.json())["generation_id"]
+        await self.settle()
+        self.assertEqual(self.backend.music_args, ("lo-fi", "la la", 30))
+        self.assertEqual(self.db.wallet["paid"], 93)
+        dl = await self.client.get(f"/api/miniapp/history/{gid}/download?i=0&preview=1")
+        self.assertEqual((dl.status, dl.headers["Content-Type"], await dl.read()), (200, "audio/mpeg", MP3))
+
+    async def test_music_without_lyrics_is_instrumental_request_for_60s(self):
+        await self.post(self.form(model="ace_60", prompt="ambient"))
+        await self.settle()
+        self.assertEqual(self.backend.music_args, ("ambient", "", 60))
+
+    async def test_provider_error_and_timeout_release_the_reservation(self):
+        for err in (AIError("fal failed"), asyncio.TimeoutError()):
+            self.db.wallet["paid"] = 100
+            self.backend.error = err
+            r = await self.post(self.form(model="ace_60", prompt="x"))
+            gid = (await r.json())["generation_id"]
+            await self.settle()
+            self.assertEqual(self.db.wallet["paid"], 100, type(err))
+            self.assertEqual((self.db.by_id[gid]["status"], self.db.by_id[gid]["refunded"]), ("failed", True))
+
+    async def test_kling_job_passes_duration_and_start_frame(self):
+        from test_sprint6_jobs import REAL_PNG
+        self.backend.data = MP4
+        fd = self.form(model="kling_10", prompt="волна")
+        fd.add_field("images[]", REAL_PNG, filename="f.png", content_type="image/png")
+        r = await self.post(fd)
+        self.assertEqual(r.status, 202)
+        await self.settle()
+        model, prompt, duration, _, frame = self.backend.video_args
+        self.assertEqual((model, prompt, duration), (mc.ALL["kling_10"].model, "волна", 10))
+        self.assertIsNotNone(frame)
+        self.assertEqual(self.db.wallet["paid"], 93)
+
+    async def test_kling_failure_refunds(self):
+        self.backend.error = AIError("fal failed")
+        await self.post(self.form(model="kling_5", prompt="x"))
+        await self.settle()
+        self.assertEqual(self.db.wallet["paid"], 100)
+
+    async def test_without_fal_key_503_with_russian_text_and_no_reservation(self):
+        with patch.dict(os.environ, {"FAL_KEY": ""}):
+            for model in ("ace_30", "kling_5"):
+                r = await self.post(self.form(model=model, prompt="x"))
+                self.assertEqual(r.status, 503)
+                self.assertIn("fal.ai", (await r.json())["error"])
+        self.assertEqual((self.db.wallet["paid"], self.db.ledger, self.backend.calls), (100, [], 0))
+
+    async def test_music_form_limits_and_lyrics_only_for_music(self):
+        self.assertEqual((await self.post(self.form(model="ace_30", prompt="x" * 501))).status, 400)
+        self.assertEqual((await self.post(self.form(model="ace_30", prompt="x", lyrics="l" * 2001))).status, 400)
+        self.assertEqual((await self.post(self.form(model="flux", prompt="x", lyrics="la"))).status, 400)
+        self.assertEqual((self.db.wallet["paid"], self.backend.calls), (100, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

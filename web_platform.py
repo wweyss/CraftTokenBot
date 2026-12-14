@@ -769,7 +769,7 @@ class WebPlatform:
         path = wa.safe_result_path(self.config.storage_path, entry.get("key")) if entry and self.config.storage_path else None
         if not path or not os.path.isfile(path):
             return reply(404, {"ok": False, "error": "Не найдено."})
-        mime = entry.get("mime") if entry.get("mime") in ("image/png", "image/jpeg", "image/webp", "video/mp4", "audio/mpeg") else "application/octet-stream"
+        mime = entry.get("mime") if entry.get("mime") in ("image/png", "image/jpeg", "image/webp", "video/mp4", "audio/mpeg", "audio/wav") else "application/octet-stream"
         disposition = "inline" if request.query.get("preview") == "1" and mime != "application/octet-stream" else "attachment"
         name = f"gpt-studio-{str(row['id'])[:8]}-{index + 1}" + os.path.splitext(path)[1]
         return web.FileResponse(path, headers={**NO_STORE, "Content-Type": mime,

@@ -33,6 +33,10 @@ class ModelSpec:
     resolution: str = ""          # video: requested resolution (480p/720p), priced and sent identically
     recommended: bool = False     # display-only badge/sort flag "Рекомендуем"
     is_new: bool = False          # display-only badge/sort flag "NEW"
+    provider: str = ""            # "fal" = served by fal.ai (needs FAL_KEY); empty = OpenRouter
+    group: str = ""               # display-only: slots of one model that differ only by duration share a group
+    web_only: bool = False        # sold in the browser studio only (not offered in the Telegram bot / Mini App)
+    bot_only: bool = False        # offered in the Telegram bot only (the browser studio has a unified equivalent)
 
     @property
     def paid_only(self):
@@ -101,10 +105,30 @@ VIDEO = (
 
 FAL_MODEL = "fal-ai/ace-step"
 MUSIC = (
-    ModelSpec("song", "music", FAL_MODEL, "Песня со словами", "music", "ACE-Step Vocal • Готовый трек с вокалом по стихам или теме", "♪", brand="music", hint="трек с вокалом", fallback_usd=Decimal("0.05")),
-    ModelSpec("beat", "music", FAL_MODEL, "Минус / Бит", "music", "ACE-Step Instrumental • Фоновая музыка и биты для Reels и видео", "♪", brand="music", hint="минус и биты", fallback_usd=Decimal("0.035")),
+    ModelSpec("song", "music", FAL_MODEL, "Песня со словами", "music", "ACE-Step Vocal • Готовый трек с вокалом по стихам или теме", "♪", brand="music", hint="трек с вокалом", fallback_usd=Decimal("0.05"), bot_only=True),
+    ModelSpec("beat", "music", FAL_MODEL, "Минус / Бит", "music", "ACE-Step Instrumental • Фоновая музыка и биты для Reels и видео", "♪", brand="music", hint="минус и биты", fallback_usd=Decimal("0.035"), bot_only=True),
 )
 
+# fal.ai models (FAL_KEY): browser studio only. One slot per duration; a duration pill switches between slots of a group.
+# USD figures are fal.ai list prices (ACE-Step ~$0.0002 per audio second; Kling 2.1 Standard $0.25 per 5 s + $0.05 per extra
+# second): estimates that must be re-checked against real invoices; the credit price always includes the music/video margin.
+KLING_MODEL = "fal-ai/kling-video/v2.1/standard"
+VIDEO_WEB = (
+    ModelSpec("kling_5", "video", KLING_MODEL, "Kling 2.1", "video", "Kling 2.1 — Кинематографичное видео по тексту или кадру", "K",
+              brand="kling", hint="кино и стартовый кадр", fallback_usd=Decimal("0.25"), duration=5, provider="fal", group="kling",
+              web_only=True, is_new=True),
+    ModelSpec("kling_10", "video", KLING_MODEL, "Kling 2.1", "video", "Kling 2.1 — Кинематографичное видео по тексту или кадру", "K",
+              brand="kling", hint="кино и стартовый кадр", fallback_usd=Decimal("0.50"), duration=10, provider="fal", group="kling",
+              web_only=True, is_new=True),
+)
+MUSIC_WEB = (
+    ModelSpec("ace_30", "music", FAL_MODEL, "ACE-Step Music", "music", "ACE-Step Music — Трек по описанию стиля, с текстом песни или без", "♪",
+              brand="music", hint="трек 30 сек, текст песни по желанию", fallback_usd=Decimal("0.006"), duration=30, provider="fal",
+              group="ace", web_only=True, is_new=True),
+    ModelSpec("ace_60", "music", FAL_MODEL, "ACE-Step Music", "music", "ACE-Step Music — Трек по описанию стиля, с текстом песни или без", "♪",
+              brand="music", hint="трек 60 сек, текст песни по желанию", fallback_usd=Decimal("0.012"), duration=60, provider="fal",
+              group="ace", web_only=True, is_new=True),
+)
 # Photo editor: two quality tiers (priced as separate slots) and eight quick scenarios sharing one hidden-prompt scheme.
 EDIT = (
     ModelSpec("edit_speed", "edit", "google/gemini-3.1-flash-lite-image", "⚡ Скорость", "image",
@@ -145,7 +169,8 @@ EDIT_ACTIONS = {
 }
 MAX_EDIT_IMAGES = 2
 
-ALL = {spec.key: spec for spec in (*TEXT, *IMAGE, *VIDEO, *MUSIC, *EDIT)}
+CATALOG = (*TEXT, *IMAGE, *VIDEO, *VIDEO_WEB, *MUSIC, *MUSIC_WEB, *EDIT)
+ALL = {spec.key: spec for spec in CATALOG}
 TEXT_BY_KEY = {spec.key: spec for spec in TEXT}
 TEXT_BY_MODEL = {spec.model: spec for spec in TEXT}
 LEGACY_SLOTS = {"gpt": "primary"}  # slots stored before the Sprint 3 catalog
@@ -153,6 +178,15 @@ LEGACY_SLOTS = {"gpt": "primary"}  # slots stored before the Sprint 3 catalog
 
 def fal_enabled() -> bool:
     return bool(os.getenv("FAL_KEY", "").strip())
+
+
+def needs_fal(spec) -> bool:
+    """True for models served through fal.ai (they need FAL_KEY)."""
+    return spec.kind == "music" or spec.provider == "fal"
+
+
+def is_fal_model(model: str) -> bool:
+    return isinstance(model, str) and model.startswith("fal-ai/")
 
 
 def text_spec(slot):
@@ -214,9 +248,10 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None) -> Quote:
     if catalog is None:
         catalog = await openrouter_pricing.get_catalog()
     cbr = cbr if cbr is not None else await get_usd_rub()
-    if spec.kind == "music":
+    if spec.kind == "music" or spec.provider == "fal":
+        # fal.ai models: flat USD per generation; sellable only while FAL_KEY is configured (never swapped for another model)
         usd = effective_usd(None, spec.fallback_usd)
-        return Quote(spec, spec.model, usd, fixed_price(usd, cbr, spec.category))
+        return Quote(spec, spec.model, usd, fixed_price(usd, cbr, spec.category), available=fal_enabled())
     if spec.kind == "text":
         # Text may fall back to a same-family reserve (shown to the user by name); media models are never swapped.
         model = openrouter_pricing.pick_model(catalog, spec.model, spec.reserves)
@@ -254,12 +289,16 @@ async def storefront() -> list[dict]:
     cbr = await get_usd_rub()
     music_on = fal_enabled()
     items = []
-    for spec in (*TEXT, *IMAGE, *VIDEO, *MUSIC, *EDIT):
+    for spec in CATALOG:
         q = await quote(spec, catalog, cbr, media)
         item = {"key": spec.key, "kind": spec.kind, "name": spec.title, "desc": spec.desc, "glyph": spec.glyph,
                 "price": q.credits, "paid_only": spec.paid_only, "bonus_ok": spec.bonus_ok and not spec.paid_only,
                 "from": spec.kind == "text", "brand": spec.brand, "hint": spec.hint,
                 "recommended": spec.recommended, "is_new": spec.is_new}
+        if spec.group:
+            item["group"], item["seconds"] = spec.group, spec.duration
+        if spec.bot_only:
+            item["bot_only"] = True
         if spec.kind == "music" and not music_on:
             item["soon"] = True
         elif not q.available:
@@ -273,7 +312,9 @@ async def storefront() -> list[dict]:
 def static_meta() -> dict:
     """Display-only data duplicated into index.html / docs/index.html (checked by tests, rewritten by `--sync-html`)."""
     meta = {}
-    for spec in (*TEXT, *IMAGE, *VIDEO, *MUSIC, *EDIT):
+    for spec in CATALOG:
+        if spec.web_only:
+            continue  # browser-studio models are not offered in the Telegram Mini App
         meta[spec.key] = {"k": spec.kind, "n": spec.title, "d": spec.desc, "g": spec.glyph, "b": spec.brand,
                           "p": int(spec.paid_only), "bn": int(spec.bonus_ok and not spec.paid_only), "h": spec.hint,
                           "r": int(spec.recommended), "w": int(spec.is_new)}
@@ -284,6 +325,8 @@ def compact_catalog(items: list[dict]) -> list[list]:
     """[[key, price, flags]] for the signed URL; flags: 1 = soon, 2 = unavailable, 8 = recommended, 16 = new, optional 4th item = real version of a reserve. Names/icons live in the page."""
     rows = []
     for i in items:
+        if getattr(ALL.get(i["key"]), "web_only", False):
+            continue  # kept out of the signed Mini App URL (size budget); the browser reads the full catalog
         row = [i["key"], i["price"], int(bool(i.get("soon"))) | (2 if i.get("unavailable") else 0)
                | (8 if i.get("recommended") else 0) | (16 if i.get("is_new") else 0)]
         if i.get("actual"):
