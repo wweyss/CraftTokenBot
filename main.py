@@ -15,7 +15,8 @@ from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.storage.memory import SimpleEventIsolation
 
-from database import BONUS_TTL_DAYS, CLAIM_RETENTION_HOURS, REFERRAL_BONUS, WELCOME_BONUS, Database, BudgetExceeded
+from database import BONUS_TTL_DAYS, CLAIM_RETENTION_HOURS, REFERRAL_BONUS, WELCOME_BONUS, Database, BudgetExceeded, PaymentMismatch
+import admin_tools
 import chat_context as cc
 import models_catalog as mc
 import moderation
@@ -32,9 +33,10 @@ from anti_abuse import TEXT_MAX_TOKENS, AbuseGuard
 from web_auth import WebConfig
 from web_jobs import WebJobs
 from web_storage import ResultStorage
-from web_platform import WebPlatform
+from web_platform import WebPlatform, public_reason
 from mini_app import build_profile_url, build_web_app, credits_full, credits_text, start_web_server, parse_payload, safe_webapp_url, verify_webapp_sender
-from payments import PACKAGES, invoice_kwargs, payment_valid, stars_label
+from payments import (CURRENCY, PACKAGES, intent_id_from_payload, intent_matches, intent_payload, invoice_kwargs, payment_valid,
+                      stars_label)
 from pricing import NET_RUB_PER_CREDIT, SPREAD, api_cost, bonus_risk_usd, text_price
 
 logging.basicConfig(level=logging.INFO)
@@ -328,7 +330,7 @@ async def start(message: types.Message, command: CommandObject | None = None):
         package = PACKAGES.get(command.args[6:])
         if package is not None:
             await register(message.from_user)
-            await message.answer_invoice(**invoice_kwargs(message.from_user.id, package))
+            await send_package_invoice(message, message.from_user.id, package)
             return
     await welcome(message, referrer_from_args(command.args) if command else None)
 
@@ -759,8 +761,9 @@ async def run_edit(message, uid: int, action: str, photos, instruction: str = ""
 async def video_for(model, prompt, duration, resolution, first_frame=None, **provider):
     """fal.ai models (Kling) go through the fal Queue API; everything else through OpenRouter.
     provider: on_request / resume (persisted provider request id; see fal_client.run)."""
+    to_disk = provider.pop("to_disk", False)  # only the fal client streams to disk; OpenRouter videos stay in memory
     if mc.is_fal_model(model):
-        return await fal_client.generate_kling(prompt, duration, first_frame, **provider)
+        return await fal_client.generate_kling(prompt, duration, first_frame, to_disk=to_disk, **provider)
     return await generate_video(ai_config, prompt, model, duration, resolution, first_frame, **provider)
 
 
@@ -910,13 +913,16 @@ async def wallet(message: types.Message):
     await navigate(message.from_user.id, "wallet")
     entries = await db.ledger(message.from_user.id)
     split = await db.balances(message.from_user.id)
-    operations = "\n".join(f"{credits_text(r['amount'], sign=True)} — {r['reason']}" for r in entries)
+    operations = "\n".join(f"{credits_text(r['amount'], sign=True)} — {public_reason(r['reason'], r['amount'])}" for r in entries)
     expiry = await db.bonus_expiry(message.from_user.id) if split["bonus_credits"] else None
+    over = await db.wallet_overview(message.from_user.id)
     await message.answer(
         f"💎 Мой баланс\n\nВаш баланс: {credits_full(balance)}\n"
         f"Основные: {credits_full(split['paid_credits'])} · Бонусные: {credits_full(split['bonus_credits'])}"
-        + (f" (акционные сгорают {expiry:%d.%m.%Y})" if expiry else "") + "\n"
-        f"Бонусные кредиты не тратятся на Claude Sonnet, фото и видео.\nTelegram ID: {message.from_user.id}\n\n"
+        + (f" (акционные: {credits_full(over['bonus_expiring'])}, сгорают {expiry:%d.%m.%Y})" if expiry and over["bonus_expiring"] else "") + "\n"
+        + (f"В резерве (выполняются сейчас): {credits_full(over['reserved'])}\n" if over["reserved"] else "")
+        + ("Часть операций на сверке: кредиты вернутся или будут списаны автоматически.\n" if over["reconciling"] else "")
+        + f"Бонусные кредиты не тратятся на Claude Sonnet, фото и видео.\nTelegram ID: {message.from_user.id}\n\n"
         "Последние операции:\n" + (operations or "Нет новых операций."),
         reply_markup=wallet_buttons(await db.welcome_bonus_claimed(message.from_user.id)),
     )
@@ -941,12 +947,32 @@ async def topup_buy(callback: types.CallbackQuery):
         return
     await register(callback.from_user)
     await callback.answer()
-    await callback.message.answer_invoice(**invoice_kwargs(callback.from_user.id, package))
+    await send_package_invoice(callback.message, callback.from_user.id, package)
+
+
+async def send_package_invoice(target, user_id, package):
+    """Invoice whose terms (credits, price, currency) are frozen NOW in a payment intent: a tariff change before the user
+    pays cannot alter what this payment buys."""
+    intent = await db.create_payment_intent(user_id, "telegram_stars", package.key, package.credits, package.stars, CURRENCY)
+    await target.answer_invoice(**invoice_kwargs(user_id, package, intent_payload(intent["id"])))
+
+
+async def paid_terms(payment, user_id):
+    """(credits, stars, intent id | None) of an invoice this user may pay, from the FROZEN intent when there is one
+    (legacy payloads fall back to the package table). None when the payment does not match what was invoiced."""
+    intent_id = intent_id_from_payload(payment.invoice_payload)
+    if intent_id:
+        intent = await db.payment_intent(intent_id)
+        if intent_matches(intent, payment, user_id):
+            return intent["credits"], intent["amount_minor"], intent_id
+        return None
+    package = payment_valid(payment, user_id)
+    return (package.credits, package.stars, None) if package else None
 
 
 @router.pre_checkout_query()
 async def pre_checkout(query: types.PreCheckoutQuery):
-    if payment_valid(query, query.from_user.id):
+    if await paid_terms(query, query.from_user.id):
         await query.answer(ok=True)
     else:
         await query.answer(ok=False, error_message="Счёт устарел. Открой «Мой баланс» и выбери пакет снова.")
@@ -956,14 +982,21 @@ async def pre_checkout(query: types.PreCheckoutQuery):
 async def successful_payment(message: types.Message):
     payment = message.successful_payment
     uid = message.from_user.id
-    package = payment_valid(payment, uid)
-    if package is None:
+    terms = await paid_terms(payment, uid)
+    if terms is None:
         logging.getLogger(__name__).error("unrecognized payment %s from %s", payment.telegram_payment_charge_id, uid)
         await message.answer("Платёж получен, но не распознан. Напиши в поддержку и укажи ID платежа: "
                              + payment.telegram_payment_charge_id)
         return
+    credits, stars, intent_id = terms
     await register(message.from_user)
-    fresh = await db.credit_stars_payment(uid, package.credits, package.stars, payment.telegram_payment_charge_id)
+    try:
+        fresh = await db.credit_stars_payment(uid, credits, stars, payment.telegram_payment_charge_id, intent_id=intent_id)
+    except PaymentMismatch:
+        logging.getLogger(__name__).error("payment %s does not match its invoice", payment.telegram_payment_charge_id)
+        await message.answer("Платёж получен, но не распознан. Напиши в поддержку и укажи ID платежа: "
+                             + payment.telegram_payment_charge_id)
+        return
     row = await refresh_balance(uid)
     if not fresh:
         return  # Telegram redelivered the same payment: already credited, stay silent
@@ -976,10 +1009,29 @@ async def successful_payment(message: types.Message):
         except TelegramAPIError:
             logging.getLogger(__name__).info("referrer notification was not delivered")
     await message.answer(
-        f"✅ Оплата получена: {package.stars} ⭐\nЗачислено на основной баланс: {credits_text(package.credits)}\n"
+        f"✅ Оплата получена: {stars} ⭐\nЗачислено на основной баланс: {credits_text(credits)}\n"
         f"💎 Баланс: {credits_text(row['balance'])} (основные: {row['paid_credits']}, бонусные: {row['bonus_credits']})\n"
         + (f"🎁 Бонус за приглашение: +{credits_text(REFERRAL_BONUS)}\n" if referrer else "")
         + f"ID платежа: {payment.telegram_payment_charge_id}", reply_markup=menu())
+
+
+@router.message(F.refunded_payment)
+async def refunded_payment(message: types.Message):
+    """Telegram refunded a Stars payment: take the credits back once (never below zero); a shortfall goes to manual review."""
+    refund = message.refunded_payment
+    if refund.currency != CURRENCY:
+        return
+    uid = message.from_user.id
+    result = await db.refund_stars_payment(uid, refund.telegram_payment_charge_id)
+    log = logging.getLogger(__name__)
+    if result.get("unknown"):
+        log.error("refund for an unknown charge %s", refund.telegram_payment_charge_id)
+        return
+    if result["done"]:
+        await refresh_balance(uid)
+        if result["deficit"]:
+            log.error("refund %s: %s credits already spent, manual review", refund.telegram_payment_charge_id, result["deficit"])
+        await message.answer(f"↩️ Платёж возвращён. Списано с основного баланса: {credits_text(result['debited'])}.")
 
 
 @router.message(F.text == HISTORY)
@@ -1074,6 +1126,24 @@ async def admin_stats(message: types.Message):
     await message.answer(format_stats(stats, await get_usd_rub(), balance))
 
 
+@router.message(Command("diag"))
+async def admin_diag(message: types.Message, command: CommandObject):
+    if message.from_user.id not in admin_ids():
+        await message.answer("Команда недоступна.")
+        return
+    parts = (command.args or "").split()
+    days = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 7
+    await message.answer(await admin_tools.run_view(db, message.from_user.id, parts[0] if parts else "", days))
+
+
+@router.message(Command("resolve"))
+async def admin_resolve(message: types.Message, command: CommandObject):
+    if message.from_user.id not in admin_ids():
+        await message.answer("Команда недоступна.")
+        return
+    await message.answer(await admin_tools.run_resolve(db, message.from_user.id, command.args))
+
+
 @router.message(Command("add"))
 async def admin_add(message: types.Message):
     if message.from_user.id not in admin_ids():
@@ -1118,7 +1188,7 @@ async def mini_app_data(message: types.Message):
         if action == "topup":
             package = PACKAGES[payload["package"]]
             await register(message.from_user)
-            await message.answer_invoice(**invoice_kwargs(message.from_user.id, package))
+            await send_package_invoice(message, message.from_user.id, package)
             return
         uid = message.from_user.id
         if action in ("generate", "text_request", "enhance_prompt"):
@@ -1630,11 +1700,11 @@ class WebBackend:
     async def image(self, model, prompt, ratio):
         return await generate_image(ai_config, model, prompt, ratio)
 
-    async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None):
-        return await video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume)
+    async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False):
+        return await video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk)
 
-    async def music(self, prompt, lyrics, duration, on_request=None, resume=None):
-        return await music_provider.generate_music("track", prompt, lyrics, duration, on_request=on_request, resume=resume)
+    async def music(self, prompt, lyrics, duration, on_request=None, resume=None, to_disk=False):
+        return await music_provider.generate_music("track", prompt, lyrics, duration, on_request=on_request, resume=resume, to_disk=to_disk)
 
     async def edit(self, model, system, photos):
         return await edit_image(ai_config, model, system, photos)

@@ -40,14 +40,41 @@ def package_from_payload(payload, user_id):
     return None
 
 
-def invoice_kwargs(user_id, package):
+INTENT_PREFIX = "pi"
+
+
+def intent_payload(intent_id):
+    """Payload of an invoice whose terms are frozen in a payment intent (<= 128 bytes)."""
+    return f"{INTENT_PREFIX}:{intent_id}"
+
+
+def intent_id_from_payload(payload):
+    """UUID string of a payment intent payload, else None (legacy `topup:<key>:<uid>` payloads keep working)."""
+    import uuid
+    try:
+        prefix, value = payload.split(":")
+        if prefix == INTENT_PREFIX:
+            return str(uuid.UUID(value))
+    except (AttributeError, ValueError):
+        pass
+    return None
+
+
+def intent_matches(intent, payment, user_id):
+    """True only if the intent belongs to this user and still says exactly what the payment pays (frozen terms)."""
+    return bool(intent and intent["user_id"] == user_id and intent["provider"] == "telegram_stars"
+                and intent["currency"] == payment.currency == CURRENCY and intent["amount_minor"] == payment.total_amount
+                and intent["status"] in ("created", "pending", "paid"))
+
+
+def invoice_kwargs(user_id, package, payload=None):
     """Arguments for Bot.send_invoice / Message.answer_invoice (Stars: empty provider token)."""
     from aiogram.types import LabeledPrice
     title = f"{package.credits} кредитов (CR) GPT Studio"
     return {
         "title": title,
         "description": f"Пополнение основного баланса: {package.credits} кредитов (CR). Не сгорают.",
-        "payload": payload_for(user_id, package),
+        "payload": payload or payload_for(user_id, package),
         "currency": CURRENCY,
         "provider_token": "",
         "prices": [LabeledPrice(label=title, amount=package.stars)],

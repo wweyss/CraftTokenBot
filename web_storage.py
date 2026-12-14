@@ -1,5 +1,6 @@
 """Private on-disk storage for browser generation inputs/results. Keys are server-made ('ab/<uuid>.<ext>'); never a client path."""
 import os
+import shutil
 import time
 import uuid
 
@@ -27,6 +28,21 @@ class ResultStorage:
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp, path)
+        return key
+
+    def adopt(self, spooled, mime: str) -> str:
+        """Move a provider download that already lives on disk into private storage (no copy through RAM). Returns the key."""
+        key, tmp = self.new_target(mime)
+        try:
+            shutil.move(spooled.path, tmp)
+            self.commit(key, tmp)
+        except Exception:
+            spooled.cleanup()
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise
         return key
 
     def path(self, key):

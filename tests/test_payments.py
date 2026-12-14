@@ -47,6 +47,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         main.db = MagicMock()
         main.db.ensure_user = AsyncMock(return_value=0)
         main.db.balances = AsyncMock(return_value={"paid_credits": 100, "bonus_credits": 50, "balance": 150})
+        main.db.create_payment_intent = AsyncMock(return_value={"id": "11111111-1111-4111-8111-111111111111"})
         main.profiles.clear()
 
     def message(self, pay):
@@ -56,7 +57,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         main.db.credit_stars_payment = AsyncMock(return_value=True)
         msg = self.message(payment())
         await main.successful_payment(msg)
-        main.db.credit_stars_payment.assert_awaited_once_with(7, 100, 75, "ch1")
+        main.db.credit_stars_payment.assert_awaited_once_with(7, 100, 75, "ch1", intent_id=None)
         self.assertIn("Зачислено на основной баланс", msg.answer.await_args.args[0])
 
     async def test_duplicate_is_silent(self):
@@ -98,7 +99,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ, {"BOT_TOKEN": TOKEN}):
             await main.mini_app_data(msg)
             kw = msg.answer_invoice.await_args.kwargs
-            self.assertEqual((kw["currency"], kw["prices"][0].amount, kw["payload"]), ("XTR", 399, "topup:p650:7"))
+            self.assertEqual((kw["currency"], kw["prices"][0].amount, kw["payload"]), ("XTR", 399, "pi:11111111-1111-4111-8111-111111111111"))
             msg.answer_invoice.reset_mock()
             msg.web_app_data.data = json.dumps({"action": "topup", "package": "p650", "init_data": signed(user_id=8)})
             await main.mini_app_data(msg)

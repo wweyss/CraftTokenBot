@@ -17,7 +17,10 @@ Nothing here is deployed automatically. Merge and production rollout need the ow
    and of `/?tok=`/`data=`/`sig=`; keep `client_max_body_size 26m`; send `X-Real-IP $remote_addr` (rate limits use it).
 6. **Telegram**: BotFather menu URL may stay `https://gptstudioai.ru` (landing redirects launches that carry
    `tgWebApp*` in the fragment) — safer is to set it to `https://gptstudioai.ru/miniapp`.
-7. **Linking conflict (manual)**: when a Telegram id already owns another account, `link_telegram` returns `conflict` and
-   changes nothing. Merging two wallets is a manual, audited operation: stop both accounts' activity, copy balances with
-   ledger entries naming both ids, re-point history, revoke sessions. No automatic merge exists.
+7. **Linking conflict**: when a Telegram id already owns another account, `link_telegram` returns `conflict` and changes nothing.
+   `merge_empty_web_account` merges automatically ONLY a web account with nothing to lose (zero main / bonus / expiring balances,
+   no open reservation, no unsettled job, no fresh unfinished payment intent, no clashing request ids or identity providers); in one
+   transaction (wallet rows `FOR UPDATE`, lower id first) it moves sign-in identities, generations, saved prompts and payment intents to the
+   Telegram account and sets `users.merged_into`. Ledger rows and chat dialogs stay under the old id (audit). Any other case is a
+   manual, audited operation: stop both accounts' activity, copy balances with ledger entries naming both ids, re-point history, revoke sessions.
 8. **Storage**: `GENERATION_STORAGE_PATH` must be a private volume owned by the bot user (mode 0700), included in backups.

@@ -9,12 +9,15 @@ import asyncio
 import logging
 import os
 import re
+import shutil
+import tempfile
 from dataclasses import dataclass
 from decimal import Decimal
 from urllib.parse import urlsplit
 
 import aiohttp
 
+from spool import Spooled
 from ai_provider import AIError, TransientError, UnknownOutcome, proxy_url, with_retry
 
 QUEUE_URL = "https://queue.fal.run"
@@ -135,20 +138,72 @@ async def _result(session, result_url):
     return payload
 
 
-async def _download(session, url, label):
+SPOOL_MIN_FREE = 256 * 1024 * 1024  # never fill the disk: keep at least this much free after the largest allowed download
+
+
+def spool_dir():
+    path = os.getenv("FAL_SPOOL_DIR", "").strip() or tempfile.gettempdir()
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def sweep_spool(max_age=3600):
+    """Remove spool files left behind by a crash (older than max_age seconds). Returns the count."""
+    import time
+    removed, folder = 0, spool_dir()
+    for name in os.listdir(folder):
+        path = os.path.join(folder, name)
+        if name.startswith("fal-") and name.endswith(".part"):
+            try:
+                if time.time() - os.path.getmtime(path) > max_age:
+                    os.remove(path)
+                    removed += 1
+            except OSError:
+                pass
+    return removed
+
+
+async def _download(session, url, label, *, to_disk=False):
+    """Bytes of the provider file; with to_disk=True a Spooled temp file: chunks go straight to disk (no whole file in RAM),
+    the free disk space is checked first and the temp file is removed on every failure."""
     if not isinstance(url, str) or urlsplit(url).scheme != "https":
         raise AIError(f"Сервис не вернул {label}. Попробуйте позже.")
+    if to_disk:
+        folder = spool_dir()
+        if shutil.disk_usage(folder).free < MAX_FILE + SPOOL_MIN_FREE:
+            log.warning("fal download refused: not enough free disk space")
+            raise AIError("Сервис временно перегружен. Попробуйте позже.")
     async with session.get(url, proxy=proxy_url(), allow_redirects=False) as response:
         if response.status != 200:
             raise AIError(f"Сервис не вернул {label}. Попробуйте позже.")
-        data = bytearray()
-        async for chunk in response.content.iter_chunked(65536):
-            data.extend(chunk)
-            if len(data) > MAX_FILE:
-                raise AIError("Файл слишком большой.")
-    if not data:
-        raise AIError("Сервис вернул пустой файл.")
-    return bytes(data)
+        if not to_disk:
+            data = bytearray()
+            async for chunk in response.content.iter_chunked(65536):
+                data.extend(chunk)
+                if len(data) > MAX_FILE:
+                    raise AIError("Файл слишком большой.")
+            if not data:
+                raise AIError("Сервис вернул пустой файл.")
+            return bytes(data)
+        handle, path = tempfile.mkstemp(prefix="fal-", suffix=".part", dir=folder)
+        size, ok = 0, False
+        try:
+            with os.fdopen(handle, "wb") as out:
+                async for chunk in response.content.iter_chunked(65536):
+                    size += len(chunk)
+                    if size > MAX_FILE:
+                        raise AIError("Файл слишком большой.")
+                    out.write(chunk)
+            if not size:
+                raise AIError("Сервис вернул пустой файл.")
+            ok = True
+            return Spooled(path, size)
+        finally:
+            if not ok:  # cancelled / failed / oversized: nothing stays on disk
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
 
 
 def file_url(payload, key):
@@ -161,7 +216,7 @@ def file_url(payload, key):
 
 
 async def run(endpoint: str, body: dict, output_key: str, label: str, *, deadline: float | None = None,
-              interval: float | None = None, on_request=None, resume: str | None = None) -> tuple[bytes, dict]:
+              interval: float | None = None, on_request=None, resume: str | None = None, to_disk: bool = False) -> tuple[bytes, dict]:
     """Queue a job, wait for it and download payload[output_key].url -> (file bytes, result payload).
     on_request(request_id) is awaited right after fal accepted the job (persist it); resume=<request_id> skips the paid POST
     and keeps polling that job (restart recovery). An unknown POST outcome raises UnknownOutcome and is never re-sent."""
@@ -187,7 +242,7 @@ async def run(endpoint: str, body: dict, output_key: str, label: str, *, deadlin
             url = file_url(payload, output_key)
             if not url:
                 raise AIError(f"Сервис не вернул {label}. Попробуйте позже.")
-            return await with_retry(lambda: _download(session, url, label), attempts=2), payload
+            return await with_retry(lambda: _download(session, url, label, to_disk=to_disk), attempts=2), payload
     except (aiohttp.ClientError, TimeoutError):
         raise UnknownOutcome("Не удалось выполнить генерацию. Попробуйте позже.") from None  # after the POST: the job may still finish
     except (ValueError, TypeError, AttributeError):
@@ -200,7 +255,7 @@ KLING_BASE = "fal-ai/kling-video/v2.1/standard"
 
 @dataclass(frozen=True)
 class FalVideo:
-    data: bytes
+    data: "bytes | Spooled"
     api_usd: Decimal | None = None
     filename: str = "gpt-studio.mp4"
 

@@ -108,6 +108,7 @@ class ReferralHandlerTests(unittest.IsolatedAsyncioTestCase):
         main.db.balances = AsyncMock(return_value={"paid_credits": 100, "bonus_credits": 20, "balance": 120})
         main.db.welcome_bonus_claimed = AsyncMock(return_value=True)
         main.db.bonus_expiry = AsyncMock(return_value=None)
+        main.db.wallet_overview = AsyncMock(return_value={"bonus_permanent": 0, "bonus_expiring": 0, "bonus_expires_at": None, "reserved": 0, "reconciling": 0})
         main.db.ledger = AsyncMock(return_value=[])
         main.profiles.clear()
         patcher = patch.object(main, "menu", lambda: None)
