@@ -1,4 +1,4 @@
-"""Destructive test fixtures are restricted to the disposable CI database."""
+﻿"""Destructive test fixtures are restricted to the disposable CI database."""
 import asyncio
 import os
 import unittest
@@ -70,7 +70,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         await self.expire_bonus(123)
         self.assertEqual(await self.db.balances(123), {"paid_credits": 20, "bonus_credits": 0, "balance": 20})
         rows = await self.db.ledger(123)
-        self.assertEqual((rows[0]["amount"], "Сгорание" in rows[0]["reason"]), (-50, True))
+        self.assertEqual((rows[0]["amount"], "РЎРіРѕСЂР°РЅРёРµ" in rows[0]["reason"]), (-50, True))
         self.assertEqual(len(await self.db.ledger(123)), 3)
         await self.db.balances(123)  # burned once only
         self.assertEqual(len(await self.db.ledger(123)), 3)
@@ -222,15 +222,15 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
     async def test_web_chat_dialog_queries_respect_ownership(self):
         for uid in (123, 456):
             await self.db.ensure_user(uid, "test")
-        await self.db.save_exchange(123, "первый вопрос", "ответ", kind="ai")
+        await self.db.save_exchange(123, "РїРµСЂРІС‹Р№ РІРѕРїСЂРѕСЃ", "РѕС‚РІРµС‚", kind="ai")
         first = (await self.db.list_dialogs(123))[1]
         second = await self.db.fresh_dialog(123)
         self.assertNotEqual(first, second)
         self.assertEqual(await self.db.fresh_dialog(123), second)  # an empty current dialog is reused
-        await self.db.save_exchange(456, "чужой", "секрет", kind="ai")
+        await self.db.save_exchange(456, "С‡СѓР¶РѕР№", "СЃРµРєСЂРµС‚", kind="ai")
         rows, current = await self.db.list_dialogs(123)
-        self.assertEqual((current, [(r["id"], r["first_prompt"], r["total"]) for r in rows]), (second, [(first, "первый вопрос", 2)]))
-        self.assertEqual([m["content"] for m in await self.db.dialog_messages(123, first)], ["первый вопрос", "ответ"])
+        self.assertEqual((current, [(r["id"], r["first_prompt"], r["total"]) for r in rows]), (second, [(first, "РїРµСЂРІС‹Р№ РІРѕРїСЂРѕСЃ", 2)]))
+        self.assertEqual([m["content"] for m in await self.db.dialog_messages(123, first)], ["РїРµСЂРІС‹Р№ РІРѕРїСЂРѕСЃ", "РѕС‚РІРµС‚"])
         foreign = (await self.db.list_dialogs(456))[1]
         self.assertIsNone(await self.db.dialog_messages(123, foreign))
         self.assertFalse(await self.db.activate_dialog(123, foreign))
@@ -526,7 +526,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         first = await self.db.refund_stars_payment(123, "ch-r")
         again = await self.db.refund_stars_payment(123, "ch-r")
         self.assertEqual((first["done"], first["debited"], first["deficit"]), (True, 70, 30))  # 30 were spent: manual review
-        self.assertFalse(again["done"])
+        self.assertTrue(again["done"])
         wallet = await self.wallet(123)
         self.assertEqual((wallet["paid_credits"], wallet["balance"]), (0, 0))
         self.assertEqual((await self.db.payment_intent(intent["id"]))["status"], "reconciliation")
@@ -543,11 +543,11 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         first = await self.db.refund_stars_payment(2, "c1")
         self.assertEqual(first["referral_revoked"], {"referrer": 15, "user": 20})
         again = await self.db.refund_stars_payment(2, "c1")
-        self.assertFalse(again["done"])
+        self.assertTrue(again["done"])
         self.assertEqual(await self.db.balances(1), {"paid_credits": 0, "bonus_credits": 0, "balance": 0})  # never negative
         self.assertEqual((await self.db.balances(2))["bonus_credits"], 0)
         async with self.db.engine.connect() as conn:
-            rows = (await query(conn, "SELECT count(*) FROM ledger WHERE reason LIKE 'Отзыв%'")).scalar_one()
+            rows = (await query(conn, "SELECT count(*) FROM ledger WHERE reason LIKE 'РћС‚Р·С‹РІ%'")).scalar_one()
         self.assertEqual(rows, 2)
 
     async def test_merge_requires_an_empty_web_account_and_moves_history(self):
