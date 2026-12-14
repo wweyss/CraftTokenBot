@@ -40,7 +40,7 @@ def music_request_body(mode: str, prompt: str, lyrics: str = "", duration: int =
     return {"tags": prompt.strip(), "lyrics": lyrics, "duration": duration}
 
 
-async def generate_music(mode: str, prompt: str, lyrics: str = "", duration: int = DEFAULT_DURATION) -> MusicResult:
+async def generate_music(mode: str, prompt: str, lyrics: str = "", duration: int = DEFAULT_DURATION, **kw) -> MusicResult:
     body = music_request_body(mode, prompt, lyrics, duration)
-    data, _ = await fal_client.run(ENDPOINT, body, "audio", "аудио")
+    data, _ = await fal_client.run(ENDPOINT, body, "audio", "аудио", **kw)
     return MusicResult(data)

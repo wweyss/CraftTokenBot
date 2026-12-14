@@ -76,9 +76,11 @@ class EnhanceRefundTests(EnhanceCase):
         self.assertEqual([c[0] for c in self.db.calls], ["reserve", "capture"])
 
     async def test_hourly_cap_blocks_enhance_without_reserving(self):
-        async def spent(uid):
-            return 300
-        self.db.user_spend_last_hour = spent
+        from database import BudgetExceeded
+
+        async def refuse(*a, **kw):
+            raise BudgetExceeded("limit")  # the atomic check inside the reserving transaction refused
+        self.db.reserve_credits = refuse
         self.platform.guard = aa.AbuseGuard(self.db, user_cr_per_hour=300)
         r = await self.run_enhance(lambda m, k, p: self._ok())
         self.assertEqual(r.status, 429)
@@ -161,11 +163,12 @@ class CircuitBreakerTests(GuardedJobCase):
         self.assertEqual((await self.post(self.form(model="wan"))).status, 503)
         self.assertEqual(len(self.alerts), 2)
 
-    async def test_failing_budget_query_does_not_stop_service(self):
+    async def test_unverifiable_budget_blocks_expensive_operations(self):
         async def boom():
             raise RuntimeError("db")
         self.db.global_api_usd_last_hour = boom
-        self.assertEqual((await self.post(self.form())).status, 202)
+        # fail closed: an expensive operation never starts when the budget cannot be verified
+        self.assertEqual((await self.post(self.form())).status, 503)
 
     async def test_broken_notifier_does_not_break_the_breaker(self):
         async def bad(text):

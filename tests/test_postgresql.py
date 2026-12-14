@@ -7,7 +7,7 @@ from decimal import Decimal
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
-from database import Database, query
+from database import BudgetExceeded, Database, query
 
 
 class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
@@ -311,3 +311,177 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((res.bonus, res.paid), (50, 5))
         await self.db.refund_credits(123, res, "refund")
         self.assertEqual(await self.db.balances(123), {"paid_credits": 10, "bonus_credits": 50, "balance": 60})
+
+    # ------------------------------------------------------------------ Stage A: durable operations (idempotency, queue, budget, bonuses)
+    async def promo(self, uid, amount):
+        async with self.db.engine.begin() as conn:
+            await self.db._grant_bonus(conn, uid, amount, "promo")  # expiring (30 days) bonus
+
+    async def wallet(self, uid):
+        async with self.db.engine.connect() as conn:
+            return dict((await query(conn, "SELECT paid_credits, bonus_credits, bonus_expiring_credits, bonus_expires_at, balance FROM wallets "
+                                           "WHERE user_id=:uid", uid=uid)).mappings().one())
+
+    def job(self, **over):
+        import uuid
+        return {"id": str(uuid.uuid4()), "request_id": "req-" + uuid.uuid4().hex[:12], "fingerprint": "a" * 64, "action": "generate",
+                "model_slot": "flux", "actual_model": "m", "prompt": "p", "params": {"lane": "fast"}, **over}
+
+    async def test_double_capture_and_double_refund_are_idempotent(self):
+        await self.user(bonus=False)
+        await self.db.admin_credit(1, 123, 20)
+        res = await self.db.reserve_credits(123, 10, "m")
+        self.assertEqual(await self.db.capture_credits(123, res, 4, "done"), 4)
+        self.assertEqual(await self.db.capture_credits(123, res, 4, "done"), 0)   # second capture: nothing
+        self.assertFalse(await self.db.refund_credits(123, res, "late refund"))     # a refund after a capture: nothing
+        self.assertEqual((await self.wallet(123))["paid_credits"], 16)
+        res = await self.db.reserve_credits(123, 6, "m")
+        self.assertTrue(await self.db.refund_credits(123, res, "refund"))
+        self.assertFalse(await self.db.refund_credits(123, res, "refund"))         # double refund: credited once
+        self.assertEqual(await self.db.capture_credits(123, res, 6, "x"), 0)       # capture after a refund: nothing
+        self.assertEqual((await self.wallet(123))["paid_credits"], 16)
+
+    async def test_parallel_spend_from_site_and_telegram_never_overspends(self):
+        await self.user(bonus=False)
+        await self.db.admin_credit(1, 123, 10)
+        calls = [self.db.reserve_credits(123, 4, "tg") for _ in range(3)]
+        for _ in range(3):
+            calls.append(self.db.create_job(123, self.job(), 4, "web", paid_only=True))
+        results = await asyncio.gather(*calls)
+        ok = sum(1 for r in results[:3] if r is not None) + sum(1 for r in results[3:] if r[0] == "created")
+        self.assertEqual(ok, 2)
+        self.assertEqual((await self.wallet(123))["paid_credits"], 2)
+
+    async def test_queue_full_is_decided_before_the_reserve(self):
+        self.db.QUEUE_LIMIT = 2
+        for uid in (1001, 1002, 1003):
+            await self.user(uid, bonus=False)
+            await self.db.admin_credit(1, uid, 10)
+        self.assertEqual((await self.db.create_job(1001, self.job(), 4, "a", paid_only=True))[0], "created")
+        self.assertEqual((await self.db.create_job(1002, self.job(), 4, "a", paid_only=True))[0], "created")
+        self.assertEqual((await self.db.create_job(1003, self.job(), 4, "a", paid_only=True))[0], "overload")
+        self.assertEqual((await self.wallet(1003))["paid_credits"], 10)  # nothing frozen
+
+    async def test_claim_next_job_gives_each_row_to_one_worker_per_lane(self):
+        await self.user(bonus=False)
+        await self.db.admin_credit(1, 123, 100)
+        ids = []
+        for lane in ("fast", "fast", "heavy"):
+            state, row = await self.db.create_job(123, self.job(params={"lane": lane}), 1, "a", paid_only=True)
+            ids.append(str(row["id"]))
+        claimed = await asyncio.gather(*(self.db.claim_next_job("fast") for _ in range(4)))
+        got = [str(c["id"]) for c in claimed if c]
+        self.assertEqual(sorted(got), sorted(ids[:2]))                       # two fast rows, each exactly once; the 4 workers got 2 + 2 x None
+        self.assertEqual(str((await self.db.claim_next_job("heavy"))["id"]), ids[2])
+        self.assertIsNone(await self.db.claim_next_job("heavy"))
+
+    async def test_restart_recovery_keeps_segment_progress_and_requeues(self):
+        await self.user(bonus=False)
+        await self.db.admin_credit(1, 123, 100)
+        state, row = await self.db.create_job(123, self.job(params={"lane": "heavy"}), 21, "video", paid_only=True)
+        job = await self.db.claim_next_job("heavy")
+        await self.db.save_progress(job["id"], [{"i": 0, "key": "ab/x.mp4", "usd": 0.5}, {"i": 1, "request_id": "fal-req-1"}])
+        await self.db.set_provider_task(job["id"], "fal-req-1")
+        (unfinished,) = await self.db.unfinished_jobs()
+        self.assertEqual((unfinished["status"], unfinished["provider_task_id"], unfinished["progress"][0]["key"]), ("running", "fal-req-1", "ab/x.mp4"))
+        self.assertTrue(await self.db.resume_job(job["id"]))
+        self.assertEqual((await self.db.job_by_id(job["id"]))["status"], "queued")
+        self.assertEqual((await self.wallet(123))["paid_credits"], 79)  # still reserved exactly once
+
+    async def test_result_survives_a_failed_capture_and_is_settled_once(self):
+        await self.user(bonus=False)
+        await self.db.admin_credit(1, 123, 20)
+        state, row = await self.db.create_job(123, self.job(), 7, "a", paid_only=True)
+        job = await self.db.claim_job(row["id"])
+        await self.db.save_job_result(job["id"], {"text": "ok", "final": 5}, api_usd=Decimal("0.01"))
+        stored = await self.db.job_by_id(job["id"])
+        self.assertEqual(stored["result"]["final"], 5)  # PostgreSQL error after the provider answered: result is kept, no second AI call needed
+        self.assertEqual(await self.db.finalize_job_success(stored, 5, "a", paid_only=True), 5)
+        self.assertIsNone(await self.db.finalize_job_success(stored, 5, "a", paid_only=True))  # settled once
+        self.assertFalse(await self.db.finalize_job_failure(stored, "late", "a"))               # and never refunded afterwards
+        self.assertEqual((await self.wallet(123))["paid_credits"], 15)
+
+    async def test_full_refund_restores_the_expiring_bonus_with_its_original_expiry(self):
+        await self.user(bonus=False)
+        await self.promo(123, 30)
+        await self.db.admin_credit(1, 123, 10)
+        before = await self.wallet(123)
+        res = await self.db.reserve_credits(123, 35, "m")
+        self.assertEqual((res.paid, res.bonus, res.bonus_exp), (5, 30, 30))
+        await self.db.refund_credits(123, res, "refund")
+        after = await self.wallet(123)
+        self.assertEqual((after["paid_credits"], after["bonus_credits"], after["bonus_expiring_credits"]), (10, 30, 30))
+        self.assertEqual(after["bonus_expires_at"], before["bonus_expires_at"])  # not extended, not made permanent
+
+    async def test_partial_capture_returns_the_unused_part_to_its_buckets(self):
+        await self.user(bonus=False)
+        await self.promo(123, 30)
+        await self.db.admin_credit(1, 123, 10)
+        res = await self.db.reserve_credits(123, 35, "m")
+        self.assertEqual(await self.db.capture_credits(123, res, 20, "partial"), 20)  # 15 back: 5 paid + 10 of the expiring bonus
+        wallet = await self.wallet(123)
+        self.assertEqual((wallet["paid_credits"], wallet["bonus_credits"], wallet["bonus_expiring_credits"]), (10, 10, 10))
+
+    async def test_permanent_bonus_stays_permanent_on_refund(self):
+        await self.user()  # welcome bonus 50: permanent
+        res = await self.db.reserve_credits(123, 20, "m")
+        await self.db.refund_credits(123, res, "refund")
+        wallet = await self.wallet(123)
+        self.assertEqual((wallet["bonus_credits"], wallet["bonus_expiring_credits"], wallet["bonus_expires_at"]), (50, 0, None))
+
+    async def test_bonus_that_expires_during_generation_burns_instead_of_turning_permanent(self):
+        import dataclasses
+        await self.user(bonus=False)
+        await self.promo(123, 30)
+        await self.db.admin_credit(1, 123, 10)
+        res = await self.db.reserve_credits(123, 35, "m")
+        async with self.db.engine.connect() as conn:
+            past = (await query(conn, "SELECT now() - interval '1 minute'")).scalar_one()
+        expired = dataclasses.replace(res, bonus_exp_at=past)  # the lifetime ended while the generation ran
+        await self.db.refund_credits(123, expired, "refund")
+        wallet = await self.wallet(123)
+        self.assertEqual((wallet["paid_credits"], wallet["bonus_credits"], wallet["bonus_expiring_credits"]), (10, 0, 0))
+        rows = await self.db.ledger(123)
+        self.assertEqual(rows[0]["amount"], 5)  # only the paid part came back
+
+    async def test_job_failure_restores_the_expiring_bonus(self):
+        await self.user(bonus=False)
+        await self.promo(123, 30)
+        state, row = await self.db.create_job(123, self.job(), 30, "a", paid_only=False)
+        self.assertEqual((row["reserved_bonus"], row["reserved_bonus_exp"]), (30, 30))
+        self.assertTrue(await self.db.finalize_job_failure(await self.db.claim_job(row["id"]), "boom", "a"))
+        wallet = await self.wallet(123)
+        self.assertEqual((wallet["bonus_credits"], wallet["bonus_expiring_credits"]), (30, 30))
+
+    async def test_parallel_requests_cannot_exceed_the_user_hour_cap(self):
+        await self.user(bonus=False)
+        await self.db.admin_credit(1, 123, 100)
+        budget = {"user_cr_per_hour": 10}
+        results = await asyncio.gather(*(self.db.create_job(123, self.job(), 4, "a", paid_only=True, budget=budget) for _ in range(4)))
+        self.assertEqual(sorted(r[0] for r in results), ["created", "created", "limit", "limit"])
+        with self.assertRaises(BudgetExceeded):
+            await self.db.reserve_credits(123, 4, "tg", budget=budget)
+
+    async def test_parallel_requests_cannot_exceed_the_global_api_budget(self):
+        for uid in (2001, 2002, 2003):
+            await self.user(uid, bonus=False)
+            await self.db.admin_credit(1, uid, 50)
+        budget = {"global_usd_per_hour": 1.0, "est_usd": Decimal("0.6")}
+        results = await asyncio.gather(*(self.db.create_job(uid, self.job(), 5, "a", paid_only=True, budget=budget) for uid in (2001, 2002, 2003)))
+        self.assertEqual(sorted(r[0] for r in results), ["budget", "budget", "created"])  # open reservations count: 0.6 + 0.6 > 1.0
+        refused = [uid for uid, r in zip((2001, 2002, 2003), results) if r[0] == "budget"]
+        for uid in refused:
+            self.assertEqual((await self.wallet(uid))["paid_credits"], 50)
+
+    async def test_stale_reservation_is_refunded_once(self):
+        await self.user(bonus=False)
+        await self.promo(123, 10)
+        await self.db.admin_credit(1, 123, 10)
+        res = await self.db.reserve_credits(123, 15, "m")
+        self.assertEqual(await self.db.recover_stale_reservations(max_age_minutes=45), 0)  # fresh: a live operation owns it
+        async with self.db.engine.begin() as conn:
+            await query(conn, "UPDATE ledger SET created_at = now() - interval '2 hours' WHERE id=:id", id=res.ledger_id)
+        self.assertEqual(await self.db.recover_stale_reservations(max_age_minutes=45), 1)
+        self.assertEqual(await self.db.recover_stale_reservations(max_age_minutes=45), 0)
+        wallet = await self.wallet(123)
+        self.assertEqual((wallet["paid_credits"], wallet["bonus_credits"], wallet["bonus_expiring_credits"]), (10, 10, 10))

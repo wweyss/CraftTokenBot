@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0016_bonus_buckets"
+SCHEMA_REVISION = "0017_durable_operations"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -40,6 +40,8 @@ class Reservation:
     ledger_id: int
     paid: int
     bonus: int
+    bonus_exp: int = 0          # part of `bonus` that was the expiring (promotional) bucket
+    bonus_exp_at: object = None  # its original expires_at (timestamptz) - never extended on restore
 
     @property
     def total(self):
@@ -65,6 +67,14 @@ MAX_RETENTION_SECONDS = 30 * 86400
 def retention_seconds(value):
     """Visible lifetime of history in seconds; unknown/NULL falls back to the 30-day ceiling."""
     return min(HISTORY_RETENTION_SECONDS.get(value, MAX_RETENTION_SECONDS), MAX_RETENTION_SECONDS)
+
+
+class BudgetExceeded(Exception):
+    """The atomic spend / API-budget check refused a reservation ('limit' = per-user hourly cap, 'budget' = global API budget)."""
+
+    def __init__(self, kind):
+        super().__init__(kind)
+        self.kind = kind
 
 
 class Database:
@@ -164,12 +174,13 @@ class Database:
     async def _spend(self, conn, user_id, amount, paid_only):
         """Debit bonus first, then paid (paid only for premium). Returns (paid, bonus) or None."""
         await self._expire_bonus(conn, user_id)
-        row = (await query(conn, "SELECT paid_credits, bonus_credits FROM wallets WHERE user_id=:uid FOR UPDATE",
-                           uid=user_id)).one_or_none()
+        row = (await query(conn, "SELECT paid_credits, bonus_credits, bonus_expiring_credits, bonus_expires_at FROM wallets "
+                                 "WHERE user_id=:uid FOR UPDATE", uid=user_id)).one_or_none()
         if row is None:
             return None
-        paid_have, bonus_have = row
+        paid_have, bonus_have, exp_have, exp_at = row
         bonus = 0 if paid_only else min(bonus_have, amount)
+        exp = min(exp_have, bonus)  # the expiring bucket is spent first
         paid = amount - bonus
         if paid > paid_have:
             return None
@@ -178,7 +189,24 @@ class Database:
                 bonus_expiring_credits=GREATEST(bonus_expiring_credits-:b, 0)
             WHERE user_id=:uid
         """, p=paid, b=bonus, t=amount, uid=user_id)
-        return paid, bonus
+        return paid, bonus, exp, (exp_at if exp else None)
+
+    async def _restore(self, conn, user_id, paid, bonus, bonus_exp, exp_at):
+        """Give frozen credits back to the exact buckets they came from. The expiring part keeps its ORIGINAL expiry:
+        if it passed meanwhile it burns instead of turning permanent. Returns the amount actually restored."""
+        perm = bonus - bonus_exp
+        alive = 0
+        if bonus_exp > 0:
+            alive = bonus_exp if exp_at is not None and (await query(conn, "SELECT CAST(:t AS TIMESTAMPTZ) > now()", t=exp_at)).scalar_one() else 0
+        await self._expire_bonus(conn, user_id)
+        await query(conn, """
+            UPDATE wallets SET paid_credits=paid_credits+:p, bonus_credits=bonus_credits+:b, bonus_expiring_credits=bonus_expiring_credits+:e,
+                balance=balance+:t,
+                bonus_expires_at=CASE WHEN CAST(:e AS BIGINT) > 0 THEN GREATEST(COALESCE(bonus_expires_at, CAST(:ea AS TIMESTAMPTZ)), CAST(:ea AS TIMESTAMPTZ))
+                                      ELSE bonus_expires_at END
+            WHERE user_id=:uid
+        """, p=paid, b=perm + alive, e=alive, t=paid + perm + alive, ea=exp_at, uid=user_id)
+        return paid + perm + alive
 
     async def change_balance(self, user_id, amount, reason, *, paid_only=False):
         """Credit (amount>0 -> paid_credits) or debit (bonus first, then paid)."""
@@ -235,18 +263,67 @@ class Database:
                                uid=user_id)).mappings().one_or_none()
             return dict(row) if row else None
 
-    async def reserve_credits(self, user_id, amount, reason, *, paid_only=False):
-        """Freeze `amount` credits before the API call. None if the allowed balance is too small."""
+    async def _budget_error(self, conn, user_id, amount, budget):
+        """Atomic budget check inside the reserving transaction (the caller holds the per-user lock).
+        budget = {"user_cr_per_hour": int, "global_usd_per_hour": float, "est_usd": Decimal}. -> None | 'limit' | 'budget'.
+        Open reservations count: their estimated api_usd sits on the reservation row, so parallel requests cannot overshoot."""
+        if not budget:
+            return None
+        cap = int(budget.get("user_cr_per_hour") or 0)
+        if cap > 0:
+            spent = (await query(conn, """
+                SELECT COALESCE(-SUM(amount), 0) FROM ledger WHERE user_id=:uid AND created_at > now() - interval '1 hour'
+                  AND ((amount < 0 AND reason NOT LIKE 'Сгорание%') OR reason LIKE 'Возврат%')
+            """, uid=user_id)).scalar_one()
+            if max(0, int(spent)) + amount > cap:
+                return "limit"
+        gcap = float(budget.get("global_usd_per_hour") or 0)
+        if gcap > 0 and budget.get("est_usd") is not None:
+            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), 0)", ns=AI_USER_LOCK_NS + 6)
+            usd = (await query(conn, "SELECT COALESCE(SUM(api_usd), 0) FROM ledger WHERE created_at > now() - interval '1 hour'")).scalar_one()
+            if float(usd) + float(budget["est_usd"]) > gcap:
+                return "budget"
+        return None
+
+    async def _reserve_row(self, conn, user_id, amount, reason, split, est_usd):
+        return (await query(conn, """
+            INSERT INTO ledger(user_id, amount, reason, settle_state, api_usd, api_usd_estimated, res_paid, res_bonus, res_bonus_exp, res_bonus_exp_at)
+            VALUES (:uid, :amount, :reason, 'reserved', CAST(:usd AS NUMERIC), CAST(:usd AS NUMERIC) IS NOT NULL, :p, :b, :e, CAST(:ea AS TIMESTAMPTZ)) RETURNING id
+        """, uid=user_id, amount=-amount, reason=reason, usd=est_usd, p=split[0], b=split[1], e=split[2], ea=split[3])).scalar_one()
+
+    async def reserve_credits(self, user_id, amount, reason, *, paid_only=False, budget=None):
+        """Freeze `amount` credits before the API call. None if the allowed balance is too small; BudgetExceeded when the
+        atomic spend / API-budget check refuses. The split is stored on the ledger row: a crash leaves a recoverable reservation."""
         if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
             raise ValueError("amount must be a positive int")
         async with self.engine.begin() as conn:
+            if budget:
+                await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))", ns=AI_USER_LOCK_NS + 4, key=str(user_id))
+                verdict = await self._budget_error(conn, user_id, amount, budget)
+                if verdict:
+                    raise BudgetExceeded(verdict)
             split = await self._spend(conn, user_id, amount, paid_only)
             if split is None:
                 return None
-            ledger_id = (await query(conn, """
-                INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason) RETURNING id
-            """, uid=user_id, amount=-amount, reason=f"Резерв: {reason}")).scalar_one()
+            ledger_id = await self._reserve_row(conn, user_id, amount, f"Резерв: {reason}", split, (budget or {}).get("est_usd"))
             return Reservation(ledger_id, *split)
+
+    async def recover_stale_reservations(self, max_age_minutes=45, limit=100):
+        """Refund reservations that were never settled (crash / restart between Reserve and Capture) and do not belong to a job.
+        Exactly-once thanks to the settle_state guard. Returns the number of refunded reservations."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT l.id, l.user_id, l.res_paid, l.res_bonus, l.res_bonus_exp, l.res_bonus_exp_at, l.reason FROM ledger l
+                WHERE l.settle_state='reserved' AND l.res_paid IS NOT NULL AND l.created_at < now() - make_interval(mins => :m)
+                  AND NOT EXISTS (SELECT 1 FROM generation_jobs j WHERE j.reservation_ledger_id=l.id)
+                ORDER BY l.id LIMIT :n
+            """, m=max_age_minutes, n=limit)).mappings().all()
+        done = 0
+        for r in rows:
+            if await self.refund_credits(r["user_id"], Reservation(r["id"], r["res_paid"], r["res_bonus"], r["res_bonus_exp"] or 0, r["res_bonus_exp_at"]),
+                                         "Возврат: незавершённая операция"):
+                done += 1
+        return done
 
     async def capture_credits(self, user_id, reservation, final, reason, *, api_usd=None, model=None, paid_only=False,
                               api_estimated=False):
@@ -258,14 +335,21 @@ class Database:
     async def _capture(self, conn, user_id, reservation, final, reason, api_usd, model, paid_only, api_estimated):
         if not isinstance(final, int) or isinstance(final, bool) or final <= 0:
             raise ValueError("final must be a positive int")
+        # settle exactly once: a second capture / a capture after a refund changes nothing
+        opened = (await query(conn, """
+            UPDATE ledger SET settle_state='captured' WHERE id=:id AND user_id=:uid AND (settle_state IS NULL OR settle_state='reserved')
+            RETURNING id""", id=reservation.ledger_id, uid=user_id)).scalar_one_or_none()
+        if opened is None:
+            return 0
         charged = final
         if final < reservation.total:
             back = reservation.total - final
-            back_paid = min(reservation.paid, back)  # restore paid first: bonus is spent first
-            await query(conn, """
-                UPDATE wallets SET paid_credits=paid_credits+:p, bonus_credits=bonus_credits+:b, balance=balance+:t
-                WHERE user_id=:uid
-            """, p=back_paid, b=back - back_paid, t=back, uid=user_id)
+            # The charge consumed the buckets in spend order (expiring bonus, permanent bonus, paid), so the unused tail
+            # goes back paid first, then permanent bonus, then the expiring bonus with its original expiry.
+            back_paid = min(reservation.paid, back)
+            back_bonus = back - back_paid
+            back_perm = min(reservation.bonus - reservation.bonus_exp, back_bonus)
+            await self._restore(conn, user_id, back_paid, back_bonus, back_bonus - back_perm, reservation.bonus_exp_at)
         elif final > reservation.total:
             extra = final - reservation.total
             while extra and await self._spend(conn, user_id, extra, paid_only) is None:
@@ -280,15 +364,19 @@ class Database:
     async def refund_credits(self, user_id, reservation, reason):
         """Return a whole reservation to the exact balances it was taken from."""
         async with self.engine.begin() as conn:
-            await self._refund(conn, user_id, reservation, reason)
+            return await self._refund(conn, user_id, reservation, reason)
 
     async def _refund(self, conn, user_id, reservation, reason):
-        await query(conn, """
-            UPDATE wallets SET paid_credits=paid_credits+:p, bonus_credits=bonus_credits+:b, balance=balance+:t
-            WHERE user_id=:uid
-        """, p=reservation.paid, b=reservation.bonus, t=reservation.total, uid=user_id)
+        """Idempotent: the reservation row flips to 'refunded' once; any repeat (or a refund after a capture) is a no-op -> False."""
+        opened = (await query(conn, """
+            UPDATE ledger SET settle_state='refunded', api_usd=NULL WHERE id=:id AND user_id=:uid AND (settle_state IS NULL OR settle_state='reserved')
+            RETURNING id""", id=reservation.ledger_id, uid=user_id)).scalar_one_or_none()
+        if opened is None:
+            return False
+        restored = await self._restore(conn, user_id, reservation.paid, reservation.bonus, reservation.bonus_exp, reservation.bonus_exp_at)
         await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason)",
-                    uid=user_id, amount=reservation.total, reason=reason)
+                    uid=user_id, amount=restored, reason=reason)
+        return True
 
     async def ledger(self, user_id):
         async with self.engine.connect() as conn:
@@ -931,10 +1019,12 @@ class Database:
 
     # ------------------------------------------------------------------ Sprint 6: durable browser generation jobs
     JOB_COLUMNS = ("id, user_id, request_id, fingerprint, action, model_slot, actual_model, prompt, params, status, "
-                   "reservation_ledger_id, reserved_paid, reserved_bonus, charged_credits, refunded, result, error, created_at")
+                   "reservation_ledger_id, reserved_paid, reserved_bonus, reserved_bonus_exp, reserved_bonus_exp_at, charged_credits, refunded, "
+                   "result, error, progress, provider_task_id, created_at")
+    QUEUE_LIMIT = 50  # queued web jobs (PostgreSQL is the queue): new submissions are refused BEFORE credits are reserved
     MAX_ACTIVE_JOBS = max(1, int(os.getenv("MAX_USER_CONCURRENT_JOBS", "4") or 4)) if os.getenv("MAX_USER_CONCURRENT_JOBS", "4").strip().isdigit() else 4
 
-    async def create_job(self, user_id, job, amount, label, *, paid_only):
+    async def create_job(self, user_id, job, amount, label, *, paid_only, budget=None):
         """Atomically: idempotent job row + credit reservation. ('created'|'existing', row) | ('conflict'|'busy'|'funds', None).
         The same request id with the same fingerprint returns the same job; a different payload is a conflict."""
         import json
@@ -949,19 +1039,23 @@ class Database:
                                   uid=user_id)).scalar_one()
             if active >= self.MAX_ACTIVE_JOBS:
                 return "busy", None
+            if (await query(conn, "SELECT COUNT(*) FROM generation_jobs WHERE status='queued'")).scalar_one() >= self.QUEUE_LIMIT:
+                return "overload", None  # decided in the same transaction as the reserve: nothing is frozen when the queue is full
+            verdict = await self._budget_error(conn, user_id, amount, budget)
+            if verdict:
+                return verdict, None
             split = await self._spend(conn, user_id, amount, paid_only)
             if split is None:
                 return "funds", None
-            ledger_id = (await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :a, :r) RETURNING id",
-                                     uid=user_id, a=-amount, r=f"Резерв: {label}")).scalar_one()
+            ledger_id = await self._reserve_row(conn, user_id, amount, f"Резерв: {label}", split, (budget or {}).get("est_usd"))
             row = (await query(conn, f"""
                 INSERT INTO generation_jobs(id, user_id, request_id, fingerprint, source, action, model_slot, actual_model, prompt, params,
-                                            reservation_ledger_id, reserved_paid, reserved_bonus)
-                VALUES (CAST(:id AS UUID), :uid, :rid, :fp, 'web', :action, :slot, :actual, :prompt, CAST(:params AS JSONB), :lid, :p, :b)
+                                            reservation_ledger_id, reserved_paid, reserved_bonus, reserved_bonus_exp, reserved_bonus_exp_at)
+                VALUES (CAST(:id AS UUID), :uid, :rid, :fp, 'web', :action, :slot, :actual, :prompt, CAST(:params AS JSONB), :lid, :p, :b, :e, :ea)
                 RETURNING {self.JOB_COLUMNS}
             """, id=job["id"], uid=user_id, rid=job["request_id"], fp=job["fingerprint"], action=job["action"], slot=job["model_slot"],
                                      actual=job.get("actual_model"), prompt=job["prompt"], params=json.dumps(job.get("params") or {}),
-                                     lid=ledger_id, p=split[0], b=split[1])).mappings().one()
+                                     lid=ledger_id, p=split[0], b=split[1], e=split[2], ea=split[3])).mappings().one()
             return "created", dict(row)
 
     # ------------------------------------------------------------------ anti-abuse counters (read-only, from the ledger)
@@ -979,6 +1073,46 @@ class Database:
         """Real/estimated provider cost (api_usd) recorded in the ledger over the last 60 minutes, all users."""
         async with self.engine.connect() as conn:
             return (await query(conn, "SELECT COALESCE(SUM(api_usd), 0) FROM ledger WHERE created_at > now() - interval '1 hour'")).scalar_one()
+
+    @staticmethod
+    def job_reservation(job):
+        return Reservation(job["reservation_ledger_id"], job["reserved_paid"], job["reserved_bonus"],
+                           job.get("reserved_bonus_exp") or 0, job.get("reserved_bonus_exp_at"))
+
+    async def claim_next_job(self, lane="fast"):
+        """PostgreSQL is the queue: the oldest queued job moves to 'running' for exactly one worker
+        (FOR UPDATE SKIP LOCKED: concurrent workers / processes never take the same row). None when nothing is queued."""
+        async with self.engine.begin() as conn:
+            row = (await query(conn, f"""
+                UPDATE generation_jobs SET status='running', updated_at=now() WHERE id = (
+                    SELECT id FROM generation_jobs WHERE source='web' AND status='queued' AND COALESCE(params->>'lane','fast')=:lane
+                    ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED) AND status='queued'
+                RETURNING {self.JOB_COLUMNS}""", lane=lane)).mappings().one_or_none()
+            return dict(row) if row else None
+
+    async def queued_count(self):
+        async with self.engine.connect() as conn:
+            return (await query(conn, "SELECT COUNT(*) FROM generation_jobs WHERE status='queued'")).scalar_one()
+
+    async def set_provider_task(self, job_id, task_id):
+        """Persist the provider's request id as soon as it is known (so polling can resume after a restart)."""
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE generation_jobs SET provider_task_id=:t, updated_at=now() WHERE id=CAST(:id AS UUID)", id=str(job_id), t=str(task_id)[:120])
+
+    async def save_progress(self, job_id, progress):
+        """Replace the per-segment progress list of a long video (segments are files on disk; stitching can be retried without AI)."""
+        import json
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE generation_jobs SET progress=CAST(:p AS JSONB), updated_at=now() WHERE id=CAST(:id AS UUID)",
+                        id=str(job_id), p=json.dumps(progress))
+
+    async def resume_job(self, job_id):
+        """running/reconciliation -> queued for a job whose finished video segments are on disk (the next segment is generated, not the old ones)."""
+        async with self.engine.begin() as conn:
+            row = (await query(conn, "UPDATE generation_jobs SET status='queued', updated_at=now() WHERE id=CAST(:id AS UUID) "
+                                     "AND status IN ('running','reconciliation') AND charged_credits IS NULL AND NOT refunded RETURNING id",
+                               id=str(job_id))).scalar_one_or_none()
+            return row is not None
 
     async def claim_job(self, job_id):
         """queued -> running exactly once (a second worker gets None)."""
@@ -1009,7 +1143,7 @@ class Database:
                                      "WHERE id=CAST(:id AS UUID) FOR UPDATE", id=str(job["id"]))).mappings().one()
             if row["status"] not in ("running", "reconciliation") or row["charged_credits"] is not None or job["refunded"]:
                 return None
-            reservation = Reservation(job["reservation_ledger_id"], job["reserved_paid"], job["reserved_bonus"])
+            reservation = self.job_reservation(job)
             charged = await self._capture(conn, job["user_id"], reservation, final, label, row["api_usd"], row["actual_model"],
                                           paid_only, row["api_usd_estimated"])
             await query(conn, "UPDATE generation_jobs SET status='succeeded', charged_credits=:c, updated_at=now() WHERE id=CAST(:id AS UUID)",
@@ -1023,7 +1157,7 @@ class Database:
                                id=str(job["id"]))).mappings().one()
             if row["status"] in ("succeeded", "failed") or row["charged_credits"] is not None or row["refunded"]:
                 return False
-            await self._refund(conn, job["user_id"], Reservation(job["reservation_ledger_id"], job["reserved_paid"], job["reserved_bonus"]),
+            await self._refund(conn, job["user_id"], self.job_reservation(job),
                                f"Возврат: ошибка · {label}")
             await query(conn, "UPDATE generation_jobs SET status='failed', refunded=TRUE, error=:e, updated_at=now() WHERE id=CAST(:id AS UUID)",
                         e=error[:200], id=str(job["id"]))

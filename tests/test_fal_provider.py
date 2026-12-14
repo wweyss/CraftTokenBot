@@ -246,14 +246,20 @@ class FalJobTests(JobCase):
         self.assertEqual(self.backend.music_args, ("ambient", "", 60))
 
     async def test_provider_error_and_timeout_release_the_reservation(self):
-        for err in (AIError("fal failed"), asyncio.TimeoutError()):
-            self.db.wallet["paid"] = 100
-            self.backend.error = err
-            r = await self.post(self.form(model="ace_60", prompt="x"))
-            gid = (await r.json())["generation_id"]
-            await self.settle()
-            self.assertEqual(self.db.wallet["paid"], 100, type(err))
-            self.assertEqual((self.db.by_id[gid]["status"], self.db.by_id[gid]["refunded"]), ("failed", True))
+        self.backend.error = AIError("fal failed")  # a definite provider error: released at once
+        gid = (await (await self.post(self.form(model="ace_60", prompt="x"))).json())["generation_id"]
+        await self.settle()
+        self.assertEqual(self.db.wallet["paid"], 100)
+        self.assertEqual((self.db.by_id[gid]["status"], self.db.by_id[gid]["refunded"]), ("failed", True))
+
+    async def test_timeout_after_the_request_was_sent_is_reconciled_not_refunded_blindly(self):
+        self.backend.error = asyncio.TimeoutError()
+        before = self.db.wallet["paid"]
+        gid = (await (await self.post(self.form(model="ace_60", prompt="x"))).json())["generation_id"]
+        await self.settle()
+        row = self.db.by_id[gid]
+        self.assertEqual((row["status"], row["refunded"]), ("reconciliation", False))
+        self.assertLess(self.db.wallet["paid"], before)  # still reserved: the provider may have accepted and charged
 
     async def test_kling_job_passes_duration_and_start_frame(self):
         from test_sprint6_jobs import REAL_PNG

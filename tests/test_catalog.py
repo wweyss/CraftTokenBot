@@ -265,7 +265,7 @@ class FakeDB:
     def __init__(self, ok=True):
         self.ok, self.events = ok, []
 
-    async def reserve_credits(self, uid, amount, reason, *, paid_only=False):
+    async def reserve_credits(self, uid, amount, reason, *, paid_only=False, budget=None):
         self.events.append(("reserve", amount, paid_only))
         return object() if self.ok else None
 

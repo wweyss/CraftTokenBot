@@ -20,6 +20,7 @@ from urllib.parse import urlencode
 from aiohttp import web
 
 import anti_abuse as aa
+from database import BudgetExceeded
 import moderation
 import web_auth as wa
 from ai_provider import AIError
@@ -741,33 +742,44 @@ class WebPlatform:
             return reply(429, {"ok": False, "error": "Подождите завершения предыдущего запроса."})
         self._enhancing.add(uid)
         try:
-            if self.guard is not None and await self.guard.user_over_limit(uid, price):
+            budget = self.guard.budget(price) if self.guard is not None else None  # atomic per-user cap inside the reserve
+            try:
+                reservation = await self.db.reserve_credits(uid, price, "Улучшение промпта", paid_only=mode == "creative", budget=budget)
+            except BudgetExceeded:
                 return reply(429, {"ok": False, "error": aa.ERR_USER_LIMIT.format(limit=self.guard.user_cr_per_hour)})
-            reservation = await self.db.reserve_credits(uid, price, "Улучшение промпта", paid_only=mode == "creative")
             if reservation is None:
                 return reply(402, {"ok": False, "error": f"Недостаточно кредитов: нужно {price}."})
-            captured = False
+            # The reservation is a durable ledger row (split included): a crash before the capture is refunded by the stale
+            # reservation sweep. The refund is committed BEFORE the user is told that the credit is back.
+            failure = None
             try:
-                # Any provider failure (4xx/5xx -> AIError), an empty answer, a timeout or a cancellation ends in the finally
-                # block below, which releases the reservation. Only a successful capture keeps the charge.
                 text, api_usd, estimated, model = await asyncio.wait_for(self.enhancer(mode, kind, prompt), self.ENHANCE_TIMEOUT)
                 if not isinstance(text, str) or not text.strip():
                     raise AIError("empty")
-                await self.db.capture_credits(uid, reservation, price, "Улучшение промпта", api_usd=api_usd,
-                                              model=model, api_estimated=estimated)
-                captured = True
-                return reply(200, {"ok": True, "prompt": text.strip(), "credits": price})
             except asyncio.CancelledError:
+                try:
+                    await asyncio.shield(self.db.refund_credits(uid, reservation, "Возврат: улучшение промпта"))
+                except Exception:
+                    log.exception("prompt enhance refund failed")
                 raise
             except Exception as error:
                 log.warning("prompt enhance failed: %s", type(error).__name__)
-                return reply(502, {"ok": False, "error": "Не удалось улучшить промпт. Кредит возвращён."})
-            finally:
-                if not captured:
-                    try:
-                        await asyncio.shield(self.db.refund_credits(uid, reservation, "Возврат: улучшение промпта"))
-                    except Exception:
-                        log.exception("prompt enhance refund failed")
+                failure = error
+            if failure is None:
+                try:
+                    await self.db.capture_credits(uid, reservation, price, "Улучшение промпта", api_usd=api_usd,
+                                                  model=model, api_estimated=estimated)
+                    return reply(200, {"ok": True, "prompt": text.strip(), "credits": price})
+                except Exception as error:  # the capture did not commit: nothing was charged -> release below
+                    log.warning("prompt enhance capture failed: %s", type(error).__name__)
+                    failure = error
+            try:
+                refunded = await asyncio.shield(self.db.refund_credits(uid, reservation, "Возврат: улучшение промпта"))
+            except Exception:
+                log.exception("prompt enhance refund failed")
+                return reply(502, {"ok": False, "error": "Не удалось улучшить промпт. Возврат кредита будет выполнен автоматически."})
+            return reply(502, {"ok": False, "error": "Не удалось улучшить промпт. Кредит возвращён." if refunded is not False
+                                                       else "Не удалось улучшить промпт."})
         finally:
             self._enhancing.discard(uid)
 

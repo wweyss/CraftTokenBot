@@ -15,7 +15,7 @@ from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.storage.memory import SimpleEventIsolation
 
-from database import BONUS_TTL_DAYS, CLAIM_RETENTION_HOURS, REFERRAL_BONUS, WELCOME_BONUS, Database
+from database import BONUS_TTL_DAYS, CLAIM_RETENTION_HOURS, REFERRAL_BONUS, WELCOME_BONUS, Database, BudgetExceeded
 import chat_context as cc
 import models_catalog as mc
 import moderation
@@ -637,6 +637,32 @@ async def preview_text(message: types.Message, prompt: str):
         ]] + [[types.InlineKeyboardButton(text="Отмена", callback_data=f"preview:cancel:{nonce}")]]))
 
 
+abuse_guard = None  # set in main(): the atomic spend / API-budget limits of the browser platform also guard Telegram flows
+
+
+def spend_budget(credits, api_usd=None, heavy=False):
+    return abuse_guard.budget(credits, api_usd, heavy) if abuse_guard is not None else None
+
+
+def budget_message(limit):
+    if getattr(limit, "kind", "") == "limit":
+        return "Достигнут часовой лимит трат. Попробуйте позже."
+    return "Высокая нагрузка на серверы нейросетей, попробуйте через пару минут."
+
+
+async def refund_first(uid, reservation, reason):
+    """Commit the refund to PostgreSQL BEFORE telling the user about it. True = the refund is durable (or was already done);
+    False = it failed (the open reservation is returned by the stale-reservation sweep) -> never claim a refund."""
+    if reservation is None:
+        return True
+    try:
+        await db.refund_credits(uid, reservation, reason)
+        return True
+    except Exception:
+        logging.getLogger(__name__).exception("refund failed; reservation stays open for recovery")
+        return False
+
+
 async def run_paid(message, uid, q, label, progress, work, deliver, prompt=None, visual=True):
     """Strict Reserve -> API -> Capture / Refund for every flat-price operation (paid_credits only).
     The prompt is moderated first: a refusal never reserves credits or calls the provider."""
@@ -652,7 +678,11 @@ async def run_paid(message, uid, q, label, progress, work, deliver, prompt=None,
     busy.add(uid)  # no await since the check: concurrent taps cannot double-charge
     reservation = None
     try:
-        reservation = await db.reserve_credits(uid, q.credits, label, paid_only=True)
+        try:
+            reservation = await db.reserve_credits(uid, q.credits, label, paid_only=True, budget=spend_budget(q.credits, q.api_usd, True))
+        except BudgetExceeded as limit:
+            await message.answer(budget_message(limit), reply_markup=menu())
+            return
         if reservation is None:
             await message.answer(top_up_message(q.credits), reply_markup=top_up_button())
             return
@@ -666,13 +696,17 @@ async def run_paid(message, uid, q, label, progress, work, deliver, prompt=None,
                                  api_estimated=not reported)
         await refresh_balance(uid)
     except AIError as error:
-        await message.answer(str(error) + " Кредиты возвращены.", reply_markup=menu())
+        if await refund_first(uid, reservation, f"Возврат: ошибка · {label}"):
+            reservation = None
+            await message.answer(str(error) + " Кредиты возвращены.", reply_markup=menu())
     except TelegramAPIError:
-        await message.answer("Не удалось доставить результат. Кредиты возвращены.", reply_markup=menu())
+        if await refund_first(uid, reservation, f"Возврат: ошибка · {label}"):
+            reservation = None
+            await message.answer("Не удалось доставить результат. Кредиты возвращены.", reply_markup=menu())
     finally:
         if reservation is not None:
-            await db.refund_credits(uid, reservation, f"Возврат: ошибка · {label}")
-            await refresh_balance(uid)
+            await refund_first(uid, reservation, f"Возврат: ошибка · {label}")
+        await refresh_balance(uid)
         busy.discard(uid)
 
 
@@ -722,11 +756,12 @@ async def run_edit(message, uid: int, action: str, photos, instruction: str = ""
                    lambda: edit_image(ai_config, q.model, system, photos), deliver, prompt=instruction)
 
 
-async def video_for(model, prompt, duration, resolution, first_frame=None):
-    """fal.ai models (Kling) go through the fal Queue API; everything else through OpenRouter."""
+async def video_for(model, prompt, duration, resolution, first_frame=None, **provider):
+    """fal.ai models (Kling) go through the fal Queue API; everything else through OpenRouter.
+    provider: on_request / resume (persisted provider request id; see fal_client.run)."""
     if mc.is_fal_model(model):
-        return await fal_client.generate_kling(prompt, duration, first_frame)
-    return await generate_video(ai_config, prompt, model, duration, resolution, first_frame)
+        return await fal_client.generate_kling(prompt, duration, first_frame, **provider)
+    return await generate_video(ai_config, prompt, model, duration, resolution, first_frame, **provider)
 
 
 async def run_video(message: types.Message, uid: int, key: str, prompt: str, studio: bool = False,
@@ -1181,7 +1216,12 @@ async def paid_text(message, uid, config, q, label, cap, call, deliver, after=No
     paid_only = config.paid_only
     reservation = None
     try:
-        reservation = await db.reserve_credits(uid, max(q.credits, cap or 0), label, paid_only=paid_only)
+        try:
+            reservation = await db.reserve_credits(uid, max(q.credits, cap or 0), label, paid_only=paid_only,
+                                                   budget=spend_budget(max(q.credits, cap or 0)))
+        except BudgetExceeded as limit:
+            await message.answer(budget_message(limit), reply_markup=menu())
+            return
         if reservation is None:
             need = max(q.credits, cap or 0)
             if paid_only:
@@ -1207,12 +1247,14 @@ async def paid_text(message, uid, config, q, label, cap, call, deliver, after=No
         if after:
             await after(result)
     except AIError as error:
-        await message.answer(str(error) + " Кредиты возвращены.", reply_markup=menu())
+        if await refund_first(uid, reservation, "Возврат: ошибка AI-запроса"):
+            reservation = None
+            await message.answer(str(error) + " Кредиты возвращены.", reply_markup=menu())
     except TelegramAPIError:
         logging.getLogger(__name__).warning("answer delivery failed; reservation refunded")
     finally:
         if reservation is not None:
-            await db.refund_credits(uid, reservation, "Возврат: ошибка AI-запроса")
+            await refund_first(uid, reservation, "Возврат: ошибка AI-запроса")
             await refresh_balance(uid)
 
 
@@ -1588,11 +1630,11 @@ class WebBackend:
     async def image(self, model, prompt, ratio):
         return await generate_image(ai_config, model, prompt, ratio)
 
-    async def video(self, model, prompt, duration, resolution, first_frame=None):
-        return await video_for(model, prompt, duration, resolution, first_frame)
+    async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None):
+        return await video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume)
 
-    async def music(self, prompt, lyrics, duration):
-        return await music_provider.generate_music("track", prompt, lyrics, duration)
+    async def music(self, prompt, lyrics, duration, on_request=None, resume=None):
+        return await music_provider.generate_music("track", prompt, lyrics, duration, on_request=on_request, resume=resume)
 
     async def edit(self, model, system, photos):
         return await edit_image(ai_config, model, system, photos)
@@ -1644,7 +1686,7 @@ async def history_cleanup_loop(database, interval=3600):
 
 
 async def main():
-    global db, ai_config, web_bot
+    global db, ai_config, web_bot, abuse_guard
     ai_config = AIConfig.from_env()
     token = os.getenv("BOT_TOKEN")
     if not token:
@@ -1652,6 +1694,11 @@ async def main():
     db = Database()
     try:
         await db.init()
+        try:  # reservations left open by a crash / restart between Reserve and Capture go back to their owners
+            if await db.recover_stale_reservations():
+                logging.getLogger(__name__).warning("refunded reservations left open by the previous run")
+        except Exception:
+            logging.getLogger(__name__).exception("stale reservation recovery failed")
         # One in-process handler per user/chat; PostgreSQL protects shared quotas/balances.
         dispatcher = Dispatcher(events_isolation=SimpleEventIsolation())
         dispatcher.include_router(router)
@@ -1676,6 +1723,7 @@ async def main():
                     except Exception:
                         logging.getLogger(__name__).warning("admin alert was not delivered to one admin")
             guard = AbuseGuard.from_config(db, web_config, notify=alert_admins)
+            abuse_guard = guard
             jobs = None
             if web_config.enabled and web_config.storage_path:
                 jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend(), guard=guard)

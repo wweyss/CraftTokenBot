@@ -8,9 +8,9 @@ import os
 import shutil
 import tempfile
 
-FFMPEG_SLOTS = 4
+FFMPEG_SLOTS = 2
 FFMPEG_TIMEOUT = 120
-_sem = asyncio.Semaphore(FFMPEG_SLOTS)  # global: at most 4 ffmpeg processes at once
+_sem = asyncio.Semaphore(FFMPEG_SLOTS)  # global: at most FFMPEG_SLOTS ffmpeg/ffprobe processes at once
 
 
 class StitchError(Exception):
@@ -89,3 +89,66 @@ def _write(path, data):
 def _read(path):
     with open(path, "rb") as handle:
         return handle.read()
+
+
+# ------------------------------------------------------------------ disk-based variants (segments never sit in RAM together)
+MIN_SEGMENT_SECONDS = 1.0
+
+
+async def probe(path: str) -> dict:
+    """{'duration': float, 'video': bool, 'audio': bool} from ffprobe. Raises StitchError for an unreadable / non-video file."""
+    async with _sem:
+        try:
+            proc = await asyncio.create_subprocess_exec("ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path,
+                                                        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        except OSError as error:
+            raise StitchError("ffprobe is not installed") from error
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), 30)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise StitchError("ffprobe timeout") from None
+    if proc.returncode != 0:
+        raise StitchError("ffprobe failed")
+    import json
+    try:
+        info = json.loads(out or b"{}")
+        kinds = {s.get("codec_type") for s in info.get("streams", [])}
+        duration = float((info.get("format") or {}).get("duration") or 0)
+    except (ValueError, TypeError):
+        raise StitchError("ffprobe output is unreadable") from None
+    return {"duration": duration, "video": "video" in kinds, "audio": "audio" in kinds}
+
+
+async def last_frame_file(path: str) -> tuple[bytes, str]:
+    """Final frame of an MP4 on disk -> (PNG bytes, mime)."""
+    work = tempfile.mkdtemp(prefix="gs-frame-")
+    try:
+        dst = os.path.join(work, "last.png")
+        await _ffmpeg("-y", "-sseof", "-0.1", "-i", path, "-vframes", "1", dst)
+        data = await asyncio.to_thread(_read, dst)
+        if not data:
+            raise StitchError("empty frame")
+        return data, "image/png"
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+async def concat_files(paths: list[str], out_path: str) -> None:
+    """Join MP4 files on disk into out_path (`-c copy`; re-encode only as a fallback). Inputs are never modified or deleted,
+    so a failed join can simply be repeated without calling the AI again."""
+    if not paths:
+        raise StitchError("nothing to join")
+    work = tempfile.mkdtemp(prefix="gs-concat-")
+    try:
+        lst = os.path.join(work, "list.txt")
+        await asyncio.to_thread(_write, lst, "".join("file '%s'\n" % p.replace(chr(92), "/").replace("'", "'\\''") for p in paths).encode())
+        try:
+            await _ffmpeg("-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-f", "mp4", out_path)
+        except StitchError:
+            await _ffmpeg("-y", "-f", "concat", "-safe", "0", "-i", lst, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-f", "mp4", out_path)
+        if not os.path.isfile(out_path) or os.path.getsize(out_path) <= 0:
+            raise StitchError("empty output")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)

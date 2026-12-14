@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
-from ai_provider import AIError, TransientError, proxy_url, with_retry
+from ai_provider import AIError, TransientError, UnknownOutcome, proxy_url, with_retry
 
 QUEUE_URL = "https://queue.fal.run"
 QUEUE_HOST = "queue.fal.run"
@@ -68,14 +68,23 @@ def _fallback_urls(endpoint, request_id):
 
 
 async def _submit(session, endpoint, body):
-    async with session.post(f"{QUEUE_URL}/{endpoint}", proxy=proxy_url(), headers=_auth(), json=body,
-                            allow_redirects=False) as response:
-        if response.status in RETRY_STATUSES:
-            raise TransientError("Сервис генерации перегружен. Попробуйте позже.")
-        if response.status not in (200, 201, 202):
-            log.warning("fal submit HTTP %s", response.status)
-            raise AIError("Не удалось запустить генерацию. Попробуйте позже.")
-        job = await response.json()
+    """POST the paid job. Only an explicit refusal (429/503) or a failure to connect is retried; once the request may have
+    reached fal (timeout, dropped connection, 500/502/504) the outcome is UNKNOWN and the POST is never repeated."""
+    try:
+        async with session.post(f"{QUEUE_URL}/{endpoint}", proxy=proxy_url(), headers=_auth(), json=body,
+                                allow_redirects=False) as response:
+            if response.status in (429, 503):
+                raise TransientError("Сервис генерации перегружен. Попробуйте позже.")
+            if response.status in RETRY_STATUSES:
+                raise UnknownOutcome("Сервис генерации не подтвердил запуск.")
+            if response.status not in (200, 201, 202):
+                log.warning("fal submit HTTP %s", response.status)
+                raise AIError("Не удалось запустить генерацию. Попробуйте позже.")
+            job = await response.json()
+    except aiohttp.ClientConnectorError:
+        raise TransientError("Не удалось запустить генерацию. Попробуйте позже.") from None  # never connected: nothing was sent
+    except (aiohttp.ClientError, TimeoutError):
+        raise UnknownOutcome("Сервис генерации не подтвердил запуск.") from None
     request_id = job.get("request_id") if isinstance(job, dict) else None
     if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):
         raise AIError("Не удалось запустить генерацию. Попробуйте позже.")
@@ -152,8 +161,10 @@ def file_url(payload, key):
 
 
 async def run(endpoint: str, body: dict, output_key: str, label: str, *, deadline: float | None = None,
-              interval: float | None = None) -> tuple[bytes, dict]:
-    """Queue a job, wait for it and download payload[output_key].url -> (file bytes, result payload)."""
+              interval: float | None = None, on_request=None, resume: str | None = None) -> tuple[bytes, dict]:
+    """Queue a job, wait for it and download payload[output_key].url -> (file bytes, result payload).
+    on_request(request_id) is awaited right after fal accepted the job (persist it); resume=<request_id> skips the paid POST
+    and keeps polling that job (restart recovery). An unknown POST outcome raises UnknownOutcome and is never re-sent."""
     if not enabled():
         raise FalUnavailable(UNAVAILABLE)
     if not ENDPOINT.fullmatch(endpoint):
@@ -162,7 +173,15 @@ async def run(endpoint: str, body: dict, output_key: str, label: str, *, deadlin
     interval = POLL_INTERVAL if interval is None else interval
     try:
         async with _session(deadline + 120) as session:
-            request_id, status_url, result_url = await with_retry(lambda: _submit(session, endpoint, body), attempts=3)
+            if resume is not None:
+                if not REQUEST_ID.fullmatch(str(resume)):
+                    raise AIError("Не удалось выполнить генерацию. Попробуйте позже.")
+                request_id = str(resume)
+                status_url, result_url = _fallback_urls(endpoint, request_id)
+            else:
+                request_id, status_url, result_url = await with_retry(lambda: _submit(session, endpoint, body), attempts=3)
+                if on_request is not None:
+                    await on_request(request_id)
             await _wait(session, status_url, deadline, interval)
             payload = await with_retry(lambda: _result(session, result_url), attempts=3)
             url = file_url(payload, output_key)
@@ -170,7 +189,7 @@ async def run(endpoint: str, body: dict, output_key: str, label: str, *, deadlin
                 raise AIError(f"Сервис не вернул {label}. Попробуйте позже.")
             return await with_retry(lambda: _download(session, url, label), attempts=2), payload
     except (aiohttp.ClientError, TimeoutError):
-        raise TransientError("Не удалось выполнить генерацию. Попробуйте позже.") from None
+        raise UnknownOutcome("Не удалось выполнить генерацию. Попробуйте позже.") from None  # after the POST: the job may still finish
     except (ValueError, TypeError, AttributeError):
         raise AIError("Не удалось выполнить генерацию. Попробуйте позже.") from None
 

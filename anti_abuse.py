@@ -108,6 +108,13 @@ class AbuseGuard:
         spent = int(await self.db.user_spend_last_hour(uid) or 0)
         return spent + int(amount) > self.user_cr_per_hour
 
+    def budget(self, amount, est_usd=None, heavy=False):
+        """Limits handed to the database: the per-user hourly credit cap and (for expensive operations) the global API-USD
+        ceiling are re-checked INSIDE the reserving transaction, where open reservations (with their estimated cost) are counted,
+        so parallel requests from the site, Telegram and the Mini App cannot overshoot either budget."""
+        return {"user_cr_per_hour": self.user_cr_per_hour, "est_usd": est_usd if heavy else None,
+                "global_usd_per_hour": self.global_usd_per_hour if heavy else 0}
+
     # -- global circuit breaker
     async def heavy_paused(self):
         """True while api_usd spent over the last 60 minutes exceeds the ceiling. Admins are alerted once per trip."""
@@ -120,8 +127,9 @@ class AbuseGuard:
         try:
             usd = float(await self.db.global_api_usd_last_hour() or 0)
         except Exception:
-            log.warning("global API budget check failed")  # fail open: a broken check must not stop the whole service
-            return self._tripped
+            log.error("global API budget check failed: expensive operations are blocked until it can be verified")
+            self._checked = None
+            return True  # fail closed: an unverifiable budget never lets an expensive operation start
         tripped = usd >= self.global_usd_per_hour
         first = tripped and not self._tripped
         self._tripped = tripped
