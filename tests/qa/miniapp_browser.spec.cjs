@@ -118,7 +118,8 @@ for(const size of [{width:320,height:568},{width:390,height:844},{width:768,heig
     for(const view of ['home','models','studio','history','profile']){
       await nav(page,view);
       await expect(page.locator('#view-'+view)).toBeVisible();
-      expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1)).toBe(true);
+      const overflow=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.right>innerWidth+1&&getComputedStyle(e).position!=='fixed'}).slice(0,12).map(e=>({tag:e.tagName,id:e.id,cls:typeof e.className==='string'?e.className:'',right:Math.round(e.getBoundingClientRect().right)}))}));
+      expect(overflow.scrollWidth,view+' '+JSON.stringify(overflow)).toBeLessThanOrEqual(overflow.width+1);
     }
     await nav(page,'studio');await tab(page,'image');
     await expect(page.locator('#gen-go')).toBeVisible();
