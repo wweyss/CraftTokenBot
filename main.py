@@ -1031,7 +1031,18 @@ async def refunded_payment(message: types.Message):
         await refresh_balance(uid)
         if result["deficit"]:
             log.error("refund %s: %s credits already spent, manual review", refund.telegram_payment_charge_id, result["deficit"])
-        await message.answer(f"↩️ Платёж возвращён. Списано с основного баланса: {credits_text(result['debited'])}.")
+        text = f"↩️ Платёж возвращён. Списано с основного баланса: {credits_text(result['debited'])}."
+        revoked = result.get("referral_revoked") or {}
+        if revoked.get("user"):
+            text += f" Бонус за первую оплату по приглашению отозван: {credits_text(revoked['user'])}."
+        await message.answer(text)
+        if revoked.get("referrer"):
+            referrer = await db.referrer_of(uid)
+            if referrer:
+                try:
+                    await message.bot.send_message(referrer, f"ℹ️ Платёж приглашённого друга возвращён, реферальный бонус отозван: {credits_text(revoked['referrer'])}.")
+                except Exception:
+                    log.info("referral revoke notice to %s was not delivered", referrer)
 
 
 @router.message(F.text == HISTORY)
@@ -1654,6 +1665,8 @@ async def web_submit(uid, form):
         spec = mc.EDIT_TIERS[form["edit_tier"]]
     elif action == "generate":
         spec = mc.ALL[form["model"]]
+    elif action == "text_request":
+        spec = mc.TEXT_BY_KEY[form["model"]]
     else:
         spec = mc.TEXT_BY_KEY[form["text_model"]]
     target = mc.ALL[form["target_model"]] if action == "enhance_prompt" else None
@@ -1662,13 +1675,17 @@ async def web_submit(uid, form):
     quotes = [await mc.quote(s) for s in (spec, target) if s]
     if not all(q.available for q in quotes):
         return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
-    if action != "enhance_prompt" and row["paid_credits"] < quotes[0].credits:
-        return 402, {"ok": False, "error": f"Недостаточно 🪙 на основном балансе: нужно {quotes[0].credits}."}
+    if action != "enhance_prompt":
+        paid_only = action != "text_request" or spec.paid_only
+        available = row["paid_credits"] if paid_only else row["balance"]
+        if available < quotes[0].credits:
+            source = "на основном балансе" if paid_only else "на балансе"
+            return 402, {"ok": False, "error": f"Недостаточно 🪙 {source}: нужно {quotes[0].credits}."}
     prompt = form["prompt"]
-    if not await moderation.is_allowed(prompt, visual=action != "enhance_prompt"):
+    if not await moderation.is_allowed(prompt, visual=action in ("generate", "photo_edit")):
         return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
     if not await db.claim_request(uid, form["request_id"]):
-        return 409, {"ok": False, "error": "Этот запрос уже принят."}
+        return 409, {"ok": False, "code": "request_already_accepted", "error": "Этот запрос уже принят."}
     if action == "photo_edit":
         async def work(chat):
             await run_edit(chat, uid, form["edit_preset"], form["images"], prompt, form["edit_tier"])
@@ -1678,6 +1695,10 @@ async def web_submit(uid, form):
                 await run_image(chat, uid, prompt, "1:1", spec.key, studio=True)
             else:
                 await run_video(chat, uid, spec.key, prompt, studio=True)
+    elif action == "text_request":
+        async def work(chat):
+            await navigate(uid, "chat")
+            await handle_text(chat, uid, spec, prompt)
     else:
         async def work(chat):
             await run_enhance(chat, uid, {"target_type": "photo" if target.kind == "image" else "video",
@@ -1697,8 +1718,8 @@ class WebBackend:
     async def quote(self, spec):
         return await mc.quote(spec)
 
-    async def image(self, model, prompt, ratio):
-        return await generate_image(ai_config, model, prompt, ratio)
+    async def image(self, model, prompt, ratio, refs=None):
+        return await generate_image(ai_config, model, prompt, ratio, refs)
 
     async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False):
         return await video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk)
@@ -1755,6 +1776,18 @@ async def history_cleanup_loop(database, interval=3600):
         await asyncio.sleep(interval)
 
 
+async def notify_interrupted(bot, notes):
+    """A paid request that the restart cut off (reservation refunded by recovery): tell the user instead of closing it silently."""
+    log = logging.getLogger(__name__)
+    for note in notes:
+        try:
+            label = f" «{note['label']}»" if note.get("label") else ""
+            await bot.send_message(note["user_id"], f"⚠️ Ваш запрос{label} был прерван перезапуском сервиса, результат не готов. "
+                                   f"Монетки возвращены: {credits_text(note['credits'])}. Отправьте запрос ещё раз.", reply_markup=menu())
+        except Exception:  # blocked bot / deleted chat: the refund is already done, nothing else to do
+            log.info("interrupted-request notice to %s was not delivered", note["user_id"])
+
+
 async def main():
     global db, ai_config, web_bot, abuse_guard
     ai_config = AIConfig.from_env()
@@ -1764,8 +1797,9 @@ async def main():
     db = Database()
     try:
         await db.init()
+        interrupted = []  # users whose paid request was cut by the restart: they are told after the bot starts
         try:  # reservations left open by a crash / restart between Reserve and Capture go back to their owners
-            if await db.recover_stale_reservations():
+            if await db.recover_stale_reservations(collect=interrupted):
                 logging.getLogger(__name__).warning("refunded reservations left open by the previous run")
         except Exception:
             logging.getLogger(__name__).exception("stale reservation recovery failed")
@@ -1774,6 +1808,7 @@ async def main():
         dispatcher.include_router(router)
         async with Bot(token=token) as bot:
             web_bot = bot
+            await notify_interrupted(bot, interrupted)
             monitor = start_balance_monitor(bot)
             cleanup = asyncio.create_task(history_cleanup_loop(db))
             enhance_pricing = EnhancePricing(db)

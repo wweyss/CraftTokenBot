@@ -1,5 +1,5 @@
-"""Headless check: .ubar is display:flex and visible in all 5 modes, 4 viewports, with/without the New-Year (snow) theme.
-    python tests/ubar_check.py [--channel msedge]
+"""Headless check: .ucomp-bar is display:flex and visible in all 5 modes, 4 viewports, with/without the New-Year (snow) theme.
+    python tests/ucomp_bar_check.py [--channel msedge]
 """
 import argparse
 import http.server
@@ -10,7 +10,7 @@ import threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ui_composer_check as u  # noqa: E402
 
-JS = "() => { const e=document.querySelector('.ubar'); if(!e) return null; const c=getComputedStyle(e); return {d:c.display,h:e.offsetHeight,w:e.offsetWidth,p:!!document.querySelector('.ubar .upills'),pd:getComputedStyle(document.querySelector('.ubar .upills')||e).display}; }"
+JS = "() => { const e=document.querySelector('.ucomp-bar'); if(!e) return null; const c=getComputedStyle(e); return {d:c.display,h:e.offsetHeight,w:e.offsetWidth,p:!!document.querySelector('.ucomp-bar .upills'),pd:getComputedStyle(document.querySelector('.ucomp-bar .upills')||e).display}; }"
 
 
 def main():
@@ -28,12 +28,12 @@ def main():
             for holiday in (False, True):
                 pg = br.new_page(viewport={"width": w, "height": h})
                 pg.goto(base + "/app#chat")
-                pg.wait_for_selector(".ucomposer .ubar")
+                pg.wait_for_selector(".ucomposer .ucomp-bar")
                 if holiday:
                     pg.evaluate("document.body.dataset.holiday='new-year'; document.body.classList.add('snow')")
                 for key, _ in u.MODES:
                     pg.evaluate("k => { location.hash = '#' + k }", key)
-                    pg.wait_for_selector(".ucomposer .ubar #st-go")
+                    pg.wait_for_selector(".ucomposer .ucomp-bar #st-go")
                     pg.wait_for_timeout(350)
                     r = pg.evaluate(JS)
                     n += 1

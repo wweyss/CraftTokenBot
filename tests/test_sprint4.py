@@ -279,7 +279,7 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(item["paid_only"], spec.paid_only)
             self.assertEqual(item["bonus_ok"], not spec.paid_only)
             self.assertIsInstance(item["price"], int)
-        self.assertEqual([k for k, i in items.items() if i["bonus_ok"]], ["primary", "haiku", "r1"])
+        self.assertEqual([k for k, i in items.items() if i["bonus_ok"]], ["primary", "haiku", "r1", "qwen3"])
         self.assertTrue(all(i["from"] for i in items.values() if i["kind"] == "text"))
         self.assertFalse(any(i["from"] for i in items.values() if i["kind"] != "text"))
         self.assertTrue(items["edit_speed"]["paid_only"] and items["edit_quality"]["paid_only"])
@@ -294,7 +294,7 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
         q = parse_qs(urlsplit(url).query)
         body = verify_profile_payload(q["data"][0], q["sig"][0], "1234567890:" + "A" * 35)
         self.assertEqual(body["c"], json.loads(json.dumps(profile["c"])))
-        self.assertEqual(len(body["c"]), 20)
+        self.assertEqual(len(body["c"]), 22)
         self.assertLessEqual(len(url.encode("utf-8")), 4000)
         print("measured Mini App URL bytes:", len(url.encode("utf-8")))
 

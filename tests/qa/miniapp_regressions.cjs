@@ -108,6 +108,29 @@ test('QA-03: retry after lost HTTP response reuses pending operation ID', async 
   assert.strictEqual(t.posts[0].body.get('request_id'),t.posts[1].body.get('request_id'));
 });
 
+test('QA-03b: accepted request permits intentional identical new submission', async () => {
+  const t=web();t.run("setTool('image')");t.els.prompt.value='QA new';
+  await t.run('sendGenerate()');await t.run('sendGenerate()');
+  assert.strictEqual(t.posts.length,2);
+  assert.ok(t.posts[0].body.get('request_id')!==t.posts[1].body.get('request_id'));
+});
+test('QA-03c: duplicate acknowledgement stops retry without another paid ID', async () => {
+  const t=web();t.run("setTool('image')");t.els.prompt.value='QA duplicate';
+  let n=0;t.ctx.fetch=async (url,opts)=>{
+    t.posts.push({url,body:opts.body});
+    if(++n===1)throw Error('response lost');
+    return {ok:false,status:409,json:async()=>({ok:false,code:'request_already_accepted'})};
+  };
+  await t.run('sendGenerate()');assert.strictEqual(await t.run('sendGenerate()'),true);
+  assert.strictEqual(t.posts[0].body.get('request_id'),t.posts[1].body.get('request_id'));
+});
+test('QA-06: expired auth is never silently replaced or used again', async () => {
+  const t=web();t.run("setTool('image')");t.els.prompt.value='QA expired';
+  t.ctx.fetch=async (url,opts)=>{t.posts.push({url,body:opts.body});return {ok:false,status:401,json:async()=>({ok:false})}};
+  await t.run('sendGenerate()');await t.run('sendGenerate()');
+  assert.strictEqual(t.posts.length,1);assert.strictEqual(t.sent.length,0);
+  assert.strictEqual(t.run('authExpired'),true);
+});
 test('QA-04: menu launch text request uses acknowledged transport', async () => {
   const t=web();
   t.ctx.Telegram.WebApp.sendData=()=>{throw new Error('not a keyboard launch')};

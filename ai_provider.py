@@ -169,19 +169,37 @@ class ImageResult:
     filename: str = "gpt-studio.png"
 
 
-def image_request_body(model: str, prompt: str, ratio: str = "1:1"):
+IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
+
+
+def image_request_body(model: str, prompt: str, ratio: str = "1:1", refs=None):
+    """Text-to-image; with `refs` ([(bytes, mime), ...], 1..2) the photos are sent as reference images (image-to-image).
+    ratio "auto" sends no aspect_ratio: the model decides (or follows the reference)."""
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
         raise AIError("Описание должно содержать от 1 до 1000 символов.")
-    if ratio not in ("1:1", "16:9", "9:16"):
+    if ratio not in IMAGE_RATIOS:
         raise AIError("Неподдерживаемый формат изображения.")
     image_only = model.startswith(("black-forest-labs/", "sourceful/"))
-    return {
+    content = prompt.strip()
+    if refs:
+        if len(refs) > MAX_EDIT_IMAGES:
+            raise AIError("Можно прикрепить не больше 2 фото.")
+        content = [{"type": "text", "text": content}]
+        for image, kind in refs:
+            if not image or len(image) > MAX_IMAGE:
+                raise AIError("Фото слишком большое или пустое (до 10 МБ).")
+            if kind not in ("image/jpeg", "image/png", "image/webp"):
+                raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
+            content.append({"type": "image_url", "image_url": {"url": f"data:{kind};base64," + base64.b64encode(image).decode()}})
+    body = {
         "model": model_id(model),
-        "messages": [{"role": "user", "content": prompt.strip()}],
+        "messages": [{"role": "user", "content": content}],
         "modalities": ["image"] if image_only else ["image", "text"],
-        "image_config": {"aspect_ratio": ratio},
         "stream": False,
     }
+    if ratio != "auto":
+        body["image_config"] = {"aspect_ratio": ratio}
+    return body
 
 
 def parse_image(payload) -> ImageResult:
@@ -212,8 +230,8 @@ def parse_image(payload) -> ImageResult:
     raise AIError("Сервис вернул неподдерживаемый формат изображения.")
 
 
-async def generate_image(config: AIConfig, model: str, prompt: str, ratio: str = "1:1") -> ImageResult:
-    body = image_request_body(model, prompt, ratio)
+async def generate_image(config: AIConfig, model: str, prompt: str, ratio: str = "1:1", refs=None) -> ImageResult:
+    body = image_request_body(model, prompt, ratio, refs)
     return await with_retry(lambda: _image_once(config, body), attempts=2)
 
 

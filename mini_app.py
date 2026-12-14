@@ -281,10 +281,10 @@ def init_data_user(init_data):
 MAX_UPLOAD = 25 * 1024 * 1024        # whole multipart body
 MAX_IMAGE_FILE = 10 * 1024 * 1024    # one photo
 MAX_FORM_IMAGES = 2
-WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt")
+WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
                 "edit_preset": 20, "prompt": 16000, "request_id": 40, "ratio": 5, "lyrics": 4000, "count": 2, "duration": 3}
-IMAGE_RATIOS = ("1:1", "9:16", "16:9")
+IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
 STATIC_FILES = {"/hero.webp": "hero.webp"}  # explicit allowlist: nothing else is ever served from disk
 PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
 PREVIEW_NAME = re.compile(r"[a-z0-9_]{1,40}\.webp")
@@ -350,7 +350,7 @@ def parse_small_int(fields, name, allowed):
 
 def validate_form(fields, images, *, browser=False):
     """Strict schema for POST /api/miniapp/generate; returns a normalised dict or raises FormError.
-    browser=True (cookie session) additionally accepts text_request and refuses the Telegram-only prompt assistant."""
+    Both modes accept text_request; browser mode refuses the Telegram-only prompt assistant."""
     from ai_provider import sniff_image_mime
     from models_catalog import (EDIT_ACTIONS, EDIT_TIERS, IMAGE, MAX_IMAGE_COUNT, MUSIC_WEB, TEXT_BY_KEY, VIDEO, VIDEO_DURATIONS,
                                 VIDEO_LONG, VIDEO_WEB)
@@ -381,9 +381,13 @@ def validate_form(fields, images, *, browser=False):
         return out
     video_frame = (browser and action == "generate" and len(images) == 1
                    and fields.get("model") in {s.key for s in (*VIDEO, *VIDEO_WEB, *VIDEO_LONG)})
-    if images and not video_frame:
-        raise FormError("Фото принимает только фоторедактор и стартовый кадр видео.")
+    image_refs = (browser and action == "generate" and 1 <= len(images) <= MAX_FORM_IMAGES
+                  and fields.get("model") in {s.key for s in IMAGE if s.ref_image})
+    if images and not video_frame and not image_refs:
+        raise FormError("Фото принимает только фоторедактор, стартовый кадр видео и модели с загрузкой референса.")
     if action == "text_request":
+        if set(fields) - {"initData", "token", "action", "model", "request_id", "prompt"}:
+            raise FormError("Неподдерживаемый параметр.")
         if not 1 <= len(prompt) <= MAX_TEXT_PROMPT or fields.get("model") not in TEXT_BY_KEY:
             raise FormError(f"Введите вопрос (до {MAX_TEXT_PROMPT} символов) и выберите модель.")
         out["model"] = fields["model"]
@@ -415,6 +419,11 @@ def validate_form(fields, images, *, browser=False):
             if not mime:
                 raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
             out["images"] = [(images[0], mime)]
+        if image_refs:
+            mimes = [sniff_image_mime(data) for data in images]
+            if not all(mimes):
+                raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
+            out["images"] = list(zip(images, mimes))
         if "ratio" in fields:  # image aspect ratio; video has no aspect control, so it is refused rather than silently ignored
             if not browser or fields["ratio"] not in IMAGE_RATIOS or fields["model"] not in {s.key for s in IMAGE}:
                 raise FormError("Неподдерживаемый формат изображения.")
@@ -567,7 +576,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             status, body = await run(uid, form)
         except Exception:
             log.exception("web submit failed")
-            return reply(500, {"ok": False, "error": "Сервис временно недоступен. Ничего не списано, попробуй позже."})
+            return reply(500, {"ok": False, "error": "Статус запроса неизвестен. Повтори тот же запрос, не создавая новый."})
         return reply(status, body)
 
     app = web.Application(client_max_size=MAX_UPLOAD)

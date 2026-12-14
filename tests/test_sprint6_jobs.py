@@ -249,7 +249,7 @@ class GenerateTests(JobCase):
         self.assertEqual(r.status, 202)
         await self.settle()
         self.assertEqual(self.backend.image_args[-1], "9:16")
-        for bad in ("4:5", "1:0", "9:16 "):
+        for bad in ("7:3", "1:0", "9:16 ", "Auto"):
             self.assertEqual((await self.post(self.form(ratio=bad))).status, 400, bad)
         self.assertEqual((await self.post(self.form(model="wan", ratio="16:9"))).status, 400)  # video has no aspect control
         self.assertEqual(self.db.wallet["paid"], 93)

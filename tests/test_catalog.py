@@ -76,11 +76,11 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((meta["astra"]["r"], meta["astra"]["w"], meta["primary"]["r"], meta["primary"]["w"]), (1, 1, 0, 0))
 
     def test_registry_matches_spec(self):
-        self.assertEqual([s.key for s in mc.TEXT], ["primary", "haiku", "r1", "gpt4o", "claude", "astra"])
+        self.assertEqual([s.key for s in mc.TEXT], ["primary", "haiku", "r1", "gpt4o", "claude", "astra", "qwen3", "qwen_max"])
         self.assertEqual([s.model for s in mc.TEXT], ["deepseek/deepseek-chat", "anthropic/claude-haiku-5.5", "deepseek/deepseek-r1",
-                                                      "openai/gpt-4o", "anthropic/claude-sonnet-4.6", "openai/gpt-6.3-astra"])
-        self.assertEqual([s.bonus_ok for s in mc.TEXT], [True] * 3 + [False] * 3)
-        self.assertEqual([s.category for s in mc.TEXT], ["mass_text"] * 3 + ["flagship_text"] * 3)
+                                                      "openai/gpt-4o", "anthropic/claude-sonnet-4.6", "openai/gpt-6.3-astra", "qwen/qwen3-235b-a22b", "qwen/qwen-max"])
+        self.assertEqual([s.bonus_ok for s in mc.TEXT], [True] * 3 + [False] * 3 + [True, False])
+        self.assertEqual([s.category for s in mc.TEXT], ["mass_text"] * 3 + ["flagship_text"] * 3 + ["mass_text", "flagship_text"])
         self.assertEqual([s.key for s in mc.IMAGE], ["flux", "seedream", "gemini_image", "gpt_image", "banana3", "banana_pro"])
         self.assertEqual([s.key for s in mc.VIDEO], ["wan", "seedance", "hailuo", "veo"])
         self.assertEqual([s.model for s in mc.VIDEO], ["alibaba/happywan", "bytedance/seedance-2.5", "minimax/hailuo-3-max", "google/veo-3.1-lite"])
@@ -89,8 +89,8 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.05"), Decimal("0.035")])
         self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.067")])
         self.assertEqual([s.model for s in mc.EDIT], ["google/gemini-3.1-flash-lite-image", "google/gemini-3-pro-image"])
-        self.assertEqual(len(mc.TEXT) + len(mc.IMAGE) + len(mc.VIDEO), 16 + 0)
-        self.assertEqual(len(mc.ALL), 16 + 2 + 2 + 4 + 2)  # 16 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (ACE-Step, Kling) + 2 ten-second long-video slots
+        self.assertEqual(len(mc.TEXT) + len(mc.IMAGE) + len(mc.VIDEO), 18 + 0)
+        self.assertEqual(len(mc.ALL), 18 + 2 + 2 + 4 + 2)  # 16 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (ACE-Step, Kling) + 2 ten-second long-video slots
         for removed in ("gemini", "gemini_pro", "qwen", "o3mini", "grok", "sonar", "flux_pro", "recraft", "kling"):
             self.assertNotIn(removed, mc.ALL)
         for s in (*mc.IMAGE, *mc.VIDEO, *mc.MUSIC, *mc.EDIT):
