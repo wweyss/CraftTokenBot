@@ -13,9 +13,9 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash) || /[?&](data|tok|sig)
 <meta property="og:title" content="GPT Studio — все нейросети. Одна платформа.">
 <meta property="og:image" content="/hero.webp">
 <style>
-:root{--bg:#0b0b0e;--panel:#141416;--line:#26262a;--text:#f4efe9;--muted:#a39a90;--copper:#ff923f;--copper2:#ffb87f;--motion-fast:150ms;--motion-normal:240ms;--motion-slow:450ms;--ease-premium:cubic-bezier(.22,1,.36,1)}
+:root{--bg:#0b0d10;--panel:#141416;--line:#26262a;--text:#f4efe9;--muted:#a39a90;--copper:#ff923f;--copper2:#ffb87f;--motion-fast:150ms;--motion-normal:240ms;--motion-slow:450ms;--ease-premium:cubic-bezier(.22,1,.36,1)}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background-color:var(--bg);background-image:radial-gradient(ellipse 60vw 650px at 50% 0,rgba(245,158,11,.18),transparent 100%);background-repeat:no-repeat;color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{margin:0;background-color:#0b0d10;color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:inherit;text-decoration:none}
 .wrap{max-width:1440px;margin:0 auto;padding:0 clamp(24px,4vw,40px)}
 .coin{width:1.1em;height:1.1em;vertical-align:-.18em}
@@ -195,27 +195,28 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 @media(max-width:700px){.hbg .fc{animation:none;opacity:.18}.hbg .fc:nth-child(n+5){display:none}#trends .trow.top .tc{transform:none}}
 @media(prefers-reduced-motion:reduce){.hbg .fc{animation:none}#trends .trow.top .tc,.tc .tov{transition:none}}
 /* === premium background, flagship row, marquee === */
-body::before,body::after{content:"";position:fixed;z-index:-1;pointer-events:none}
-body::before{width:62vw;height:62vw;max-width:780px;max-height:780px;left:-12vw;top:30vh;border-radius:50%;background:#ff923f;filter:blur(110px);opacity:.13;animation:gsdrift 40s ease-in-out infinite alternate}
-body::after{inset:0;background-image:radial-gradient(circle at 1px 1px,rgba(255,255,255,.07) 1px,transparent 0);background-size:28px 28px;-webkit-mask-image:radial-gradient(ellipse 75% 70% at 50% 40%,#000 25%,transparent 100%);mask-image:radial-gradient(ellipse 75% 70% at 50% 40%,#000 25%,transparent 100%)}
 @keyframes gsdrift{to{transform:translate3d(14vw,-6vh,0)}}
 .card,.mtile,.tc,.pbox{box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
 .balwrap{position:relative;display:inline-flex}.balwrap .bpop{left:0;pointer-events:none}.balwrap:hover .bpop,.balwrap:focus-within .bpop{opacity:1;visibility:visible;transform:none;pointer-events:auto}
 .linkbtn{color:var(--copper2);text-decoration:underline;font-size:13px}
 .flag{padding:0 0 28px}.flag .mtiles{grid-template-columns:repeat(5,1fr);margin-top:0}
 @media (max-width:1100px){.flag .mtiles{grid-template-columns:repeat(2,1fr)}}@media (max-width:520px){.flag .mtiles{grid-template-columns:1fr}}
-.marq{position:relative;margin-top:18px;overflow:hidden;border-radius:16px;border:1px solid var(--line);background:rgba(20,20,22,.5);padding:14px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.marq{position:relative;margin-top:18px;overflow:hidden;width:100vw;margin-left:calc(50% - 50vw);height:68px;display:flex;align-items:center;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:rgba(20,20,22,.5);padding:0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
 .mtrack{display:flex;gap:44px;width:max-content;animation:gsmarq 46s linear infinite}
-.mitem{display:inline-flex;align-items:center;gap:10px;color:var(--muted);font-weight:600;white-space:nowrap}.mitem svg{width:26px;height:26px;flex:none}
+.mitem{display:inline-flex;align-items:center;gap:10px;color:var(--muted);font-weight:600;font-size:16px;white-space:nowrap}.mitem svg{width:30px;height:30px;flex:none}
 @keyframes gsmarq{to{transform:translateX(-50%)}}
 .mall{position:absolute;inset:0;display:grid;place-items:center;opacity:0;background:rgba(11,11,13,.6);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:opacity .3s ease;font-size:clamp(18px,2.4vw,26px);font-weight:800;letter-spacing:.04em}
 .mall span{padding:10px 26px;border-radius:999px;background:linear-gradient(135deg,var(--copper),var(--copper2));color:#1a0f05}
 .marq:hover .mall,.mall:focus-visible{opacity:1}.marq:hover .mtrack{animation-play-state:paused}
 @media (hover:none){.mall{opacity:1;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;inset:auto 0 0 0;height:100%;place-items:end center;padding-bottom:6px}.mall span{font-size:13px;padding:4px 14px}}
 @media (prefers-reduced-motion:reduce){.mtrack,body::before{animation:none}}
-</style>
+.bgw{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}.bgw svg{position:absolute;left:0;top:0;width:200%;height:100%;animation:bgwm 70s linear infinite}
+.bgw path{fill:none;stroke:url(#bgwg);stroke-width:1.5;vector-effect:non-scaling-stroke}.bgw .w1{opacity:.3}.bgw .w2{opacity:.22}.bgw .w3{opacity:.26}
+@keyframes bgwm{to{transform:translateX(-50%)}}@media (prefers-reduced-motion:reduce){.bgw svg{animation:none}}
+body{overflow-x:clip}</style>
 </head>
 <body>
+<div class="bgw" aria-hidden="true"><svg viewBox="0 0 1600 800" preserveAspectRatio="none"><defs><linearGradient id="bgwg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffb347" stop-opacity="0"/><stop offset=".5" stop-color="#ffc46b"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></linearGradient></defs><path class="w1" d="M0,250 C100,160 300,160 400,250 S700,340 800,250 C900,160 1100,160 1200,250 S1500,340 1600,250"/><path class="w2" d="M0,430 C100,360 300,360 400,430 S700,500 800,430 C900,360 1100,360 1200,430 S1500,500 1600,430"/><path class="w3" d="M0,620 C100,520 300,520 400,620 S700,720 800,620 C900,520 1100,520 1200,620 S1500,720 1600,620"/></svg></div>
 <div class="spot" id="spot" aria-hidden="true"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-gcoin" viewBox="0 0 24 24"><defs><linearGradient id="gc-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset=".55" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient><linearGradient id="gc-b" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FDE68A"/><stop offset=".5" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient></defs><circle cx="12" cy="12" r="11.2" fill="url(#gc-a)" stroke="#92400E" stroke-width=".6"/><circle cx="12" cy="12" r="9.6" fill="none" stroke="url(#gc-b)" stroke-width="1.1"/><circle cx="12" cy="12" r="8.3" fill="url(#gc-a)" stroke="#FDE68A" stroke-width=".4" stroke-opacity=".7"/><polygon points="12.00,6.60 13.41,10.06 17.14,10.33 14.28,12.74 15.17,16.37 12.00,14.40 8.83,16.37 9.72,12.74 6.86,10.33 10.59,10.06" fill="#FEF3C7" stroke="#B45309" stroke-width=".5" stroke-linejoin="round"/><polygon points="12,12 12.00,6.60 13.41,10.06" fill="#92400E" opacity=".28"/><polygon points="12,12 17.14,10.33 14.28,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 15.17,16.37 12.00,14.40" fill="#92400E" opacity=".28"/><polygon points="12,12 8.83,16.37 9.72,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 6.86,10.33 10.59,10.06" fill="#92400E" opacity=".28"/><path d="M5.2 8.6A8.3 8.3 0 0 1 12 3.7c-3.2.9-5.4 2.9-6.8 4.9Z" fill="#fff" opacity=".45"/><ellipse cx="8.2" cy="6.6" rx="2.6" ry="1.2" transform="rotate(-35 8.2 6.6)" fill="#fff" opacity=".35"/></symbol></svg>
 <header id="top" class="authwait"><div class="wrap bar">
