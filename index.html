@@ -72,6 +72,19 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 #gen-opts{display:grid;gap:10px}#gen-opts .smalllabel{margin-top:4px}.optrow{display:flex;flex-wrap:wrap;gap:8px}.optrow button{border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;color:var(--muted);background:rgba(255,255,255,.04)}.optrow button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:#3b2010}
 #frame-prev{display:flex;gap:10px;margin:6px 0 0}#frame-prev .thumb{width:72px;height:72px}
 .bottom{background:rgba(22,18,16,.94);box-shadow:0 -10px 30px rgba(0,0,0,.45)}.bottom button{font-size:11px}.genbar{z-index:5}
+/* Keep visually replaced native selectors out of the layout. Their general .pick styles otherwise override .pillsel. */
+.box select.pick.pillsel{width:1px;height:1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:360px){
+  .header{gap:6px;flex-wrap:wrap}
+  .header .balancechip{flex:1 1 125px;max-width:none;min-width:0}
+  .balancechip .balance-lines .wallet-line{white-space:normal;gap:4px;flex-wrap:wrap}
+  .header .ny-snow-btn{width:30px;height:30px}
+  .bottom{grid-template-columns:repeat(5,minmax(0,1fr));padding-inline:6px}
+  .bottom button{overflow-wrap:anywhere}
+  .mpm .mpt{flex-wrap:wrap;overflow-wrap:anywhere}
+  .model .mbadges{flex-wrap:wrap;max-width:100%;margin-left:0}
+  .hero h1{font-size:clamp(29px,11vw,40px);white-space:normal}
+}
 </style>
 </head>
 <body>
@@ -93,7 +106,7 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 <div class="sectionhead"><h2>Популярные нейросети</h2><button class="textlink" data-view="models">Все →</button></div><div id="featured-list"></div><p class="footertext">GPT Studio · <svg class="coin" role="img" aria-label="монетки"><use href="#i-gcoin"/></svg> — монетки</p>
 </section>
 <section class="view" id="view-studio" hidden><div class="pagehead"><span class="eyebrow">GPT Studio / 01</span><h1>Студия</h1><p>Опиши идею — результат придёт в чат с ботом.</p></div><div class="tabs" id="studio-tabs" aria-label="Инструмент"><button data-tool="image" aria-pressed="true">Фото</button><button data-tool="video" aria-pressed="false">Видео</button><button data-tool="edit" aria-pressed="false">🪄 Редактор фото</button><button data-tool="chat" aria-pressed="false">Текст</button><button data-tool="music" aria-pressed="false">Музыка</button></div>
-<div id="studio-gen"><div class="box"><label class="smalllabel" for="gen-select">Нейросеть</label><select id="gen-select" class="pick pillsel" tabindex="-1" aria-hidden="true"></select><div class="mpick" id="gen-select-pick"></div><p id="gen-hint" class="selecthint" aria-live="polite"></p><p id="gen-desc" class="muted"></p><p class="feedback" id="gen-empty" hidden>Каталог не получен. Открой приложение кнопкой в боте.</p></div><div class="box"><label for="prompt">Твоя идея</label><textarea id="prompt" maxlength="1000" rows="5" placeholder="Опиши, что создать"></textarea><div class="counter" id="prompt-count">0 / 1000</div><div class="chips" id="chips" aria-label="Стили"><button data-chip="Фотореализм 8K">Фотореализм 8K</button><button data-chip="Кинематографичный свет">Кинематографичный свет</button><button data-chip="Аниме">Аниме</button><button data-chip="3D рендер">3D рендер</button></div><p class="feedback" id="prompt-error" role="alert" hidden></p></div><div class="box" id="gen-opts"><div id="opt-count"><span class="smalllabel">Количество фото</span><div class="optrow" id="count-row" role="group" aria-label="Количество фото"><button type="button" data-count="1" aria-pressed="true">1 шт.</button><button type="button" data-count="2" aria-pressed="false">2 шт.</button><button type="button" data-count="4" aria-pressed="false">4 шт.</button></div></div><div id="opt-video" hidden><span class="smalllabel">Длительность</span><div class="optrow" id="dur-row" role="group" aria-label="Длительность видео"><button type="button" data-dur="5" aria-pressed="true">5 сек</button><button type="button" data-dur="10" aria-pressed="false">10 сек</button><button type="button" data-dur="20" aria-pressed="false">20 сек</button><button type="button" data-dur="30" aria-pressed="false">30 сек</button><button type="button" data-dur="60" aria-pressed="false">60 сек</button></div><span class="smalllabel">Стартовый кадр</span><label class="filepick" id="frame-pick" for="frame-file">+ Стартовый кадр</label><input class="sr" type="file" id="frame-file" accept="image/jpeg,image/png,image/webp"><div id="frame-prev"></div></div><p class="muted" id="opt-note" hidden></p></div><div class="box"><h3>✨ Помощник запросов</h3><p class="muted">Текстовая нейросеть превратит идею в подробный запрос. Помощник оплачивается отдельно по фактическому использованию; генерация запускается только после твоего подтверждения в чате.</p><label for="assist-model" class="smalllabel">Нейросеть помощника</label><select id="assist-model"></select><p id="assist-hint" class="selecthint" aria-live="polite"></p><button class="outline spaced" id="assist-go" style="width:100%">✨ Сначала составить идеальный запрос</button></div><div class="notice"><span id="gen-note"></span> Оплата — с основного баланса. Описание передаётся сторонним AI-сервисам. Задача уйдёт в чат, ждать в приложении не нужно; при ошибке монетки возвращаются.</div><button class="outline spaced" id="save-draft" style="width:100%">Сохранить как черновик</button></div>
+<div id="studio-gen"><div class="box"><label class="smalllabel" for="gen-select">Нейросеть</label><select id="gen-select" class="pick pillsel" tabindex="-1" aria-hidden="true"></select><div class="mpick" id="gen-select-pick"></div><p id="gen-hint" class="selecthint" aria-live="polite"></p><p id="gen-desc" class="muted"></p><p class="feedback" id="gen-empty" hidden>Каталог не получен. Открой приложение кнопкой в боте.</p></div><div class="box"><label for="prompt">Твоя идея</label><textarea id="prompt" maxlength="1000" rows="5" placeholder="Опиши, что создать"></textarea><div class="counter" id="prompt-count">0 / 1000</div><div class="chips" id="chips" aria-label="Стили"><button data-chip="Фотореализм 8K">Фотореализм 8K</button><button data-chip="Кинематографичный свет">Кинематографичный свет</button><button data-chip="Аниме">Аниме</button><button data-chip="3D рендер">3D рендер</button></div><p class="feedback" id="prompt-error" role="alert" hidden></p></div><div class="box" id="gen-opts"><div id="opt-count"><span class="smalllabel">Количество фото</span><div class="optrow" id="count-row" role="group" aria-label="Количество фото"><button type="button" data-count="1" aria-pressed="true">1 шт.</button><button type="button" data-count="2" aria-pressed="false">2 шт.</button><button type="button" data-count="4" aria-pressed="false">4 шт.</button></div></div><div id="opt-video" hidden><span class="smalllabel">Длительность</span><div class="optrow" id="dur-row" role="group" aria-label="Длительность видео"><button type="button" data-dur="0" aria-pressed="true">По модели</button><button type="button" data-dur="20" aria-pressed="false">20 сек</button><button type="button" data-dur="30" aria-pressed="false">30 сек</button><button type="button" data-dur="60" aria-pressed="false">60 сек</button></div><span class="smalllabel">Стартовый кадр</span><label class="filepick" id="frame-pick" for="frame-file">+ Стартовый кадр</label><input class="sr" type="file" id="frame-file" accept="image/jpeg,image/png,image/webp"><div id="frame-prev"></div></div><p class="muted" id="opt-note" hidden></p></div><div class="box"><h3>✨ Помощник запросов</h3><p class="muted">Текстовая нейросеть превратит идею в подробный запрос. Помощник оплачивается отдельно по фактическому использованию; генерация запускается только после твоего подтверждения в чате.</p><label for="assist-model" class="smalllabel">Нейросеть помощника</label><select id="assist-model"></select><p id="assist-hint" class="selecthint" aria-live="polite"></p><button class="outline spaced" id="assist-go" style="width:100%">✨ Сначала составить идеальный запрос</button></div><div class="notice"><span id="gen-note"></span> Оплата — с основного баланса. Описание передаётся сторонним AI-сервисам. Задача уйдёт в чат, ждать в приложении не нужно; при ошибке монетки возвращаются.</div><button class="outline spaced" id="save-draft" style="width:100%">Сохранить как черновик</button></div>
 <div id="studio-chat" hidden><div class="box"><label class="smalllabel" for="text-select">Нейросеть</label><select id="text-select" class="pick pillsel" tabindex="-1" aria-hidden="true"></select><div class="mpick" id="text-select-pick"></div><p id="text-hint" class="selecthint" aria-live="polite"></p><p id="text-desc" class="muted"></p><p class="feedback" id="text-empty" hidden>Каталог не получен. Открой приложение кнопкой в боте.</p></div><div class="box"><label for="text-prompt">Твой запрос</label><textarea id="text-prompt" maxlength="3000" rows="6" placeholder="Напиши вопрос или задачу"></textarea><div class="counter" id="text-count">0 / 3000</div><p class="feedback" id="text-error" role="alert" hidden></p><button class="cta full" id="text-go">Отправить в чат <svg><use href="#i-arrow"/></svg></button></div><div class="notice warning"><span id="text-note"></span> Запрос передаётся стороннему AI-сервису. Стоимость списывается по фактическому использованию.</div><div class="box"><p>Продолжай в Telegram: там действуют выбранная нейросеть, согласие на передачу данных и тестовые ограничения.</p><button class="outline spaced" data-bot="open_chat" style="width:100%">Открыть чаты в боте</button></div></div>
 <div id="studio-edit" hidden><div class="box"><label class="smalllabel" for="edit-tier">Уровень обработки</label><select id="edit-tier" class="pick pillsel" tabindex="-1" aria-hidden="true"></select><div class="mpick" id="edit-tier-pick"></div><p id="edit-hint" class="selecthint" aria-live="polite"></p><p class="feedback" id="edit-empty" hidden>Каталог не получен. Открой приложение кнопкой в боте.</p></div><div class="box"><span class="smalllabel">Сценарий</span><div id="edit-presets" role="group" aria-label="Сценарий"></div><label for="edit-prompt">Что изменить</label><textarea id="edit-prompt" maxlength="500" rows="3" placeholder="Уточни задачу (необязательно)"></textarea><div class="counter" id="edit-count">0 / 500</div></div><div class="box"><span class="smalllabel">Фото (1 или 2)</span><div id="edit-previews"></div><label class="filepick" id="edit-pick" for="edit-files">📎 Добавить фото</label><input class="sr" type="file" id="edit-files" accept="image/*" multiple><p class="muted" id="edit-files-note">Добавь 1 или 2 фото (JPG, PNG, WEBP, до 10 МБ)</p><p class="feedback" id="edit-error" role="alert" hidden></p><button class="cta full spaced" id="edit-go" disabled>Отправить на правку</button></div><div class="notice">Оплата — с основного баланса. Фото передаются сторонним AI-сервисам. Результат придёт в чат; при ошибке монетки возвращаются.</div></div>
 <div id="studio-music" hidden class="empty"><svg><use href="#i-music"/></svg><b>Музыка</b>Создаётся в боте: 🎨 AI-студия → 🎵 Создать музыку. Цены — в разделе «Нейросети».</div></section>
@@ -125,6 +138,7 @@ function paintSortBars(){document.querySelectorAll('[data-sortbar]').forEach(bx=
 function setSort(k){if(!SORTS.some(x=>x[0]===k))return;sortKey=k;try{localStorage.setItem('gs.sort',k)}catch(e){}paintSortBars();renderFilter();renderGen();renderText()}
 let view='home',tool='image',filter='all',query='',bonusOnly=false,drafts=[],toastTimer,packages=[],selectedPackage=null;
 const COIN='\u{1FA99}',CATALOGPATH='/api/miniapp/catalog';
+let profileCatalogEpoch=0,profileLoading=false;
 // Native <option> cannot hold SVG, so selects keep the coin emoji; every other place swaps it for the gold SVG coin.
 function coinEl(){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS('http://www.w3.org/2000/svg','use');svg.setAttribute('class','coin');svg.setAttribute('role','img');svg.setAttribute('aria-label','монетки');use.setAttribute('href','#i-gcoin');svg.append(use);return svg}
 function rich(el,text){text=String(text);el.textContent=text;if(!text.includes(COIN))return;const nodes=[];text.split(COIN).forEach((part,i)=>{if(i)nodes.push(coinEl());if(part)nodes.push(part)});el.replaceChildren(...nodes)}
@@ -143,7 +157,7 @@ function profileModels(d){
   models=catalogItems.map(r=>{const m=META[r.key],unc=(r.flags&4)===4,soon=!unc&&(r.flags&1)===1,off=!unc&&(r.flags&2)===2;
     return {name:r.actual?m.n+' ('+r.actual+')':m.n,glyph:m.g,brand:m.b,category:cats[m.k],kind:m.k,desc:m.d,hint:m.h||'',tool:toolOf[m.k],slot:r.key,rec:(r.flags&8)===8||m.r===1,isNew:(r.flags&16)===16||m.w===1,price:r.price>0?r.price:null,from:m.k==='text',soon,unavail:off,unconfirmed:unc,paidOnly:m.p===1,bonusOk:m.bn===1,status:unc?'Доступность уточняется':soon?'Скоро':off?'Недоступна':'Подключено',state:unc||soon||off?'gray':''}});
   $('no-profile').hidden=catalogConfirmed;
-  genKeys={image:null,video:null};textKey=null;
+  // Keep the user's choice on refresh; genCurrent/textCurrent fall back only when the slot is unavailable.
 }
 function priceLabel(m){return m.unconfirmed?'Цена уточняется в боте':m.soon?'Скоро':m.unavail?'Недоступна':creditValue(m.price)&&m.price>0?(m.from?'от ':'')+m.price+' '+COIN:'Цена уточняется в боте'}
 function srcNote(m){return m.kind==='edit'?'':m.bonusOk?'можно с бонусов':'основной баланс'}
@@ -179,7 +193,7 @@ function renderGen(){
   $('gen-empty').hidden=!!list.length;
   $('gen-desc').textContent=cur?cur.desc:'';
   $('prompt').placeholder=video?'Опиши сцену: что происходит, как движется камера, атмосфера…':'Опиши, что создать: сюжет, детали, настроение…';
-  $('gen-note').textContent=video?'Видео 4–5 секунд без звука создаётся несколько минут.':'Фото создаётся в формате 1:1.';
+  $('gen-note').textContent=video?'Видео стандартной длины выбранной модели без звука создаётся несколько минут.':'Фото создаётся в формате 1:1.';
   const sel=$('assist-model'),keep=assistKey||sel.value,texts=textList();sel.replaceChildren();
   for(const m of texts){const o=document.createElement('option');o.value=m.slot;o.textContent=m.name+' • '+priceLabel(m);sel.append(o)}
   sel.value=texts.some(m=>m.slot===keep)?keep:(texts.find(m=>m.slot==='primary')||texts.find(m=>m.slot==='gemini')||texts[0]||{}).slot||'';assistKey=sel.value;rich($('assist-hint'),hintFor(texts.find(m=>m.slot===sel.value)));
@@ -196,8 +210,10 @@ function renderText(){
   $('text-go').disabled=!cur;$('text-count').textContent=$('text-prompt').value.length+' / 3000';
 }
 function refreshCatalog(){const text=models.filter(m=>m.kind==='text'),featured=[text.find(m=>m.paidOnly&&ready(m)),text.find(m=>m.bonusOk&&ready(m)),models.find(m=>m.kind==='image'&&ready(m))].filter(Boolean);renderModels('featured-list',featured);paintSortBars();renderFilter();renderTools();renderGen();renderText();renderEdit()}
-function webappAuth(){const tg=window.Telegram?.WebApp;if(!tg?.platform||tg.platform==='unknown'||typeof tg.sendData!=='function')return null;if(tg.initData)return {init_data:tg.initData};const q=new URLSearchParams(location.search),tok=q.get('tok');if(tok&&tok.length<=300&&/^v1\.[A-Za-z0-9_-]+\.[0-9a-f]{32}$/.test(tok))return {init_data:'',token:tok};const data=q.get('data'),sig=q.get('sig');if(!data||data.length>6500||!sig||! /^[0-9a-f]{32}$/i.test(sig))return null;return {init_data:'',profile_data:data,profile_sig:sig}}
+let authExpired=false;
+function webappAuth(){if(authExpired)return null;const tg=window.Telegram?.WebApp;if(!tg?.platform||tg.platform==='unknown'||typeof tg.sendData!=='function')return null;if(tg.initData)return {init_data:tg.initData};const q=new URLSearchParams(location.search),tok=q.get('tok');if(tok&&tok.length<=300&&/^v1\.[A-Za-z0-9_-]+\.[0-9a-f]{32}$/.test(tok))return {init_data:'',token:tok};const data=q.get('data'),sig=q.get('sig');if(!data||data.length>6500||!sig||! /^[0-9a-f]{32}$/i.test(sig))return null;return {init_data:'',profile_data:data,profile_sig:sig}}
 function canPay(){return !!webappAuth()}
+function expireAuth(){authExpired=true;$('pay-package').disabled=true;$('balance-note').textContent='Сессия истекла. Открой приложение заново из бота.';showToast('Сессия истекла. Открой GPT Studio заново из бота. Запрос остался в поле.');}
 function requestId(){const a=new Uint8Array(12);(window.crypto||{getRandomValues:x=>x.map(()=>Math.random()*256)}).getRandomValues(a);return Array.from(a,b=>(b%36).toString(36)).join('')+Date.now().toString(36)}
 // One path for everything sent to the bot: auth fields, a unique request_id for paid actions and a UTF-8 size check before sending (limit 4096 bytes).
 function send(payload,opts={}){
@@ -222,22 +238,48 @@ function addFiles(files){for(const f of Array.from(files||[])){if(editFiles.leng
 function removeFile(i){const f=editFiles[i];if(!f)return;try{URL.revokeObjectURL(f.url)}catch(e){}editFiles.splice(i,1);renderEditFiles()}
 function isWeb(){const h=location.hostname||'';return !!h&&h!=='localhost'&&h!=='127.0.0.1'&&!/\.github\.io$/i.test(h)}
 function webReady(){const a=isWeb()?webappAuth():null;return !!a&&!!(a.init_data||a.token)}
+// A request ID identifies one logical submission. Keep it through an uncertain response, never silently retry with a new ID.
+const pendingWeb=new Map(),fileKeys=new WeakMap();let fileSeq=0,webSubmitting=false;
+async function pendingFingerprint(fields,files,auth){
+  const uid=window.Telegram?.WebApp?.initDataUnsafe?.user?.id||readProfile()?.id||auth.token||auth.init_data;
+  const data=JSON.stringify([uid,Object.keys(fields).sort().map(k=>[k,String(fields[k])])]);
+  const subtle=window.crypto?.subtle;
+  if(subtle){try{const hashes=[];for(const f of files){hashes.push(Array.from(new Uint8Array(await subtle.digest('SHA-256',await f.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join(''))}const digest=await subtle.digest('SHA-256',enc.encode(JSON.stringify([data,hashes])));return {key:'gs.pending.'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join(''),persistent:true}}catch(e){}}
+  return {key:JSON.stringify([data,files.map(f=>{if(!fileKeys.has(f))fileKeys.set(f,++fileSeq);return fileKeys.get(f)})]),persistent:false};
+}
+function getPending(fp){if(pendingWeb.has(fp.key))return pendingWeb.get(fp.key);if(fp.persistent){try{const p=JSON.parse(sessionStorage.getItem(fp.key)||'null');if(p&&typeof p.id==='string'&&/^[A-Za-z0-9_-]{8,40}$/.test(p.id)&&Number.isFinite(p.at)){pendingWeb.set(fp.key,p);return p}}catch(e){}}return null}
+function storePending(fp,p){pendingWeb.set(fp.key,p);if(fp.persistent){try{sessionStorage.setItem(fp.key,JSON.stringify(p))}catch(e){}}}
+function clearPending(fp){pendingWeb.delete(fp.key);if(fp.persistent){try{sessionStorage.removeItem(fp.key)}catch(e){}}}
 // Web service path: multipart form straight to POST /api/miniapp/generate (the server verifies initData/token, price and balance).
 async function submitWeb(fields,files,opts){
   const auth=webappAuth();
-  if(!auth||!(auth.init_data||auth.token)){showToast('Открой приложение через кнопку «🚀 Открыть GPT Studio» в меню бота — оттуда задача уйдёт в чат.');return false}
+  if(!auth||!(auth.init_data||auth.token)){showToast('Открой приложение заново через кнопку «🚀 Открыть GPT Studio» в боте.');return false}
   if(!catalogConfirmed||!opts.models.every(k=>{const m=models.find(x=>x.slot===k);return m&&ready(m)})){showToast('Тарифы не подтверждены. Закрой приложение и открой его заново из бота.');return false}
-  const fd=new FormData();fd.append('initData',auth.init_data||'');if(auth.token)fd.append('token',auth.token);
-  for(const k of Object.keys(fields))fd.append(k,fields[k]);fd.append('request_id',requestId());
-  for(const f of files)fd.append('images[]',f,f.name||'photo');
-  if(opts.button)opts.button.disabled=true;
-  let ok=false;
-  try{const r=await fetch(WEBPATH,{method:'POST',body:fd});let j={};try{j=await r.json()}catch(e){}
-    if(r.ok&&j.ok){ok=true;showToast(DONE_WEB,true)}
-    else showToast((j&&j.error)||'Не удалось отправить задачу. Попробуй ещё раз.')}
-  catch(e){showToast('Нет связи с сервисом. Попробуй ещё раз.')}
-  if(opts.button)setTimeout(()=>{opts.button.disabled=false},ok?1500:0);
-  return ok}
+  if(webSubmitting)return false;
+  webSubmitting=true;if(opts.button)opts.button.disabled=true;
+  let ok=false,fp,p,previous=false;
+  try{
+    fp=await pendingFingerprint(fields,files,auth);p=getPending(fp);previous=!!p;
+    // The durable server claim lasts 2 hours. Never retry an unresolved ID beyond a conservative 1-hour window.
+    if(p&&Date.now()-p.at>=3600000){showToast('Статус старого запроса неизвестен. Проверь результат в чате и историю баланса перед новой задачей.');return false}
+    if(!p){p={id:requestId(),at:Date.now()};storePending(fp,p)}
+    const fd=new FormData();fd.append('initData',auth.init_data||'');if(auth.token)fd.append('token',auth.token);
+    for(const k of Object.keys(fields))fd.append(k,fields[k]);fd.append('request_id',p.id);
+    for(const f of files)fd.append('images[]',f,f.name||'photo');
+    const r=await fetch(WEBPATH,{method:'POST',body:fd});let j={};try{j=await r.json()}catch(e){}
+    if((r.ok&&j.ok)||(r.status===409&&j.code==='request_already_accepted')){
+      ok=true;clearPending(fp);showToast(DONE_WEB,true);
+      if(typeof document.visibilityState==='string')setTimeout(()=>loadServerProfile(),2000);
+    }else if(r.status===401){if(!previous)clearPending(fp);expireAuth()}
+    else{
+      // Explicit rejection before acceptance allows a new attempt; after an uncertain earlier response retain its ID.
+      if(!previous&&[400,402,403,404,409,413,415,422,429].includes(r.status))clearPending(fp);
+      showToast((j&&j.error)||'Статус запроса неизвестен. Повтори тот же запрос для безопасной проверки.');
+    }
+  }catch(e){showToast('Нет связи с сервисом. Повтори тот же запрос — его ID сохранён.')}
+  finally{webSubmitting=false;if(opts.button)setTimeout(()=>{opts.button.disabled=authExpired},ok?1500:0)}
+  return ok
+}
 function sendEdit(){const cur=editCurrent();if(!cur)return;const p=EDIT_PRESETS.find(x=>x[0]===editPreset),prompt=$('edit-prompt').value.trim(),err=$('edit-error');
   if(!editFiles.length){err.textContent='Добавь 1 или 2 фото.';err.hidden=false;return}
   if(p[2]&&!prompt){err.textContent='Опиши, что изменить.';err.hidden=false;$('edit-prompt').focus();return}
@@ -247,8 +289,8 @@ function sendEdit(){const cur=editCurrent();if(!cur)return;const p=EDIT_PRESETS.
 function renderPackages(d){
   const raw=Array.isArray(d?.pk)?d.pk.map(a=>Array.isArray(a)?{key:a[0],credits:a[1],stars:a[2]}:null):Array.isArray(d?.packages)?d.packages:[];
   packages=raw.filter(p=>p&&typeof p.key==='string'&&/^p[0-9]+$/.test(p.key)&&creditValue(p.credits)&&p.credits>0&&creditValue(p.stars)&&p.stars>0);
-  selectedPackage=null;$('pay-package').disabled=true;$('package-list').replaceChildren();$('package-selection').textContent=packages.length?'Пакет не выбран':'Пакеты не получены. Открой приложение заново из бота.';
-  for(const p of packages){const btn=document.createElement('button');btn.className='outline package';btn.dataset.package=p.key;btn.setAttribute('aria-pressed','false');const b=document.createElement('b'),s=document.createElement('small');b.textContent=p.credits.toLocaleString('ru-RU')+' монеток — '+p.stars.toLocaleString('ru-RU')+' ⭐';btn.append(b);$('package-list').append(btn)}
+  const keep=selectedPackage;selectedPackage=keep?packages.find(p=>p.key===keep.key&&p.credits===keep.credits&&p.stars===keep.stars)||null:null;$('pay-package').disabled=!selectedPackage||!canPay();$('package-list').replaceChildren();$('package-selection').textContent=selectedPackage?'Выбран пакет: '+selectedPackage.credits.toLocaleString('ru-RU')+' монеток — '+selectedPackage.stars.toLocaleString('ru-RU')+' ⭐':packages.length?'Пакет не выбран':'Пакеты не получены. Открой приложение заново из бота.';
+  for(const p of packages){const btn=document.createElement('button');btn.className='outline package';btn.dataset.package=p.key;btn.setAttribute('aria-pressed',String(selectedPackage?.key===p.key));const b=document.createElement('b'),s=document.createElement('small');b.textContent=p.credits.toLocaleString('ru-RU')+' монеток — '+p.stars.toLocaleString('ru-RU')+' ⭐';btn.append(b);$('package-list').append(btn)}
 }
 $('pay-package').addEventListener('click',()=>{if(!selectedPackage)return;send({action:'topup',package:selectedPackage.key},{button:$('pay-package')})});
 
@@ -262,17 +304,38 @@ function renderModels(target,items){$(target).replaceChildren();if(!items.length
 function renderFilter(){const q=query.trim().toLowerCase();renderModels('model-list',sortList(models.filter(m=>(filter==='all'||m.category===filter)&&(!bonusOnly||m.bonusOk)&&(!q||(m.name+' '+m.desc).toLowerCase().includes(q)))));document.querySelectorAll('#model-tabs [data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)));$('bonus-filter').setAttribute('aria-pressed',String(bonusOnly))}
 function validText(id,errId,empty){const p=$(id).value.trim();$(errId).hidden=!!p;if(!p){$(errId).textContent=empty;$(id).focus();return null}return p}
 function renderDrafts(){let list=$('draft-list');list.replaceChildren();$('clear-drafts').hidden=!drafts.length;if(!drafts.length){let box=document.createElement('div');box.className='empty';let b=document.createElement('b');b.textContent='Пока нет черновиков';let p=document.createElement('span');p.textContent='Сохрани идею в студии — она появится здесь.';let btn=document.createElement('button');btn.className='outline spaced';btn.dataset.view='studio';btn.textContent='В студию';box.append(b,p,document.createElement('br'),btn);list.append(box);return}drafts.forEach((x,i)=>{const el=document.createElement('div');el.className='draft';const meta=document.createElement('div');meta.className='meta';meta.textContent=(x.type==='video'?'ВИДЕО':'ФОТО')+' · ЧЕРНОВИК';const p=document.createElement('p');p.textContent=x.prompt;const use=document.createElement('button');use.className='textlink';use.dataset.draft=String(i);use.textContent='Открыть в студии →';el.append(meta,p,use);list.append(el)})}
-function sendGenerate(){const prompt=validText('prompt','prompt-error','Сначала опиши, что создать.'),cur=genCurrent();if(!prompt||!cur)return;if(extGen()){openWebStudio();return}if(webReady())return submitWeb({action:'generate',model:cur.slot,prompt},[],{button:$('gen-go'),models:[cur.slot]});send({action:'generate',type:genKind()==='video'?'video':'photo',model:cur.slot,prompt},{rid:true,button:$('gen-go'),done:'Задача отправлена в чат!',close:true})}
+function sendGenerate(){const prompt=validText('prompt','prompt-error','Сначала опиши, что создать.'),cur=genCurrent();if(!prompt||!cur)return;if(extGen())return openWebStudio(prompt,cur);if(webReady())return submitWeb({action:'generate',model:cur.slot,prompt},[],{button:$('gen-go'),models:[cur.slot]});send({action:'generate',type:genKind()==='video'?'video':'photo',model:cur.slot,prompt},{rid:true,button:$('gen-go'),done:'Задача отправлена в чат!',close:true})}
 function sendEnhance(){const idea=validText('prompt','prompt-error','Сначала опиши идею — помощник доработает её.'),cur=genCurrent();if(!idea||!cur||!$('assist-model').value)return;if(webReady())return submitWeb({action:'enhance_prompt',model:$('assist-model').value,target_model:cur.slot,prompt:idea},[],{button:$('assist-go'),models:[cur.slot,$('assist-model').value]});send({action:'enhance_prompt',target_type:genKind()==='video'?'video':'photo',target_model:cur.slot,text_model:$('assist-model').value,idea},{rid:true,button:$('assist-go'),done:'Помощник работает — запрос придёт в чат!',close:true})}
-function sendText(){const prompt=validText('text-prompt','text-error','Сначала напиши запрос.'),cur=textCurrent();if(!prompt||!cur)return;send({action:'text_request',model:cur.slot,prompt},{rid:true,button:$('text-go'),done:'Запрос отправлен в чат!',close:true})}
+function sendText(){const prompt=validText('text-prompt','text-error','Сначала напиши запрос.'),cur=textCurrent();if(!prompt||!cur)return;if(webReady())return submitWeb({action:'text_request',model:cur.slot,prompt},[],{button:$('text-go'),models:[cur.slot]});send({action:'text_request',model:cur.slot,prompt},{rid:true,button:$('text-go'),done:'Запрос отправлен в чат!',close:true})}
 // Batch photos, long video and a start frame are priced and run by the web studio only; the bot flow keeps its single photo / standard clip.
-let genCount=1,genDur=5,genFrame=null;const STUDIO_URL='https://gptstudioai.ru/app';
-function extGen(){return genKind()==='video'?(genDur>=20||!!genFrame):genCount>1}
-function openWebStudio(){const url=STUDIO_URL+'?mode='+(genKind()==='video'?'video':'images');const tg=window.Telegram?.WebApp;try{if(tg&&typeof tg.openLink==='function')tg.openLink(url);else window.open(url,'_blank','noopener')}catch(e){showToast('Не удалось открыть веб-студию.')}}
+let genCount=1,genDur=0,genFrame=null;const STUDIO_URL='https://gptstudioai.ru/app';
+function extGen(){return genKind()==='video'?(genDur>0||!!genFrame):genCount>1}
+let handoffBusy=false;
+async function openWebStudio(prompt,cur){
+  if(handoffBusy)return false;
+  const auth=webReady()?webappAuth():null;
+  if(!auth){showToast('Открой Mini App из меню бота, чтобы безопасно перенести черновик.');return false}
+  const video=genKind()==='video';
+  if(video&&genDur&&!['wan','seedance'].includes(cur.slot)){showToast('Для длинного видео выбери HappyWan или Seedance, либо стандартную длительность.');return false}
+  handoffBusy=true;$('gen-go').disabled=true;
+  try{
+    const fd=new FormData();fd.append('initData',auth.init_data||'');if(auth.token)fd.append('token',auth.token);
+    fd.append('model',cur.slot);fd.append('prompt',prompt);
+    if(video){if(genDur)fd.append('duration',String(genDur));if(genFrame)fd.append('images[]',genFrame.file,genFrame.file.name||'frame')}
+    else fd.append('count',String(genCount));
+    const r=await fetch('/api/miniapp/handoff',{method:'POST',body:fd});let j={};try{j=await r.json()}catch(e){}
+    if(r.status===401){expireAuth();return false}
+    if(!r.ok||!j.ok||typeof j.id!=='string'||!/^[A-Za-z0-9_-]{22}$/.test(j.id)){showToast(j.error||'Не удалось сохранить черновик. Запрос остался в поле.');return false}
+    const url=STUDIO_URL+'#'+(video?'video':'images')+'?handoff='+encodeURIComponent(j.id),tg=window.Telegram?.WebApp;
+    if(tg&&typeof tg.openLink==='function')tg.openLink(url);else window.open(url,'_blank','noopener');
+    return true
+  }catch(e){showToast('Не удалось открыть веб-студию. Черновик остался в Mini App.');return false}
+  finally{handoffBusy=false;renderGen()}
+}
 function renderGenOpts(){const video=genKind()==='video',ext=extGen();$('opt-count').hidden=video;$('opt-video').hidden=!video;
   document.querySelectorAll('#count-row [data-count]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.count===genCount)));
   document.querySelectorAll('#dur-row [data-dur]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.dur===genDur)));
-  const n=$('opt-note');n.hidden=!ext&&!video;n.textContent=ext?'Эти параметры доступны в веб-студии gptstudioai.ru — кнопка ниже откроет её. Цена считается на сервере и показывается до запуска.':'5 и 10 сек — стандартная длина выбранной нейросети. 20, 30 и 60 сек, пачки фото и стартовый кадр — в веб-студии.';
+  const n=$('opt-note');n.hidden=!ext&&!video;n.textContent=ext?'Черновик перенесётся в веб-студию после входа через тот же Telegram. Проверь модель и цену перед запуском. Длинные видео: HappyWan и Seedance.':'Стандартная длина определяется моделью и указана в её описании. Длинные видео и стартовый кадр — в веб-студии.';
   const cur=genCurrent(),go=$('gen-go');if(ext&&cur){go.disabled=false;go.textContent='Открыть в веб-студии'}}
 function renderFramePrev(){const box=$('frame-prev');box.replaceChildren();if(!genFrame)return;const d=document.createElement('div');d.className='thumb';const im=document.createElement('img');im.alt='Стартовый кадр';im.src=genFrame.url;const x=document.createElement('button');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Убрать кадр');x.onclick=()=>{try{URL.revokeObjectURL(genFrame.url)}catch(e){}genFrame=null;renderFramePrev();renderGen()};d.append(im,x);box.append(d)}
 document.querySelectorAll('#count-row [data-count]').forEach(b=>b.addEventListener('click',()=>{genCount=+b.dataset.count;renderGen()}));
@@ -309,15 +372,15 @@ function applyProfile(pd){const d=pd||readProfile(),u=window.Telegram?.WebApp?.i
 $('profile-sub').textContent=(uname?'@'+uname+' · ':'')+'ID '+(Number(d.id)||'—');
 const hasTotal=creditValue(d.balance),hasSplit=creditValue(d.paid_credits)&&creditValue(d.bonus_credits)&&Number.isSafeInteger(d.paid_credits+d.bonus_credits)&&(!hasTotal||d.paid_credits+d.bonus_credits===d.balance);
 if(hasTotal||hasSplit){const total=hasTotal?d.balance:d.paid_credits+d.bonus_credits;rich($('chip-balance'),total+' '+COIN);$('chip-balance').hidden=false;$('big-balance').textContent=credits(total)}
-if(hasSplit){$('chip-paid-row').hidden=false;$('chip-bonus-row').hidden=false;rich($('chip-paid'),d.paid_credits+' '+COIN);rich($('chip-bonus'),d.bonus_credits+' '+COIN);$('paid-balance').textContent=credits(d.paid_credits);$('bonus-balance').textContent=credits(d.bonus_credits);$('chip-demo').hidden=true;$('chip-balance').hidden=true;$('balance-note').textContent='Баланс на момент открытия. Обновится при следующем открытии из бота.'}else if(hasTotal){$('chip-demo').textContent='Без разбивки';$('balance-note').textContent='Бот передал только общий баланс. Раздельные остатки пока доступны в боте (/balance).'}
-profileModels(d);refreshCatalog();if(!catalogConfirmed)loadPublicCatalog();
+if(hasSplit){$('chip-paid-row').hidden=false;$('chip-bonus-row').hidden=false;rich($('chip-paid'),d.paid_credits+' '+COIN);rich($('chip-bonus'),d.bonus_credits+' '+COIN);$('paid-balance').textContent=credits(d.paid_credits);$('bonus-balance').textContent=credits(d.bonus_credits);$('chip-demo').hidden=true;$('chip-balance').hidden=true;$('balance-note').textContent='Баланс обновляется при возврате в приложение.'}else if(hasTotal){$('chip-demo').textContent='Без разбивки';$('balance-note').textContent='Бот передал только общий баланс. Раздельные остатки пока доступны в боте (/balance).'}
+profileModels(d);if(catalogConfirmed)profileCatalogEpoch++;refreshCatalog();if(!catalogConfirmed)loadPublicCatalog();
 $('models-available').textContent=models.filter(ready).length?models.filter(ready).length+' шт.':'—'
 }
 // Opened without a signed payload (BotFather menu button, plain browser): prices and descriptions come from the public, display-only catalog.
-async function loadPublicCatalog(){if(!isWeb())return false;try{const r=await fetch(CATALOGPATH,{method:'GET',headers:{Accept:'application/json'}});if(!r.ok)return false;const j=await r.json();if(!j||j.ok!==true||!Array.isArray(j.c))return false;profileModels({c:j.c});if(catalogConfirmed)refreshCatalog();return catalogConfirmed}catch(e){return false}}
+async function loadPublicCatalog(){if(!isWeb())return false;const epoch=profileCatalogEpoch;try{const r=await fetch(CATALOGPATH,{method:'GET',headers:{Accept:'application/json'}});if(!r.ok)return false;const j=await r.json();if(!j||j.ok!==true||!Array.isArray(j.c))return false;if(epoch!==profileCatalogEpoch)return catalogConfirmed;profileModels({c:j.c});if(catalogConfirmed){refreshCatalog();$('models-available').textContent=models.filter(ready).length?models.filter(ready).length+' шт.':'—'}return catalogConfirmed}catch(e){return false}}
 // Menu-button launch (no signed ?data): the server verifies initData / fresh token and returns the live profile from PostgreSQL.
-async function loadServerProfile(){if(!isWeb())return false;const tg=window.Telegram?.WebApp,tok=new URLSearchParams(location.search).get('tok'),body={};if(tg?.initData)body.initData=tg.initData;else if(tok&&tok.length<=300)body.token=tok;else return false;try{const r=await fetch('/api/miniapp/profile',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body)});if(!r.ok)return false;const j=await r.json();if(!j||j.ok!==true||!j.profile||typeof j.profile!=='object')return false;applyProfile(j.profile);return true}catch(e){return false}}
-function initTelegram(){const tg=window.Telegram?.WebApp;try{if(tg){tg.ready();tg.expand();if(tg.isVersionAtLeast?.("6.1")){tg.setHeaderColor("#0b0807");tg.setBackgroundColor("#0b0807")}}}catch(e){/* Telegram UI methods may be unsupported. */}applyProfile();loadServerProfile()}
+async function loadServerProfile(){if(!isWeb()||authExpired||profileLoading)return false;const tg=window.Telegram?.WebApp,tok=new URLSearchParams(location.search).get('tok'),body={};if(tg?.initData)body.initData=tg.initData;else if(tok&&tok.length<=300)body.token=tok;else return false;profileLoading=true;try{const r=await fetch('/api/miniapp/profile',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body)});if(r.status===401){expireAuth();return false}if(!r.ok)return false;const j=await r.json();if(!j||j.ok!==true||!j.profile||typeof j.profile!=='object')return false;applyProfile(j.profile);$('balance-note').textContent='Баланс обновлён с сервера.';return true}catch(e){return false}finally{profileLoading=false}}
+function initTelegram(){const tg=window.Telegram?.WebApp;try{if(tg){tg.ready();tg.expand();if(tg.isVersionAtLeast?.("6.1")){tg.setHeaderColor("#0b0807");tg.setBackgroundColor("#0b0807")}}}catch(e){/* Telegram UI methods may be unsupported. */}applyProfile();loadServerProfile();if(typeof document.visibilityState==='string'){document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadServerProfile()});window.addEventListener('focus',()=>loadServerProfile());setInterval(()=>{if(!document.hidden)loadServerProfile()},30000)}}
 refreshCatalog();renderDrafts();window.addEventListener('DOMContentLoaded',initTelegram);
 // === NEW YEAR THEME START ===
 (function(){

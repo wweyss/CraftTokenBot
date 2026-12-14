@@ -287,7 +287,7 @@ class MigrationTests(unittest.TestCase):
 
     def test_app_role_may_use_claims_table(self):
         import deploy_db
-        self.assertEqual(set(deploy_db.TABLES["request_claims"]), {"SELECT", "INSERT", "DELETE"})
+        self.assertEqual(set(deploy_db.TABLES["request_claims"]), {"SELECT", "INSERT", "UPDATE", "DELETE"})
 
     def test_claim_retention_outlives_every_credential(self):
         self.assertGreater(database.CLAIM_RETENTION_HOURS * 3600, 3600)  # initData / token / profile max age

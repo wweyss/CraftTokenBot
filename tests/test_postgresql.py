@@ -189,6 +189,57 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
                         h=CLAIM_RETENTION_HOURS + 1)
         self.assertTrue(await self.db.claim_request(123, "rid-12345678"))  # purged
 
+    async def test_miniapp_intake_is_atomic_and_shares_legacy_replay_guard(self):
+        await self.user(123)
+        await self.user(124)
+        payload = {"action": "generate", "model": "flux", "prompt": "cat"}
+        results = await asyncio.gather(*[
+            self.db.enqueue_miniapp_request(123, "rid-intake-01", payload) for _ in range(8)
+        ])
+        self.assertEqual(results.count(("created", "queued")), 1)
+        self.assertEqual(results.count(("existing", "queued")), 7)
+        self.assertFalse(await self.db.claim_request(123, "rid-intake-01"))
+        self.assertEqual(await self.db.enqueue_miniapp_request(123, "rid-intake-01", {**payload, "prompt": "dog"}), ("conflict", None))
+        self.assertEqual(await self.db.enqueue_miniapp_request(123, "rid-intake-02", payload), ("busy", None))
+        self.assertEqual(await self.db.enqueue_miniapp_request(124, "rid-intake-01", payload), ("created", "queued"))
+        self.assertTrue(await self.db.claim_request(123, "rid-legacy-01"))
+        self.assertEqual(await self.db.enqueue_miniapp_request(123, "rid-legacy-01", payload), ("conflict", None))
+
+    async def test_miniapp_start_is_exclusive_and_clears_payload(self):
+        await self.user(123)
+        payload = {"action": "generate", "model": "flux", "prompt": "cat"}
+        await self.db.enqueue_miniapp_request(123, "rid-intake-03", payload)
+        results = await asyncio.gather(*[
+            self.db.start_miniapp_request(123, "rid-intake-03") for _ in range(6)
+        ])
+        self.assertEqual(results.count(payload), 1)
+        self.assertEqual(results.count(None), 5)
+        async with self.db.engine.begin() as conn:
+            row = (await query(conn, "SELECT miniapp_state, miniapp_payload FROM request_claims WHERE user_id=123 AND request_id='rid-intake-03'")).mappings().one()
+            self.assertEqual(row["miniapp_state"], "running")
+            self.assertIsNone(row["miniapp_payload"])
+        self.assertTrue(await self.db.finish_miniapp_request(123, "rid-intake-03"))
+        self.assertFalse(await self.db.finish_miniapp_request(123, "rid-intake-03"))
+        self.assertIsNone(await self.db.start_miniapp_request(123, "rid-intake-03"))
+        self.assertEqual(await self.db.enqueue_miniapp_request(123, "rid-intake-03", payload), ("existing", "finished"))
+
+    async def test_miniapp_recovery_never_replays_started_or_expired_jobs(self):
+        payload = {"action": "generate", "model": "flux", "prompt": "cat"}
+        for uid in (123, 124, 125):
+            await self.user(uid)
+            await self.db.enqueue_miniapp_request(uid, "rid-recover-01", payload)
+        await self.db.start_miniapp_request(124, "rid-recover-01")
+        async with self.db.engine.begin() as conn:
+            await query(conn, "UPDATE request_claims SET created_at=now()-interval '3 hours' WHERE user_id IN (124,125)")
+        self.assertTrue(await self.db.claim_request(123, "rid-cleanup-01"))
+        recovered = await self.db.recover_miniapp_requests()
+        self.assertEqual(recovered["queued"], [{"user_id": 123, "request_id": "rid-recover-01"}])
+        self.assertEqual({row["user_id"]: row["miniapp_state"] for row in recovered["interrupted"]}, {124: "uncertain", 125: "expired"})
+        self.assertIsNone(await self.db.start_miniapp_request(124, "rid-recover-01"))
+        self.assertIsNone(await self.db.start_miniapp_request(125, "rid-recover-01"))
+        self.assertEqual((await self.db.recover_miniapp_requests())["interrupted"], [])
+        self.assertEqual(await self.db.start_miniapp_request(123, "rid-recover-01"), payload)
+
     async def test_capture_records_whether_cost_is_estimated(self):
         await self.user()
         first = await self.db.reserve_credits(123, 5, "m")

@@ -193,9 +193,11 @@ class SchemaTests(WebCase):
         self.assertEqual(self.submit.await_args.args[1]["model"], "flux")
         self.assertEqual((await self.client.post(URL, data=form(action="enhance_prompt", model="primary", target_model="veo", **base))).status, 202)
         self.assertEqual(self.submit.await_args.args[1]["text_model"], "primary")
+        self.assertEqual((await self.client.post(URL, data=form(action="text_request", model="primary", **base))).status, 202)
+        self.assertEqual(self.submit.await_args.args[1]["model"], "primary")
         for bad in (dict(action="generate", model="primary"), dict(action="generate", model="nope"), dict(action="generate", model="edit_speed"),
                     dict(action="enhance_prompt", model="flux", target_model="veo"), dict(action="enhance_prompt", model="primary", target_model="song"),
-                    dict(action="text_request", model="primary"), dict(action="topup", model="primary"), dict(action="generate", model="flux", prompt=" ")):
+                    dict(action="text_request", model="nope"), dict(action="text_request", model="primary", prompt=" "), dict(action="text_request", model="primary", count="2"), dict(action="topup", model="primary"), dict(action="generate", model="flux", prompt=" ")):
             fields = {**base, **bad}
             self.assertEqual(await self.status(form(**fields)), 400, bad)
         self.assertEqual(await self.status(form([("a.png", PNG)], action="generate", model="flux", **base)), 400)  # photos only for the editor
@@ -270,6 +272,19 @@ class SubmitTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.video.await_args.args[1:4], (7, "veo", "море"))
         self.assertEqual(self.enhance.await_args.args[2]["target_type"], "photo")
 
+    async def test_text_http_uses_existing_chat_flow_and_bonus_balance(self):
+        self.row = {"balance": 500, "paid_credits": 0, "bonus_credits": 500}
+        payload = {"action": "text_request", "model": "primary", "request_id": "rid-text-qa-0001", "prompt": "Привет"}
+        with patch.object(main, "navigate", AsyncMock()) as nav, patch.object(main, "handle_text", AsyncMock()) as handle:
+            self.assertEqual((await main.web_submit(7, payload))[0], 202)
+            await self.drain()
+            self.assertEqual(nav.await_args.args, (7, "chat"))
+            chat, uid, spec, prompt = handle.await_args.args
+            self.assertEqual((chat.chat_id, uid, spec.key, prompt), (7, 7, "primary", "Привет"))
+            status, body = await main.web_submit(7, payload)
+            self.assertEqual((status, body["code"]), (409, "request_already_accepted"))
+            self.assertEqual(handle.await_count, 1)
+
     async def test_insufficient_paid_balance_is_refused_before_claim_and_job(self):
         self.row = {"balance": 500, "paid_credits": 3, "bonus_credits": 497}  # bonus credits never pay for photo / video
         status, body = await main.web_submit(7, self.form())
@@ -304,7 +319,65 @@ class SubmitTests(unittest.IsolatedAsyncioTestCase):
             await self.drain()
         text = bot.send_message.await_args.args[1]
         self.assertNotIn("openrouter", text.lower())
-        self.assertIn("возвращена", text)
+        self.assertIn("Проверь баланс", text)
+        self.assertNotIn("возвращена", text)
+
+
+class MiniAppShutdownTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.accepting = patch.object(main, "web_accepting", True)
+        self.accepting.start()
+        self.addCleanup(self.accepting.stop)
+        self.tasks = patch.object(main, "web_tasks", set())
+        self.tasks.start()
+        self.addCleanup(self.tasks.stop)
+
+    async def test_close_ingress_then_complete_short_job_before_worker_stop(self):
+        steps = []
+        released = asyncio.Event()
+        async def work():
+            await released.wait()
+            steps.append("job_finished")
+        task = asyncio.create_task(work())
+        main.web_tasks.add(task)
+        async def cleanup():
+            self.assertFalse(main.web_accepting)
+            steps.append("ingress_closed")
+            released.set()
+        async def stop():
+            steps.append("workers_stopped")
+        await main.shutdown_web_service(SimpleNamespace(cleanup=cleanup), SimpleNamespace(stop=stop), timeout=1)
+        self.assertEqual(steps, ["ingress_closed", "job_finished", "workers_stopped"])
+        self.assertTrue(task.done())
+        self.assertFalse(task.cancelled())
+
+    async def test_timed_out_job_is_cancelled_and_finally_is_awaited(self):
+        started = asyncio.Event()
+        settled = asyncio.Event()
+        async def work():
+            try:
+                started.set()
+                await asyncio.Event().wait()
+            finally:
+                await asyncio.sleep(0)
+                settled.set()
+        task = asyncio.create_task(work())
+        main.web_tasks.add(task)
+        await started.wait()
+        await main.shutdown_web_service(None, None, timeout=0)
+        self.assertTrue(task.cancelled())
+        self.assertTrue(settled.is_set())
+
+    async def test_no_new_claim_when_shutting_down(self):
+        fake_db = SimpleNamespace(balances=AsyncMock(), claim_request=AsyncMock())
+        with patch.object(main, "db", fake_db, create=True):
+            main.web_accepting = False
+            status, body = await main.web_submit(7, {"request_id": "shutdown-123"})
+        self.assertEqual(status, 503)
+        self.assertFalse(body["ok"])
+        fake_db.balances.assert_not_awaited()
+        fake_db.claim_request.assert_not_awaited()
+        self.assertFalse(main.web_tasks)
 
 
 class ImageSniffTests(unittest.TestCase):
@@ -326,3 +399,80 @@ class DeployFilesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HandoffTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        import request_store
+        self.submit = AsyncMock()
+        self.platform = SimpleNamespace(
+            config=SimpleNamespace(enabled=True),
+            db=SimpleNamespace(telegram_account=AsyncMock(return_value=7), account_telegram_id=AsyncMock(return_value=7)),
+            session=AsyncMock(return_value=(88, "web-session")), writes_ok=lambda *a: True,
+            install=lambda app: None, guard=None,
+        )
+        self.patch = patch.object(request_store, "_client", return_value=None)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+        request_store._memory.clear()
+        self.addCleanup(request_store._memory.clear)
+        self.client = TestClient(TestServer(mini_app.build_web_app(TOKEN, self.submit, root=str(ROOT), platform=self.platform)))
+        await self.client.start_server()
+        self.addAsyncCleanup(self.client.close)
+
+    async def create(self, files=(), **over):
+        fields = {"initData": signed(), "model": "flux", "prompt": "private prompt", "count": "4", **over}
+        return await self.client.post("/api/miniapp/handoff", data=form(files, **fields))
+
+    async def read(self, ident):
+        return await self.client.post("/api/miniapp/handoff/read", json={"id": ident})
+
+    async def test_owner_bound_draft_no_charge_and_latest_only(self):
+        r = await self.create()
+        self.assertEqual(r.status, 201)
+        first = (await r.json())["id"]
+        self.assertEqual(len(first), 22)
+        self.platform.db.account_telegram_id.return_value = 8
+        self.assertEqual((await self.read(first)).status, 404)
+        self.platform.db.account_telegram_id.return_value = 7
+        r = await self.read(first)
+        self.assertEqual(r.headers["Cache-Control"], "no-store")
+        self.assertEqual((await r.json())["draft"], {"mode":"image","model":"flux","prompt":"private prompt","count":4,"duration":0})
+        self.assertEqual((await self.read(first)).status, 200)
+        r = await self.create(prompt="replacement")
+        second = (await r.json())["id"]
+        self.assertNotEqual(first, second)
+        self.assertEqual((await self.read(first)).status, 404)
+        self.assertEqual((await self.read(second)).status, 200)
+        self.submit.assert_not_awaited()
+
+    async def test_handoff_requires_both_credentials_and_csrf(self):
+        self.assertEqual((await self.create(initData="bad")).status, 401)
+        self.assertEqual((await self.create(model="primary")).status, 400)
+        self.assertEqual((await self.create(count="3")).status, 400)
+        self.assertEqual((await self.create(price="1")).status, 400)
+        r = await self.create()
+        ident = (await r.json())["id"]
+        self.platform.session.return_value = (None, None)
+        self.assertEqual((await self.read(ident)).status, 401)
+        self.platform.session.return_value = (88, "web-session")
+        self.platform.writes_ok = lambda *a: False
+        self.assertEqual((await self.read(ident)).status, 403)
+        self.submit.assert_not_awaited()
+
+    async def test_frame_and_long_duration_are_transferred_without_generation(self):
+        import io
+        import base64
+        from PIL import Image
+        f = io.BytesIO()
+        Image.new("RGB", (4, 4), "red").save(f, format="PNG")
+        fields = dict(initData=signed(), model="wan", prompt="scene", duration="30")
+        r = await self.client.post("/api/miniapp/handoff", data=form((("frame.png", f.getvalue()),), **fields))
+        self.assertEqual(r.status, 201)
+        ident = (await r.json())["id"]
+        draft = (await (await self.read(ident)).json())["draft"]
+        self.assertEqual((draft["mode"], draft["model"], draft["duration"]), ("video", "wan", 30))
+        self.assertEqual(base64.b64decode(draft["frame"]["data"]), f.getvalue())
+        self.assertEqual((await self.client.post("/api/miniapp/handoff", data=form(**{**fields,"model":"veo"}))).status, 400)
+        self.assertEqual((await self.client.post("/api/miniapp/handoff", data=form((("fake.png", PNG),), **fields))).status, 400)
+        self.submit.assert_not_awaited()
