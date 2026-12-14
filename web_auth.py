@@ -46,6 +46,15 @@ class WebConfig:
         except ValueError:
             self.retention_days = 30
 
+        try:
+            self.max_user_cr_per_hour = max(0, int(get("MAX_USER_CR_PER_HOUR", "300") or 300))
+        except ValueError:
+            self.max_user_cr_per_hour = 300
+        try:
+            self.max_global_api_usd_per_hour = max(0.0, float(get("MAX_GLOBAL_API_USD_PER_HOUR", "10.0") or 10.0))
+        except ValueError:
+            self.max_global_api_usd_per_hour = 10.0
+
     @property
     def secrets_ok(self):
         return len(self.session_secret) >= 32

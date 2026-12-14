@@ -573,7 +573,7 @@ function studioView(v,k){const run=++chatRun,d=draftOf(k),mode=KIND[k],models=st
  MODES.forEach(([m,t,key])=>{const b=el('button',{type:'button',role:'tab',textContent:t,'aria-selected':String(m===mode)});b.onclick=()=>{if(m===mode)return;history.replaceState(null,'','#'+key);route()};tabs.append(b)});
  if(!models.length){stage.append(el('div',{className:'note',textContent:'Нейросети временно недоступны.'}));ucomp.append(tabs);return}
  d.model=(currentModel(k)||models[0]).key;
- const ta=el('textarea',{id:'st-prompt',rows:1,maxLength:k==='chat'?3000:(k==='editor'?500:900),placeholder:MODE_PH[mode],value:d.prompt,'aria-label':'Запрос'});
+ const ta=el('textarea',{id:'st-prompt',rows:1,maxLength:k==='chat'?4000:(k==='editor'?1500:900),placeholder:MODE_PH[mode],value:d.prompt,'aria-label':'Запрос'});
  const grow=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,200)+'px'};
  const note=el('div',{className:'err unote',id:'st-note',role:'status'});const say=t=>{note.textContent=t};
  const pv=el('span',{className:'uprice',id:'st-price'});const go=el('button',{className:'usend',id:'st-go',type:'submit','aria-label':k==='chat'?'Отправить':'Запустить',textContent:'↑'});
@@ -616,7 +616,7 @@ async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();con
  if(k==='editor'){if(!d.files.length){notice('Добавьте 1–2 фото.');return}if(pr&&pr.needs_text&&!text){notice('Опишите, что изменить.');return}}
  else if(!text){notice('Введите запрос.');return}
  if(k==='images'&&d.style)text+='. Стиль: '+d.style;
- if(k!=='editor'&&text.length>1000){notice('Запрос со стилем длиннее 1000 символов — сократите текст.');return}
+ if(k!=='editor'&&text.length>(k==='chat'?4000:1500)){notice('Запрос со стилем слишком длинный — сократите текст.');return}
  d.rid=d.rid||rid();const fd=new FormData();fd.append('action',ACTION[k]);fd.append('request_id',d.rid);fd.append('prompt',text);
  if(k==='editor'){fd.append('edit_tier',['speed','quality'][Math.max(0,studioModels(k).indexOf(m))]||'speed');fd.append('edit_preset',d.preset);d.files.forEach(f=>fd.append('images[]',f))}else fd.append('model',m.key);
  if(k==='images')fd.append('ratio',d.ratio||'1:1');
@@ -709,8 +709,8 @@ function modalShell(title,cls){const dlg=el('dialog',{className:'mdlg '+(cls||''
  dlg.addEventListener('close',()=>dlg.remove());document.body.append(dlg);return dlg}
 async function openBonusInfo(){const dlg=modalShell('Что за бонусы?');let ch='';try{ch=(await fetch('/api/web/topup').then(r=>r.json())).channel||''}catch(e){}
  const big=el('div',{style:'display:flex;justify-content:center;margin:6px 0'},(()=>{const c=coin();c.style.width='64px';c.style.height='64px';return c})());
- dlg.append(big,el('p',{className:'muted',textContent:'Бонусные монетки — подарок от GPT Studio: приветственный бонус и награда за приглашённых друзей.'}),
-  el('ul',{},el('li',{textContent:'Сначала списываются бонусные монетки, потом основной баланс.'}),el('li',{textContent:'Бонусы действуют 30 дней с момента начисления, затем сгорают. Основной баланс не сгорает.'}),el('li',{textContent:'Бонусами можно оплатить базовые нейросети — в каталоге они отмечены как доступные с бонусного счёта. Остальные нейросети, картинки, видео и обработка фото оплачиваются основным балансом.'})));
+ dlg.append(big,el('p',{className:'muted',textContent:'Бонусные монетки — подарок от GPT Studio: приветственный бонус и акционные награды (например, за приглашённых друзей).'}),
+  el('ul',{},el('li',{textContent:'Сначала списываются бонусные монетки, потом основной баланс.'}),el('li',{textContent:'Приветственные и подарочные бонусы бессрочные. Акционные бонусы (например, за приглашённых друзей и пополнения) действуют 30 дней с момента начисления, затем сгорают. Основной баланс не сгорает.'}),el('li',{textContent:'Бонусами можно оплатить базовые нейросети — в каталоге они отмечены как доступные с бонусного счёта. Остальные нейросети, картинки, видео и обработка фото оплачиваются основным балансом.'})));
  if(ch)dlg.append(el('a',{href:ch,target:'_blank',rel:'noopener',textContent:'Новости и акции — наш Telegram-канал →',style:'color:var(--copper2)'}));
  dlg.showModal()}
 let payPoll=0;
@@ -833,7 +833,7 @@ buildSide();
 async function heroHandoff(){let h=null;try{h=JSON.parse(sessionStorage.getItem('gs.hero')||'null');sessionStorage.removeItem('gs.hero')}catch(e){}
  return launch(h,false)}
 async function launch(h,auto=true){const k=h&&HERO_SECTION[h.mode];if(!k||typeof h.prompt!=='string')return false;
- const ms=studioModels(k);state.drafts[k]={prompt:h.prompt.slice(0,k==='chat'?3000:1000),model:(ms.find(m=>m.key===h.model)||ms[0]||{}).key||'',preset:'',files:[]};
+ const ms=studioModels(k);state.drafts[k]={prompt:h.prompt.slice(0,k==='chat'?4000:1500),model:(ms.find(m=>m.key===h.model)||ms[0]||{}).key||'',preset:'',files:[]};
  location.hash='#'+k;await route();if(auto&&k!=='editor'&&h.prompt.trim())await send(k,false);return true}
 Promise.all([refresh(),loadCatalog(),api('/api/auth/methods').then(d=>{state.methods=d.methods||{}})]).then(async()=>{if(!state.user){route();gate();return}if(!(await heroHandoff()))route()}).finally(()=>{$('login-btn').hidden=false});
 // === NEW YEAR THEME START ===

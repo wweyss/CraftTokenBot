@@ -179,7 +179,7 @@ class SchemaTests(WebCase):
         self.assertEqual(await self.status(self.edit(edit_tier="gold")), 400)
         self.assertEqual(await self.status(self.edit(edit_preset="nope")), 400)
         self.assertEqual(await self.status(self.edit(edit_preset="custom", prompt="")), 400)            # needs a description
-        self.assertEqual(await self.status(self.edit(prompt="x" * 501)), 400)
+        self.assertEqual(await self.status(self.edit(prompt="x" * 1501)), 400)
         self.assertEqual(await self.status(self.edit(request_id="bad id!")), 400)
         self.assertEqual(await self.status(self.edit(price="1")), 400)                                  # a client price is never accepted
         self.submit.assert_not_awaited()

@@ -13,10 +13,11 @@ import web_jobs
 import web_platform
 import web_storage
 from ai_provider import AIError
-from database import Reservation
+from database import Database, Reservation
 from test_sprint6 import BASE, ENV, ORIGIN, FakeDB, PlatformCase, ROOT  # noqa: F401
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+REAL_PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001249444154789c633cc1c5c5c0c0c0c40006000b3800e03193e22f0000000049454e44ae426082")  # uploads are decoded for real
 MP4 = b"\x00\x00\x00\x18ftypmp42" + b"v" * 200
 
 
@@ -33,7 +34,7 @@ class JobDB(FakeDB):
         for old in self.by_id.values():
             if old["user_id"] == uid and old["request_id"] == job["request_id"]:
                 return ("existing", old) if old["fingerprint"] == job["fingerprint"] else ("conflict", None)
-        if sum(j["status"] in ("queued", "running", "reconciliation") for j in self.by_id.values() if j["user_id"] == uid) >= 3:
+        if sum(j["status"] in ("queued", "running", "reconciliation") for j in self.by_id.values() if j["user_id"] == uid) >= Database.MAX_ACTIVE_JOBS:
             return "busy", None
         if self.wallet["paid"] < amount:
             return "funds", None
@@ -278,8 +279,8 @@ class GenerateTests(JobCase):
 
     async def test_edit_with_two_photos_and_video_and_text(self):
         fd = self.form(action="photo_edit", model=None, edit_tier="speed", edit_preset="hd", prompt="")
-        fd.add_field("images[]", PNG, filename="a.png", content_type="image/png")
-        fd.add_field("images[]", PNG, filename="b.png", content_type="image/png")
+        fd.add_field("images[]", REAL_PNG, filename="a.png", content_type="image/png")
+        fd.add_field("images[]", REAL_PNG, filename="b.png", content_type="image/png")
         self.assertEqual((await self.post(fd)).status, 202)
         self.assertEqual((await self.post(self.form(model="wan"))).status, 202)
         self.assertEqual((await self.post(self.form(action="text_request", model="primary"))).status, 202)

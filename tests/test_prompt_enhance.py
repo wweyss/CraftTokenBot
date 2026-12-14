@@ -93,7 +93,7 @@ class EnhanceCase(PlatformCase):
 
     async def test_invalid_input_rejected_without_charge(self):
         await self.login()
-        for bad in ({"prompt": "", "mode": "fast", "kind": "image"}, {"prompt": "x" * 1001, "mode": "fast", "kind": "image"},
+        for bad in ({"prompt": "", "mode": "fast", "kind": "image"}, {"prompt": "x" * 1501, "mode": "fast", "kind": "image"},
                     {"prompt": "x", "mode": "turbo", "kind": "image"}, {"prompt": "x", "mode": "fast", "kind": "chat"},
                     {"prompt": 5, "mode": "fast", "kind": "image"}, [1]):
             self.assertEqual((await self.post(bad)).status, 400)

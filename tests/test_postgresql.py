@@ -40,7 +40,8 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
 
     async def expire_bonus(self, uid):
         async with self.db.engine.begin() as conn:
-            await query(conn, "UPDATE wallets SET bonus_expires_at=now() - interval '1 second' WHERE user_id=:uid", uid=uid)
+            # simulate an expired promotional bonus: the whole bonus part is the expiring one, and its lifetime is over
+            await query(conn, "UPDATE wallets SET bonus_expiring_credits=bonus_credits, bonus_expires_at=now() - interval '1 second' WHERE user_id=:uid", uid=uid)
 
     async def test_registration_gives_no_credits_and_is_idempotent_under_concurrency(self):
         balances = await asyncio.gather(*(self.db.ensure_user(123, "test") for _ in range(10)))
@@ -48,7 +49,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.db.ledger(123), [])
         self.assertFalse(await self.db.welcome_bonus_claimed(123))
 
-    async def test_welcome_bonus_is_claimed_once_with_30_day_expiry(self):
+    async def test_welcome_bonus_is_claimed_once_and_never_expires(self):
         await self.db.ensure_user(123, "test")
         results = await asyncio.gather(*(self.db.claim_welcome_bonus(123) for _ in range(10)))
         self.assertEqual(sum(results), 1)
@@ -56,8 +57,9 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.db.balances(123), {"paid_credits": 0, "bonus_credits": 50, "balance": 50})
         self.assertEqual([r["amount"] for r in await self.db.ledger(123)], [50])
         async with self.db.engine.connect() as conn:
-            days = (await query(conn, "SELECT EXTRACT(DAY FROM bonus_expires_at - now()) FROM wallets WHERE user_id=123")).scalar_one()
-        self.assertIn(int(days), (29, 30))
+            row = (await query(conn, "SELECT bonus_expires_at, bonus_expiring_credits FROM wallets WHERE user_id=123")).one()
+        self.assertEqual(tuple(row), (None, 0))  # welcome bonus is permanent
+        self.assertIsNone(await self.db.bonus_expiry(123))
         self.assertFalse(await self.db.claim_welcome_bonus(123))
         self.assertFalse(await self.db.claim_welcome_bonus(999))  # unknown telegram_id
 
