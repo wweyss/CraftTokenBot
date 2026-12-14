@@ -391,10 +391,18 @@ class WebJobs:
         resume = job.get("provider_task_id") or None
         count = params.get("count") or 1
         if job["action"] == "generate" and spec.kind == "image":
+            refs = []
+            for item in params.get("inputs", []):
+                data = self.storage.read(item["key"])
+                if data is None:
+                    raise AIError("Фото-референс недоступно.")
+                refs.append((data, item["mime"]))
+            extra = {"refs": refs} if refs else {}  # text-to-image backends are called exactly as before
+            ratio = params.get("ratio") or "1:1"
             if count > 1:
-                return await self._batch(job, q, count, lambda: self.backend.image(q.model, prompt, params.get("ratio") or "1:1"))
+                return await self._batch(job, q, count, lambda: self.backend.image(q.model, prompt, ratio, **extra))
             async with self._api_slots:
-                out = await self.backend.image(q.model, prompt, params.get("ratio") or "1:1")
+                out = await self.backend.image(q.model, prompt, ratio, **extra)
             return self._media(out.data, "image/png", out.filename, q, getattr(out, "api_usd", None), q.credits)
         if job["action"] == "generate" and spec.kind == "music":
             out = await self._call(self.backend.music, prompt, params.get("lyrics") or "", spec.duration, on_request=remember, resume=resume)

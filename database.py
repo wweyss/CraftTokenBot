@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0018_finance_stage_b"
+SCHEMA_REVISION = "0019_qwen_slots"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -156,6 +156,45 @@ class Database:
         await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason)",
                     uid=user_id, amount=amount, reason=reason)
 
+    async def _revoke_bonus(self, conn, user_id, amount, reason):
+        """Take back up to `amount` bonus credits (the expiring promotional part first); never below zero, once per `reason`.
+        Returns the amount actually taken (a bonus that was already spent cannot be clawed back)."""
+        if (await query(conn, "SELECT 1 FROM ledger WHERE user_id=:u AND reason=:r", u=user_id, r=reason)).scalar_one_or_none():
+            return 0
+        row = (await query(conn, "SELECT bonus_credits, bonus_expiring_credits FROM wallets WHERE user_id=:u FOR UPDATE", u=user_id)).one_or_none()
+        take = min(int(amount), int(row[0])) if row else 0
+        if take <= 0:
+            return 0
+        from_exp = min(take, int(row[1]))
+        await query(conn, """
+            UPDATE wallets SET bonus_credits=bonus_credits-:t, bonus_expiring_credits=bonus_expiring_credits-:e, balance=balance-:t,
+                bonus_expires_at=CASE WHEN bonus_expiring_credits-:e <= 0 THEN NULL ELSE bonus_expires_at END WHERE user_id=:u
+        """, t=take, e=from_exp, u=user_id)
+        await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:u, :a, :r)", u=user_id, a=-take, r=reason)
+        return take
+
+    async def _revoke_referral_bonus(self, conn, user_id, charge_id):
+        """The refunded payment was the first one of a referred user and paid REFERRAL_BONUS to both sides: take the bonus back
+        (idempotent, never below zero, journaled in the ledger). -> {'referrer': taken, 'user': taken}."""
+        out = {"referrer": 0, "user": 0}
+        first = (await query(conn, "SELECT MIN(id) FROM ledger WHERE user_id=:u AND charge_id IS NOT NULL", u=user_id)).scalar_one_or_none()
+        this = (await query(conn, "SELECT id FROM ledger WHERE user_id=:u AND charge_id=:c", u=user_id, c=charge_id)).scalar_one_or_none()
+        user = (await query(conn, "SELECT referrer_id, referral_rewarded_at FROM users WHERE user_id=:u", u=user_id)).one_or_none()
+        if not user or user[0] is None or user[1] is None or first is None or first != this:
+            return out
+        referrer = user[0]
+        granted = (await query(conn, "SELECT 1 FROM ledger WHERE user_id=:r AND reason=:why", r=referrer,
+                               why=f"Бонус за приглашённого друга (ID {user_id})")).scalar_one_or_none()
+        if granted:
+            out["referrer"] = await self._revoke_bonus(conn, referrer, REFERRAL_BONUS, f"Отзыв бонуса за приглашённого друга (ID {user_id}, charge {charge_id})")
+        if (await query(conn, "SELECT 1 FROM ledger WHERE user_id=:u AND reason='Бонус за первую оплату по приглашению'", u=user_id)).scalar_one_or_none():
+            out["user"] = await self._revoke_bonus(conn, user_id, REFERRAL_BONUS, f"Отзыв бонуса за первую оплату по приглашению (charge {charge_id})")
+        return out
+
+    async def referrer_of(self, user_id):
+        async with self.engine.connect() as conn:
+            return (await query(conn, "SELECT referrer_id FROM users WHERE user_id=:u", u=user_id)).scalar_one_or_none()
+
     async def welcome_bonus_claimed(self, user_id):
         async with self.engine.connect() as conn:
             return (await query(conn, "SELECT welcome_bonus_at IS NOT NULL FROM users WHERE user_id=:uid",
@@ -291,7 +330,7 @@ class Database:
         if cap > 0:
             spent = (await query(conn, """
                 SELECT COALESCE(-SUM(amount), 0) FROM ledger WHERE user_id=:uid AND created_at > now() - interval '1 hour'
-                  AND ((amount < 0 AND reason NOT LIKE 'Сгорание%') OR reason LIKE 'Возврат%')
+                  AND ((amount < 0 AND reason NOT LIKE 'Сгорание%' AND reason NOT LIKE 'Отзыв%') OR reason LIKE 'Возврат%')
             """, uid=user_id)).scalar_one()
             if max(0, int(spent)) + amount > cap:
                 return "limit"
@@ -326,9 +365,10 @@ class Database:
             ledger_id = await self._reserve_row(conn, user_id, amount, f"Резерв: {reason}", split, (budget or {}).get("est_usd"))
             return Reservation(ledger_id, *split)
 
-    async def recover_stale_reservations(self, max_age_minutes=45, limit=100):
+    async def recover_stale_reservations(self, max_age_minutes=45, limit=100, collect=None):
         """Refund reservations that were never settled (crash / restart between Reserve and Capture) and do not belong to a job.
-        Exactly-once thanks to the settle_state guard. Returns the number of refunded reservations."""
+        Exactly-once thanks to the settle_state guard. Returns the number of refunded reservations.
+        `collect` (a list) receives {"user_id", "label", "credits"} for every refunded reservation, so the caller can tell the user."""
         async with self.engine.connect() as conn:
             rows = (await query(conn, """
                 SELECT l.id, l.user_id, l.res_paid, l.res_bonus, l.res_bonus_exp, l.res_bonus_exp_at, l.reason FROM ledger l
@@ -341,6 +381,9 @@ class Database:
             if await self.refund_credits(r["user_id"], Reservation(r["id"], r["res_paid"], r["res_bonus"], r["res_bonus_exp"] or 0, r["res_bonus_exp_at"]),
                                          "Возврат: незавершённая операция"):
                 done += 1
+                if collect is not None:
+                    collect.append({"user_id": r["user_id"], "label": str(r["reason"] or "").removeprefix("Резерв: "),
+                                    "credits": int(r["res_paid"] or 0) + int(r["res_bonus"] or 0)})
         return done
 
     async def capture_credits(self, user_id, reservation, final, reason, *, api_usd=None, model=None, paid_only=False,
@@ -1104,7 +1147,7 @@ class Database:
             value = (await query(conn, """
                 SELECT COALESCE(-SUM(amount), 0) FROM ledger
                 WHERE user_id=:uid AND created_at > now() - interval '1 hour'
-                  AND ((amount < 0 AND reason NOT LIKE 'Сгорание%') OR reason LIKE 'Возврат%')
+                  AND ((amount < 0 AND reason NOT LIKE 'Сгорание%' AND reason NOT LIKE 'Отзыв%') OR reason LIKE 'Возврат%')
             """, uid=user_id)).scalar_one()
             return max(0, int(value))
 
@@ -1406,7 +1449,8 @@ class Database:
             deficit = int(paid[0]) - take
             await query(conn, "UPDATE payment_intents SET status=:s, refunded_at=now(), updated_at=now(), note=:n WHERE provider='telegram_stars' AND external_id=:c",
                         s="reconciliation" if deficit else "refunded", n=f"deficit {deficit}" if deficit else None, c=charge_id)
-            return {"done": True, "debited": take, "deficit": deficit}
+            revoked = await self._revoke_referral_bonus(conn, user_id, charge_id)
+            return {"done": True, "debited": take, "deficit": deficit, "referral_revoked": revoked}
 
     # ------------------------------------------------------------------ idempotent paid prompt enhancer
     async def enhance_claim(self, user_id, request_id, fingerprint):

@@ -694,5 +694,30 @@ const btn=document.createElement('button');btn.type='button';btn.className='gbtn
 })();
 // === NEW YEAR THEME END ===
 </script>
+<script>
+// === ADBLOCK NOTICE: a soft, dismissible hint (never blocks the studio) ===
+(function(){
+ var KEY='gs_adblock_hint_closed';
+ try{if(localStorage.getItem(KEY)==='1')return}catch(e){}
+ function show(){
+  if(document.getElementById('adb-note'))return;
+  var st=document.createElement('style');
+  st.textContent='.adb-note{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147483000;display:flex;align-items:center;gap:12px;max-width:min(640px,calc(100% - 24px));padding:10px 14px;border-radius:16px;background:rgba(28,22,18,.72);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);border:1px solid rgba(255,255,255,.16);box-shadow:0 10px 30px rgba(0,0,0,.4);color:#f4ece4;font:13px/1.4 system-ui,sans-serif}.adb-note button{flex:none;width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:inherit;font-size:18px;line-height:1;cursor:pointer}';
+  document.head.appendChild(st);
+  var n=document.createElement('div');n.id='adb-note';n.className='adb-note';n.setAttribute('role','status');
+  var t=document.createElement('span');t.textContent='На нашем сайте нет рекламы. Пожалуйста, отключите AdBlock / AdGuard для корректного отображения всех инструментов студии';
+  var b=document.createElement('button');b.type='button';b.textContent='×';b.setAttribute('aria-label','Закрыть');
+  b.onclick=function(){try{localStorage.setItem(KEY,'1')}catch(e){}n.remove()};
+  n.appendChild(t);n.appendChild(b);document.body.appendChild(n)}
+ function check(){
+  var bait=document.createElement('div');bait.className='adsbox ad-banner ads advert pub_300x250 text-ad textAd';
+  bait.style.cssText='position:absolute;left:-9999px;top:-9999px;width:10px;height:10px;pointer-events:none';
+  bait.innerHTML='&nbsp;';document.body.appendChild(bait);
+  setTimeout(function(){var cs=window.getComputedStyle?getComputedStyle(bait):null;
+   var blocked=!bait.offsetHeight||bait.offsetHeight===0||(cs&&(cs.display==='none'||cs.visibility==='hidden'));
+   bait.remove();if(blocked)show()},150)}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',check);else check();
+})();
+</script>
 </body>
 </html>

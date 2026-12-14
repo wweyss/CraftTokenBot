@@ -39,6 +39,7 @@ class ModelSpec:
     provider: str = ""            # "fal" = served by fal.ai (needs FAL_KEY); empty = OpenRouter
     group: str = ""               # display-only: slots of one model that differ only by duration share a group
     web_only: bool = False        # sold in the browser studio only (not offered in the Telegram bot / Mini App)
+    ref_image: bool = False       # image: accepts 1-2 reference photos (image-to-image / multimodal input) in the browser studio
     bot_only: bool = False        # offered in the Telegram bot only (the browser studio has a unified equivalent)
 
     @property
@@ -69,6 +70,14 @@ TEXT = (
     ModelSpec("astra", "text", "openai/gpt-6.3-astra", "GPT Astra 6.3", "flagship_text",
               "OpenAI GPT Astra 6.3 • Новый флагман для сложных задач и аналитики", "GPT", brand="openai", hint="новый флагман OpenAI",
               fallback_rates=("8", "40"), recommended=True, is_new=True),
+    # Qwen (Alibaba Cloud). Fallback rates are conservative estimates for OpenRouter's list price; the live price always wins
+    # and a slug missing from the live catalog makes the slot unavailable (never silently replaced).
+    ModelSpec("qwen3", "text", "qwen/qwen3-235b-a22b", "Qwen3 235B", "mass_text",
+              "Qwen3 235B — Универсальная модель с сильной логикой и многоязычностью", "Q", brand="qwen", hint="логика и многоязычность",
+              bonus_ok=True, fallback_rates=("0.30", "1.20")),  # mass_text category = base model payable with bonus coins
+    ModelSpec("qwen_max", "text", "qwen/qwen-max", "Qwen Max", "flagship_text",
+              "Qwen Max — Флагман Alibaba для сложных задач и кода", "Q", brand="qwen", hint="флагман Alibaba",
+              fallback_rates=("1.60", "6.40")),
 )
 
 # Photo/video: the specialised media APIs are not listed in the text catalog, so a missing slug never blocks
@@ -78,19 +87,20 @@ IMAGE = (
     ModelSpec("flux", "image", "google/gemini-3.1-flash-lite-image", "Nano Banana Lite", "image",
               "Nano Banana Lite — Быстрый арт", "G", brand="google", hint="быстрый арт", fallback_usd=Decimal("0.020"), legacy_media=True),
     ModelSpec("seedream", "image", "bytedance-seed/seedream-5-0-flash", "Seedream 5.0", "image",
-              "Seedream 5.0 — Аниме и стилизация", "S", brand="bytedance", hint="аниме и стилизация", fallback_usd=Decimal("0.020"), recommended=True),
+              "Seedream 5.0 — Аниме и стилизация", "S", brand="bytedance", hint="аниме и стилизация", fallback_usd=Decimal("0.020"), recommended=True,
+              ref_image=True),
     ModelSpec("gemini_image", "image", "google/gemini-2.5-flash-image", "Nano Banana 2", "image",
               "Nano Banana 2 — Фотореализм и текст", "G", brand="google", hint="фотореализм и текст", fallback_usd=Decimal("0.067"), legacy_media=True),
     ModelSpec("gpt_image", "image", "openai/gpt-image-2", "GPT Image 2", "image",
               "GPT Image 2 — Премиум-дизайн и точный текст", "P", brand="openai", hint="премиум-дизайн", fallback_usd=Decimal("0.100"),
-              legacy_media=True),  # OpenRouter 2026-12-14: tokens $30/M output image (~$0.03-0.12 per 1024px image by quality)
+              legacy_media=True, ref_image=True),  # OpenRouter 2026-12-14: tokens $30/M output image (~$0.03-0.12 per 1024px image by quality)
     ModelSpec("banana3", "image", "google/gemini-nano-banana-3", "Nano Banana 3", "image",
               "Nano Banana 3 — Новое поколение фотореализма", "G", brand="google", hint="новое поколение", fallback_usd=Decimal("0.100"),
-              recommended=True, is_new=True),
+              recommended=True, is_new=True, ref_image=True),
     ModelSpec("banana_pro", "image", "google/gemini-3-pro-image-preview", "Nano Banana Pro", "image",
               "Nano Banana Pro — Премиум-генерация и редактура с высокой детализацией", "G", brand="google",
               hint="премиум-детализация", reserves=("google/gemini-3-pro-image",), reserve_usd=Decimal("0.134"),
-              fallback_usd=Decimal("0.134"), is_new=True),
+              fallback_usd=Decimal("0.134"), is_new=True, ref_image=True),
 )
 
 VIDEO = (
@@ -328,7 +338,7 @@ async def storefront() -> list[dict]:
     items = []
     for spec in CATALOG:
         q = await quote(spec, catalog, cbr, media)
-        item = {"key": spec.key, "kind": spec.kind, "name": spec.title, "desc": spec.desc, "glyph": spec.glyph,
+        item = {"key": spec.key, "kind": spec.kind, "ref": spec.ref_image, "name": spec.title, "desc": spec.desc, "glyph": spec.glyph,
                 "price": q.credits, "paid_only": spec.paid_only, "bonus_ok": spec.bonus_ok and not spec.paid_only,
                 "from": spec.kind == "text", "brand": spec.brand, "hint": spec.hint,
                 "recommended": spec.recommended, "is_new": spec.is_new}
