@@ -526,7 +526,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         first = await self.db.refund_stars_payment(123, "ch-r")
         again = await self.db.refund_stars_payment(123, "ch-r")
         self.assertEqual((first["done"], first["debited"], first["deficit"]), (True, 70, 30))  # 30 were spent: manual review
-        self.assertTrue(again["done"])
+        self.assertFalse(again["done"])
         wallet = await self.wallet(123)
         self.assertEqual((wallet["paid_credits"], wallet["balance"]), (0, 0))
         self.assertEqual((await self.db.payment_intent(intent["id"]))["status"], "reconciliation")
