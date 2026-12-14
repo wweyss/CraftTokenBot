@@ -107,7 +107,8 @@ class Database:
                                  s=str(user_id), uid=user_id)).scalar_one_or_none() is not None
             inserted = (await query(conn, """
                 INSERT INTO users(user_id, username, referrer_id, telegram_id, welcome_bonus_at)
-                VALUES (:uid, :name, (SELECT user_id FROM users WHERE user_id=:ref AND user_id<>:uid), :uid, CASE WHEN :owned THEN now() END)
+                VALUES (:uid, :name, (SELECT user_id FROM users WHERE user_id=:ref AND user_id<>:uid),
+                       CASE WHEN :owned THEN NULL ELSE CAST(:uid AS BIGINT) END, CASE WHEN :owned THEN now() END)
                 ON CONFLICT (user_id) DO NOTHING RETURNING user_id
             """, uid=user_id, name=username, ref=referrer_id, owned=owned)).scalar_one_or_none()
             if inserted is not None:
@@ -241,8 +242,6 @@ class Database:
         async with self.engine.begin() as conn:
             # The unique index makes the ledger row the idempotency guard; wallet moves only if it was inserted.
             wallet = (await query(conn, "SELECT 1 FROM wallets WHERE user_id=:uid FOR UPDATE", uid=user_id)).scalar_one_or_none()
-            if wallet is None:
-                return PaymentResult(False)
             if intent_id is not None:
                 # terms frozen at invoice time: what is credited is what the invoice promised, never today's tariff
                 intent = (await query(conn, "SELECT user_id, credits, amount_minor, currency, status FROM payment_intents "
@@ -250,6 +249,8 @@ class Database:
                 if (intent is None or intent["user_id"] != user_id or intent["credits"] != credits or intent["amount_minor"] != stars
                         or intent["currency"] != currency or intent["status"] not in ("created", "pending", "paid")):
                     raise PaymentMismatch("payment does not match its invoice")
+            if wallet is None:
+                return PaymentResult(False)
             inserted = (await query(conn, """
                 INSERT INTO ledger(user_id, amount, reason, stars, charge_id)
                 VALUES (:uid, :amount, :reason, :stars, :charge)
