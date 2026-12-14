@@ -11,7 +11,9 @@ import json
 import logging
 import os
 import smtplib
+import ssl
 from email.message import EmailMessage
+from email.utils import formataddr
 from urllib.parse import urlencode
 
 from aiohttp import web
@@ -32,19 +34,39 @@ def reply(status, body, headers=None):
     return web.json_response(body, status=status, headers={**NO_STORE, **(headers or {})})
 
 
-def send_email_sync(config, to, code):
+OTP_TTL_MINUTES = 10
+
+
+def build_otp_message(config, to, code):
     msg = EmailMessage()
-    msg["Subject"], msg["From"], msg["To"] = "Код входа GPT Studio", config.email_from, to
-    msg.set_content(f"Ваш код входа в GPT Studio: {code}\nОн действует 5 минут. Если вы его не запрашивали, проигнорируйте письмо.")
-    with smtplib.SMTP(config.smtp_host, config.smtp_port, timeout=15) as smtp:
-        smtp.starttls()
+    msg["Subject"], msg["From"], msg["To"] = "Код входа GPT Studio", formataddr(("GPT Studio", config.email_from)), to
+    msg.set_content(f"Ваш код входа в GPT Studio: {code}\n\nКод действует {OTP_TTL_MINUTES} минут. "
+                    "Никому его не сообщайте. Если вы не запрашивали код, просто проигнорируйте письмо.")
+    msg.add_alternative(
+        '<div style="font-family:Arial,sans-serif;max-width:420px;margin:0 auto;padding:24px;background:#0f0f12;color:#f2f2f5;border-radius:14px">'
+        '<h2 style="margin:0 0 12px;color:#ffb87f">GPT Studio</h2><p style="margin:0 0 16px">Ваш код входа:</p>'
+        f'<div style="font-size:34px;letter-spacing:8px;font-weight:700;padding:14px 0;text-align:center;background:#1b1b21;border-radius:10px">{code}</div>'
+        f'<p style="margin:16px 0 0;font-size:13px;color:#a9a9b3">Код действует {OTP_TTL_MINUTES} минут. Никому его не сообщайте. '
+        "Если вы не запрашивали код, просто проигнорируйте это письмо.</p></div>", subtype="html")
+    return msg
+
+
+def send_email_sync(config, to, code):
+    msg = build_otp_message(config, to, code)
+    if config.smtp_ssl:
+        smtp = smtplib.SMTP_SSL(config.smtp_host, config.smtp_port, timeout=15, context=ssl.create_default_context())
+    else:
+        smtp = smtplib.SMTP(config.smtp_host, config.smtp_port, timeout=15)
+    with smtp:
+        if not config.smtp_ssl:
+            smtp.starttls(context=ssl.create_default_context())
         if config.smtp_user:
             smtp.login(config.smtp_user, config.smtp_password)
         smtp.send_message(msg)
 
 
 async def send_email(config, to, code):
-    await asyncio.get_running_loop().run_in_executor(None, send_email_sync, config, to, code)
+    await asyncio.to_thread(send_email_sync, config, to, code)
 
 
 async def yandex_exchange(config, code, verifier):
@@ -230,13 +252,13 @@ class WebPlatform:
             return None
         return data if isinstance(data, dict) else None
 
-    async def email_send(self, request):
+    async def email_send(self, request, _checked=False):
         blocked = self.gate()
         if blocked:
             return blocked
         if not self.config.methods()["email"]:
             return reply(503, {"ok": False, "error": "Вход по e-mail пока не настроен."})
-        if not self.writes_ok(request):
+        if not _checked and not self.writes_ok(request):
             return reply(403, {"ok": False, "error": "Запрос отклонён."})
         data = await self._json(request)
         email = wa.normalize_email((data or {}).get("email"))
@@ -246,14 +268,16 @@ class WebPlatform:
         code = wa.new_code()
         state = await self.db.issue_otp(wa.email_subject_hash(email, secret), wa.code_hmac(email, code, secret),
                                         wa.ip_hash(client_ip(request), secret))
+        if state == "cooldown":
+            return reply(429, {"ok": False, "error": "Код уже отправлен. Повторить можно через минуту.", "retry_after": 60})
         if state != "ok":
-            return reply(429, {"ok": False, "error": "Слишком часто. Попробуйте позже."})
+            return reply(429, {"ok": False, "error": "Слишком много попыток. Попробуйте позже."})
         try:
             await self.mailer(email, code)
         except Exception:
             log.warning("otp mail failed")  # never log the address or the code
             return reply(503, {"ok": False, "error": "Не удалось отправить письмо. Попробуйте позже."})
-        return reply(200, {"ok": True, "message": "Если адрес верный, код отправлен."})
+        return reply(200, {"ok": True, "message": "Если адрес верный, код отправлен.", "retry_after": 60, "ttl": OTP_TTL_MINUTES * 60})
 
     async def email_verify(self, request):
         blocked = self.gate()
@@ -273,14 +297,19 @@ class WebPlatform:
         await self.start_session(uid, response)  # a brand-new token on every login (rotation)
         return response
 
-    async def yandex_start(self, request):
+    async def yandex_start(self, request, link=False):
         blocked = self.gate()
         if blocked:
             return blocked
         if not self.config.methods()["yandex"]:
             return reply(503, {"ok": False, "error": "Вход через Яндекс пока не настроен."})
+        uid = None
+        if link:
+            uid, _ = await self.session(request)
+            if uid is None:
+                return web.HTTPFound("/app?auth=failed", headers=NO_STORE)
         state, (verifier, challenge) = wa.new_token(), wa.pkce_pair()
-        blob = base64.urlsafe_b64encode(json.dumps({"s": state, "v": verifier}).encode()).decode()
+        blob = base64.urlsafe_b64encode(json.dumps({"s": state, "v": verifier, "l": uid}).encode()).decode()
         url = YANDEX_AUTHORIZE + "?" + urlencode({
             "response_type": "code", "client_id": self.config.yandex_id, "redirect_uri": self.config.yandex_redirect,
             "state": state, "code_challenge": challenge, "code_challenge_method": "S256"})
@@ -288,6 +317,9 @@ class WebPlatform:
         response.set_cookie(wa.OAUTH_COOKIE, f"{blob}.{_sign(self.config, blob)}", max_age=600, secure=True,
                             httponly=True, samesite="Lax", path="/api/auth/yandex")
         return response
+
+    async def yandex_link_start(self, request):
+        return await self.yandex_start(request, link=True)
 
     async def yandex_callback(self, request):
         blocked = self.gate()
@@ -305,6 +337,14 @@ class WebPlatform:
             if not code or len(code) > 512 or not hmac.compare_digest(str(saved["s"]), state):
                 return fail
             profile = await self.exchange(code, saved["v"])
+            if saved.get("l") is not None:  # linking to the account that started the flow; the session must still be that account
+                cur, _ = await self.session(request)
+                if cur is None or cur != saved["l"]:
+                    return fail
+                result = await self.db.link_identity(cur, "yandex", str(profile["id"]))
+                done = web.HTTPFound("/app?link=" + ("ok" if result in ("linked", "already") else result), headers=NO_STORE)
+                done.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/yandex")
+                return done
             uid = await self.db.login_identity("yandex", str(profile["id"]), profile.get("name") or None)
         except Exception:
             log.warning("yandex login failed")
@@ -367,6 +407,33 @@ class WebPlatform:
         response.del_cookie(self.TG_COOKIE, path="/api/auth")
         await self.start_session(uid, response)
         return response
+
+    async def link_email_send(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы привязать e-mail."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        return await self.email_send(request, _checked=True)
+
+    async def link_email_verify(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы привязать e-mail."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        data = await self._json(request) or {}
+        email, code = wa.normalize_email(data.get("email")), data.get("code")
+        if not email or not isinstance(code, str) or not (len(code) == 6 and code.isdigit()):
+            return reply(400, {"ok": False, "error": GENERIC_CODE_ERROR})
+        secret = self.config.otp_secret
+        if not await self.db.consume_otp(wa.email_subject_hash(email, secret), wa.code_hmac(email, code, secret)):
+            return reply(400, {"ok": False, "error": GENERIC_CODE_ERROR})
+        state = await self.db.link_identity(uid, "email", email)
+        if state in ("taken", "has_provider"):
+            msg = "Этот e-mail уже привязан к другому аккаунту." if state == "taken" else "К аккаунту уже привязан другой e-mail."
+            return reply(409, {"ok": False, "error": msg})
+        return reply(200, {"ok": True, "state": state})
 
     async def link_start(self, request):
         uid, token = await self.session(request)
@@ -638,6 +705,8 @@ class WebPlatform:
 
     def install(self, app):
         app["web_config"] = self.config
+        for line in self.config.warnings():
+            log.warning(line)
         add = app.router.add_route
         add("GET", "/api/auth/methods", self.methods)
         add("GET", "/api/auth/me", self.me)
@@ -649,6 +718,9 @@ class WebPlatform:
         add("POST", "/api/auth/telegram/verify", self.telegram_verify)
         add("POST", "/api/auth/link/telegram/start", self.link_start)
         add("POST", "/api/auth/link/telegram/verify", self.link_verify)
+        add("POST", "/api/auth/link/email/send-code", self.link_email_send)
+        add("POST", "/api/auth/link/email/verify-code", self.link_email_verify)
+        add("GET", "/api/auth/link/yandex/start", self.yandex_link_start)
         add("GET", "/api/auth/yandex/start", self.yandex_start)
         add("GET", "/api/auth/yandex/callback", self.yandex_callback)
         add("GET", "/api/miniapp/history", self.history)

@@ -29,7 +29,12 @@ class WebConfig:
         except ValueError:
             self.session_ttl = DEFAULT_TTL
         self.smtp_host, self.email_from = get("EMAIL_SMTP_HOST"), get("EMAIL_FROM")
-        self.smtp_port = int(get("EMAIL_SMTP_PORT", "587") or 587)
+        try:
+            self.smtp_port = int(get("EMAIL_SMTP_PORT", "587") or 587)
+        except ValueError:
+            self.smtp_port = 587
+        # implicit TLS (port 465) when EMAIL_SMTP_SSL=1 or the port is 465; otherwise STARTTLS
+        self.smtp_ssl = get("EMAIL_SMTP_SSL").lower() in ("1", "true", "yes") or self.smtp_port == 465
         self.smtp_user, self.smtp_password = get("EMAIL_SMTP_USER"), get("EMAIL_SMTP_PASSWORD")
         self.yandex_id, self.yandex_secret, self.yandex_redirect = get("YANDEX_CLIENT_ID"), get("YANDEX_CLIENT_SECRET"), get("YANDEX_REDIRECT_URI")
         self.storage_path = get("GENERATION_STORAGE_PATH")
@@ -42,6 +47,16 @@ class WebConfig:
     @property
     def secrets_ok(self):
         return len(self.session_secret) >= 32
+
+    def warnings(self):
+        """Human-readable startup hints for half-configured auth (never contain secret values)."""
+        out = []
+        if self.auth_enabled and self.secrets_ok:
+            if not self.methods()["email"]:
+                out.append("Email login disabled: need EMAIL_OTP_SECRET (>=32), EMAIL_SMTP_HOST and EMAIL_FROM")
+            if not self.methods()["yandex"]:
+                out.append("Yandex ID login disabled: need YANDEX_CLIENT_ID, YANDEX_CLIENT_SECRET, YANDEX_REDIRECT_URI")
+        return out
 
     def methods(self):
         on = self.auth_enabled and self.secrets_ok

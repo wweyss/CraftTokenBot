@@ -249,6 +249,7 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
   <label id="code-label" hidden>Код из письма<input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
   <div class="err" id="auth-err" role="alert"></div>
   <button class="btn main" id="email-go" type="submit">Получить код</button>
+  <button class="btn" id="email-resend" type="button" hidden disabled>Отправить код ещё раз</button>
  </form>
  <div class="err" id="auth-msg" role="status"></div>
  <a id="auth-back" href="/" hidden>← Вернуться на лендинг</a>
@@ -346,10 +347,12 @@ $('em-btn').onclick=()=>{if($('em-btn').getAttribute('aria-disabled')==='true')r
 $('auth-x').onclick=()=>$('auth').close();
 $('auth').addEventListener('close',()=>{stopTg();if(document.body.classList.contains('gated')){location.replace('/');return}if(opener&&opener.focus)opener.focus()});
 let codeSent=false;
+function resendTimer(n){const b=$('email-resend');clearInterval(window._rt);b.hidden=false;const t=()=>{b.textContent=n>0?`Отправить код ещё раз (${n} с)`:'Отправить код ещё раз';b.disabled=n>0;if(n--<=0)clearInterval(window._rt)};t();window._rt=setInterval(t,1000)}
+$('email-resend').onclick=async()=>{const err=$('auth-err');err.textContent='';const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email:$('email').value.trim()})});if(d.ok){err.textContent=d.message||'';resendTimer(d.retry_after||60)}else{err.textContent=d.error||'Ошибка';if(d.retry_after)resendTimer(d.retry_after)}};
 $('email-form').onsubmit=async e=>{e.preventDefault();const err=$('auth-err');err.textContent='';const email=$('email').value.trim();
- if(!codeSent){const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email})});if(d.ok){codeSent=true;$('code-label').hidden=false;$('code').focus();$('email-go').textContent='Войти';err.textContent=d.message||''}else err.textContent=d.error||'Ошибка'}
+ if(!codeSent){const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email})});if(d.ok){codeSent=true;$('code-label').hidden=false;$('code').focus();$('email-go').textContent='Войти';err.textContent=d.message||'';resendTimer(d.retry_after||60)}else{err.textContent=d.error||'Ошибка';if(d.retry_after)resendTimer(d.retry_after)}}
  else{const d=await api('/api/auth/email/verify-code',{method:'POST',body:JSON.stringify({email,code:$('code').value.trim()})});
-  if(d.ok){document.body.classList.remove('gated');$('auth').close();codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';await afterLogin()}else err.textContent=d.error||'Ошибка'}};
+  if(d.ok){document.body.classList.remove('gated');$('auth').close();codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';$('email-resend').hidden=true;clearInterval(window._rt);await afterLogin()}else err.textContent=d.error||'Ошибка'}};
 // ---- views
 const SVGNS='http://www.w3.org/2000/svg';
 function svgIcon(shapes){const s=document.createElementNS(SVGNS,'svg');s.setAttribute('viewBox','0 0 24 24');for(const [t,a] of shapes){const e=document.createElementNS(SVGNS,t);for(const k in a)e.setAttribute(k,a[k]);s.append(e)}return s}
@@ -468,7 +471,7 @@ async function tgFlow(base,msgId,done){stopTg();const msg=$(msgId);const d=await
  msg.textContent='';if(base!=='/api/auth/telegram')msg.append(el('a',{href:d.link,target:'_blank',rel:'noopener',textContent:'Открыть бота и нажать Start',style:'color:var(--copper2)'}),' — затем вернитесь сюда.');
  const until=Date.now()+600000;tgTimer=setInterval(async()=>{if(Date.now()>until){stopTg();msg.textContent='Код устарел. Начните заново.';if(tb&&base==='/api/auth/telegram'){tb.href='#';setTgLabel('Войти через Telegram')}return}
   const r=await api(base+'/verify',{method:'POST',body:'{}'});if(r.status===409){stopTg();msg.textContent=r.error;return}if(r.ok&&!r.pending){stopTg();msg.textContent='Готово.';await done()}else if(!r.ok){stopTg();msg.textContent=r.error||'Ошибка'}},2500)}
-async function afterLogin(){const had=state.pending;document.body.classList.remove('gated');$('auth').close();codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';await refresh();
+async function afterLogin(){const had=state.pending;document.body.classList.remove('gated');$('auth').close();codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';$('email-resend').hidden=true;clearInterval(window._rt);await refresh();
  if(had){state.pending=null;await loadCatalog();const draft=state.drafts[had.k]||{};const m=state.catalog.find(i=>i.key===had.model);
   if(m&&m.price===had.price&&!m.unavailable){location.hash='#'+had.k;await route();await send(had.k,true)}else{route();notice('Цена или доступность изменились — проверьте и нажмите «Сгенерировать» ещё раз.')}}else if(!(await heroHandoff()))route()}
 async function loadCatalog(){const d=await fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():{}).catch(()=>({}));state.catalog=d.items||[];state.presets=d.edit_presets||[]}
@@ -557,6 +560,19 @@ async function loadFeed(){clearTimeout(feedT);if(!feedEl)return;const box=feedEl
  box.hidden=!box.children.length;
  if(changed)refresh();if(active&&!document.hidden)feedT=setTimeout(loadFeed,d.ok?3500:10000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&feedEl)loadFeed()});
+const PNAME={telegram:'Telegram',email:'Email',yandex:'Яндекс ID'};
+function profileLinks(u){const has=p=>(u.providers||[]).includes(p)||(p==='telegram'&&u.telegram_linked);const box=el('div',{className:'links'},el('div',{className:'muted',textContent:'Способы входа в этот аккаунт (общий баланс):'}));
+ for(const p of ['telegram','email','yandex']){const row=el('div',{className:'muted'},el('span',{textContent:PNAME[p]+': '+(has(p)?'привязан ✓':'не привязан')+' '}));
+  if(!has(p)&&state.methods[p]){if(p==='telegram')row.append(el('button',{className:'btn',textContent:'Привязать',onclick:linkTelegram}));
+   else if(p==='yandex')row.append(el('a',{className:'btn',href:'/api/auth/link/yandex/start',textContent:'Привязать'}));
+   else row.append(el('button',{className:'btn',textContent:'Привязать',onclick:()=>linkEmailForm(row)}))}
+  box.append(row)}const lk=new URLSearchParams(location.search).get('link');if(lk)box.append(el('div',{className:'muted',textContent:lk==='ok'?'Способ входа привязан.':lk==='taken'?'Этот аккаунт Яндекса уже привязан к другому профилю.':'Не удалось привязать способ входа.'}));return box}
+function linkEmailForm(row){const msg=$('link-msg');const em=el('input',{type:'email',placeholder:'E-mail',autocomplete:'email'}),cd=el('input',{inputMode:'numeric',maxLength:6,placeholder:'Код из письма',hidden:true});
+ const go=el('button',{className:'btn',textContent:'Получить код'});let sent=false;
+ go.onclick=async()=>{msg.textContent='';const email=em.value.trim();
+  if(!sent){const d=await api('/api/auth/link/email/send-code',{method:'POST',body:JSON.stringify({email})});if(d.ok){sent=true;cd.hidden=false;cd.focus();go.textContent='Подтвердить';msg.textContent=d.message||''}else msg.textContent=d.error||'Ошибка'}
+  else{const d=await api('/api/auth/link/email/verify-code',{method:'POST',body:JSON.stringify({email,code:cd.value.trim()})});if(d.ok){await refresh();route()}else msg.textContent=d.error||'Ошибка'}};
+ row.replaceChildren(em,cd,go)}
 async function linkTelegram(){await tgFlow('/api/auth/link/telegram','link-msg',async()=>{await refresh();route()})}
 const PH={chat:'Спросите о чём угодно или опишите задачу...',text:'Спросите о чём угодно или опишите задачу...',images:'Опишите изображение, стиль, свет и детали...',image:'Опишите изображение, стиль, свет и детали...',video:'Опишите сюжет видео, сцену и движение камеры...',editor:'Опишите, что нужно изменить или улучшить на фото...',edit:'Опишите, что нужно изменить или улучшить на фото...'};
 const HERO_SECTION={text:'chat',image:'images',video:'video',edit:'editor'};
@@ -682,7 +698,7 @@ async function route(){stopFeed();stopTg();let k=(location.hash.slice(1).split('
   [['','Все'],['text','Текст'],['image','Изображения'],['video','Видео'],['edit','Фоторедактор']].forEach(([val,t])=>{const b=el('button',{type:'button',textContent:t,'aria-pressed':String(val===kind)});
    b.onclick=()=>{kind=val;tabs.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));f.textContent='';loadHistory(f,null,kind)};tabs.append(b)});
   if(state.user)v.append(historyPanel(f));v.append(tabs,f);loadHistory(f,null,kind)}
- else if(k==='profile'){v.append(state.user?el('div',{className:'card'},el('h3',{textContent:state.user.name||'Аккаунт'}),el('div',{className:'muted',textContent:`Основной: ${state.user.paid} · бонусный: ${state.user.bonus}`}),el('div',{className:'muted',textContent:'Способы входа: '+(state.user.providers.join(', ')||'—')+(state.user.telegram_linked?'':' · Telegram не привязан')}),state.user.telegram_linked||!state.methods.telegram?el('span'):el('button',{className:'btn',textContent:'Привязать Telegram',onclick:linkTelegram}),el('div',{className:'err',id:'link-msg',role:'status'})):el('div',{className:'note',textContent:'Войдите, чтобы увидеть профиль.'}))}
+ else if(k==='profile'){v.append(state.user?el('div',{className:'card'},el('h3',{textContent:state.user.name||'Аккаунт'}),el('div',{className:'muted',textContent:`Основной: ${state.user.paid} · бонусный: ${state.user.bonus}`}),profileLinks(state.user),el('div',{className:'err',id:'link-msg',role:'status'})):el('div',{className:'note',textContent:'Войдите, чтобы увидеть профиль.'}))}
  else if(k==='wallet')v.append(el('div',{className:'note',textContent:'Пополнение сейчас доступно через Telegram Stars. Оплата другими способами пока не подключена.'}));
  else if(k==='support')v.append(el('div',{className:'note',textContent:'Поддержка: контакты будут добавлены владельцем сервиса.'}));
  v.focus({preventScroll:true})}
