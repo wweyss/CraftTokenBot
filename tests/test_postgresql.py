@@ -470,7 +470,8 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         results = await asyncio.gather(*(self.db.create_job(uid, self.job(), 5, "a", paid_only=True, budget=budget) for uid in (2001, 2002, 2003)))
         self.assertEqual(sorted(r[0] for r in results), ["budget", "budget", "created"])  # open reservations count: 0.6 + 0.6 > 1.0
         refused = [uid for uid, r in zip((2001, 2002, 2003), results) if r[0] == "budget"]
-        self.assertTrue(all((await self.wallet(uid))["paid_credits"] == 50 for uid in refused))
+        for uid in refused:
+            self.assertEqual((await self.wallet(uid))["paid_credits"], 50)
 
     async def test_stale_reservation_is_refunded_once(self):
         await self.user(bonus=False)
