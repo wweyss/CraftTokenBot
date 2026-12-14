@@ -61,8 +61,8 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual((out["model"], out["prompt"], out["request_id"]), ("haiku", "hi", RID))
 
     def test_enhance_prompt(self):
-        out = parse_payload(raw(action="enhance_prompt", target_type="video", target_model="grok_video", text_model="primary", idea="cat", request_id=RID))
-        self.assertEqual((out["target_model"], out["text_model"]), ("grok_video", "primary"))
+        out = parse_payload(raw(action="enhance_prompt", target_type="video", target_model="seedance", text_model="primary", idea="cat", request_id=RID))
+        self.assertEqual((out["target_model"], out["text_model"]), ("seedance", "primary"))
 
     def test_negative_schemas(self):
         bad = [
@@ -73,7 +73,7 @@ class SchemaTests(unittest.TestCase):
             dict(action="text_request", model="primary", prompt="  ", request_id=RID),
             dict(action="text_request", model="primary", prompt="x", request_id=RID, price=1),  # client price is never accepted
             dict(action="text_request", model=["primary"], prompt="x", request_id=RID),
-            dict(action="enhance_prompt", target_type="photo", target_model="grok_video", text_model="primary", idea="x", request_id=RID),
+            dict(action="enhance_prompt", target_type="photo", target_model="seedance", text_model="primary", idea="x", request_id=RID),
             dict(action="enhance_prompt", target_type="music", target_model="song", text_model="primary", idea="x", request_id=RID),
             dict(action="enhance_prompt", target_type="photo", target_model="flux", text_model="flux", idea="x", request_id=RID),
             dict(action="enhance_prompt", target_type="photo", target_model="flux", text_model="primary", idea="x" * 1001, request_id=RID),
@@ -94,7 +94,7 @@ class SchemaTests(unittest.TestCase):
     def test_all_new_models_are_accepted_by_generate(self):
         for key in ("seedream", "gemini_image"):
             self.assertEqual(parse_payload(raw(action="generate", type="photo", model=key, prompt="x", request_id=RID))["model"], key)
-        for key in ("grok_video", "seedance"):
+        for key in ("seedance", "hailuo"):
             self.assertEqual(parse_payload(raw(action="generate", type="video", model=key, prompt="x", request_id=RID))["model"], key)
 
     def test_senddata_budget_enforced_on_server_in_utf8_bytes(self):

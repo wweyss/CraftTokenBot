@@ -286,6 +286,8 @@ FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "targ
                 "edit_preset": 20, "prompt": 16000, "request_id": 40, "ratio": 5, "lyrics": 4000, "count": 2, "duration": 3}
 IMAGE_RATIOS = ("1:1", "9:16", "16:9")
 STATIC_FILES = {"/hero.webp": "hero.webp"}  # explicit allowlist: nothing else is ever served from disk
+PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
+PREVIEW_NAME = re.compile(r"[a-z0-9_]{1,40}\.webp")
 log = logging.getLogger(__name__)
 
 
@@ -475,6 +477,13 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             raise web.HTTPNotFound()
         return web.FileResponse(path, headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
+    async def preview_file(request):
+        name = request.match_info["name"]
+        path = os.path.join(root, PREVIEW_DIR, name)
+        if not PREVIEW_NAME.fullmatch(name) or not os.path.isfile(path):
+            raise web.HTTPNotFound()  # the page falls back to a themed placeholder
+        return web.FileResponse(path, headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
     async def health(request):
         return web.json_response({"ok": True})
 
@@ -572,6 +581,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     app.router.add_get("/healthz", health)
     for path in STATIC_FILES:
         app.router.add_get(path, static_file)
+    app.router.add_get("/static/trends/previews/{name}", preview_file)
     app.router.add_get("/api/miniapp/catalog", public_catalog)
     app.router.add_post("/api/miniapp/generate", generate)
     app.router.add_post("/api/miniapp/profile", miniapp_profile)
