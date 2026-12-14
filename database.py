@@ -899,7 +899,7 @@ class Database:
     # ------------------------------------------------------------------ Sprint 6: durable browser generation jobs
     JOB_COLUMNS = ("id, user_id, request_id, fingerprint, action, model_slot, actual_model, prompt, params, status, "
                    "reservation_ledger_id, reserved_paid, reserved_bonus, charged_credits, refunded, result, error, created_at")
-    MAX_ACTIVE_JOBS = 2
+    MAX_ACTIVE_JOBS = max(1, int(os.getenv("MAX_USER_CONCURRENT_JOBS", "4") or 4)) if os.getenv("MAX_USER_CONCURRENT_JOBS", "4").strip().isdigit() else 4
 
     async def create_job(self, user_id, job, amount, label, *, paid_only):
         """Atomically: idempotent job row + credit reservation. ('created'|'existing', row) | ('conflict'|'busy'|'funds', None).

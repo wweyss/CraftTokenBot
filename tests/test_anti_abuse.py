@@ -109,14 +109,14 @@ class GuardedJobCase(JobCase):
 
 
 class ConcurrencyTests(GuardedJobCase):
-    async def test_limit_is_two_and_third_start_gets_429(self):
-        self.assertEqual(database.Database.MAX_ACTIVE_JOBS, 2)
+    async def test_limit_is_four_and_fifth_start_gets_429(self):
+        self.assertEqual(database.Database.MAX_ACTIVE_JOBS, 4)
         self.workers[0].cancel()  # nothing runs: jobs stay queued
-        self.assertEqual([(await self.post(self.form())).status for _ in range(2)], [202, 202])
-        third = await self.post(self.form())
-        self.assertEqual(third.status, 429)
-        self.assertEqual((await third.json())["error"], "Дождитесь завершения текущих генераций.")
-        self.assertEqual(self.db.wallet["paid"], 100 - 14)  # the refused start reserved nothing
+        self.assertEqual([(await self.post(self.form())).status for _ in range(4)], [202] * 4)
+        fifth = await self.post(self.form())
+        self.assertEqual(fifth.status, 429)
+        self.assertEqual((await fifth.json())["error"], "Дождитесь завершения текущих генераций.")
+        self.assertEqual(self.db.wallet["paid"], 100 - 28)  # the refused start reserved nothing
 
 
 class SpendLimitTests(GuardedJobCase):
