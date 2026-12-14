@@ -10,6 +10,7 @@ import json
 import logging
 import uuid
 
+import anti_abuse as aa
 import models_catalog as mc
 import moderation
 from ai_provider import AIError
@@ -18,18 +19,22 @@ log = logging.getLogger(__name__)
 MAX_QUEUE = 50
 WORKERS = 3
 SAFE_ERROR = "Не удалось выполнить запрос. Кредиты возвращены."
+# Hard ceilings per provider call (slightly above the provider's own timeouts): a hung call is cancelled and the reservation refunded.
+JOB_TIMEOUTS = {"text": 90, "image": 150, "edit": 150, "video": 600}
 
 
 def fingerprint(form, image_hashes=()):
     keys = ("action", "model", "prompt", "edit_tier", "edit_preset")
     body = {k: form.get(k) for k in keys}
+    if form.get("ratio"):
+        body["ratio"] = form["ratio"]
     body["images"] = list(image_hashes)
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 class WebJobs:
-    def __init__(self, db, storage, backend):
-        self.db, self.storage, self.backend = db, storage, backend
+    def __init__(self, db, storage, backend, guard=None):
+        self.db, self.storage, self.backend, self.guard = db, storage, backend, guard
         self.queue = asyncio.Queue(maxsize=MAX_QUEUE)
         self.tasks = []
 
@@ -94,18 +99,31 @@ class WebJobs:
             return 503, {"ok": False, "error": "Генерация временно недоступна."}
         if self.queue.full():
             return 503, {"ok": False, "error": "Сервис перегружен, попробуйте позже."}
+        prompt = form.get("prompt") or ""
+        if len(prompt) > aa.prompt_limit(form["action"]):
+            return 400, {"ok": False, "error": f"Слишком длинный запрос (до {aa.prompt_limit(form['action'])} символов)."}
+        spec, paid_only = self.resolve(form)
+        heavy = form["action"] == "photo_edit" or getattr(spec, "kind", None) in aa.AbuseGuard.HEAVY_KINDS
+        if heavy and self.guard is not None and await self.guard.heavy_paused():
+            return 503, {"ok": False, "error": aa.ERR_OVERLOAD}
         if not await moderation.is_allowed(form.get("prompt"), visual=form["action"] in ("generate", "photo_edit")):
             return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
-        spec, paid_only = self.resolve(form)
         q = await self.backend.quote(spec)
         if not q.available:
             return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
-        images = form.get("images") or []
+        if self.guard is not None and await self.guard.user_over_limit(uid, q.credits):
+            return 429, {"ok": False, "error": aa.ERR_USER_LIMIT.format(limit=self.guard.user_cr_per_hour)}
+        images = []
+        for data, _ in form.get("images") or []:
+            try:  # real signature (JPEG/PNG/WEBP), <=10 MB, longer side <=2048 px — before anything is stored or billed
+                images.append(await asyncio.to_thread(aa.shrink_image, data))
+            except aa.ImageRejected as error:
+                return 400, {"ok": False, "error": str(error)}
         hashes = [hashlib.sha256(data).hexdigest() for data, _ in images]
         keys = [{"key": self.storage.save(data, mime), "mime": mime} for data, mime in images]
         job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint(form, hashes),
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
-               "params": {"inputs": keys, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset")}}
+               "params": {"inputs": keys, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio")}}
         try:
             state, row = await self.db.create_job(uid, job, q.credits, self.label(spec, form), paid_only=paid_only)
         except Exception:
@@ -118,7 +136,7 @@ class WebJobs:
         if state == "conflict":
             return 409, {"ok": False, "error": "Этот запрос уже принят с другими параметрами."}
         if state == "busy":
-            return 429, {"ok": False, "error": "Подождите завершения текущих генераций."}
+            return 429, {"ok": False, "error": aa.ERR_BUSY}
         if state == "created":
             self._enqueue(row["id"])
         return 202, {"ok": True, "generation_id": str(row["id"]), "status": row["status"]}
@@ -141,7 +159,12 @@ class WebJobs:
         label = self.label(spec, form) if spec else "AI"
         try:
             q = await self.backend.quote(spec)
-            result = await self._provide(job, spec, q, params)
+            result = await asyncio.wait_for(self._provide(job, spec, q, params), self._timeout(job, spec))
+        except asyncio.TimeoutError:
+            log.warning("web job provider timeout")
+            await self.db.finalize_job_failure(job, SAFE_ERROR, label)  # Release: the reservation goes back to the user
+            self._cleanup_inputs(params)
+            return
         except AIError as error:
             log.warning("web job provider error: %s", type(error).__name__)
             await self.db.finalize_job_failure(job, SAFE_ERROR, label)
@@ -157,10 +180,16 @@ class WebJobs:
         self._cleanup_inputs(params)
         await self._settle(job, result["stored"], api=result)
 
+    @staticmethod
+    def _timeout(job, spec):
+        if job["action"] == "photo_edit":
+            return JOB_TIMEOUTS["edit"]
+        return JOB_TIMEOUTS.get(getattr(spec, "kind", None), JOB_TIMEOUTS["text"])
+
     async def _provide(self, job, spec, q, params):
         prompt = job["prompt"]
         if job["action"] == "generate" and spec.kind == "image":
-            out = await self.backend.image(q.model, prompt, "1:1")
+            out = await self.backend.image(q.model, prompt, params.get("ratio") or "1:1")
             return self._media(out.data, "image/png", out.filename, q, getattr(out, "api_usd", None), q.credits)
         if job["action"] == "generate":
             out = await self.backend.video(q.model, prompt, spec.duration, spec.resolution)

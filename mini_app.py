@@ -5,6 +5,8 @@ import os
 import re
 from urllib.parse import urlsplit
 
+from anti_abuse import ERR_IP, MAX_MEDIA_PROMPT, MAX_TEXT_PROMPT  # hard server-side prompt limits
+
 MAX_SENDDATA_BYTES = 4096   # Telegram WebApp.sendData limit (UTF-8)
 TOKEN_TTL = 3600
 REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{8,40}")
@@ -281,7 +283,8 @@ MAX_IMAGE_FILE = 10 * 1024 * 1024    # one photo
 MAX_FORM_IMAGES = 2
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt")
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 3000, "request_id": 40}
+                "edit_preset": 20, "prompt": 16000, "request_id": 40, "ratio": 5}
+IMAGE_RATIOS = ("1:1", "9:16", "16:9")
 STATIC_FILES = {"/hero.webp": "hero.webp"}  # explicit allowlist: nothing else is ever served from disk
 log = logging.getLogger(__name__)
 
@@ -352,8 +355,8 @@ def validate_form(fields, images, *, browser=False):
             raise FormError("Выбери уровень и сценарий редактора.")
         if not 1 <= len(images) <= MAX_FORM_IMAGES:
             raise FormError("Прикрепи 1 или 2 фото.")
-        if len(prompt) > 500 or (EDIT_ACTIONS[preset][2] and not prompt):
-            raise FormError("Опиши, что изменить (до 500 символов).")
+        if len(prompt) > MAX_MEDIA_PROMPT or (EDIT_ACTIONS[preset][2] and not prompt):
+            raise FormError(f"Опиши, что изменить (до {MAX_MEDIA_PROMPT} символов).")
         mimes = [sniff_image_mime(data) for data in images]
         if not all(mimes):
             raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
@@ -362,16 +365,20 @@ def validate_form(fields, images, *, browser=False):
     if images:
         raise FormError("Фото принимает только фоторедактор.")
     if action == "text_request":
-        if not 1 <= len(prompt) <= 3000 or fields.get("model") not in TEXT_BY_KEY:
-            raise FormError("Введите вопрос (до 3000 символов) и выберите модель.")
+        if not 1 <= len(prompt) <= MAX_TEXT_PROMPT or fields.get("model") not in TEXT_BY_KEY:
+            raise FormError(f"Введите вопрос (до {MAX_TEXT_PROMPT} символов) и выберите модель.")
         out["model"] = fields["model"]
         return out
-    if not 1 <= len(prompt) <= 1000:
-        raise FormError("Описание должно содержать от 1 до 1000 символов.")
+    if not 1 <= len(prompt) <= MAX_MEDIA_PROMPT:
+        raise FormError(f"Описание должно содержать от 1 до {MAX_MEDIA_PROMPT} символов.")
     if action == "generate":
         if fields.get("model") not in {s.key for s in (*IMAGE, *VIDEO)}:
             raise FormError("Модель недоступна.")
         out["model"] = fields["model"]
+        if "ratio" in fields:  # image aspect ratio; video has no aspect control, so it is refused rather than silently ignored
+            if not browser or fields["ratio"] not in IMAGE_RATIOS or fields["model"] not in {s.key for s in IMAGE}:
+                raise FormError("Неподдерживаемый формат изображения.")
+            out["ratio"] = fields["ratio"]
         return out
     pool = {s.key for s in (*IMAGE, *VIDEO)}
     if fields.get("model") not in TEXT_BY_KEY or fields.get("target_model") not in pool:
@@ -495,6 +502,10 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
                 return reply(403, {"ok": False, "error": "Запрос отклонён."})
             if platform.jobs is None:
                 return reply(503, {"ok": False, "error": "Генерация в браузере пока не включена."})
+            from web_platform import client_ip
+            guard = getattr(platform, "guard", None)
+            if guard is not None and not guard.ip_allowed(client_ip(request)):
+                return reply(429, {"ok": False, "error": ERR_IP})
             run = platform.jobs.submit
         else:
             try:

@@ -27,6 +27,7 @@ from ai_provider import (AIConfig, AIError, VideoUnsupported, edit_image, genera
 from cbr_rate import get_usd_rub
 from enhance_pricing import EnhancePricing
 import web_auth
+from anti_abuse import TEXT_MAX_TOKENS, AbuseGuard
 from web_auth import WebConfig
 from web_jobs import WebJobs
 from web_storage import ResultStorage
@@ -292,7 +293,7 @@ async def welcome(message, referrer_id=None):
     if not await db.welcome_bonus_claimed(message.from_user.id):
         await message.answer(
             f"🎁 Приветственный бонус: {credits_text(WELCOME_BONUS)} на текстовые модели.\n"
-            f"Бонус действует {BONUS_TTL_DAYS} дней с момента получения." + (
+            "Приветственный бонус бессрочный: подходит для базовых нейросетей с пометкой «бонус»." + (
                 "\nЧтобы получить его, подпишись на нашу группу и нажми кнопку." if required_channel()[0] else ""),
             reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[claim_button()]))
     await message.answer(
@@ -322,6 +323,12 @@ async def start(message: types.Message, command: CommandObject | None = None):
     if command and (command.args or "").startswith("web_") and message.text and message.text.startswith("/start"):
         await confirm_web_code(message, command.args[4:])
         return
+    if command and (command.args or "").startswith("topup_") and message.text and message.text.startswith("/start"):
+        package = PACKAGES.get(command.args[6:])
+        if package is not None:
+            await register(message.from_user)
+            await message.answer_invoice(**invoice_kwargs(message.from_user.id, package))
+            return
     await welcome(message, referrer_from_args(command.args) if command else None)
 
 
@@ -829,7 +836,7 @@ async def claim_bonus(callback: types.CallbackQuery):
     row = await db.balances(user.id)
     if granted:
         await callback.message.answer(
-            f"🎉 Зачислено {credits_text(WELCOME_BONUS)} на бонусный баланс. Они действуют {BONUS_TTL_DAYS} дней.\n"
+            f"🎉 Зачислено {credits_text(WELCOME_BONUS)} на бонусный баланс. Они бессрочные.\n"
             f"💎 Баланс: {credits_text(row['balance'])}", reply_markup=menu())
     else:
         await callback.message.answer("Бонус уже получен: он начисляется один раз на аккаунт.", reply_markup=menu())
@@ -865,7 +872,7 @@ async def wallet(message: types.Message):
     await message.answer(
         f"💎 Мой баланс\n\nВаш баланс: {credits_full(balance)}\n"
         f"Основные: {credits_full(split['paid_credits'])} · Бонусные: {credits_full(split['bonus_credits'])}"
-        + (f" (до {expiry:%d.%m.%Y})" if expiry else "") + "\n"
+        + (f" (акционные сгорают {expiry:%d.%m.%Y})" if expiry else "") + "\n"
         f"Бонусные кредиты не тратятся на Claude Sonnet, фото и видео.\nTelegram ID: {message.from_user.id}\n\n"
         "Последние операции:\n" + (operations or "Нет новых операций."),
         reply_markup=wallet_buttons(await db.welcome_bonus_claimed(message.from_user.id)),
@@ -1590,7 +1597,7 @@ class WebBackend:
         if plan.over_base:
             await db.new_dialog(uid)  # browser has no confirmation step for extended context: start fresh instead of paying more
             plan = cc.plan([], spec.category, extension_priceable=q.live_rates, window=q.window, prompt=prompt)
-        result = await generate_with_usage(ai_config, q.model, mode, plan.base, prompt, model_name=spec.title)
+        result = await generate_with_usage(ai_config, q.model, mode, plan.base, prompt, model_name=spec.title, max_tokens=TEXT_MAX_TOKENS)
         api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
         return result.text, api_usd, estimated, text_price(api_usd, await get_usd_rub(), spec.category)
 
@@ -1651,12 +1658,19 @@ async def main():
                     web_config.bot_username = (await bot.get_me()).username or ""
                 except Exception:
                     logging.getLogger(__name__).warning("Could not resolve bot username for web Telegram login")
+            async def alert_admins(text):
+                for admin in admin_ids():
+                    try:
+                        await bot.send_message(admin, text)
+                    except Exception:
+                        logging.getLogger(__name__).warning("admin alert was not delivered to one admin")
+            guard = AbuseGuard.from_config(db, web_config, notify=alert_admins)
             jobs = None
             if web_config.enabled and web_config.storage_path:
-                jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend())
+                jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend(), guard=guard)
                 await jobs.start()
             try:
-                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices)), os.getenv("WEB_HOST", "0.0.0.0"),
+                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices, guard=guard)), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")

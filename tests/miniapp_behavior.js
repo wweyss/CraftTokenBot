@@ -100,16 +100,16 @@ const PRICED = [['primary', 1, 0], ['haiku', 2, 0], ['claude', 9, 0], ['flux', 5
 const web = (extra = {}) => load({search: '?data=' + b64(profile(PRICED)), hostname: 'gptstudioai.ru', ...extra});
 const fakeFile = (name, size = 1000, type = 'image/png') => ({name, size, type});
 
-test('compact currency: 🪙 on selects/cards, full "кредитов (CR)" only for balance and packages', () => {
+test('compact currency: 🪙 on selects/cards, full "монеток" only for balance and packages', () => {
   const t = load({search: '?data=' + b64(profile(PRICED))});
   t.run('applyProfile()');
   assert.strictEqual(t.run("priceLabel(models.find(m=>m.slot==='primary'))"), 'от 1 🪙');
   assert.strictEqual(t.run("priceLabel(models.find(m=>m.slot==='edit_speed'))"), '18 🪙');
   assert.ok(!script.includes('🟡'));
-  assert.ok(/кредитов \(CR\)/.test(t.els['big-balance'].textContent), t.els['big-balance'].textContent);
-  assert.ok(/кредитов \(CR\)/.test(t.els['paid-balance'].textContent));
+  assert.ok(/монет/.test(t.els['big-balance'].textContent), t.els['big-balance'].textContent);
+  assert.ok(/монет/.test(t.els['paid-balance'].textContent));
   assert.strictEqual(t.els['chip-balance'].textContent, '105 🪙');
-  assert.ok(/^100 кредитов \(CR\) — 50 ⭐$/.test(t.run("packages.length?document.getElementById('package-list').children[0].children[0].textContent:''")));
+  assert.ok(/^100 монеток — 50 ⭐$/.test(t.run("packages.length?document.getElementById('package-list').children[0].children[0].textContent:''")));
 });
 
 test('selects: dynamic one-line hint updates on change (engine, price, charge source)', () => {

@@ -312,7 +312,7 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("model:'", script)
         self.assertEqual(re.findall(r"""(?:src|href)=["'](https?://[^"']+)""", html), ["https://telegram.org/js/telegram-web-app.js"])
         self.assertNotIn("innerHTML", html)
-        for need in ("d?.c", "d.catalog", "Доступно с бонусного счёта", "genKeys", "TextEncoder", "enhance_prompt", "text_request", "request_id", "✨ Сначала составить идеальный промпт"):
+        for need in ("d?.c", "d.catalog", "Доступно с бонусного счёта", "genKeys", "TextEncoder", "enhance_prompt", "text_request", "request_id", "✨ Сначала составить идеальный запрос"):
             self.assertIn(need, html)
         for brand in ("openai", "anthropic", "google", "deepseek", "qwen", "perplexity", "grok", "flux", "kling", "camera", "editor", "music"):
             self.assertIn(f'id="b-{brand}"', html)

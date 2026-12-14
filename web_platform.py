@@ -18,6 +18,7 @@ from urllib.parse import urlencode
 
 from aiohttp import web
 
+import anti_abuse as aa
 import moderation
 import web_auth as wa
 from ai_provider import AIError
@@ -143,7 +144,8 @@ def public_message(row):
 
 
 class WebPlatform:
-    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None):
+    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None, guard=None):
+        self.guard = guard  # anti_abuse.AbuseGuard (hourly spend cap, circuit breaker, per-IP limit); optional
         self.db, self.config, self.jobs = db, config, jobs
         self.enhance_prices = enhance_prices  # () -> {mode: credits}, the daily OpenRouter-derived price (main.py)
         self.enhancer = enhancer  # async (mode, kind, prompt) -> (text, api_usd, estimated, model), supplied by main.py
@@ -192,6 +194,15 @@ class WebPlatform:
     # ----------------------------------------------------------------- auth endpoints
     async def methods(self, request):
         return reply(200, {"ok": True, "methods": self.config.methods()})
+
+    async def topup(self, request):
+        """Display-only packages for the top-up window. The price, the credit amount and the payment itself stay on the server/bot side."""
+        from payments import PACKAGES
+        bot = self.config.bot_username if self.config.methods()["telegram"] else ""
+        channel = self.config.channel_url
+        return reply(200, {"ok": True, "bot": bot, "channel": channel,
+                           "methods": {"stars": bool(bot), "yookassa": False, "promo": False},
+                           "packages": [{"key": p.key, "credits": p.credits, "stars": p.stars, "bonus": 0} for p in PACKAGES.values()]})
 
     async def me(self, request):
         uid, token = await self.session(request)
@@ -487,8 +498,32 @@ class WebPlatform:
         kind = request.query.get("kind")
         if kind and kind not in ("text", "image", "video", "edit", "music"):
             return reply(400, {"ok": False, "error": "Некорректный раздел."})
-        rows, more = await (self.db.list_generations(uid, limit, cursor, kind=kind) if kind else self.db.list_generations(uid, limit, cursor))
+        search = request.query.get("q", "")[:100]
+        if request.query.get("trash") == "1":
+            rows, more = await self.db.list_trash(uid, limit, cursor, q=search)
+        else:
+            extra = {k: v for k, v in (("kind", kind), ("q", search)) if v}
+            rows, more = await self.db.list_generations(uid, limit, cursor, **extra)
         return reply(200, {"ok": True, "items": [public_job(r) for r in rows], "next": encode_cursor(rows[-1]) if more and rows else None})
+
+    async def history_visibility(self, request, hidden):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы управлять работами."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        outcome = await self.db.set_generation_hidden(uid, request.match_info["gid"], hidden)
+        if outcome == "missing":
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        if outcome == "expired":
+            return reply(409, {"ok": False, "error": "Срок хранения этой работы уже истёк, восстановить её нельзя."})
+        return reply(200, {"ok": True})
+
+    async def history_hide(self, request):
+        return await self.history_visibility(request, True)
+
+    async def history_restore(self, request):
+        return await self.history_visibility(request, False)
 
     async def history_item(self, request):
         uid, _ = await self.session(request)
@@ -626,7 +661,8 @@ class WebPlatform:
     ENHANCE_PRICE = 1  # default / floor when no daily price is configured
     ENHANCE_MODES = ("fast", "creative")
     ENHANCE_KINDS = ("image", "video")
-    ENHANCE_MAX_INPUT = 1000
+    ENHANCE_MAX_INPUT = aa.MAX_MEDIA_PROMPT
+    ENHANCE_TIMEOUT = 25  # seconds for the whole OpenRouter call
 
     def enhance_price(self, mode):
         try:
@@ -652,7 +688,7 @@ class WebPlatform:
         mode, kind = (body.get("mode"), body.get("kind")) if isinstance(body, dict) else (None, None)
         if (not isinstance(prompt, str) or not prompt.strip() or len(prompt) > self.ENHANCE_MAX_INPUT
                 or mode not in self.ENHANCE_MODES or kind not in self.ENHANCE_KINDS):
-            return reply(400, {"ok": False, "error": "Опишите идею (до 1000 символов) и выберите режим."})
+            return reply(400, {"ok": False, "error": f"Опишите идею (до {self.ENHANCE_MAX_INPUT} символов) и выберите режим."})
         prompt = prompt.strip()
         price = self.enhance_price(mode)
         if self.enhancer is None:
@@ -663,23 +699,33 @@ class WebPlatform:
             return reply(429, {"ok": False, "error": "Подождите завершения предыдущего запроса."})
         self._enhancing.add(uid)
         try:
+            if self.guard is not None and await self.guard.user_over_limit(uid, price):
+                return reply(429, {"ok": False, "error": aa.ERR_USER_LIMIT.format(limit=self.guard.user_cr_per_hour)})
             reservation = await self.db.reserve_credits(uid, price, "Улучшение промпта", paid_only=mode == "creative")
             if reservation is None:
                 return reply(402, {"ok": False, "error": f"Недостаточно кредитов: нужно {price}."})
+            captured = False
             try:
-                text, api_usd, estimated, model = await self.enhancer(mode, kind, prompt)
+                # Any provider failure (4xx/5xx -> AIError), an empty answer, a timeout or a cancellation ends in the finally
+                # block below, which releases the reservation. Only a successful capture keeps the charge.
+                text, api_usd, estimated, model = await asyncio.wait_for(self.enhancer(mode, kind, prompt), self.ENHANCE_TIMEOUT)
                 if not isinstance(text, str) or not text.strip():
                     raise AIError("empty")
+                await self.db.capture_credits(uid, reservation, price, "Улучшение промпта", api_usd=api_usd,
+                                              model=model, api_estimated=estimated)
+                captured = True
+                return reply(200, {"ok": True, "prompt": text.strip(), "credits": price})
             except asyncio.CancelledError:
-                await self.db.refund_credits(uid, reservation, "Возврат: улучшение промпта")
                 raise
-            except Exception:
-                log.warning("prompt enhance failed")
-                await self.db.refund_credits(uid, reservation, "Возврат: улучшение промпта")
+            except Exception as error:
+                log.warning("prompt enhance failed: %s", type(error).__name__)
                 return reply(502, {"ok": False, "error": "Не удалось улучшить промпт. Кредит возвращён."})
-            await self.db.capture_credits(uid, reservation, price, "Улучшение промпта", api_usd=api_usd,
-                                          model=model, api_estimated=estimated)
-            return reply(200, {"ok": True, "prompt": text.strip(), "credits": price})
+            finally:
+                if not captured:
+                    try:
+                        await asyncio.shield(self.db.refund_credits(uid, reservation, "Возврат: улучшение промпта"))
+                    except Exception:
+                        log.exception("prompt enhance refund failed")
         finally:
             self._enhancing.discard(uid)
 
@@ -710,6 +756,7 @@ class WebPlatform:
         add = app.router.add_route
         add("GET", "/api/auth/methods", self.methods)
         add("GET", "/api/auth/me", self.me)
+        add("GET", "/api/web/topup", self.topup)
         add("GET", "/api/user/avatar", self.user_avatar)
         add("POST", "/api/auth/logout", self.logout)
         add("POST", "/api/auth/email/send-code", self.email_send)
@@ -726,6 +773,8 @@ class WebPlatform:
         add("GET", "/api/miniapp/history", self.history)
         add("GET", "/api/miniapp/history/{gid}", self.history_item)
         add("GET", "/api/miniapp/history/{gid}/download", self.download)
+        add("POST", "/api/history/{gid}/hide", self.history_hide)
+        add("POST", "/api/history/{gid}/restore", self.history_restore)
         add("GET", "/api/history/settings", self.history_settings)
         add("POST", "/api/history/settings", self.history_settings_save)
         add("POST", "/api/history/clear", self.history_clear)

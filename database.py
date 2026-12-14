@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0015_openrouter_price_cache"
+SCHEMA_REVISION = "0016_bonus_buckets"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -15,7 +15,7 @@ AI_USER_LOCK_NS = 817263042
 WELCOME_BONUS = 50    # One-time welcome bonus (bonus_credits), claimed explicitly.
 STARTER_CT = WELCOME_BONUS
 REFERRAL_BONUS = 20   # Per side, paid after the invitee's first successful payment.
-BONUS_TTL_DAYS = 30   # Lifetime of bonus_credits.
+BONUS_TTL_DAYS = 30   # Lifetime of promotional bonus_credits (referral / top-up). Welcome and gift bonuses never expire.
 
 
 @dataclass(frozen=True)
@@ -105,29 +105,36 @@ class Database:
             return (await query(conn, "SELECT balance FROM wallets WHERE user_id=:uid", uid=user_id)).scalar_one()
 
     async def _expire_bonus(self, conn, user_id):
-        """Burn bonus_credits whose 30-day lifetime is over and record it in the ledger. Returns burned amount."""
+        """Burn the promotional part (bonus_expiring_credits) whose 30-day lifetime is over and record it in the ledger.
+        Permanent bonus credits (welcome / gift) stay. Returns the burned amount."""
         burned = (await query(conn, """
             WITH old AS (
-                SELECT user_id, bonus_credits FROM wallets
-                WHERE user_id=:uid AND bonus_credits>0 AND bonus_expires_at IS NOT NULL AND bonus_expires_at<=now()
+                SELECT user_id, bonus_expiring_credits AS burn FROM wallets
+                WHERE user_id=:uid AND bonus_expiring_credits>0 AND bonus_expires_at IS NOT NULL AND bonus_expires_at<=now()
                 FOR UPDATE
             )
-            UPDATE wallets w SET bonus_credits=0, balance=w.balance-old.bonus_credits, bonus_expires_at=NULL
-            FROM old WHERE w.user_id=old.user_id RETURNING old.bonus_credits
+            UPDATE wallets w SET bonus_credits=w.bonus_credits-old.burn, bonus_expiring_credits=0,
+                balance=w.balance-old.burn, bonus_expires_at=NULL
+            FROM old WHERE w.user_id=old.user_id RETURNING old.burn
         """, uid=user_id)).scalar_one_or_none()
         if burned:
             await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason)",
                         uid=user_id, amount=-burned, reason="Сгорание бонусных кредитов (30 дней)")
         return burned or 0
 
-    async def _grant_bonus(self, conn, user_id, amount, reason):
-        """Add expiring bonus_credits (lifetime restarts at BONUS_TTL_DAYS) with a ledger row."""
+    async def _grant_bonus(self, conn, user_id, amount, reason, *, permanent=False):
+        """Add bonus_credits with a ledger row. permanent=True (welcome / gift): never expires. Otherwise promotional:
+        it joins the expiring part, whose lifetime restarts at BONUS_TTL_DAYS."""
         await self._expire_bonus(conn, user_id)
-        await query(conn, """
-            UPDATE wallets SET bonus_credits=bonus_credits+:a, balance=balance+:a,
-                bonus_expires_at=now() + make_interval(days => :days)
-            WHERE user_id=:uid
-        """, a=amount, days=BONUS_TTL_DAYS, uid=user_id)
+        if permanent:
+            await query(conn, "UPDATE wallets SET bonus_credits=bonus_credits+:a, balance=balance+:a WHERE user_id=:uid",
+                        a=amount, uid=user_id)
+        else:
+            await query(conn, """
+                UPDATE wallets SET bonus_credits=bonus_credits+:a, bonus_expiring_credits=bonus_expiring_credits+:a, balance=balance+:a,
+                    bonus_expires_at=now() + make_interval(days => :days)
+                WHERE user_id=:uid
+            """, a=amount, days=BONUS_TTL_DAYS, uid=user_id)
         await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason)",
                     uid=user_id, amount=amount, reason=reason)
 
@@ -144,14 +151,14 @@ class Database:
             """, uid=user_id)).scalar_one_or_none()
             if claimed is None:
                 return False
-            await self._grant_bonus(conn, user_id, WELCOME_BONUS, "Приветственный бонус")
+            await self._grant_bonus(conn, user_id, WELCOME_BONUS, "Приветственный бонус", permanent=True)
             return True
 
     async def bonus_expiry(self, user_id):
-        """Expiry timestamp of the active bonus_credits, or None."""
+        """Expiry timestamp of the promotional (expiring) bonus_credits, or None."""
         async with self.engine.connect() as conn:
             return (await query(conn, """
-                SELECT bonus_expires_at FROM wallets WHERE user_id=:uid AND bonus_credits>0
+                SELECT bonus_expires_at FROM wallets WHERE user_id=:uid AND bonus_expiring_credits>0
             """, uid=user_id)).scalar_one_or_none()
 
     async def _spend(self, conn, user_id, amount, paid_only):
@@ -167,7 +174,8 @@ class Database:
         if paid > paid_have:
             return None
         await query(conn, """
-            UPDATE wallets SET paid_credits=paid_credits-:p, bonus_credits=bonus_credits-:b, balance=balance-:t
+            UPDATE wallets SET paid_credits=paid_credits-:p, bonus_credits=bonus_credits-:b, balance=balance-:t,
+                bonus_expiring_credits=GREATEST(bonus_expiring_credits-:b, 0)
             WHERE user_id=:uid
         """, p=paid, b=bonus, t=amount, uid=user_id)
         return paid, bonus
@@ -530,9 +538,10 @@ class Database:
             """)).mappings().one()
             wallets = (await query(conn, """
                 SELECT (SELECT COUNT(*) FROM users) AS users,
-                       COALESCE(SUM(bonus_credits), 0) AS bonus_credits,
+                       COALESCE(SUM(live), 0) AS bonus_credits,
                        COUNT(*) AS bonus_holders
-                FROM wallets WHERE bonus_credits>0 AND (bonus_expires_at IS NULL OR bonus_expires_at>now())
+                FROM (SELECT bonus_credits - CASE WHEN bonus_expires_at<=now() THEN bonus_expiring_credits ELSE 0 END AS live
+                      FROM wallets) w WHERE live>0
             """)).mappings().one()
             return {**ledger, **wallets}
 
@@ -797,7 +806,16 @@ class Database:
 
     HISTORY_KINDS = ("text", "image", "video", "edit", "music")
 
-    async def list_generations(self, user_id, limit=20, cursor=None, kind=None):
+    @staticmethod
+    def _search_clause(q, params):
+        """Escaped, length-capped substring filter over the prompt text (never concatenated into SQL)."""
+        q = " ".join(str(q or "").split())[:100]
+        if not q:
+            return ""
+        params["q"] = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        return " AND prompt ILIKE :q ESCAPE '\\'"
+
+    async def list_generations(self, user_id, limit=20, cursor=None, kind=None, q=None):
         """Newest first, only this account. cursor = (created_at ISO, id) of the last row of the previous page.
         kind (text | image | video | edit | music) narrows the section; an unknown kind is rejected by the caller."""
         limit = max(1, min(int(limit), 50))
@@ -813,6 +831,7 @@ class Database:
                 import models_catalog as mc
                 where += " AND action = 'generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))"
                 params["slots"] = [k for k, spec in mc.ALL.items() if spec.kind == kind]
+        where += self._search_clause(q, params)
         if cursor:
             where += " AND (created_at, id) < (CAST(:c AS TIMESTAMPTZ), CAST(:i AS UUID))"
             params.update(c=cursor[0], i=cursor[1])
@@ -821,6 +840,47 @@ class Database:
             rows = (await query(conn, f"SELECT {self.HISTORY_COLUMNS} FROM generation_jobs WHERE {where} "
                                       "ORDER BY created_at DESC, id DESC LIMIT :lim", **params)).mappings().all()
         return [dict(r) for r in rows[:limit]], len(rows) > limit
+
+    async def list_trash(self, user_id, limit=20, cursor=None, q=None):
+        """Works hidden by the user (or by clearing history) in the last 30 days; the rows are never deleted."""
+        limit = max(1, min(int(limit), 50))
+        params = {"uid": user_id, "lim": limit + 1, "secs": MAX_RETENTION_SECONDS}
+        where = "user_id=:uid AND hidden_at IS NOT NULL AND status NOT IN ('queued','running','reconciliation') " \
+                "AND created_at > now() - make_interval(secs => :secs)"
+        where += self._search_clause(q, params)
+        if cursor:
+            where += " AND (created_at, id) < (CAST(:c AS TIMESTAMPTZ), CAST(:i AS UUID))"
+            params.update(c=cursor[0], i=cursor[1])
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, f"SELECT {self.HISTORY_COLUMNS} FROM generation_jobs WHERE {where} "
+                                      "ORDER BY created_at DESC, id DESC LIMIT :lim", **params)).mappings().all()
+        return [dict(r) for r in rows[:limit]], len(rows) > limit
+
+    async def set_generation_hidden(self, user_id, generation_id, hidden):
+        """Move a finished work of THIS account to the trash / restore it (soft hide via UPDATE only).
+        Returns 'ok' | 'missing' | 'expired' (restoring something older than the user's retention would be hidden again at once)."""
+        import uuid
+        try:
+            uuid.UUID(str(generation_id))
+        except ValueError:
+            return "missing"
+        async with self.engine.begin() as conn:
+            secs = await self._retention_secs(conn, user_id)
+            row = (await query(conn, "SELECT hidden_at IS NOT NULL AS hid, created_at > now() - make_interval(secs => :secs) AS fresh "
+                                     "FROM generation_jobs WHERE user_id=:uid AND id=CAST(:id AS UUID) "
+                                     "AND status NOT IN ('queued','running','reconciliation') FOR UPDATE",
+                               uid=user_id, id=str(generation_id), secs=secs)).mappings().one_or_none()
+            if row is None:
+                return "missing"
+            if hidden:
+                await query(conn, "UPDATE generation_jobs SET hidden_at=COALESCE(hidden_at, now()) WHERE user_id=:uid AND id=CAST(:id AS UUID)",
+                            uid=user_id, id=str(generation_id))
+                return "ok"
+            if not row["fresh"]:
+                return "expired"
+            await query(conn, "UPDATE generation_jobs SET hidden_at=NULL WHERE user_id=:uid AND id=CAST(:id AS UUID)",
+                        uid=user_id, id=str(generation_id))
+        return "ok"
 
     async def get_generation(self, user_id, generation_id):
         """One job of THIS account (a foreign or malformed id is simply None -> 404)."""
@@ -839,7 +899,7 @@ class Database:
     # ------------------------------------------------------------------ Sprint 6: durable browser generation jobs
     JOB_COLUMNS = ("id, user_id, request_id, fingerprint, action, model_slot, actual_model, prompt, params, status, "
                    "reservation_ledger_id, reserved_paid, reserved_bonus, charged_credits, refunded, result, error, created_at")
-    MAX_ACTIVE_JOBS = 3
+    MAX_ACTIVE_JOBS = max(1, int(os.getenv("MAX_USER_CONCURRENT_JOBS", "4") or 4)) if os.getenv("MAX_USER_CONCURRENT_JOBS", "4").strip().isdigit() else 4
 
     async def create_job(self, user_id, job, amount, label, *, paid_only):
         """Atomically: idempotent job row + credit reservation. ('created'|'existing', row) | ('conflict'|'busy'|'funds', None).
@@ -870,6 +930,22 @@ class Database:
                                      actual=job.get("actual_model"), prompt=job["prompt"], params=json.dumps(job.get("params") or {}),
                                      lid=ledger_id, p=split[0], b=split[1])).mappings().one()
             return "created", dict(row)
+
+    # ------------------------------------------------------------------ anti-abuse counters (read-only, from the ledger)
+    async def user_spend_last_hour(self, user_id):
+        """Net credits spent by one user in the rolling last hour: reservations / charges minus refunds (burned bonuses excluded)."""
+        async with self.engine.connect() as conn:
+            value = (await query(conn, """
+                SELECT COALESCE(-SUM(amount), 0) FROM ledger
+                WHERE user_id=:uid AND created_at > now() - interval '1 hour'
+                  AND ((amount < 0 AND reason NOT LIKE 'Сгорание%') OR reason LIKE 'Возврат%')
+            """, uid=user_id)).scalar_one()
+            return max(0, int(value))
+
+    async def global_api_usd_last_hour(self):
+        """Real/estimated provider cost (api_usd) recorded in the ledger over the last 60 minutes, all users."""
+        async with self.engine.connect() as conn:
+            return (await query(conn, "SELECT COALESCE(SUM(api_usd), 0) FROM ledger WHERE created_at > now() - interval '1 hour'")).scalar_one()
 
     async def claim_job(self, job_id):
         """queued -> running exactly once (a second worker gets None)."""

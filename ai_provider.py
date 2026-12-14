@@ -18,6 +18,7 @@ VIDEO_URL = "https://openrouter.ai/api/v1/videos"
 HTTP_REFERER = "https://gptstudio.local/"
 
 MAX_IMAGE = 10 * 1024 * 1024
+MAX_TOKENS_CEILING = 4000
 MAX_JSON = 14 * 1024 * 1024
 MAX_VIDEO = 49 * 1024 * 1024  # Telegram bots may upload up to 50 MB
 MODEL_PATTERN = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.:-]+"
@@ -83,7 +84,7 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
     body = {
         "model": model,
         "messages": [{"role": "system", "content": system or instruction}, *context, {"role": "user", "content": prompt}],
-        "max_tokens": max_tokens,
+        "max_tokens": max(1, min(int(max_tokens), MAX_TOKENS_CEILING)),  # hard ceiling: never ask for more than this
         "stream": False,
         "usage": {"include": True},  # ask OpenRouter for the real usage.cost
     }
