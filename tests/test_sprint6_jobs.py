@@ -75,6 +75,41 @@ class JobDB(FakeDB):
     async def save_progress(self, jid, progress):
         self.by_id[str(jid)]["progress"] = [dict(p) for p in progress]
 
+    # ---- durable photo-batch subjobs (in-memory model of generation_subjobs)
+    async def subjobs_init(self, jid, count):
+        rows = self.__dict__.setdefault("sub", {}).setdefault(str(jid), {})
+        for i in range(count):
+            rows.setdefault(i, {"idx": i, "status": "pending", "storage_key": None, "mime": None, "filename": None, "api_usd": None,
+                                "usd_estimated": False, "provider_request_id": None, "error": None})
+        return await self.subjobs(jid)
+
+    async def subjobs(self, jid):
+        return [dict(r) for _, r in sorted(self.__dict__.setdefault("sub", {}).get(str(jid), {}).items())]
+
+    async def subjob_start(self, jid, idx):
+        row = self.sub[str(jid)][idx]
+        if row["status"] != "pending":
+            return False
+        row["status"] = "started"
+        return True
+
+    async def subjob_done(self, jid, idx, *, key, mime, filename, api_usd=None, estimated=False, request_id=None):
+        self.sub[str(jid)][idx].update(status="done", storage_key=key, mime=mime, filename=filename, api_usd=api_usd,
+                                        usd_estimated=bool(estimated), provider_request_id=request_id)
+
+    async def subjob_failed(self, jid, idx, error):
+        row = self.sub[str(jid)][idx]
+        if row["status"] != "done":
+            row.update(status="failed", error=error)
+
+    async def subjobs_abandon_started(self, jid):
+        n = 0
+        for row in self.__dict__.setdefault("sub", {}).get(str(jid), {}).values():
+            if row["status"] == "started":
+                row.update(status="lost", error="interrupted by restart")
+                n += 1
+        return n
+
     async def save_job_result(self, jid, result, **kw):
         self.by_id[str(jid)]["result"] = result
 

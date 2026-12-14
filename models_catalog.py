@@ -7,7 +7,10 @@ from decimal import Decimal
 
 import openrouter_pricing
 from cbr_rate import get_usd_rub
-from pricing import PAID_ONLY_CATEGORIES, fixed_price, start_cost_usd, text_price
+from pricing import PAID_ONLY_CATEGORIES, fixed_price, start_cost_usd, text_price, tokens_cost_usd
+
+TEXT_CEILING_PROMPT_TOKENS = 8000      # context assumed for the price ceiling shown / enforced for one browser text answer
+TEXT_CEILING_COMPLETION_TOKENS = 2000  # = anti_abuse.TEXT_MAX_TOKENS (explicit completion cap)
 
 
 @dataclass(frozen=True)
@@ -235,6 +238,7 @@ class Quote:
     available: bool = True       # False: not sellable right now (never silently replaced by another model)
     extra_usd: Decimal = Decimal(0)   # text: flat per-request fees (search, per-request tariff)
     window: int | None = None    # text: context window in tokens
+    ceiling: int | None = None   # text: the most one answer can ever be charged (start price .. ceiling is shown to the user)
 
     @property
     def display(self) -> str:
@@ -293,8 +297,11 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None) -> Quote:
             rates, extra, window = tuple(_m(x) for x in spec.fallback_rates), spec.request_usd, None
         usd = start_cost_usd(rates) + extra
         available = catalog is None or model in catalog
-        return Quote(spec, model, usd, text_price(usd, cbr, spec.category), rates, live is not None, available, extra,
-                     window or spec.window)
+        credits = text_price(usd, cbr, spec.category)
+        # Worst case of one browser answer: a long context in, the explicit completion ceiling out (+ flat request fees).
+        top = text_price(tokens_cost_usd(rates, TEXT_CEILING_PROMPT_TOKENS, TEXT_CEILING_COMPLETION_TOKENS) + extra, cbr, spec.category)
+        return Quote(spec, model, usd, credits, rates, live is not None, available, extra,
+                     window or spec.window, ceiling=max(credits, top))
     if media is None:
         media = await openrouter_pricing.get_media_catalog()
     # A same-family reserve serves the slot only when the preferred slug is absent from every live list.
@@ -325,6 +332,8 @@ async def storefront() -> list[dict]:
                 "price": q.credits, "paid_only": spec.paid_only, "bonus_ok": spec.bonus_ok and not spec.paid_only,
                 "from": spec.kind == "text", "brand": spec.brand, "hint": spec.hint,
                 "recommended": spec.recommended, "is_new": spec.is_new}
+        if spec.kind == "text" and q.ceiling and q.ceiling > q.credits:
+            item["ceil"] = q.ceiling
         if spec.group:
             item["group"], item["seconds"] = spec.group, spec.duration
         if spec.bot_only:

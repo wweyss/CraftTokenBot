@@ -160,6 +160,14 @@ def public_reason(reason, amount=0) -> str:
     text = re.sub(r"\s*\((?:charge|ID|id)\s[^)]*\)", "", text)
     return text[:120] or "Операция"
 
+def public_operation(o) -> dict:
+    """One 'История операций' row: sanitised reason (no admin / user / charge ids) plus the settlement state."""
+    state = o.get("state")
+    return {"amount": int(o["amount"]), "reason": public_reason(o["reason"], o["amount"]), "at": o["created_at"].isoformat(),
+            "state": state if state in ("reserved", "captured", "refunded") else None,
+            "partial": bool(o.get("partial")), "reconciling": bool(o.get("reconciling")), "refund": bool(o.get("is_refund"))}
+
+
 class WebPlatform:
     def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None, guard=None):
         self.guard = guard  # anti_abuse.AbuseGuard (hourly spend cap, circuit breaker, per-IP limit); optional
@@ -293,7 +301,7 @@ class WebPlatform:
         bot = self.config.bot_username if self.config.methods()["telegram"] else ""
         ref = f"https://t.me/{bot}?start=ref_{int(tid)}" if bot and tid else ""
         return reply(200, {"ok": True, "id": str(uid), "ref_link": ref,
-                           "operations": [{"amount": int(o["amount"]), "reason": public_reason(o["reason"], o["amount"]), "at": o["created_at"].isoformat()} for o in ops],
+                           "operations": [public_operation(o) for o in ops],
                            "stats": await self.db.usage_counts(uid),
                            "sessions": [{"created": r["created_at"].isoformat(), "expires": r["expires_at"].isoformat()} for r in await self.db.active_sessions(uid)]})
 
@@ -738,6 +746,20 @@ class WebPlatform:
             return reply(503, {"ok": False, "error": "Помощник временно недоступен."})
         if not await moderation.is_allowed(prompt, visual=True):
             return reply(422, {"ok": False, "error": moderation.BLOCK_MESSAGE})
+        # Idempotency: a client retry (network drop, timeout) of the same request id never pays twice.
+        rid = body.get("request_id") if isinstance(body, dict) else None
+        rid = rid if isinstance(rid, str) and re.fullmatch(r"[A-Za-z0-9_-]{8,64}", rid) else None
+        if rid:
+            fingerprint = hashlib.sha256(json.dumps([mode, kind, prompt], ensure_ascii=False).encode()).hexdigest()
+            state, saved = await self.db.enhance_claim(uid, rid, fingerprint)
+            if state == "conflict":
+                return reply(409, {"ok": False, "error": "Этот запрос уже использован с другим текстом."})
+            if state == "pending":
+                return reply(409, {"ok": False, "error": "Запрос ещё выполняется. Подождите."})
+            if state == "done":
+                return reply(200, {"ok": True, "prompt": saved["result_text"], "credits": saved["credits"], "replayed": True})
+            if state == "failed":
+                return reply(502, {"ok": False, "error": "Не удалось улучшить промпт. Кредит возвращён."})
         if uid in self._enhancing:
             return reply(429, {"ok": False, "error": "Подождите завершения предыдущего запроса."})
         self._enhancing.add(uid)
@@ -769,12 +791,16 @@ class WebPlatform:
                 try:
                     await self.db.capture_credits(uid, reservation, price, "Улучшение промпта", api_usd=api_usd,
                                                   model=model, api_estimated=estimated)
+                    if rid:
+                        await self._enhance_finish(uid, rid, "done", text.strip(), price)
                     return reply(200, {"ok": True, "prompt": text.strip(), "credits": price})
                 except Exception as error:  # the capture did not commit: nothing was charged -> release below
                     log.warning("prompt enhance capture failed: %s", type(error).__name__)
                     failure = error
             try:
                 refunded = await asyncio.shield(self.db.refund_credits(uid, reservation, "Возврат: улучшение промпта"))
+                if rid:
+                    await self._enhance_finish(uid, rid, "failed")
             except Exception:
                 log.exception("prompt enhance refund failed")
                 return reply(502, {"ok": False, "error": "Не удалось улучшить промпт. Возврат кредита будет выполнен автоматически."})
@@ -782,6 +808,12 @@ class WebPlatform:
                                                        else "Не удалось улучшить промпт."})
         finally:
             self._enhancing.discard(uid)
+
+    async def _enhance_finish(self, uid, rid, state, text=None, credits=None):
+        try:
+            await self.db.enhance_finish(uid, rid, state, text, credits)
+        except Exception:
+            log.exception("enhance request state was not saved")  # the next retry sees 'pending' -> expires -> refunded sweep
 
     async def download(self, request):
         uid, _ = await self.session(request)

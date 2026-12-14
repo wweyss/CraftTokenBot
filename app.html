@@ -270,6 +270,7 @@ dialog.mdlg{width:min(460px,94vw);text-align:left}dialog.mdlg h2{margin:0 0 8px;
 .bonrow{display:flex;justify-content:space-between;align-items:center;font-size:14px;margin:8px 0}
 /* === final polish === */
 .lcell.lopen{cursor:pointer}.lcell.lopen:focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
+.bpx{display:grid;gap:3px;font-size:12px;color:var(--muted)}.opst{font-style:normal;margin-left:6px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.08);font-size:11px}
 .oplist b{flex:none;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.oplist b svg,.oplist b .coin{flex:none}
 a.btn:not(.main){display:inline-flex;align-items:center;color:var(--text);text-decoration:none;background:var(--panel)}
 .pask .btn:focus-visible{outline:0;box-shadow:none;border-color:rgba(255,255,255,.35)}
@@ -446,7 +447,7 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
 <header class="top">
  <a href="/" class="back" id="back-home" title="На главную страницу" aria-label="На главную"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v9a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-9"/></svg></a><a class="logo" href="/" aria-label="GPT Studio — на главную"><span class="lg-t"><span class="lg-g">GPT</span> <span class="lg-s">Studio</span></span></a><span class="sp"></span>
  <div class="acct" id="acct" hidden><div class="balwrap"><a class="acc-bal" id="balance-chip" href="#wallet" aria-label="Основной баланс — пополнить"><span class="plus" aria-hidden="true">+</span><span id="balance">—</span><svg class="coin" role="img" aria-label="монетки"><use href="#i-gcoin"/></svg></a>
-  <div class="bpop" id="bpop"><div><span>Основной баланс:</span><b><span id="bp-paid">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div><span>Бонусный баланс:</span><b><span id="bp-bonus">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div><button type="button" class="linkbtn" id="bonus-info">Что за бонусы?</button></div></div></div>
+  <div class="bpop" id="bpop"><div><span>Основной баланс:</span><b><span id="bp-paid">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div><span>Бонусный баланс:</span><b><span id="bp-bonus">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div class="bpx" id="bp-extra" hidden></div><div><button type="button" class="linkbtn" id="bonus-info">Что за бонусы?</button></div></div></div>
   <span class="acc-sep" aria-hidden="true"></span><a class="pchip" id="pchip" href="#profile" hidden aria-haspopup="true" aria-expanded="false"></a><div class="ppop" id="ppop" hidden role="menu" aria-label="Профиль"></div></div>
  <button class="btn main" id="login-btn" hidden>Войти</button>
 </header>
@@ -548,9 +549,17 @@ try{localStorage.removeItem('gs.sidebar');if(localStorage.getItem('gs.sidebar.v2
 function buildSide(){const s=$('side');s.textContent='';const add=l=>l.forEach(([k,i,t])=>{const a=el('a',{href:'#'+k,title:t},el('span',{className:'ic',innerHTML:toolIcon(i)}),el('span',{className:'lb',textContent:t}));a.dataset.k=k;a.onclick=()=>{if(mq.matches)closeDrawer()};s.append(a)});add(SECTIONS);s.append(el('div',{className:'gap'}));add(BOTTOM);}
 // ---- api
 async function api(path,opts={}){const h={...(opts.headers||{})};if(opts.method==='POST'){h['Content-Type']='application/json';if(state.csrf)h['X-CSRF-Token']=state.csrf}
- const r=await fetch(path,{credentials:'same-origin',...opts,headers:h});let d={};try{d=await r.json()}catch(e){}return {status:r.status,...d}}
-async function refresh(){const d=await api('/api/auth/me');state.user=d.user||null;state.csrf=d.csrf||'';if(d.enhance_prices)state.enhancePrices={...state.enhancePrices,...d.enhance_prices};
- $('acct').hidden=!state.user;$('balance').textContent=state.user?String(state.user.paid??0):'—';$('bp-paid').textContent=state.user?String(state.user.paid??0):'0';$('bp-bonus').textContent=state.user?String(state.user.bonus??0):'0';
+ let r;try{r=await fetch(path,{credentials:'same-origin',...opts,headers:h})}catch(e){if(e&&e.name==='AbortError')throw e;return {status:0,ok:false,network:true,error:'Нет связи с сервисом. Проверьте сеть и повторите.'}}
+ let d={};try{d=await r.json()}catch(e){}return {status:r.status,...d}}
+function paintBalanceExtra(u){const box=$('bp-extra');if(!box)return;box.textContent='';const rows=[];
+ if(u&&u.bonus_expiring>0&&u.bonus_expires_at){const dt=new Date(u.bonus_expires_at);rows.push('Срочный бонус: '+u.bonus_expiring+' · сгорает '+(isNaN(dt)?'':dt.toLocaleDateString('ru-RU')))}
+ if(u&&u.bonus_permanent>0)rows.push('Бессрочный бонус: '+u.bonus_permanent);
+ if(u&&u.reserved>0)rows.push('В резерве (выполняется): '+u.reserved);
+ if(u&&u.reconciling>0)rows.push('На сверке: '+u.reconciling+' опер.');
+ rows.forEach(t=>box.append(el('div',{textContent:t})));box.hidden=!rows.length}
+async function refresh(){const d=await api('/api/auth/me');if(d.status===0||d.status>=500)return; // network / server failure: keep the last known balance, never reset it to 0
+ state.user=d.user||null;state.csrf=d.csrf||'';if(d.enhance_prices)state.enhancePrices={...state.enhancePrices,...d.enhance_prices};
+ $('acct').hidden=!state.user;$('balance').textContent=state.user?String(state.user.paid??0):'—';$('bp-paid').textContent=state.user?String(state.user.paid??0):'0';$('bp-bonus').textContent=state.user?String(state.user.bonus??0):'0';paintBalanceExtra(state.user);
  $('login-btn').textContent='Войти';$('login-btn').hidden=!!state.user;fillChip($('pchip'),state.user)}
 $('bonus-info').onclick=e=>{e.preventDefault();openBonusInfo()};
 $('login-btn').onclick=async()=>{if(state.user){await api('/api/auth/logout',{method:'POST',body:'{}'});await refresh();route();gate()}else openAuth()};
@@ -622,7 +631,7 @@ function familyPicker({id,k,items,get,set}){const root=el('div',{className:'mpic
  const logoEl=m=>el('span',{className:'mpl',innerHTML:PROVIDER_ICONS[providerKey(m)]||''});
  const close=()=>{root.classList.remove('open');sub.hidden=true;btn.setAttribute('aria-expanded','false')};
  const label=()=>{const m=items().find(x=>x.key===get())||items()[0];btn.textContent='';if(m)btn.append(logoEl(m),el('span',{className:'mpn',textContent:m.name}),el('span',{className:'mpc',textContent:'▾'}))};
- const price=m=>el('span',{className:'fpr'},(m.from||m.group?'от ':'')+m.price+' ',coin());
+ const price=m=>el('span',{className:'fpr',title:m.ceil?'Старт '+m.price+', максимум за один ответ '+m.ceil:''},(m.from||m.group?'от ':'')+m.price+(m.ceil?' · до '+m.ceil:'')+' ',coin());
  const badges=m=>{const s=el('span',{className:'fbd'});if(m.is_new)s.append(el('span',{className:'fb new',textContent:'Новинка'}));if(m.recommended)s.append(el('span',{className:'fb hit',textContent:'Хит'}));return s};
  const pick=m=>{set(m.key);label();close()};
  const row=m=>{const b=el('button',{type:'button',className:'frow'+(m.key===get()?' sel':''),role:'option','aria-selected':String(m.key===get())},logoEl(m),el('span',{className:'fm'},el('span',{className:'ft'},el('span',{className:'fn',textContent:m.name}),badges(m)),el('span',{className:'fs',textContent:tagline(m)})),price(m));b.onclick=()=>pick(m);return b};
@@ -799,14 +808,16 @@ function countPill(d,onPick,unit){const OPTS=[1,2,4];if(!OPTS.includes(d.count))
 function stylePill(d){const p=popPill((panel,close)=>{const g=el('div',{className:'sgrid'});STYLES.forEach(([ph,t,c],n)=>{const b=el('button',{type:'button',className:'sty'+((d.style||'')===ph?' sel':'')},pvThumb('style_'+n,n?'':'∅',c),el('span',{textContent:t}));b.onclick=()=>{d.style=ph;d.styleName=t;lab();close()};g.append(b)});panel.append(g)});
  const lab=()=>p.setLabel(ico('palette'),'Стили'+(d.style?': '+d.styleName:''));lab();return p}
 // «Улучшить запрос»: the button is always released (finally) and the request is cut after 25 s
-function enhanceBtn(k,ta,d,note){let busy=false,creative=false;const kind=k==='video'?'video':'image';
- const go=el('button',{type:'button',className:'ibtn',id:'st-enh'});const price=()=>state.enhancePrices[creative?'creative':'fast']||1;
+function enhanceBtn(k,ta,d,note){let busy=false,creative=false;const enhRid=text=>{const sig=(creative?'c':'f')+'|'+text;if(!erid||esig!==sig){erid=rid();esig=sig}return erid};const kind=k==='video'?'video':'image';
+ let erid=null,esig='';const go=el('button',{type:'button',className:'ibtn',id:'st-enh'});const price=()=>state.enhancePrices[creative?'creative':'fast']||1;
  const label=()=>{go.textContent='';go.append(ico('spark'),'Улучшить запрос · '+price()+' ',coin())};label();
  const mode=el('button',{type:'button',className:'ibtn','aria-pressed':'false',textContent:'Креативно',title:'Сильная нейросеть: свет, композиция, камера. Выключено — быстрое улучшение.'});
  mode.onclick=()=>{creative=!creative;mode.setAttribute('aria-pressed',String(creative));label()};
  go.onclick=async()=>{note('');if(!state.user){openAuth();return}const text=ta.value.trim();if(!text){note('Сначала опишите идею.');return}
   if(busy)return;busy=true;go.disabled=true;const ac=new AbortController(),t=setTimeout(()=>ac.abort(),25000);
-  try{const r=await api('/api/prompts/enhance',{method:'POST',body:JSON.stringify({prompt:text,mode:creative?'creative':'fast',kind}),signal:ac.signal});
+  try{const r=await api('/api/prompts/enhance',{method:'POST',body:JSON.stringify({prompt:text,mode:creative?'creative':'fast',kind,request_id:enhRid(text)}),signal:ac.signal});
+   if(r.network)throw new Error('network');
+   if(r.status!==409)erid=null;
    if(r.ok){ta.value=r.prompt;d.prompt=r.prompt;ta.dispatchEvent(new Event('input'));toast('Запрос улучшен. Списано: '+(r.credits||price())+' монеток')}
    else if(r.status===401)openAuth();else{const m=r.error||'Не удалось улучшить запрос. Попробуйте ещё раз.';note(m);toast(m)}}
   catch(e){const m=e&&e.name==='AbortError'?'Улучшение занимает слишком долго. Проверьте баланс и попробуйте ещё раз.':'Сеть недоступна. Попробуйте позже.';note(m);toast(m)}
@@ -1134,11 +1145,12 @@ async function drawProfileTab(body,k){body.textContent='';const u=state.user;if(
   box.append(el('div',{style:'margin-top:12px'},out,ask));body.append(box);return}
  if(k==='history'){const ops=d.operations||[];const box=el('div',{className:'card'},el('h3',{textContent:'История операций'}));
   if(!ops.length)box.append(el('div',{className:'muted',textContent:'Пока нет операций.'}));
-  else{const ul=el('ul',{className:'oplist'});ops.forEach(o=>ul.append(el('li',{},el('span',{className:'ot'},el('span',{textContent:o.reason||'Операция'}),el('small',{textContent:whenTxt(o.at)})),el('b',{className:o.amount>0?'plus':'minus'},(o.amount>0?'+':'')+o.amount+' ',coin()))));box.append(ul)}
+  else{const ul=el('ul',{className:'oplist'});ops.forEach(o=>ul.append(el('li',{},el('span',{className:'ot'},el('span',{textContent:o.reason||'Операция'}),el('small',{textContent:whenTxt(o.at)+opState(o)})),el('b',{className:o.amount>0?'plus':'minus'},(o.amount>0?'+':'')+o.amount+' ',coin()))));box.append(ul)}
   body.append(box);return}
  if(k==='stats'){const st=d.stats||{};const box=el('div',{className:'card'},el('h3',{textContent:'Ваша статистика'}),el('div',{className:'muted',textContent:'Успешно созданные работы за всё время.'}));
   const g=el('div',{className:'sgr'});[['text','Тексты'],['image','Картинки'],['video','Видео'],['edit','Обработка фото']].forEach(([key,t])=>g.append(el('div',{className:'stile'},el('b',{textContent:String(st[key]||0)}),el('span',{textContent:t}))));box.append(g);body.append(box)}}
 const PNAME={telegram:'Telegram',email:'Email',yandex:'Яндекс ID'};
+function opState(o){const t=[];if(o.reserved||o.state==='reserved')t.push('в резерве');if(o.state==='refunded'||o.refund)t.push('возврат');if(o.partial)t.push('частично выполнено');if(o.reconciling)t.push('на сверке');return t.length?' · '+t.join(', '):''}
 function profileLinks(u){const has=p=>(u.providers||[]).includes(p)||(p==='telegram'&&u.telegram_linked);const box=el('div',{className:'links'},el('div',{className:'muted lhead',textContent:'Способы входа в этот аккаунт (общий баланс):'}));
  for(const p of ['telegram','email','yandex']){const row=el('div',{className:'lrow'});const on=has(p);
   row.append(el('span',{className:'lname'},el('span',{className:'mpl',innerHTML:PROVIDER_ICONS[p]||''}),el('span',{className:'lt'},el('b',{textContent:PNAME[p]}),el('small',{className:on?'ok':'muted',textContent:on?'привязан ✓':'не привязан'}))));

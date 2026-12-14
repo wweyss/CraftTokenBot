@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0017_durable_operations"
+SCHEMA_REVISION = "0018_finance_stage_b"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -69,6 +69,10 @@ def retention_seconds(value):
     return min(HISTORY_RETENTION_SECONDS.get(value, MAX_RETENTION_SECONDS), MAX_RETENTION_SECONDS)
 
 
+class PaymentMismatch(ValueError):
+    """A payment does not match the terms frozen in its payment intent (owner / credits / amount / currency / state)."""
+
+
 class BudgetExceeded(Exception):
     """The atomic spend / API-budget check refused a reservation ('limit' = per-user hourly cap, 'budget' = global API budget)."""
 
@@ -98,11 +102,15 @@ class Database:
         """Register on first sight (0 credits) and return the live balance.
         referrer_id is stored only for a brand-new user and never overwritten or self-referencing."""
         async with self.engine.begin() as conn:
+            # a Telegram id already linked to another (web) account must never earn a second welcome bonus
+            owned = (await query(conn, "SELECT user_id FROM auth_identities WHERE provider='telegram' AND provider_subject=:s AND user_id<>:uid",
+                                 s=str(user_id), uid=user_id)).scalar_one_or_none() is not None
             inserted = (await query(conn, """
-                INSERT INTO users(user_id, username, referrer_id, telegram_id)
-                VALUES (:uid, :name, (SELECT user_id FROM users WHERE user_id=:ref AND user_id<>:uid), :uid)
+                INSERT INTO users(user_id, username, referrer_id, telegram_id, welcome_bonus_at)
+                VALUES (:uid, :name, (SELECT user_id FROM users WHERE user_id=:ref AND user_id<>:uid),
+                       CASE WHEN :owned THEN NULL ELSE CAST(:uid AS BIGINT) END, CASE WHEN :owned THEN now() END)
                 ON CONFLICT (user_id) DO NOTHING RETURNING user_id
-            """, uid=user_id, name=username, ref=referrer_id)).scalar_one_or_none()
+            """, uid=user_id, name=username, ref=referrer_id, owned=owned)).scalar_one_or_none()
             if inserted is not None:
                 await query(conn, "INSERT INTO auth_identities(user_id, provider, provider_subject) VALUES (:uid, 'telegram', :s) ON CONFLICT DO NOTHING", uid=user_id, s=str(user_id))
                 await query(conn, "INSERT INTO wallets(user_id, balance) VALUES (:uid, 0)", uid=user_id)
@@ -225,7 +233,7 @@ class Database:
                             uid=user_id, amount=amount, reason=reason)
             return ok
 
-    async def credit_stars_payment(self, user_id, credits, stars, charge_id):
+    async def credit_stars_payment(self, user_id, credits, stars, charge_id, *, intent_id=None, currency="XTR"):
         """Credit paid_credits for a Stars payment exactly once per charge_id.
         Truthy PaymentResult = credited now; falsy = duplicate charge_id (or unknown user).
         The first payment of a referred user also pays REFERRAL_BONUS to both sides (result.referrer_id)."""
@@ -234,6 +242,13 @@ class Database:
         async with self.engine.begin() as conn:
             # The unique index makes the ledger row the idempotency guard; wallet moves only if it was inserted.
             wallet = (await query(conn, "SELECT 1 FROM wallets WHERE user_id=:uid FOR UPDATE", uid=user_id)).scalar_one_or_none()
+            if intent_id is not None:
+                # terms frozen at invoice time: what is credited is what the invoice promised, never today's tariff
+                intent = (await query(conn, "SELECT user_id, credits, amount_minor, currency, status FROM payment_intents "
+                                            "WHERE id=CAST(:i AS UUID) FOR UPDATE", i=str(intent_id))).mappings().one_or_none()
+                if (intent is None or intent["user_id"] != user_id or intent["credits"] != credits or intent["amount_minor"] != stars
+                        or intent["currency"] != currency or intent["status"] not in ("created", "pending", "paid")):
+                    raise PaymentMismatch("payment does not match its invoice")
             if wallet is None:
                 return PaymentResult(False)
             inserted = (await query(conn, """
@@ -247,6 +262,9 @@ class Database:
             await query(conn, """
                 UPDATE wallets SET paid_credits=paid_credits+:a, balance=balance+:a WHERE user_id=:uid
             """, a=credits, uid=user_id)
+            if intent_id is not None:
+                await query(conn, "UPDATE payment_intents SET status='paid', external_id=:c, paid_at=now(), updated_at=now() "
+                                  "WHERE id=CAST(:i AS UUID)", c=charge_id, i=str(intent_id))
             referrer = (await query(conn, """
                 UPDATE users SET referral_rewarded_at=now()
                 WHERE user_id=:uid AND referrer_id IS NOT NULL AND referral_rewarded_at IS NULL RETURNING referrer_id
@@ -385,12 +403,32 @@ class Database:
             """, uid=user_id)).mappings().all()
 
     async def operations(self, user_id, limit=50):
-        """Own balance movements (top-ups, bonuses, charges, refunds), newest first."""
+        """Own balance movements (top-ups, bonuses, charges, refunds), newest first.
+        `state`: reserved (frozen, not yet settled) | captured | refunded | None; `partial`: a batch charged for fewer
+        results than were reserved; `reconciling`: the provider outcome is being reviewed."""
         limit = max(1, min(int(limit), 100))
         async with self.engine.connect() as conn:
-            rows = (await query(conn, "SELECT amount, reason, created_at FROM ledger WHERE user_id=:uid ORDER BY id DESC LIMIT :lim",
-                                uid=user_id, lim=limit)).mappings().all()
+            rows = (await query(conn, """
+                SELECT l.amount, l.reason, l.created_at, l.settle_state AS state, (l.refund_charge_id IS NOT NULL) AS is_refund,
+                       COALESCE(j.status = 'reconciliation', FALSE) AS reconciling,
+                       COALESCE(j.status = 'succeeded' AND j.charged_credits > 0 AND j.charged_credits < j.reserved_paid + j.reserved_bonus, FALSE) AS partial
+                FROM ledger l LEFT JOIN generation_jobs j ON j.reservation_ledger_id = l.id
+                WHERE l.user_id=:uid ORDER BY l.id DESC LIMIT :lim""", uid=user_id, lim=limit)).mappings().all()
         return [dict(r) for r in rows]
+
+    async def wallet_overview(self, user_id):
+        """One source for every surface (site, Mini App, bot): permanent / expiring bonus (+ burn date), frozen reservations,
+        jobs under reconciliation. Expired promo credits are burned first, so the numbers never include dead credits."""
+        async with self.engine.begin() as conn:
+            await self._expire_bonus(conn, user_id)
+            w = (await query(conn, "SELECT bonus_credits, bonus_expiring_credits, bonus_expires_at FROM wallets WHERE user_id=:u", u=user_id)).mappings().one_or_none()
+            reserved = (await query(conn, "SELECT COALESCE(SUM(-amount), 0) FROM ledger WHERE user_id=:u AND settle_state='reserved'", u=user_id)).scalar_one()
+            reconciling = (await query(conn, "SELECT COUNT(*) FROM generation_jobs WHERE user_id=:u AND status='reconciliation'", u=user_id)).scalar_one()
+        w = w or {"bonus_credits": 0, "bonus_expiring_credits": 0, "bonus_expires_at": None}
+        expiring = int(w["bonus_expiring_credits"])
+        return {"bonus_permanent": int(w["bonus_credits"]) - expiring, "bonus_expiring": expiring,
+                "bonus_expires_at": w["bonus_expires_at"].isoformat() if expiring and w["bonus_expires_at"] else None,
+                "reserved": int(reserved), "reconciling": int(reconciling)}
 
     async def usage_counts(self, user_id):
         """Succeeded works of THIS account by kind: {'text': n, 'image': n, 'video': n, 'edit': n, 'music': n}."""
@@ -920,7 +958,8 @@ class Database:
             ids = (await query(conn, "SELECT provider FROM auth_identities WHERE user_id=:uid ORDER BY provider", uid=user_id)).scalars().all()
             email = (await query(conn, "SELECT provider_subject FROM auth_identities WHERE user_id=:uid AND provider='email' LIMIT 1", uid=user_id)).scalar_one_or_none()
         balances = await self.balances(user_id) or {"paid_credits": 0, "bonus_credits": 0, "balance": 0}
-        return {"name": user["display_name"] or user["username"], "telegram_linked": user["telegram_id"] is not None,
+        extra = await self.wallet_overview(user_id)
+        return {**extra, "name": user["display_name"] or user["username"], "telegram_linked": user["telegram_id"] is not None,
                 "providers": list(ids), "email": email, "history_retention": user["history_retention"], "paid": balances["paid_credits"], "bonus": balances["bonus_credits"], "balance": balances["balance"]}
 
     HISTORY_COLUMNS = "id, action, model_slot, actual_model, prompt, status, charged_credits, refunded, result, error, created_at"
@@ -1223,7 +1262,12 @@ class Database:
 
     async def merge_empty_web_account(self, web_uid, telegram_id):
         """Link when the Telegram id already owns an account: ONLY if the web account holds nothing that could be lost
-        (zero balances, no unsettled jobs). Moves identities and history to the Telegram account, never touches its wallet.
+        (zero main/bonus balances incl. expiring ones, no open reservation, no unsettled job, no unfinished payment intent).
+        In ONE transaction with the wallet rows locked (FOR UPDATE, always lower id first) it moves identities,
+        generations, saved prompts, payment intents and referral links to the Telegram account
+        (chat dialogs / messages are bound to their owner by a composite FK and stay archived under the old id) and never touches that account's wallet.
+        Ledger rows stay under the old id (immutable audit); users.merged_into records the canonical account.
+        The welcome bonus is never paid again (web accounts are created with it already claimed).
         'merged' | 'conflict' (manual procedure in deploy/web-platform.md)."""
         async with self.engine.begin() as conn:
             await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))", ns=AI_USER_LOCK_NS + 3, key=str(telegram_id))
@@ -1231,18 +1275,232 @@ class Database:
                                   s=str(telegram_id))).scalar_one_or_none()
             if target is None or target == web_uid:
                 return "conflict"
-            wallet = (await query(conn, "SELECT paid_credits, bonus_credits FROM wallets WHERE user_id=:u FOR UPDATE", u=web_uid)).one_or_none()
-            if wallet is None or wallet[0] or wallet[1]:
+            for uid in sorted((web_uid, target)):
+                await query(conn, "SELECT 1 FROM wallets WHERE user_id=:u FOR UPDATE", u=uid)
+            wallet = (await query(conn, "SELECT paid_credits, bonus_credits, bonus_expiring_credits, balance FROM wallets WHERE user_id=:u", u=web_uid)).one_or_none()
+            if wallet is None or any(wallet):
                 return "conflict"
             if (await query(conn, "SELECT COUNT(*) FROM generation_jobs WHERE user_id=:u AND status IN ('queued','running','reconciliation')", u=web_uid)).scalar_one():
                 return "conflict"
-            if (await query(conn, "SELECT telegram_id FROM users WHERE user_id=:u", u=web_uid)).scalar_one_or_none() is not None:
+            if (await query(conn, "SELECT COUNT(*) FROM ledger WHERE user_id=:u AND settle_state='reserved'", u=web_uid)).scalar_one():
+                return "conflict"
+            if (await query(conn, "SELECT COUNT(*) FROM payment_intents WHERE user_id=:u AND status IN ('created','pending','reconciliation') "
+                                  "AND created_at > now() - interval '2 days'", u=web_uid)).scalar_one():
+                return "conflict"
+            row = (await query(conn, "SELECT telegram_id, merged_into FROM users WHERE user_id=:u FOR UPDATE", u=web_uid)).one_or_none()
+            if row is None or row[0] is not None or row[1] is not None:
                 return "conflict"
             clash = (await query(conn, "SELECT COUNT(*) FROM generation_jobs a JOIN generation_jobs b ON a.request_id=b.request_id "
                                        "WHERE a.user_id=:w AND b.user_id=:t", w=web_uid, t=target)).scalar_one()
             if clash:
                 return "conflict"
+            # one provider per account: a second email / yandex identity on the target would break the sign-in rules
+            dup = (await query(conn, "SELECT COUNT(*) FROM auth_identities a JOIN auth_identities b ON a.provider=b.provider "
+                                     "WHERE a.user_id=:w AND b.user_id=:t AND a.provider<>'telegram'", w=web_uid, t=target)).scalar_one()
+            if dup:
+                return "conflict"
             await query(conn, "UPDATE auth_identities SET user_id=:t WHERE user_id=:w AND provider<>'telegram'", t=target, w=web_uid)
             await query(conn, "UPDATE generation_jobs SET user_id=:t WHERE user_id=:w", t=target, w=web_uid)
+            await query(conn, "UPDATE saved_prompts SET user_id=:t WHERE user_id=:w", t=target, w=web_uid)
+            await query(conn, "UPDATE payment_intents SET user_id=:t WHERE user_id=:w", t=target, w=web_uid)
+            await query(conn, "UPDATE users SET referrer_id=:t WHERE referrer_id=:w AND user_id<>:t", t=target, w=web_uid)
+            await query(conn, "UPDATE users SET merged_into=:t WHERE user_id=:w", t=target, w=web_uid)
             await query(conn, "UPDATE web_sessions SET revoked_at=now() WHERE user_id=:w AND revoked_at IS NULL", w=web_uid)
             return "merged"
+
+    # ------------------------------------------------------------------ durable photo-batch subjobs (one row per image)
+    async def subjobs_init(self, job_id, count):
+        """Create the 'pending' rows of a batch (idempotent: a restarted job keeps its finished rows) and return all rows by idx."""
+        async with self.engine.begin() as conn:
+            for idx in range(int(count)):
+                await query(conn, "INSERT INTO generation_subjobs(job_id, idx) VALUES (CAST(:j AS UUID), :i) ON CONFLICT DO NOTHING", j=str(job_id), i=idx)
+        return await self.subjobs(job_id)
+
+    async def subjobs(self, job_id):
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT idx, status, storage_key, mime, filename, api_usd, usd_estimated, provider_request_id, error "
+                                      "FROM generation_subjobs WHERE job_id=CAST(:j AS UUID) ORDER BY idx", j=str(job_id))).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def subjob_start(self, job_id, idx):
+        """pending -> started exactly once: the provider call is about to be paid. False = somebody already started it."""
+        async with self.engine.begin() as conn:
+            return (await query(conn, "UPDATE generation_subjobs SET status='started', updated_at=now() WHERE job_id=CAST(:j AS UUID) AND idx=:i "
+                                      "AND status='pending' RETURNING idx", j=str(job_id), i=idx)).scalar_one_or_none() is not None
+
+    async def subjob_done(self, job_id, idx, *, key, mime, filename, api_usd=None, estimated=False, request_id=None):
+        """Store a finished image the moment it arrives (the file is already on disk)."""
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE generation_subjobs SET status='done', storage_key=:k, mime=:m, filename=:f, api_usd=:u, usd_estimated=:e, "
+                              "provider_request_id=:r, error=NULL, updated_at=now() WHERE job_id=CAST(:j AS UUID) AND idx=:i",
+                        j=str(job_id), i=idx, k=key, m=mime, f=filename, u=api_usd, e=bool(estimated), r=(str(request_id)[:120] if request_id else None))
+
+    async def subjob_failed(self, job_id, idx, error):
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE generation_subjobs SET status='failed', error=:e, updated_at=now() WHERE job_id=CAST(:j AS UUID) AND idx=:i AND status<>'done'",
+                        j=str(job_id), i=idx, e=str(error)[:200])
+
+    async def subjobs_abandon_started(self, job_id):
+        """After a restart a 'started' image has an unknown provider outcome: it is NOT re-sent (no second paid call) and not charged."""
+        async with self.engine.begin() as conn:
+            return (await query(conn, "UPDATE generation_subjobs SET status='lost', error='interrupted by restart', updated_at=now() "
+                                      "WHERE job_id=CAST(:j AS UUID) AND status='started'", j=str(job_id))).rowcount
+
+    # ------------------------------------------------------------------ payment intents (Stars now, YooKassa later)
+    async def create_payment_intent(self, user_id, provider, package_key, credits, amount_minor, currency, *, idempotency_key=None):
+        """Freeze the terms of a purchase when the invoice is issued. Same (user, idempotency_key) returns the same intent."""
+        import uuid
+        if provider not in ("telegram_stars", "yookassa") or credits <= 0 or amount_minor <= 0:
+            raise ValueError("invalid payment intent")
+        async with self.engine.begin() as conn:
+            if idempotency_key:
+                old = (await query(conn, "SELECT id, user_id, provider, package_key, credits, amount_minor, currency, status FROM payment_intents "
+                                         "WHERE user_id=:u AND idempotency_key=:k", u=user_id, k=idempotency_key)).mappings().one_or_none()
+                if old is not None:
+                    return dict(old)
+            intent_id = str(uuid.uuid4())
+            row = (await query(conn, """
+                INSERT INTO payment_intents(id, user_id, provider, package_key, credits, amount_minor, currency, status, idempotency_key)
+                VALUES (CAST(:i AS UUID), :u, :p, :pk, :c, :a, :cur, 'pending', :k)
+                RETURNING id, user_id, provider, package_key, credits, amount_minor, currency, status
+            """, i=intent_id, u=user_id, p=provider, pk=package_key, c=credits, a=amount_minor, cur=currency, k=idempotency_key)).mappings().one()
+            return dict(row)
+
+    async def payment_intent(self, intent_id):
+        try:
+            import uuid
+            intent_id = str(uuid.UUID(str(intent_id)))
+        except ValueError:
+            return None
+        async with self.engine.connect() as conn:
+            row = (await query(conn, "SELECT id, user_id, provider, package_key, credits, amount_minor, currency, status FROM payment_intents "
+                                     "WHERE id=CAST(:i AS UUID)", i=intent_id)).mappings().one_or_none()
+        return dict(row) if row else None
+
+    async def refund_stars_payment(self, user_id, charge_id, refund_charge_id=None):
+        """A Stars payment was refunded by Telegram: take the credited main credits back, once.
+        Returns {'done': bool, 'debited': n, 'deficit': n}. Credits that were already spent cannot be clawed back automatically:
+        the shortfall is left on the intent ('reconciliation') for a manual decision; the balance never goes negative."""
+        if not charge_id:
+            raise ValueError("charge_id required")
+        async with self.engine.begin() as conn:
+            await query(conn, "SELECT 1 FROM wallets WHERE user_id=:u FOR UPDATE", u=user_id)
+            paid = (await query(conn, "SELECT amount, stars FROM ledger WHERE charge_id=:c AND user_id=:u", c=charge_id, u=user_id)).one_or_none()
+            if paid is None:
+                return {"done": False, "debited": 0, "deficit": 0, "unknown": True}
+            marker = refund_charge_id or f"refund:{charge_id}"
+            wallet = (await query(conn, "SELECT paid_credits FROM wallets WHERE user_id=:u", u=user_id)).scalar_one()
+            take = min(int(paid[0]), int(wallet))
+            if take:
+                inserted = (await query(conn, """
+                    INSERT INTO ledger(user_id, amount, reason, stars, refund_charge_id)
+                    VALUES (:u, :a, :r, :s, :m) ON CONFLICT (refund_charge_id) WHERE refund_charge_id IS NOT NULL DO NOTHING RETURNING id
+                """, u=user_id, a=-take, r=f"Возврат Telegram Stars (charge {charge_id})", s=-int(paid[1] or 0), m=marker)).scalar_one_or_none()
+                if inserted is None:
+                    return {"done": False, "debited": 0, "deficit": 0}
+                await query(conn, "UPDATE wallets SET paid_credits=paid_credits-:t, balance=balance-:t WHERE user_id=:u", t=take, u=user_id)
+            else:  # everything is already spent: nothing to debit (no zero ledger rows); the case goes to manual review
+                already = (await query(conn, "SELECT status FROM payment_intents WHERE provider='telegram_stars' AND external_id=:c", c=charge_id)).scalar_one_or_none()
+                if already in ("refunded", "reconciliation"):
+                    return {"done": False, "debited": 0, "deficit": int(paid[0])}
+            deficit = int(paid[0]) - take
+            await query(conn, "UPDATE payment_intents SET status=:s, refunded_at=now(), updated_at=now(), note=:n WHERE provider='telegram_stars' AND external_id=:c",
+                        s="reconciliation" if deficit else "refunded", n=f"deficit {deficit}" if deficit else None, c=charge_id)
+            return {"done": True, "debited": take, "deficit": deficit}
+
+    # ------------------------------------------------------------------ idempotent paid prompt enhancer
+    async def enhance_claim(self, user_id, request_id, fingerprint):
+        """('new'|'pending'|'done'|'failed'|'conflict', row). 'new' = this call owns the (only) paid attempt for the request id."""
+        async with self.engine.begin() as conn:
+            inserted = (await query(conn, "INSERT INTO enhance_requests(user_id, request_id, fingerprint) VALUES (:u, :r, :f) "
+                                          "ON CONFLICT DO NOTHING RETURNING request_id", u=user_id, r=request_id, f=fingerprint)).scalar_one_or_none()
+            if inserted is not None:
+                return "new", None
+            row = (await query(conn, "SELECT fingerprint, state, result_text, credits, EXTRACT(EPOCH FROM now()-updated_at) AS age FROM enhance_requests "
+                                     "WHERE user_id=:u AND request_id=:r FOR UPDATE", u=user_id, r=request_id)).mappings().one()
+            if row["fingerprint"] != fingerprint:
+                return "conflict", None
+            state = row["state"]
+            if state == "pending" and row["age"] > 120:  # the owner died: its reservation is refunded by the stale sweep
+                await query(conn, "UPDATE enhance_requests SET state='failed', updated_at=now() WHERE user_id=:u AND request_id=:r", u=user_id, r=request_id)
+                state = "failed"
+            return state, dict(row)
+
+    async def enhance_finish(self, user_id, request_id, state, text=None, credits=None):
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE enhance_requests SET state=:s, result_text=:t, credits=:c, updated_at=now() WHERE user_id=:u AND request_id=:r",
+                        s=state, t=text, c=credits, u=user_id, r=request_id)
+
+    # ------------------------------------------------------------------ admin diagnostics (every call is journaled)
+    async def audit(self, admin_id, action, target=None, details=None):
+        import json
+        async with self.engine.begin() as conn:
+            await query(conn, "INSERT INTO admin_audit_log(admin_id, action, target, details) VALUES (:a, :act, :t, CAST(:d AS JSONB))",
+                        a=admin_id, act=action[:60], t=(str(target)[:120] if target is not None else None), d=json.dumps(details or {}, default=str))
+
+    async def admin_open_reservations(self, limit=20):
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT l.id, l.user_id, -l.amount AS credits, l.reason, l.created_at,
+                       EXISTS (SELECT 1 FROM generation_jobs j WHERE j.reservation_ledger_id=l.id) AS has_job
+                FROM ledger l WHERE l.settle_state='reserved' ORDER BY l.id LIMIT :n""", n=limit)).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def admin_stuck_jobs(self, limit=20, older_than_minutes=15):
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT id, user_id, action, model_slot, status, error, created_at, updated_at FROM generation_jobs
+                WHERE status IN ('running','reconciliation') AND updated_at < now() - make_interval(mins => :m)
+                   OR status='queued' AND created_at < now() - make_interval(mins => :m)
+                ORDER BY created_at LIMIT :n""", m=older_than_minutes, n=limit)).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def admin_settlement_errors(self, limit=20):
+        """Jobs whose capture / refund did not finish (reconciliation with a settlement or refund problem)."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT id, user_id, status, error, charged_credits, refunded, created_at FROM generation_jobs
+                WHERE status='reconciliation' OR (status='failed' AND NOT refunded) OR (status='succeeded' AND charged_credits IS NULL)
+                ORDER BY created_at DESC LIMIT :n""", n=limit)).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def admin_wallet_ledger_mismatches(self, limit=20):
+        """wallets.balance must equal paid+bonus, and the ledger (reservations included) must add up to the balance."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT w.user_id, w.balance, w.paid_credits + w.bonus_credits AS parts, COALESCE(s.total, 0) AS ledger_sum
+                FROM wallets w LEFT JOIN (SELECT user_id, SUM(amount) AS total FROM ledger GROUP BY user_id) s ON s.user_id=w.user_id
+                WHERE w.balance <> w.paid_credits + w.bonus_credits OR w.balance <> COALESCE(s.total, 0)
+                ORDER BY ABS(w.balance - COALESCE(s.total, 0)) DESC LIMIT :n""", n=limit)).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def admin_spend_by_model(self, days=7):
+        days = max(1, min(int(days), 90))
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT COALESCE(model, '—') AS model, COUNT(*) AS ops, COALESCE(SUM(-amount), 0) AS credits,
+                       COALESCE(SUM(api_usd), 0) AS api_usd, COALESCE(SUM(api_usd) FILTER (WHERE api_usd_estimated), 0) AS api_usd_est
+                FROM ledger WHERE api_usd IS NOT NULL AND created_at > now() - make_interval(days => :d)
+                GROUP BY 1 ORDER BY 4 DESC LIMIT 30""", d=days)).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def resolve_reconciliation(self, admin_id, job_id, action, note=""):
+        """Manual decision for a disputed web job: 'refund' (return the reservation) or 'capture' (charge the stored result).
+        Journaled; settles at most once (the same guards as the automatic paths). Returns 'refunded' | 'captured' | 'noop' | 'missing'."""
+        if action not in ("refund", "capture"):
+            raise ValueError("action must be refund or capture")
+        job = await self.job_by_id(job_id)
+        if job is None:
+            return "missing"
+        result = job.get("result") if isinstance(job.get("result"), dict) else {}
+        if action == "capture" and "final" not in result:
+            await self.audit(admin_id, "resolve_reconciliation", job_id, {"action": action, "outcome": "no stored result", "note": note[:200]})
+            return "noop"
+        if action == "refund":
+            done = await self.finalize_job_failure(job, "Возврат по решению администратора", "ручной разбор")
+            outcome = "refunded" if done else "noop"
+        else:
+            charged = await self.finalize_job_success(job, int(result["final"]), "Ручной разбор: списание", paid_only=True)
+            outcome = "captured" if charged is not None else "noop"
+        await self.audit(admin_id, "resolve_reconciliation", job_id, {"action": action, "outcome": outcome, "note": note[:200]})
+        return outcome

@@ -28,7 +28,8 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
             await query(conn, """
                 TRUNCATE messages, preferences, dialogs, image_retry, image_trial,
                 ai_attempts, generation_jobs, auth_identities, web_sessions,
-                auth_challenges, ledger, wallets, request_claims, saved_prompts, openrouter_price_cache, users RESTART IDENTITY
+                auth_challenges, generation_subjobs, payment_intents, enhance_requests, admin_audit_log,
+                ledger, wallets, request_claims, saved_prompts, openrouter_price_cache, users RESTART IDENTITY
             """)
             await query(conn, "ALTER SEQUENCE web_account_seq RESTART WITH 5000000000000000")
 
@@ -485,3 +486,94 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.db.recover_stale_reservations(max_age_minutes=45), 0)
         wallet = await self.wallet(123)
         self.assertEqual((wallet["paid_credits"], wallet["bonus_credits"], wallet["bonus_expiring_credits"]), (10, 10, 10))
+
+
+    # ------------------------------------------------------------------ Stage B: subjobs, intents, refunds, merge, diagnostics
+    async def test_subjobs_keep_finished_images_and_never_restart_a_started_one(self):
+        await self.user(bonus=False)
+        await self.db.admin_credit(1, 123, 100)
+        job = self.job(params={"lane": "heavy", "count": 4})
+        state, row = await self.db.create_job(123, job, 28, "batch", paid_only=True)
+        self.assertEqual(state, "created")
+        await self.db.subjobs_init(row["id"], 4)
+        await self.db.subjobs_init(row["id"], 4)  # idempotent
+        self.assertTrue(await self.db.subjob_start(row["id"], 0))
+        self.assertFalse(await self.db.subjob_start(row["id"], 0))
+        await self.db.subjob_done(row["id"], 0, key="ab/x.png", mime="image/png", filename="x.png", api_usd=Decimal("0.04"), request_id="req1")
+        self.assertTrue(await self.db.subjob_start(row["id"], 1))
+        self.assertEqual(await self.db.subjobs_abandon_started(row["id"]), 1)  # restart: the started one is lost, not re-sent
+        statuses = {r["idx"]: r["status"] for r in await self.db.subjobs(row["id"])}
+        self.assertEqual(statuses, {0: "done", 1: "lost", 2: "pending", 3: "pending"})
+
+    async def test_stars_payment_uses_frozen_intent_terms_and_is_idempotent(self):
+        await self.user(bonus=False)
+        intent = await self.db.create_payment_intent(123, "telegram_stars", "p100", 100, 75, "XTR")
+        from database import PaymentMismatch
+        with self.assertRaises(PaymentMismatch):  # a different amount / user / credits than invoiced
+            await self.db.credit_stars_payment(123, 100, 1, "bad1", intent_id=intent["id"])
+        with self.assertRaises(PaymentMismatch):
+            await self.db.credit_stars_payment(124, 100, 75, "bad2", intent_id=intent["id"])
+        results = await asyncio.gather(*(self.db.credit_stars_payment(123, 100, 75, "ch-1", intent_id=intent["id"]) for _ in range(5)))
+        self.assertEqual(sum(bool(r) for r in results), 1)
+        self.assertEqual((await self.wallet(123))["paid_credits"], 100)
+        self.assertEqual((await self.db.payment_intent(intent["id"]))["status"], "paid")
+
+    async def test_stars_refund_takes_credits_back_once_and_never_goes_negative(self):
+        await self.user(bonus=False)
+        intent = await self.db.create_payment_intent(123, "telegram_stars", "p100", 100, 75, "XTR")
+        await self.db.credit_stars_payment(123, 100, 75, "ch-r", intent_id=intent["id"])
+        await self.db.change_balance(123, -30, "spent", paid_only=True)
+        first = await self.db.refund_stars_payment(123, "ch-r")
+        again = await self.db.refund_stars_payment(123, "ch-r")
+        self.assertEqual((first["done"], first["debited"], first["deficit"]), (True, 70, 30))  # 30 were spent: manual review
+        self.assertFalse(again["done"])
+        wallet = await self.wallet(123)
+        self.assertEqual((wallet["paid_credits"], wallet["balance"]), (0, 0))
+        self.assertEqual((await self.db.payment_intent(intent["id"]))["status"], "reconciliation")
+
+    async def test_merge_requires_an_empty_web_account_and_moves_history(self):
+        await self.user(111, bonus=False)  # telegram account
+        web = await self.db.login_identity("email", "a@example.com")
+        self.assertEqual(await self.db.merge_empty_web_account(web, 111), "merged")
+        self.assertEqual(await self.db.telegram_account(111), 111)
+        async with self.db.engine.connect() as conn:
+            owner = (await query(conn, "SELECT user_id FROM auth_identities WHERE provider='email' AND provider_subject='a@example.com'")).scalar_one()
+            merged = (await query(conn, "SELECT merged_into FROM users WHERE user_id=:u", u=web)).scalar_one()
+        self.assertEqual((owner, merged), (111, 111))
+        # an account with money or an open reservation is never merged
+        rich = await self.db.login_identity("email", "b@example.com")
+        async with self.db.engine.begin() as conn:
+            await self.db._grant_bonus(conn, rich, 5, "promo")
+        self.assertEqual(await self.db.merge_empty_web_account(rich, 111), "conflict")
+        self.assertEqual((await self.wallet(rich))["bonus_credits"], 5)
+
+    async def test_telegram_id_linked_to_a_web_account_gets_no_second_welcome_bonus(self):
+        web = await self.db.login_identity("email", "c@example.com")
+        self.assertEqual(await self.db.link_telegram(web, 222), "linked")
+        await self.db.ensure_user(222, "tg")  # the bot sees the same Telegram id
+        self.assertTrue(await self.db.welcome_bonus_claimed(222))  # already marked: no second bonus
+        self.assertFalse(await self.db.claim_welcome_bonus(222))
+
+    async def test_enhance_request_is_claimed_once(self):
+        await self.user(bonus=False)
+        self.assertEqual((await self.db.enhance_claim(123, "rid-12345678", "fp1"))[0], "new")
+        self.assertEqual((await self.db.enhance_claim(123, "rid-12345678", "fp1"))[0], "pending")
+        self.assertEqual((await self.db.enhance_claim(123, "rid-12345678", "other"))[0], "conflict")
+        await self.db.enhance_finish(123, "rid-12345678", "done", "text", 1)
+        state, saved = await self.db.enhance_claim(123, "rid-12345678", "fp1")
+        self.assertEqual((state, saved["result_text"]), ("done", "text"))
+
+    async def test_wallet_vs_ledger_mismatch_and_manual_resolution_are_journaled(self):
+        await self.user(bonus=False)
+        await self.db.admin_credit(1, 123, 20)
+        async with self.db.engine.begin() as conn:
+            await query(conn, "UPDATE wallets SET paid_credits=paid_credits+5, balance=balance+5 WHERE user_id=123")
+        rows = await self.db.admin_wallet_ledger_mismatches()
+        self.assertEqual([(r["user_id"], r["balance"], r["ledger_sum"]) for r in rows], [(123, 25, 20)])
+        state, row = await self.db.create_job(123, self.job(), 10, "x", paid_only=True)
+        await self.db.mark_reconciliation(row["id"])
+        self.assertEqual(await self.db.resolve_reconciliation(9, row["id"], "refund", "dispute"), "refunded")
+        self.assertEqual(await self.db.resolve_reconciliation(9, row["id"], "refund"), "noop")
+        async with self.db.engine.connect() as conn:
+            logged = (await query(conn, "SELECT COUNT(*) FROM admin_audit_log WHERE admin_id=9")).scalar_one()
+        self.assertEqual(logged, 2)

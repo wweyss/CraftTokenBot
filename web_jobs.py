@@ -14,8 +14,10 @@ import json
 import logging
 import os
 import uuid
+from decimal import Decimal
 
 import video_stitch
+from spool import Spooled
 
 import anti_abuse as aa
 import fal_client
@@ -35,6 +37,8 @@ MIN_SEGMENT_SECONDS = 1.0
 SAFE_ERROR = "Не удалось выполнить запрос. Кредиты возвращены."
 # Hard ceilings per provider call (slightly above the provider's own timeouts): a hung call is cancelled and the reservation refunded.
 JOB_TIMEOUTS = {"text": 90, "image": 150, "edit": 150, "video": 600, "music": 360}
+MAX_PROVIDER_CALLS = max(1, int(os.getenv("MAX_PROVIDER_CALLS", "6") or 6)) if os.getenv("MAX_PROVIDER_CALLS", "6").strip().isdigit() else 6
+BATCH_TIMEOUT = 150   # a photo batch waits this long for its images; the finished ones are kept and charged, the rest are not
 STITCH_TIMEOUT = 300  # extra time for ffmpeg frame extraction / concatenation of a long video
 
 
@@ -63,6 +67,7 @@ class WebJobs:
         self.heavy_queue = asyncio.Queue()  # hints for video / music / batches
         self.tasks = []
         self._degrade_ids = set()  # jobs whose unfinished video must be delivered as the finished part
+        self._api_slots = asyncio.Semaphore(MAX_PROVIDER_CALLS)  # real paid image calls in flight, across all jobs and workers
 
     # ------------------------------------------------------------------ lifecycle
     async def start(self):
@@ -93,8 +98,22 @@ class WebJobs:
             if await self.db.resume_job(job["id"]):
                 job = {**job, "status": "queued"}
                 self._enqueue(job)
+        elif job["status"] == "running" and await self._has_subjobs(job):
+            if await self.db.resume_job(job["id"]):  # finished images of a batch are kept; only the untouched ones run again
+                self._enqueue({**job, "status": "queued"})
         elif job["status"] == "running":
             await self.db.mark_reconciliation(job["id"])
+
+    async def _has_subjobs(self, job):
+        """A photo batch with stored subjob rows can be resumed: finished images are kept, nothing started is re-sent."""
+        params = job.get("params") if isinstance(job.get("params"), dict) else {}
+        reader = getattr(self.db, "subjobs", None)
+        if reader is None or (params.get("count") or 1) < 2:
+            return False
+        try:
+            return bool(await reader(job["id"]))
+        except Exception:
+            return False
 
     @staticmethod
     def _resumable(job):
@@ -105,6 +124,7 @@ class WebJobs:
         while True:
             try:
                 await asyncio.get_running_loop().run_in_executor(None, self.storage.sweep)
+                await asyncio.get_running_loop().run_in_executor(None, fal_client.sweep_spool)
             except Exception:
                 log.warning("storage sweep failed")
             try:  # reservations that no process owns any more (crash between Reserve and Capture) go back to the user
@@ -136,6 +156,10 @@ class WebJobs:
             old = (now - job["created_at"]).total_seconds() > RECONCILE_MAX_AGE
             if self._resumable(job) and not old:
                 if await self.db.resume_job(job["id"]):
+                    self._enqueue({**job, "status": "queued"})
+                    touched += 1
+            elif await self._has_subjobs(job):
+                if await self.db.resume_job(job["id"]):  # deliver / charge the finished images instead of refunding them
                     self._enqueue({**job, "status": "queued"})
                     touched += 1
             elif old and any(p.get("key") for p in (job.get("progress") or [])):
@@ -232,7 +256,7 @@ class WebJobs:
                "params": {"inputs": keys, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"),
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
                           # the price and model the user was shown are frozen with the job: execution never charges above them
-                          "quote": {"model": q.model, "credits": q.credits, "units": units},
+                          "quote": {"model": q.model, "credits": q.credits, "units": units, "ceiling": getattr(q, "ceiling", None)},
                           "lane": lane}}
         budget = self.guard.budget(total, q.api_usd * units, heavy) if self.guard is not None else None
         try:
@@ -293,7 +317,8 @@ class WebJobs:
         try:
             q = await self.backend.quote(spec)
             pinned = params.get("quote") or {}
-            if not self._resumable(job) and (not q.available or (pinned.get("model") and q.model != pinned["model"])):
+            keep = self._resumable(job) or await self._has_subjobs(job)
+            if not keep and (not q.available or (pinned.get("model") and q.model != pinned["model"])):
                 raise AIError("model changed since the quote")  # never a silent substitution: the reservation goes back
             result = await asyncio.wait_for(self._provide(job, spec, q, params), self._timeout(job, spec))
         except (UnknownOutcome, StitchPending, asyncio.TimeoutError) as caught:
@@ -327,6 +352,8 @@ class WebJobs:
     def _timeout(job, spec):
         if job["action"] == "photo_edit":
             return JOB_TIMEOUTS["edit"]
+        if ((job.get("params") or {}).get("count") or 1) > 1 and (job["action"] == "photo_edit" or getattr(spec, "kind", None) == "image"):
+            return BATCH_TIMEOUT + 30  # the batch settles its own finished images before this ceiling
         if getattr(spec, "kind", None) == "video":
             segments = mc.video_units(spec, (job.get("params") or {}).get("duration")) or 1
             return JOB_TIMEOUTS["video"] * segments + (STITCH_TIMEOUT if segments > 1 else 0)
@@ -353,6 +380,8 @@ class WebJobs:
             kw["on_request"] = on_request
         if resume is not None and takes("resume"):
             kw["resume"] = resume
+        if takes("to_disk") and "to_disk" not in kw:
+            kw["to_disk"] = True  # browser jobs: big provider files stream straight to disk
         return await fn(*args, **kw)
 
     async def _provide(self, job, spec, q, params):
@@ -364,7 +393,8 @@ class WebJobs:
         if job["action"] == "generate" and spec.kind == "image":
             if count > 1:
                 return await self._batch(job, q, count, lambda: self.backend.image(q.model, prompt, params.get("ratio") or "1:1"))
-            out = await self.backend.image(q.model, prompt, params.get("ratio") or "1:1")
+            async with self._api_slots:
+                out = await self.backend.image(q.model, prompt, params.get("ratio") or "1:1")
             return self._media(out.data, "image/png", out.filename, q, getattr(out, "api_usd", None), q.credits)
         if job["action"] == "generate" and spec.kind == "music":
             out = await self._call(self.backend.music, prompt, params.get("lyrics") or "", spec.duration, on_request=remember, resume=resume)
@@ -396,9 +426,13 @@ class WebJobs:
                 system += "\n\nTwo images are provided: the first is the main one; use the second as the user's instruction requires."
             if count > 1:
                 return await self._batch(job, q, count, lambda: self.backend.edit(q.model, system, photos))
-            out = await self.backend.edit(q.model, system, photos)
+            async with self._api_slots:
+                out = await self.backend.edit(q.model, system, photos)
             return self._media(out.data, "image/png", out.filename, q, None, q.credits)
         text, usd, estimated, final = await self.backend.text(job["user_id"], spec, q, prompt)
+        ceiling = int((params.get("quote") or {}).get("ceiling") or 0)
+        if ceiling:
+            final = min(final, ceiling)  # a text answer is never charged above the ceiling the user was shown
         stored = {"text": text, "final": final}
         return {"stored": stored, "usd": usd, "estimated": estimated, "model": q.model}
 
@@ -408,26 +442,62 @@ class WebJobs:
         return min(credits, int(job["reserved_paid"]) + int(job["reserved_bonus"]))
 
     async def _batch(self, job, q, count, make):
-        """`count` parallel generations of one photo model. Reserved for all, charged only for the finished ones
-        (the capture returns the rest to the exact balances); all failed -> AIError -> full refund."""
-        results = await asyncio.gather(*(make() for _ in range(count)), return_exceptions=True)
-        outs = [r for r in results if not isinstance(r, BaseException)]
-        for r in results:
-            if isinstance(r, asyncio.CancelledError):
-                raise r
-        if not outs:
-            failure = next((r for r in results if isinstance(r, AIError)), None)
+        """`count` (1..4) images of one model, one durable subjob row each. Every image is stored on disk and its row is
+        written the moment it arrives (cost, provider request id), so a timeout or a restart never loses a finished image.
+        Reserved for all, charged only for the finished ones (the capture returns the rest); nothing finished -> full refund.
+        An image whose call started but never finished (restart) has an unknown outcome: it is NOT re-sent and NOT charged."""
+        await self.db.subjobs_init(job["id"], count)
+        await self.db.subjobs_abandon_started(job["id"])  # leftovers of a previous process
+        todo = [r["idx"] for r in await self.db.subjobs(job["id"]) if r["status"] == "pending"]
+
+        async def one(idx):
+            if not await self.db.subjob_start(job["id"], idx):
+                return
+            try:
+                async with self._api_slots:
+                    out = await make()
+                mime = self._sniff(out.data, "image/png")
+                key = self.storage.save(out.data, mime)
+                reported = getattr(out, "api_usd", None)
+                await self.db.subjob_done(job["id"], idx, key=key, mime=mime, filename=getattr(out, "filename", None),
+                                          api_usd=reported or q.api_usd, estimated=not reported,
+                                          request_id=getattr(out, "request_id", None))
+            except asyncio.CancelledError:
+                raise
+            except BaseException as error:
+                await self.db.subjob_failed(job["id"], idx, type(error).__name__)
+                raise
+
+        tasks = [asyncio.create_task(one(i)) for i in todo]
+        failure = None
+        if tasks:
+            try:
+                done, pending = await asyncio.wait(tasks, timeout=BATCH_TIMEOUT)
+            except asyncio.CancelledError:  # shutdown: nothing may keep calling the paid provider in the background
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+                raise
+            for task in pending:  # a slow image is given up: the others are kept (it stays unfinished and is not charged)
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+            for task in pending:
+                log.warning("web batch: an image timed out")
+            for task in done:
+                if task.cancelled():
+                    continue
+                error = task.exception()
+                if isinstance(error, AIError) and failure is None:
+                    failure = error
+        rows = [r for r in await self.db.subjobs(job["id"]) if r["status"] == "done"]
+        if not rows:
             raise failure or AIError("batch failed")
-        if len(outs) < count:
-            log.warning("web batch: %s of %s photos finished", len(outs), count)
-        files, usd, estimated = [], 0, False
-        for out in outs:
-            mime = self._sniff(out.data, "image/png")
-            files.append({"key": self.storage.save(out.data, mime), "mime": mime, "name": out.filename})
-            reported = getattr(out, "api_usd", None)
-            usd += reported or q.api_usd
-            estimated = estimated or not reported
-        return {"stored": {"files": files, "final": self._cap(job, q.credits * len(outs))}, "usd": usd, "estimated": estimated, "model": q.model}
+        if len(rows) < count:
+            log.warning("web batch: %s of %s photos finished", len(rows), count)
+        files = [{"key": r["storage_key"], "mime": r["mime"], "name": r["filename"]} for r in rows]
+        usd = sum(Decimal(str(r["api_usd"] or q.api_usd)) for r in rows)
+        estimated = any(r["usd_estimated"] for r in rows)
+        return {"stored": {"files": files, "final": self._cap(job, q.credits * len(rows))}, "usd": usd, "estimated": estimated, "model": q.model}
 
     async def _check_segment(self, key):
         """ffprobe a stored segment: a real video stream and a sane duration, or the file is removed and the segment is not charged."""
@@ -478,7 +548,7 @@ class WebJobs:
                                                         on_request=remember, resume=(pending or {}).get("request_id"), **extra),
                                              JOB_TIMEOUTS["video"])
                 reported = getattr(out, "api_usd", None)
-                key = self.storage.save(out.data, "video/mp4")  # straight to disk: the bytes are released before the next segment
+                key = self._store(out.data, "video/mp4")  # straight to disk: the bytes are released before the next segment
                 del out
                 info = await self._check_segment(key)
                 entry = {"i": index, "key": key, "usd": float(reported or q.api_usd), "est": not reported,
@@ -523,17 +593,25 @@ class WebJobs:
         stored = {"files": [{"key": key, "mime": "video/mp4", "name": "video.mp4"}], "final": self._cap(job, q.credits * done), "seconds": seconds}
         return {"stored": stored, "usd": usd, "estimated": estimated, "model": q.model, "segments": segments_keys}
 
+    def _store(self, data, mime):
+        """Private storage key for provider bytes, or for a download already spooled on disk (moved, never loaded into RAM)."""
+        if isinstance(data, Spooled):
+            return self.storage.adopt(data, mime)
+        return self.storage.save(data, mime)
+
     def _media(self, data, mime, filename, q, reported_usd, final):
         mime = self._sniff(data, mime)
         if mime == "audio/wav" and filename.endswith(".mp3"):
             filename = filename[:-4] + ".wav"
-        key = self.storage.save(data, mime)
+        key = self._store(data, mime)
         usd = reported_usd or q.api_usd
         return {"stored": {"files": [{"key": key, "mime": mime, "name": filename}], "final": final},
                 "usd": usd, "estimated": not reported_usd, "model": q.model}
 
     @staticmethod
     def _sniff(data, default):
+        if isinstance(data, Spooled):
+            data = data.head(16)
         if data[:8] == b"\x89PNG\r\n\x1a\n":
             return "image/png"
         if data[:3] == b"\xff\xd8\xff":
