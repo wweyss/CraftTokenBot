@@ -376,6 +376,8 @@ dialog.mdlg .btn.main{padding:14px 18px;font-size:16px;font-weight:700;border-ra
 dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.07);box-shadow:0 14px 32px rgba(255,106,0,.5)}
 @media (prefers-reduced-motion:reduce){.pask,.umenu{animation:none}}
 
+/* photo editor: full-width upload zone */
+.uwide .urow{flex-wrap:nowrap}.uwide .uthumbs:empty{display:none}.uwide .uadd{flex:1 1 auto;width:auto;min-width:0;height:84px}.uwide .uadd span{font-size:44px;font-weight:300;line-height:1}.uwide .uadd small{font-size:12px}
 /* === composer capsule: fixed width, bottom row always inside the capsule === */
 .ucomposer{width:min(780px,calc(100vw - 32px));max-width:100%;margin:0 auto;padding:4px 0 10px;display:flex;flex-direction:column;overflow:visible;flex:none}
 .ucomposer>.umodes,.ucomposer>.ucomp,.ucomposer>.uprow{max-width:100%}
@@ -773,7 +775,7 @@ function studioView(v,k){const run=++chatRun,d=draftOf(k),mode=KIND[k],models=st
  const head=[];let plusB=null,chipsRow=null;
  if(k==='editor'){
   const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',multiple:true,hidden:true,'aria-label':'Выбор фото'});const th=el('div',{className:'uthumbs'});
-  const up=el('div',{className:'uup'});const hint=el('div',{className:'uhint',textContent:'Выберите 1–2 фото (JPG, PNG, WEBP до 10 МБ)'});
+  const up=el('div',{className:'uup uwide'});const hint=el('div',{className:'uhint',textContent:'Выберите 1–2 фото (JPG, PNG, WEBP до 10 МБ)'});
   const draw=()=>{th.textContent='';d.files.forEach((f,i)=>{const u=URL.createObjectURL(f);const b=el('button',{type:'button',textContent:'✕','aria-label':'Убрать фото'});b.onclick=()=>{d.files.splice(i,1);draw()};const im=el('img',{src:u,alt:'Фото '+(i+1)});im.onload=()=>URL.revokeObjectURL(u);th.append(el('div',{},im,b))});addB.hidden=d.files.length>=2};
   const add=list=>{for(const f of list){if(d.files.length>=2){say('Можно не больше 2 фото.');break}if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>10485760){say('Только JPG, PNG, WEBP до 10 МБ.');continue}d.files.push(f)}draw()};
   const addB=el('button',{type:'button',className:'uadd',onclick:()=>fi.click()},el('span',{textContent:'+'}),el('small',{textContent:'Загрузить'}));fi.onchange=()=>{add(fi.files);fi.value=''};
@@ -1118,7 +1120,8 @@ function bubble(role,text,err,mk){const ai=role!=='user',b=el('div',{className:'
  if(ai&&!err)b.append(el('div',{className:'mact'},mk&&modelName(mk)?el('span',{className:'mgen',textContent:'Сгенерировано с помощью '+modelName(mk)}):null,copyBtn(()=>text),saveBtn(()=>text,'chat')));
  else if(!ai&&!err)b.append(el('div',{className:'mact'},copyBtn(()=>text),saveBtn(()=>text,'chat')));
  return el('div',{className:'msg '+(ai?'ai':'user')+(err?' err':'')},el('span',{className:'mav',textContent:ai?'✦':(((state.user&&state.user.name)||'Я').trim().charAt(0).toUpperCase()||'Я')}),b)}
-async function route(){stopFeed();stopTg();chatSendFn=null;chatRun++;let k=(location.hash.slice(1).split('?')[0])||'studio';const qs=new URLSearchParams(location.hash.split('?')[1]||'');
+function modeRedirect(){try{const m=new URLSearchParams(location.search).get('mode');if(m&&!location.hash&&['chat','images','video','music','editor'].includes(m))history.replaceState(null,'','/app#'+m)}catch(e){}}
+async function route(){modeRedirect();stopFeed();stopTg();chatSendFn=null;chatRun++;let k=(location.hash.slice(1).split('?')[0])||'studio';const qs=new URLSearchParams(location.hash.split('?')[1]||'');
  if(k==='home'||k==='studio')k=state.lastKey||'images';if(k==='history')k='library';
  let wallet=false;if(k==='topup'||k==='wallet'){wallet=true;k=state.lastKey||'images';history.replaceState(null,'','#'+k)}
  let bonus=false;if(k==='bonus'){bonus=true;k=state.lastKey||'images';history.replaceState(null,'','#'+k)}
