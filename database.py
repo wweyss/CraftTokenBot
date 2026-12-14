@@ -1444,7 +1444,8 @@ class Database:
                 await query(conn, "UPDATE wallets SET paid_credits=paid_credits-:t, balance=balance-:t WHERE user_id=:u", t=take, u=user_id)
             else:  # everything is already spent: nothing to debit (no zero ledger rows); the case goes to manual review
                 already = (await query(conn, "SELECT status FROM payment_intents WHERE provider='telegram_stars' AND external_id=:c", c=charge_id)).scalar_one_or_none()
-                if already in ("refunded", "reconciliation"):
+                done_before = (await query(conn, "SELECT 1 FROM ledger WHERE user_id=:u AND refund_charge_id=:m", u=user_id, m=marker)).scalar_one_or_none()
+                if already in ("refunded", "reconciliation") or done_before:
                     return {"done": False, "debited": 0, "deficit": int(paid[0])}
             deficit = int(paid[0]) - take
             await query(conn, "UPDATE payment_intents SET status=:s, refunded_at=now(), updated_at=now(), note=:n WHERE provider='telegram_stars' AND external_id=:c",
