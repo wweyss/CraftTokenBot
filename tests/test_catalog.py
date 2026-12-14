@@ -81,17 +81,17 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
                                                       "openai/gpt-4o", "anthropic/claude-sonnet-4.6", "openai/gpt-6.3-astra"])
         self.assertEqual([s.bonus_ok for s in mc.TEXT], [True] * 3 + [False] * 3)
         self.assertEqual([s.category for s in mc.TEXT], ["mass_text"] * 3 + ["flagship_text"] * 3)
-        self.assertEqual([s.key for s in mc.IMAGE], ["flux", "seedream", "gemini_image", "gpt_image", "banana3"])
+        self.assertEqual([s.key for s in mc.IMAGE], ["flux", "seedream", "gemini_image", "gpt_image", "banana3", "banana_pro"])
         self.assertEqual([s.key for s in mc.VIDEO], ["wan", "grok_video", "seedance", "hailuo", "veo"])
         self.assertEqual([s.model for s in mc.VIDEO], ["alibaba/happywan", "x-ai/grok-imagine-video-1.5-lite", "bytedance/seedance-2.5",
                                                        "minimax/hailuo-3-max", "google/veo-3.1-lite"])
-        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.020", "0.020", "0.067", "0.080", "0.100")])
+        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.020", "0.020", "0.067", "0.080", "0.100", "0.134")])
         self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.15", "0.35", "0.50", "0.25", "0.12")])
         self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.05"), Decimal("0.035")])
         self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.067")])
         self.assertEqual([s.model for s in mc.EDIT], ["google/gemini-3.1-flash-lite-image", "google/gemini-3-pro-image"])
-        self.assertEqual(len(mc.TEXT) + len(mc.IMAGE) + len(mc.VIDEO), 16 + 0)
-        self.assertEqual(len(mc.ALL), 16 + 2 + 2 + 4)  # 16 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (ACE-Step, Kling)
+        self.assertEqual(len(mc.TEXT) + len(mc.IMAGE) + len(mc.VIDEO), 17 + 0)
+        self.assertEqual(len(mc.ALL), 17 + 2 + 2 + 4)  # 16 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (ACE-Step, Kling)
         for removed in ("gemini", "gemini_pro", "qwen", "o3mini", "grok", "sonar", "flux_pro", "recraft", "kling"):
             self.assertNotIn(removed, mc.ALL)
         for s in (*mc.IMAGE, *mc.VIDEO, *mc.MUSIC, *mc.EDIT):

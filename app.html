@@ -263,6 +263,11 @@ dialog.lbox{width:min(980px,96vw);max-height:92vh;overflow:auto;background:rgba(
 dialog.mdlg{width:min(460px,94vw);text-align:left}dialog.mdlg h2{margin:0 0 8px;font-size:21px}dialog.mdlg ul{padding-left:18px;margin:8px 0;color:var(--muted);font-size:14px}dialog.mdlg li{margin:4px 0}
 .pk{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}.pkb{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:14px;padding:10px 12px;font-size:16px;font-weight:600}.pkb small{font-weight:400;color:var(--muted);font-size:12px}.pkb .bn{color:#7ddc9a;font-size:12px}.pkb[aria-pressed=true]{border-color:var(--copper);background:rgba(251,191,36,.14)}
 .bonrow{display:flex;justify-content:space-between;align-items:center;font-size:14px;margin:8px 0}
+/* === final polish === */
+.lcell.lopen{cursor:pointer}.lcell.lopen:focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
+.oplist b{flex:none;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.oplist b svg,.oplist b .coin{flex:none}
+a.btn:not(.main){display:inline-flex;align-items:center;color:var(--text);text-decoration:none;background:var(--panel)}
+.pask .btn:focus-visible{outline:0;box-shadow:none;border-color:rgba(255,255,255,.35)}
 /* === composer polish === */
 .ucomposer{padding:4px clamp(10px,2.5vw,32px) 10px}
 .ucomposer,.ucomp,.ubody textarea,.ustage,.uthumbs,.mplist{scrollbar-width:none;-ms-overflow-style:none}
@@ -283,8 +288,13 @@ dialog.mdlg{width:min(460px,94vw);text-align:left}dialog.mdlg h2{margin:0 0 8px;
 .uhint{font-size:12px;color:var(--muted);margin-top:6px;text-align:center}.uthumbs{margin:0}
 @media (max-width:640px){.ubar{flex-wrap:nowrap;overflow:visible}.upills{flex-wrap:wrap}.uright{width:auto}}
 /* === composer bottom bar fix + sliding tabs === */
-.ucomposer{flex:none;max-height:72%;overflow-y:auto}
-.ucomp,.ubar,.ubody{flex:none}
+.ucomposer{flex:none;max-height:100%;display:flex;flex-direction:column;overflow:hidden}
+.ucomposer>.umodes,.ucomposer>.uprow{flex:none}
+.ucomp{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.ucomp>.ubody,.ucomp>.uchips,.ucomp>.unote{flex:none}
+.ucomp>.uup{flex:0 1 auto;min-height:0;max-height:34vh;overflow-y:auto;scrollbar-width:none}
+.ucomp>.ubar{flex:none;display:flex!important;min-height:40px}
+.ubody textarea{max-height:min(200px,22vh)}
 .ubar{min-height:40px;animation:ubarin .28s cubic-bezier(.22,1,.36,1)}
 @keyframes ubarin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .umodes{position:relative;isolation:isolate}
@@ -514,7 +524,7 @@ function sortBar(onchange){const box=el('div',{className:'sortbar',role:'group',
  SORTS.forEach(([m,t])=>{const b=el('button',{type:'button','aria-pressed':String(m===sortMode())});sortBtnFill(b,m,t,' (нажмите ещё раз, чтобы сбросить)');
   b.onclick=()=>{const nx=sortMode()===m?'':m;try{localStorage.setItem('gs.sort',nx)}catch(e){}box.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b&&nx===m)));onchange()};box.append(b)});return box}
 function modelName(k){const m=state.catalog.find(i=>i.key===k);return m?m.name:''}
-const TAGLINES={primary:'Сильный код и быстрая логика',haiku:'Быстрый и аккуратный Claude',r1:'Пошаговые рассуждения и математика',gpt4o:'Универсальный флагман для текстов',claude:'Русский язык, код и редактура',astra:'Флагман для сложных задач',flux:'Быстрая генерация на каждый день',seedream:'Аниме и стилизация',gemini_image:'Фотореализм и текст на картинке',gpt_image:'Премиум-дизайн и точные детали',banana3:'Максимальный фотореализм',wan:'Быстрое видео за минуту',grok_video:'Экшн и динамичные сцены',seedance:'Тренды, люди и движение',hailuo:'Кино и реалистичная физика',veo:'Кинематографичное качество',kling_5:'Кино и стартовый кадр',kling_10:'Кино и стартовый кадр',ace_30:'Трек по описанию стиля',ace_60:'Трек по описанию стиля',edit_speed:'Быстрая правка и замена фона',edit_quality:'Максимум деталей и ретушь'};
+const TAGLINES={primary:'Сильный код и быстрая логика',haiku:'Быстрый и аккуратный Claude',r1:'Пошаговые рассуждения и математика',gpt4o:'Универсальный флагман для текстов',claude:'Русский язык, код и редактура',astra:'Флагман для сложных задач',flux:'Быстрая генерация на каждый день',seedream:'Аниме и стилизация',gemini_image:'Фотореализм и текст на картинке',gpt_image:'Премиум-дизайн и точные детали',banana3:'Максимальный фотореализм',banana_pro:'Премиум-детализация и редактура',wan:'Быстрое видео за минуту',grok_video:'Экшн и динамичные сцены',seedance:'Тренды, люди и движение',hailuo:'Кино и реалистичная физика',veo:'Кинематографичное качество',kling_5:'Кино и стартовый кадр',kling_10:'Кино и стартовый кадр',ace_30:'Трек по описанию стиля',ace_60:'Трек по описанию стиля',edit_speed:'Быстрая правка и замена фона',edit_quality:'Максимум деталей и ретушь'};
 function tagline(m){return TAGLINES[m.key]||m.hint||''}
 function modelBlurb(i){const t=TAGLINES[i.key];if(t)return t;const d=String(i.desc||'').split(/\s[—•]\s/).slice(1).join(' — ').trim();return d||i.hint||''}
 function modelPicker({id,items,get,set,pill,up}){const root=el('div',{className:'mpick'+(pill?' pillp':'')+(up?' up':'')}),btn=el('button',{type:'button',className:'mpbtn',id,'aria-haspopup':'listbox','aria-expanded':'false','aria-label':'Нейросеть'}),
@@ -850,6 +860,12 @@ function libraryView(v){let tab='lib',q='',kind='';const root=el('div',{classNam
   else c.append(el('div',{className:'ltxt',textContent:j.text||j.prompt}));
   if(j.status!=='succeeded')c.append(el('span',{className:'st lst '+j.status,textContent:LBL[j.status]||j.status}));
   c.append(el('div',{className:'lov'},svgBtn('expand','Развернуть',()=>openLightbox(j,()=>c.remove())),svgBtn('copy','Копировать запрос',()=>copyPrompt(j.prompt)),svgBtn('repeat','Повторить запрос',()=>usePrompt(j))));
+  c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-label','Открыть предпросмотр');c.classList.add('lopen');
+  c.addEventListener('click',e=>{if(e.target.closest('.lov,audio,button,a'))return;openLightbox(j,()=>c.remove())});
+  c.addEventListener('keydown',e=>{if(e.target===c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openLightbox(j,()=>c.remove())}});
+  const vd=c.querySelector('video');if(vd){vd.muted=true;vd.loop=true;vd.playsInline=true;vd.setAttribute('playsinline','');const pl=()=>{const p=vd.play();if(p&&p.catch)p.catch(()=>{})};
+   c.addEventListener('mouseenter',pl);c.addEventListener('mouseleave',()=>vd.pause());
+   if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting&&!c.matches(':hover'))pl();else if(!en.isIntersecting)vd.pause()}),{threshold:.6});io.observe(c)}}
   return c};
  let token=0;
  async function load(cursor){const my=token;const d=await api('/api/miniapp/history?limit=24'+(tab==='trash'?'&trash=1':(kind?'&kind='+kind:''))+(q?'&q='+encodeURIComponent(q):'')+(cursor?'&cursor='+encodeURIComponent(cursor):''));if(my!==token)return;
@@ -938,7 +954,7 @@ function profileView(v){if(!state.user){v.append(el('div',{className:'note',text
  const promoBtn=el('button',{type:'button',className:'btn pill',textContent:'Ввести промокод',onclick:()=>{promoForm.hidden=!promoForm.hidden;if(!promoForm.hidden)pin.focus()}});
  const fin=el('div',{className:'fin'},
   el('div',{className:'finr'},el('div',{},el('div',{className:'fl',textContent:'Основной баланс'}),el('div',{className:'fv'},String(u.paid??0)+' ',coin())),el('button',{type:'button',className:'btn main big',textContent:'Пополнить',onclick:openTopup})),
-  el('div',{className:'finr sec'},el('div',{},el('div',{className:'fl'},'Бонусы ',help()),el('div',{className:'fv b'},String(u.bonus??0)+' ',coin())),promoBtn),promoForm);
+  el('div',{className:'finr sec'},el('div',{},el('div',{className:'fl'},'Бонусы ',help()),el('div',{className:'fv b'},String(u.bonus??0)+' ',coin()))));
  const promo=el('div',{className:'prow'},
   el('button',{type:'button',className:'pcd',onclick:openBonusInfo},el('span',{className:'pcd-t'},el('b',{textContent:'Как получить бонусы?'}),el('small',{textContent:'Условия и акции'})),el('span',{className:'pcd-a','aria-hidden':'true',textContent:'→'})),
   el('button',{type:'button',className:'pcd',onclick:async()=>{const d=await overview();if(d.ok&&d.ref_link){await copyText(d.ref_link);toast('Реферальная ссылка скопирована')}else{toast('Привяжите Telegram, чтобы получить реферальную ссылку');state.profileTab='general';route()}}},el('span',{className:'pcd-t'},el('b',{textContent:'Пригласи друга'}),el('small',{textContent:'Реферальная программа'})),el('span',{className:'pcd-a','aria-hidden':'true',textContent:'→'})));

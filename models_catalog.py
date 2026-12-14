@@ -83,6 +83,10 @@ IMAGE = (
     ModelSpec("banana3", "image", "google/gemini-nano-banana-3", "Nano Banana 3", "image",
               "Nano Banana 3 — Новое поколение фотореализма", "G", brand="google", hint="новое поколение", fallback_usd=Decimal("0.100"),
               recommended=True, is_new=True),
+    ModelSpec("banana_pro", "image", "google/gemini-3-pro-image-preview", "Nano Banana Pro", "image",
+              "Nano Banana Pro — Премиум-генерация и редактура с высокой детализацией", "G", brand="google",
+              hint="премиум-детализация", reserves=("google/gemini-3-pro-image",), reserve_usd=Decimal("0.134"),
+              fallback_usd=Decimal("0.134"), is_new=True),
 )
 
 VIDEO = (
