@@ -241,6 +241,15 @@ body{overflow-x:clip}/* aurora borealis */
 .mfoot{justify-content:flex-end}
 .sortbar button{background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12)}
 .sortbar button .st,.sortbar button .si:not(.new){background:none;border:0;box-shadow:none;border-radius:0}.sortbar button[aria-pressed=true]{border-color:transparent}
+.ewrap{position:relative;display:block;margin:6px 0 10px}.ewrap input{margin:0!important;padding-right:150px!important}
+.esend{position:absolute;right:5px;top:50%;transform:translateY(-50%);border:0;border-radius:8px;background:rgba(255,138,61,.16);color:#ffb87f;font:600 13px/1 inherit;font-family:inherit;padding:8px 10px;cursor:pointer;white-space:nowrap}.esend:disabled{opacity:.7;cursor:default;color:#a9a9b3;background:rgba(255,255,255,.08)}
+#auth-err.ok{color:#10b981;background:rgba(16,185,129,.14);border-radius:8px;padding:6px 10px}
+#email-go{width:100%;padding:14px;font-size:16px;outline:0;box-shadow:none}#email-go:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.pkgs{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:22px 0 18px}
+.pk{display:flex;flex-direction:column;gap:8px;padding:18px 16px;border:1px solid rgba(255,255,255,.1);border-radius:18px;background:rgba(255,255,255,.04);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.pk b{font-size:26px;display:inline-flex;align-items:center;gap:6px}.pk small{color:var(--muted)}.pk .bn{align-self:flex-start;font-size:12px;font-weight:700;color:#10b981;background:rgba(16,185,129,.14);border-radius:999px;padding:2px 9px}
+.pk .btn{justify-content:center;margin-top:auto}
+@media (max-width:820px){.pkgs{grid-template-columns:repeat(2,1fr)}}@media (max-width:420px){.pkgs{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -331,6 +340,7 @@ body{overflow-x:clip}/* aurora borealis */
 <section id="pricing"><div class="wrap">
  <h2 class="reveal">Цены</h2>
  <p class="lead reveal">Оплата монетками <svg class="coin" role="img" aria-label="монетки"><use href="#i-gcoin"/></svg>. Цена операции показывается до запуска и считается на сервере. Пополнение сейчас — через Telegram Stars; оплата картами в разработке.</p>
+ <div class="pkgs reveal" id="pkgs" aria-live="polite"></div>
  <a class="btn main reveal" href="/app#wallet">Пополнить баланс <span class="arr" aria-hidden="true">→</span></a>
 </div></section>
 
@@ -356,11 +366,10 @@ body{overflow-x:clip}/* aurora borealis */
   <button class="abtn" id="em-btn" type="button" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#ffb87f" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><span>Войти по Email</span><span class="soon">Скоро</span></button>
  </div>
  <form id="email-form" hidden>
-  <label>E-mail<input id="email" type="email" autocomplete="email" required></label>
+  <label>E-mail<span class="ewrap"><input id="email" type="email" autocomplete="email" required><button class="esend" id="email-resend" type="button">Отправить код →</button></span></label>
   <label id="code-label" hidden>Код из письма<input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
   <div class="err" id="auth-err" role="alert"></div>
-  <button class="btn main" id="email-go" type="submit">Получить код</button>
-  <button class="btn" id="email-resend" type="button" hidden disabled>Отправить код ещё раз</button>
+  <button class="btn main" id="email-go" type="submit" hidden>Войти</button>
  </form>
  <div class="err" id="auth-msg" role="status"></div>
 </dialog>
@@ -412,7 +421,8 @@ function avatarEl(u){const w=document.createElement('span');w.className='av';con
  let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%360;w.style.background='linear-gradient(135deg,hsl('+h+' 85% 58%),hsl('+((h+45)%360)+' 85% 42%))';
  if(u.telegram_linked){const im=new Image();im.alt='';im.onload=()=>{w.textContent='';w.style.background='none';w.append(im)};im.src='/api/user/avatar'}return w}
 function loginProvider(u){const p=u.providers||[];return u.telegram_linked||p.includes('telegram')?'telegram':(PROVIDER_ICONS[p[0]]?p[0]:'default')}
-function fillChip(chip,u){chip.textContent='';chip.hidden=!u;if(!u)return;const nm=document.createElement('span');nm.className='pn';nm.textContent=u.name||'Аккаунт';
+function maskEmail(e){const [a,d]=String(e||'').split('@');return d?a.slice(0,2)+'***@'+d:''}
+function fillChip(chip,u){chip.textContent='';chip.hidden=!u;if(!u)return;const nm=document.createElement('span');nm.className='pn';nm.textContent=u.name||(u.email?maskEmail(u.email):'Аккаунт');
  const pv=document.createElement('span');pv.className='pp';pv.innerHTML=PROVIDER_ICONS[loginProvider(u)];chip.title='Личный кабинет';chip.append(avatarEl(u),nm,pv)}
 
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -578,14 +588,20 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
  $('auth-x').onclick=()=>$('auth').close();
  $('auth').addEventListener('click',e=>{if(e.target===$('auth'))$('auth').close()});
  $('auth').addEventListener('close',()=>{stopTg();if(opener&&opener.focus)opener.focus()});
- function resendTimer(n){const b=$('email-resend');clearInterval(window._rt);b.hidden=false;const t=()=>{b.textContent=n>0?`Отправить код ещё раз (${n} с)`:'Отправить код ещё раз';b.disabled=n>0;if(n--<=0)clearInterval(window._rt)};t();window._rt=setInterval(t,1000)}
-$('email-resend').onclick=async()=>{const err=$('auth-err');err.textContent='';const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email:$('email').value.trim()})});if(d.ok){err.textContent=d.message||'';resendTimer(d.retry_after||60)}else{err.textContent=d.error||'Ошибка';if(d.retry_after)resendTimer(d.retry_after)}};
-$('email-form').onsubmit=async e=>{e.preventDefault();const err=$('auth-err');err.textContent='';const email=$('email').value.trim();
-  if(!codeSent){const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email})});if(d.ok){codeSent=true;$('code-label').hidden=false;$('code').focus();$('email-go').textContent='Войти';err.textContent=d.message||'';resendTimer(d.retry_after||60)}else{err.textContent=d.error||'Ошибка';if(d.retry_after)resendTimer(d.retry_after)}}
-  else{const d=await api('/api/auth/email/verify-code',{method:'POST',body:JSON.stringify({email,code:$('code').value.trim()})});
-   if(d.ok){codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';$('email-resend').hidden=true;clearInterval(window._rt);await done()}else err.textContent=d.error||'Ошибка'}};
+ function resendTimer(n){const b=$('email-resend');clearInterval(window._rt);const t=()=>{b.textContent=n>0?`Через ${n} с`:'Отправить снова';b.disabled=n>0;if(n--<=0)clearInterval(window._rt)};t();window._rt=setInterval(t,1000)}
+async function sendCode(){const err=$('auth-err');err.className='err';err.textContent='';const email=$('email').value.trim();if(!email){$('email').focus();return}const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email})});if(d.ok){codeSent=true;$('code-label').hidden=false;$('email-go').hidden=false;$('code').focus();err.className='err ok';err.textContent='✓ Код отправлен на '+email;resendTimer(d.retry_after||60)}else{err.textContent=d.error||'Ошибка';if(d.retry_after)resendTimer(d.retry_after)}}
+$('email-resend').onclick=sendCode;
+$('email-form').onsubmit=async e=>{e.preventDefault();const err=$('auth-err');if(!codeSent)return sendCode();err.className='err';err.textContent='';const email=$('email').value.trim();
+ const d=await api('/api/auth/email/verify-code',{method:'POST',body:JSON.stringify({email,code:$('code').value.trim()})});
+ if(d.ok){codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').hidden=true;$('email-resend').textContent='Отправить код →';$('email-resend').disabled=false;clearInterval(window._rt);await done()}else err.textContent=d.error||'Ошибка'};
  refresh().catch(()=>{}).finally(()=>$('top').classList.remove('authwait'));
 })();
+(function(){const box=document.getElementById('pkgs');if(!box)return;
+fetch('/api/web/topup').then(r=>r.json()).then(d=>{const list=(d.packages||[]).slice(1,5);list.forEach(p=>{const c=document.createElement('div');c.className='pk';
+const b=document.createElement('b');b.textContent=String(p.credits)+' ';const ic=document.createElementNS('http://www.w3.org/2000/svg','svg');ic.setAttribute('class','coin');ic.setAttribute('aria-hidden','true');const u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#i-gcoin');ic.append(u);b.append(ic);
+const sm=document.createElement('small');sm.textContent=p.stars+' ⭐ Telegram Stars';c.append(b,sm);
+if(p.bonus>0){const bn=document.createElement('span');bn.className='bn';bn.textContent='+'+p.bonus+' 🪙';c.append(bn)}
+const btn=document.createElement('button');btn.type='button';btn.className='btn main';btn.textContent='Пополнить';btn.onclick=()=>window.gsAuth.open('/app#wallet');c.append(btn);box.append(c)})}).catch(()=>{box.hidden=true})})();
 // === NEW YEAR THEME START ===
 (function(){
  if(typeof matchMedia!=='function'||!document.body||!document.createElement)return;

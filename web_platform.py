@@ -45,11 +45,16 @@ def build_otp_message(config, to, code):
     msg.set_content(f"Ваш код входа в GPT Studio: {code}\n\nКод действует {OTP_TTL_MINUTES} минут. "
                     "Никому его не сообщайте. Если вы не запрашивали код, просто проигнорируйте письмо.")
     msg.add_alternative(
-        '<div style="font-family:Arial,sans-serif;max-width:420px;margin:0 auto;padding:24px;background:#0f0f12;color:#f2f2f5;border-radius:14px">'
-        '<h2 style="margin:0 0 12px;color:#ffb87f">GPT Studio</h2><p style="margin:0 0 16px">Ваш код входа:</p>'
-        f'<div style="font-size:34px;letter-spacing:8px;font-weight:700;padding:14px 0;text-align:center;background:#1b1b21;border-radius:10px">{code}</div>'
-        f'<p style="margin:16px 0 0;font-size:13px;color:#a9a9b3">Код действует {OTP_TTL_MINUTES} минут. Никому его не сообщайте. '
-        "Если вы не запрашивали код, просто проигнорируйте это письмо.</p></div>", subtype="html")
+        '<div style="background:#0b0b0e;padding:24px 12px;font-family:Arial,Helvetica,sans-serif">'
+        '<div style="max-width:440px;margin:0 auto;padding:28px 24px;background:#141418;border:1px solid #26262d;border-radius:16px;color:#f2f2f5">'
+        '<div style="font-size:22px;font-weight:700;color:#ffb87f;margin:0 0 4px">GPT Studio</div>'
+        '<div style="font-size:13px;color:#a9a9b3;margin:0 0 20px">Нейросети для текста, картинок, видео и музыки в одном месте</div>'
+        '<p style="margin:0 0 10px;font-size:15px">Ваш код входа:</p>'
+        f'<div style="font-size:38px;letter-spacing:10px;font-weight:700;padding:16px 0;text-align:center;background:#1d1d24;border-radius:12px;color:#fff">{code}</div>'
+        f'<p style="margin:18px 0 0;font-size:13px;color:#a9a9b3">Код действует {OTP_TTL_MINUTES} минут. Никому его не сообщайте. '
+        "Если вы не запрашивали код, просто проигнорируйте это письмо.</p>"
+        '<p style="margin:18px 0 0;font-size:13px"><a href="https://gptstudioai.ru" style="color:#ffb87f;text-decoration:none">gptstudioai.ru</a></p>'
+        '</div></div>', subtype="html")
     return msg
 
 
