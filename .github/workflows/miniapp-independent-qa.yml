@@ -1,0 +1,45 @@
+name: Mini App isolated QA
+on:
+  push:
+    branches: [qa/miniapp-independent-testing]
+permissions:
+  contents: read
+concurrency:
+  group: miniapp-independent-qa
+  cancel-in-progress: true
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Existing Mini App checks
+        run: |
+          cmp index.html docs/index.html
+          node tests/miniapp_behavior.js
+      - name: Known regression requirements (fail until fixed)
+        run: node tests/qa/miniapp_regressions.cjs
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: tests/qa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install standalone QA dependencies
+        run: npm install --no-save --no-package-lock @playwright/test@1.56.1
+      - name: Install Chromium
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Browser QA (mock network only)
+        run: npx --no-install playwright test miniapp_browser.spec.cjs --workers=1 --reporter=list
