@@ -51,7 +51,9 @@ def api(path):
         files = [{"index": i, "mime": "image/png", "name": f"{i}.png"} for i in range(4)]
         job = {"id": "00000000-0000-0000-0000-000000000001", "action": "generate", "model": "flux", "prompt": "кот", "status": "succeeded",
                "credits": 80, "refunded": False, "created_at": "2026-01-01T10:00:00+00:00", "files": files, "text": None, "error": None}
-        return {"ok": True, "items": [job] if "kind=image" in path or "limit=24" in path else [], "next": None}
+        single = dict(job, id="00000000-0000-0000-0000-000000000002", files=files[:1])
+        items = [job] if "kind=image" in path else ([job, single, dict(single, id="00000000-0000-0000-0000-000000000003")] if "limit=24" in path else [])
+        return {"ok": True, "items": items, "next": None}
     return {"ok": True}
 
 
@@ -101,7 +103,7 @@ def price_of(page):
 def pick(page, pill_title, option):
     page.click(f'.pp2 > button:has(+ .mppanel) >> nth=0') if False else None
     page.locator(f'.pp2[title="{pill_title}"] > .ibtn').click()
-    page.locator(f'.pp2[title="{pill_title}"] .opt', has_text=option).first.click()
+    page.locator(f'.pp2[title="{pill_title}"] .opt[data-v="{option}"]').first.click()
     page.wait_for_timeout(150)
 
 
@@ -118,10 +120,10 @@ def functional(browser, base, failures):
         failures.append("header still shows a logout/login button for a signed-in user")
     # photo batch: the price is multiplied on the fly, the form carries count
     one = price_of(page)
-    pick(page, "Количество фото", "4 фото")
-    if price_of(page) != one * 4 or "4 фото" not in page.inner_text('.pp2[title="Количество фото"]'):
+    pick(page, "Количество фото", "4")
+    if price_of(page) != one * 4 or page.inner_text('.pp2[title="Количество фото"] > .ibtn').strip() != "4":
         failures.append(f"images: price {price_of(page)} after 4 photos, expected {one * 4}")
-    pick(page, "Количество фото", "2 фото")
+    pick(page, "Количество фото", "2")
     if price_of(page) != one * 2:
         failures.append("images: price is not x2")
     page.fill("#st-prompt", "кот в шляпе")
@@ -147,8 +149,8 @@ def functional(browser, base, failures):
     page.evaluate("location.hash = '#video'")
     page.wait_for_selector('.pp2[title="Длительность"]')
     short = price_of(page)
-    pick(page, "Длительность", "30 сек")
-    if "30 сек" not in page.inner_text('.pp2[title="Длительность"]') or price_of(page) <= short:
+    pick(page, "Длительность", "30")
+    if "30 сек" not in page.inner_text('.pp2[title="Длительность"] > .ibtn') or price_of(page) <= short:
         failures.append(f"video: 30 s price {price_of(page)} is not above the 5 s price {short}")
     page.fill("#st-prompt", "океан")
     page.click("#st-go")
