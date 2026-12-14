@@ -29,7 +29,7 @@ def catalog():
         item = {"key": spec.key, "kind": spec.kind, "name": spec.title, "desc": spec.desc, "glyph": spec.glyph,
                 "price": fixed_price(usd, Decimal(90), spec.category) if spec.kind != "text" else 2, "paid_only": spec.paid_only,
                 "bonus_ok": spec.bonus_ok, "from": spec.kind == "text", "brand": spec.brand, "hint": spec.hint,
-                "recommended": spec.recommended, "is_new": spec.is_new}
+                "recommended": spec.recommended, "is_new": spec.is_new, "ref": spec.ref_image}
         if spec.group:
             item["group"], item["seconds"] = spec.group, spec.duration
         items.append(item)
@@ -194,11 +194,11 @@ def main():
             page.wait_for_selector(".ucomposer")
             for key, title in MODES:
                 page.evaluate("k => { location.hash = '#' + k }", key)
-                page.wait_for_selector(".ucomposer .ubar #st-go")
+                page.wait_for_selector(".ucomposer .ucomp-bar #st-go")
                 page.wait_for_timeout(450)
                 box = page.evaluate(RECT, ".ucomposer")
-                checks = {"ucomposer": box, "ubar": page.evaluate(RECT, ".ucomposer .ubar"), "send": page.evaluate(RECT, "#st-go"),
-                          "model": page.evaluate(RECT, ".ucomposer .ubar .mpick"), "price": page.evaluate(RECT, ".ucomposer .uprow")}
+                checks = {"ucomposer": box, "ubar": page.evaluate(RECT, ".ucomposer .ucomp-bar"), "send": page.evaluate(RECT, "#st-go"),
+                          "model": page.evaluate(RECT, ".ucomposer .ucomp-bar .mpick"), "price": page.evaluate(RECT, ".ucomposer .uprow")}
                 tag = f"{label}/{title}"
                 if label == "desktop" and box["w"] < 500:
                     failures.append(f"{tag}: .ucomposer is {box['w']:.0f}px wide")

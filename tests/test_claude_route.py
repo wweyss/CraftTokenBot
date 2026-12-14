@@ -26,7 +26,7 @@ class OpenRouterTests(unittest.TestCase):
 
     def test_text_registry_rules(self):
         by = {s.key: s for s in mc.TEXT}
-        self.assertEqual(set(by), {"primary", "haiku", "r1", "gpt4o", "claude", "astra"})
+        self.assertEqual(set(by), {"primary", "haiku", "r1", "gpt4o", "claude", "astra", "qwen3", "qwen_max"})
         self.assertEqual(by["claude"].model, "anthropic/claude-sonnet-4.6")
         self.assertTrue(by["claude"].paid_only and by["gpt4o"].paid_only)
         for key in ("primary", "haiku", "r1"):
@@ -67,7 +67,7 @@ class OpenRouterTests(unittest.TestCase):
         with self.assertRaises(AIError):
             image_request_body("a/b", "")
         with self.assertRaises(AIError):
-            image_request_body("a/b", "cat", "4:3")
+            image_request_body("a/b", "cat", "7:3")
 
     def test_edit_body_carries_photo_and_hidden_prompt(self):
         body = edit_request_body("google/gemini-2.5-flash-image", "SYSTEM", PNG, "image/png")

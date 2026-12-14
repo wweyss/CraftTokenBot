@@ -330,5 +330,5 @@ class UbarStaticTests(unittest.TestCase):
         import re
         html = open(os.path.join(os.path.dirname(__file__), "..", "app.html"), encoding="utf-8").read()
         script = html[html.index("<script", html.index("</style>")):]
-        self.assertFalse(re.search(r"ubar[^;\n]{0,80}(style\.display|\.hidden\s*=|classList\.add\('(hidden|is-hidden)'\))", script))
+        self.assertFalse(re.search(r"ucomp-bar[^;\n]{0,80}(style\.display|\.hidden\s*=|classList\.add\('(hidden|is-hidden)'\))", script))
         self.assertFalse(re.search(r"upills[^;\n]{0,80}(style\.display|\.hidden\s*=)", script))

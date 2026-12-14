@@ -262,9 +262,18 @@ class MigrationTests(unittest.TestCase):
         old = load_migration("0007_haiku_slot")
         self.assertEqual(migration.down_revision, "0009_telegram_challenges")
         self.assertTrue(set(old.SLOTS) < set(migration.SLOTS))
-        self.assertTrue(set(mc.TEXT_BY_KEY) <= set(migration.SLOTS))
+        self.assertTrue({"primary", "haiku", "r1", "gpt4o", "claude", "astra"} <= set(migration.SLOTS))
         check = next(x for x in migration.STATEMENTS if "ADD CONSTRAINT preferences_model_slot_check" in x)
         self.assertIn("'astra'", check)
+        with self.assertRaises(RuntimeError):
+            migration.downgrade()
+
+    def test_0019_adds_qwen_slots_and_keeps_every_older_slot(self):
+        migration = load_migration("0019_qwen_slots")
+        old = load_migration("0010_astra_slot")
+        self.assertEqual(migration.down_revision, "0018_finance_stage_b")
+        self.assertTrue(set(old.SLOTS) < set(migration.SLOTS))
+        self.assertTrue(set(mc.TEXT_BY_KEY) <= set(migration.SLOTS))
         with self.assertRaises(RuntimeError):
             migration.downgrade()
 

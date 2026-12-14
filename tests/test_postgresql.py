@@ -531,6 +531,25 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((wallet["paid_credits"], wallet["balance"]), (0, 0))
         self.assertEqual((await self.db.payment_intent(intent["id"]))["status"], "reconciliation")
 
+    async def test_refund_of_the_first_referred_payment_revokes_the_referral_bonus_once(self):
+        await self.user(1, bonus=False)
+        await self.user(2, bonus=False, referrer=1)
+        await self.db.credit_stars_payment(2, 100, 75, "c1")
+        await self.db.credit_stars_payment(2, 100, 75, "c2")
+        later = await self.db.refund_stars_payment(2, "c2")  # not the first payment: the bonus stays
+        self.assertEqual(later["referral_revoked"], {"referrer": 0, "user": 0})
+        self.assertEqual((await self.db.balances(1))["bonus_credits"], 20)
+        await self.db.change_balance(1, -5, "spent", paid_only=False)  # the referrer already spent part of the bonus
+        first = await self.db.refund_stars_payment(2, "c1")
+        self.assertEqual(first["referral_revoked"], {"referrer": 15, "user": 20})
+        again = await self.db.refund_stars_payment(2, "c1")
+        self.assertFalse(again["done"])
+        self.assertEqual(await self.db.balances(1), {"paid_credits": 0, "bonus_credits": 0, "balance": 0})  # never negative
+        self.assertEqual((await self.db.balances(2))["bonus_credits"], 0)
+        async with self.db.engine.connect() as conn:
+            rows = (await query(conn, "SELECT count(*) FROM ledger WHERE reason LIKE 'Отзыв%'")).scalar_one()
+        self.assertEqual(rows, 2)
+
     async def test_merge_requires_an_empty_web_account_and_moves_history(self):
         await self.user(111, bonus=False)  # telegram account
         web = await self.db.login_identity("email", "a@example.com")
