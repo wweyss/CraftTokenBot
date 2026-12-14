@@ -319,7 +319,65 @@ class SubmitTests(unittest.IsolatedAsyncioTestCase):
             await self.drain()
         text = bot.send_message.await_args.args[1]
         self.assertNotIn("openrouter", text.lower())
-        self.assertIn("возвращена", text)
+        self.assertIn("Проверь баланс", text)
+        self.assertNotIn("возвращена", text)
+
+
+class MiniAppShutdownTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.accepting = patch.object(main, "web_accepting", True)
+        self.accepting.start()
+        self.addCleanup(self.accepting.stop)
+        self.tasks = patch.object(main, "web_tasks", set())
+        self.tasks.start()
+        self.addCleanup(self.tasks.stop)
+
+    async def test_close_ingress_then_complete_short_job_before_worker_stop(self):
+        steps = []
+        released = asyncio.Event()
+        async def work():
+            await released.wait()
+            steps.append("job_finished")
+        task = asyncio.create_task(work())
+        main.web_tasks.add(task)
+        async def cleanup():
+            self.assertFalse(main.web_accepting)
+            steps.append("ingress_closed")
+            released.set()
+        async def stop():
+            steps.append("workers_stopped")
+        await main.shutdown_web_service(SimpleNamespace(cleanup=cleanup), SimpleNamespace(stop=stop), timeout=1)
+        self.assertEqual(steps, ["ingress_closed", "job_finished", "workers_stopped"])
+        self.assertTrue(task.done())
+        self.assertFalse(task.cancelled())
+
+    async def test_timed_out_job_is_cancelled_and_finally_is_awaited(self):
+        started = asyncio.Event()
+        settled = asyncio.Event()
+        async def work():
+            try:
+                started.set()
+                await asyncio.Event().wait()
+            finally:
+                await asyncio.sleep(0)
+                settled.set()
+        task = asyncio.create_task(work())
+        main.web_tasks.add(task)
+        await started.wait()
+        await main.shutdown_web_service(None, None, timeout=0)
+        self.assertTrue(task.cancelled())
+        self.assertTrue(settled.is_set())
+
+    async def test_no_new_claim_when_shutting_down(self):
+        fake_db = SimpleNamespace(balances=AsyncMock(), claim_request=AsyncMock())
+        with patch.object(main, "db", fake_db, create=True):
+            main.web_accepting = False
+            status, body = await main.web_submit(7, {"request_id": "shutdown-123"})
+        self.assertEqual(status, 503)
+        self.assertFalse(body["ok"])
+        fake_db.balances.assert_not_awaited()
+        fake_db.claim_request.assert_not_awaited()
+        self.assertFalse(main.web_tasks)
 
 
 class ImageSniffTests(unittest.TestCase):

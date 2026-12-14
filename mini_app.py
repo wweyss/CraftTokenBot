@@ -687,7 +687,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
 async def start_web_server(app, host="0.0.0.0", port=8080):
     """Run the aiohttp site next to the bot's polling loop; returns the runner (await runner.cleanup() on exit)."""
     from aiohttp import web
-    runner = web.AppRunner(app, access_log=None)
+    runner = web.AppRunner(app, access_log=None, shutdown_timeout=2.0)
     await runner.setup()
     await web.TCPSite(runner, host, port).start()
     return runner

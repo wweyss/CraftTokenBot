@@ -1581,6 +1581,8 @@ async def old_button(callback: types.CallbackQuery):
 # ------------------------------------------------------------------ web service (POST /api/miniapp/generate)
 web_bot = None
 web_tasks = set()
+web_accepting = True
+MINIAPP_DRAIN_SECONDS = 5
 
 
 class WebChat:
@@ -1612,9 +1614,40 @@ async def web_job(uid, work):
     except Exception:
         logging.getLogger(__name__).exception("web job failed")
         try:
-            await chat.answer("Не удалось выполнить задачу. Оплата не списана или возвращена.")
+            await chat.answer("Не удалось завершить задачу. Проверь баланс и результат в чате перед повторным запросом.")
         except TelegramAPIError:
             pass
+
+
+async def drain_miniapp_tasks(timeout=MINIAPP_DRAIN_SECONDS):
+    """Allow short in-flight jobs to finish while bot and DB are still open.
+    Long/uncertain operations are cancelled and awaited so their finally blocks
+    can settle reservations. This is not a durable queue or a crash recovery guarantee.
+    """
+    tasks = set(web_tasks)
+    if not tasks:
+        return
+    _, pending = await asyncio.wait(tasks, timeout=timeout)
+    if pending:
+        logging.getLogger(__name__).warning("Mini App shutdown: cancelling %d unfinished jobs", len(pending))
+        for task in pending:
+            task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def shutdown_web_service(runner, jobs, timeout=MINIAPP_DRAIN_SECONDS):
+    global web_accepting
+    web_accepting = False
+    try:
+        # Stop ingress and wait for in-flight HTTP handlers before taking the task snapshot.
+        if runner:
+            await runner.cleanup()
+    finally:
+        try:
+            await drain_miniapp_tasks(timeout)
+        finally:
+            if jobs:
+                await jobs.stop()
 
 
 async def web_avatar(telegram_id):
@@ -1655,6 +1688,8 @@ async def web_enhance(mode, kind, prompt):
 async def web_submit(uid, form):
     """Validate and start one Mini App job. Prices, availability and balance are checked here on the server and again
     inside Reserve -> API -> Capture / Refund; the client only names a model and a scenario."""
+    if not web_accepting:
+        return 503, {"ok": False, "error": "Сервис обновляется. Повтори запрос после восстановления связи."}
     if not ai_config or web_bot is None:
         return 503, {"ok": False, "error": "Генерация временно недоступна."}
     row = await db.balances(uid)
@@ -1684,6 +1719,8 @@ async def web_submit(uid, form):
     prompt = form["prompt"]
     if not await moderation.is_allowed(prompt, visual=action in ("generate", "photo_edit")):
         return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
+    if not web_accepting:
+        return 503, {"ok": False, "error": "Сервис обновляется. Повтори запрос после восстановления связи."}
     if not await db.claim_request(uid, form["request_id"]):
         return 409, {"ok": False, "code": "request_already_accepted", "error": "Этот запрос уже принят."}
     if action == "photo_edit":
@@ -1789,7 +1826,8 @@ async def notify_interrupted(bot, notes):
 
 
 async def main():
-    global db, ai_config, web_bot, abuse_guard
+    global db, ai_config, web_bot, abuse_guard, web_accepting
+    web_accepting = True
     ai_config = AIConfig.from_env()
     token = os.getenv("BOT_TOKEN")
     if not token:
@@ -1839,18 +1877,15 @@ async def main():
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")
             try:
-                await dispatcher.start_polling(bot)
+                # The outer Bot context owns the session; keep it open until HTTP jobs finish cleanup.
+                await dispatcher.start_polling(bot, close_bot_session=False)
             finally:
                 cleanup.cancel()
                 price_sync.cancel()
                 if monitor:
                     monitor.cancel()
-                if jobs:
-                    await jobs.stop()
-                for task in list(web_tasks):
-                    task.cancel()
-                if web_runner:
-                    await web_runner.cleanup()
+                await shutdown_web_service(web_runner, jobs)
+                await asyncio.gather(cleanup, price_sync, *([monitor] if monitor else []), return_exceptions=True)
     finally:
         await db.close()
 

@@ -50,3 +50,7 @@ QA-01/04/05 — проверки целевого контракта, а не у
 ## Handoff update
 
 The Mini App creates one latest owner-bound draft (15-minute TTL, replaces previous draft). Only a web session linked to the same Telegram identity can read it with CSRF validation. Reading is retryable without extending TTL. The locator is an opaque 128-bit ID in the URL fragment; no prompt, frame or credential in URLs. A frame is validated/downscaled with the existing image guard. Restoring never auto-starts a paid job. Expired, wrong-account and unavailable-model cases fail visibly. The GitHub Pages fallback requires reopening the main-domain Mini App for secure handoff.
+
+## Graceful shutdown (not durable recovery)
+
+Close HTTP ingress before draining accepted Mini App tasks; keep Bot and PostgreSQL open during a five-second completion window. Cancel remaining tasks and await cleanup before stopping the durable website workers and closing DB/session. Aiohttp shutdown timeout is two seconds. New submissions during shutdown receive 503 without a claim. Unexpected errors no longer promise a refund that has not been verified. This reduces planned-restart loss but does not guarantee completion under SIGKILL, long provider calls or machine failure. Production Compose stop grace was not changed; verify actual timeout before rollout. Durable Telegram-targeted jobs, provider reconciliation and delivery receipts require a separate migration/design; do not blindly replay a paid call or switch users to browser-only delivery.
