@@ -201,15 +201,16 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 .linkbtn{color:var(--copper2);text-decoration:underline;font-size:13px}
 .flag{padding:0 0 28px}.flag .mtiles{grid-template-columns:repeat(5,1fr);margin-top:0}
 @media (max-width:1100px){.flag .mtiles{grid-template-columns:repeat(2,1fr)}}@media (max-width:520px){.flag .mtiles{grid-template-columns:1fr}}
-.marq{position:relative;margin-top:18px;overflow:hidden;width:100vw;margin-left:calc(50% - 50vw);height:68px;display:flex;align-items:center;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:rgba(20,20,22,.5);padding:0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
-.mtrack{display:flex;gap:44px;width:max-content;animation:gsmarq 46s linear infinite}
-.mitem{display:inline-flex;align-items:center;gap:10px;color:var(--muted);font-weight:600;font-size:16px;white-space:nowrap}.mitem svg{width:30px;height:30px;flex:none}
-@keyframes gsmarq{to{transform:translateX(-50%)}}
+.marq{position:relative;margin-top:18px;overflow:hidden;width:100vw;margin-left:calc(50% - 50vw);height:92px;display:flex;align-items:center;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:rgba(20,20,22,.5);padding:0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.mrun{display:flex;width:max-content;will-change:transform;animation:gsmarq 60s linear infinite}
+.mtrack{display:flex;gap:56px;width:max-content;padding-right:56px;flex:none}
+.mitem{display:inline-flex;align-items:center;gap:10px;color:var(--muted);font-weight:600;font-size:18px;white-space:nowrap}.mitem svg{width:30px;height:30px;flex:none}
+@keyframes gsmarq{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
 .mall{position:absolute;inset:0;display:grid;place-items:center;opacity:0;background:rgba(11,11,13,.6);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:opacity .3s ease;font-size:clamp(18px,2.4vw,26px);font-weight:800;letter-spacing:.04em}
 .mall span{padding:10px 26px;border-radius:999px;background:linear-gradient(135deg,var(--copper),var(--copper2));color:#1a0f05}
-.marq:hover .mall,.mall:focus-visible{opacity:1}.marq:hover .mtrack{animation-play-state:paused}
+.marq:hover .mall,.mall:focus-visible{opacity:1}.marq:hover .mrun{animation-play-state:paused}
 @media (hover:none){.mall{opacity:1;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;inset:auto 0 0 0;height:100%;place-items:end center;padding-bottom:6px}.mall span{font-size:13px;padding:4px 14px}}
-@media (prefers-reduced-motion:reduce){.mtrack,body::before{animation:none}}
+@media (prefers-reduced-motion:reduce){.mrun,body::before{animation:none}}
 body{overflow-x:clip}/* aurora borealis */
 .aur{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
 .aur i{position:absolute;display:block;border-radius:50%;mix-blend-mode:screen;filter:blur(55px);will-change:transform}
@@ -222,6 +223,10 @@ body{overflow-x:clip}/* aurora borealis */
 @keyframes aur3{0%{transform:translate3d(10vw,6vh,0) rotate(9deg) scale(.9,1.2)}50%{transform:translate3d(-8vw,-14vh,0) rotate(-16deg) scale(1.2,.85)}100%{transform:translate3d(18vw,-4vh,0) rotate(4deg) scale(1)}}
 @keyframes aur4{0%{transform:translate3d(-10vw,2vh,0) rotate(-8deg) scale(1)}50%{transform:translate3d(8vw,22vh,0) rotate(14deg) scale(1.25,.8)}100%{transform:translate3d(20vw,34vh,0) rotate(-18deg) scale(.9,1.2)}}
 @media (prefers-reduced-motion:reduce){.aur i{animation:none}}
+/* final polish: single description on cards, one-piece glass filter pills */
+.mfoot{justify-content:flex-end}
+.sortbar button{background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12)}
+.sortbar button .st,.sortbar button .si:not(.new){background:none;border:0;box-shadow:none;border-radius:0}.sortbar button[aria-pressed=true]{border-color:transparent}
 </style>
 </head>
 <body>
@@ -265,7 +270,7 @@ body{overflow-x:clip}/* aurora borealis */
   <button type="button" class="mtile" data-model="claude" data-mode="text" data-icon="anthropic"><span class="mi"></span><span class="mt"><b><span class="nm">Claude Sonnet 4.6</span></b><small>Сильный русский язык, тексты и редактура</small></span></button>
   <button type="button" class="mtile" data-model="veo" data-mode="video" data-icon="google"><span class="mi"></span><span class="mt"><b><span class="nm">Veo 3.1 Lite</span><span class="mbi new" title="Новинка">NEW</span></b><small>Кинематографичные видео со звуком</small></span></button>
 </div>
- <div class="marq" id="marq" aria-label="Нейросети и лаборатории"><div class="mtrack" id="mtrack" aria-hidden="true"></div>
+ <div class="marq" id="marq" aria-label="Нейросети и лаборатории"><div class="mrun" id="mrun" aria-hidden="true"></div>
   <a class="mall" href="#models" id="mall"><span>ВСЕ НЕЙРОСЕТИ →</span></a></div>
 </div></section>
 
@@ -432,10 +437,10 @@ function drawGrid(){
   const c=document.createElement('a');c.className='card mcard in';c.href='/app#'+(i.kind==='text'?'chat':i.kind==='image'?'images':'video');
   const hd=document.createElement('div');hd.className='mhead';const pv=document.createElement('span');pv.className='pv';pv.innerHTML=PROVIDER_ICONS[providerKey(i)];const ct=document.createElement('span');ct.className='cat';ct.textContent=CAT_LABEL[i.kind]||'';hd.append(pv,badgeEls(i),ct);
   const h=document.createElement('h3');h.textContent=i.name;const p=document.createElement('p');p.className='mdesc';p.textContent=modelBlurb(i);
-  const pr=document.createElement('div');pr.className='mfoot';const sp=document.createElement('span');sp.className='spec';sp.textContent=i.hint||'';
+  const pr=document.createElement('div');pr.className='mfoot';
   const t=document.createElement('span');t.className='mp';t.textContent=i.unavailable?'Временно недоступна':(i.from?'от ':'')+i.price+' ';
   if(!i.unavailable){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','coin');const u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#i-gcoin');s.append(u);t.append(s)}
-  pr.append(sp,t);c.append(hd,h,p,pr);g.append(c)});
+  pr.append(t);c.append(hd,h,p,pr);g.append(c)});
 }
 fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{allItems=d.items||[];drawGrid()}).catch(()=>{document.getElementById('model-grid').textContent='';document.getElementById('model-note').hidden=false});
 // hero prompt box: remembers mode/model/text in sessionStorage and continues in /app
@@ -510,7 +515,8 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   try{sessionStorage.setItem('gs.hero',JSON.stringify({mode,model:b.dataset.model,prompt:''}))}catch(x){}
   const go='/app?from=hero#'+SEC[mode];if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(go);return}location.href=go});})();
 // marquee of networks and labs (duplicated track = seamless loop)
-(()=>{const T=document.getElementById('mtrack');if(!T)return;const L=[['openai','OpenAI'],['anthropic','Anthropic'],['google','Google'],['banana','Nano Banana'],['deepseek','DeepSeek'],['bytedance','ByteDance'],['grok','xAI Grok'],['minimax','MiniMax'],['wan','Wan'],['astra','GPT Astra']];
+(()=>{const R=document.getElementById('mrun');if(!R)return;const L=[['openai','OpenAI'],['astra','GPT Astra'],['anthropic','Claude'],['google','Gemini'],['deepseek','DeepSeek'],['banana','Nano Banana'],['google','Veo'],['wan','Wan'],['bytedance','Seedream'],['minimax','MiniMax'],['bytedance','Seedance'],['minimax','Hailuo'],['default','Kling']];
+ for(let n=0;n<2;n++){const T=document.createElement('div');T.className='mtrack';for(let r=0;r<2;r++)L.forEach(([k,t])=>{const i=document.createElement('span');i.className='mitem';i.innerHTML=(PROVIDER_ICONS[k]||PROVIDER_ICONS.default);const x=document.createElement('span');x.textContent=t;i.append(x);T.append(i)});R.append(T)}
  for(let n=0;n<2;n++)L.forEach(([k,t])=>{const i=document.createElement('span');i.className='mitem';i.innerHTML=(PROVIDER_ICONS[k]||PROVIDER_ICONS.default);const x=document.createElement('span');x.textContent=t;i.append(x);T.append(i)});
  document.getElementById('mall').onclick=e=>{e.preventDefault();document.getElementById('models').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})}})();
 // ---- login modal (same endpoints as /app)

@@ -254,6 +254,32 @@ class WebPlatform:
         response.del_cookie(wa.COOKIE, path="/")
         return response
 
+    async def logout_all(self, request):
+        """Sign out of every device: all sessions of this account are revoked, this cookie included."""
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(200, {"ok": True})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        await self.db.revoke_user_sessions(uid)
+        response = reply(200, {"ok": True})
+        response.del_cookie(wa.COOKIE, path="/")
+        return response
+
+    async def profile_overview(self, request):
+        """Read-only data for the profile tabs: balance movements, own usage counters, active sessions, invite link."""
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы открыть профиль."})
+        ops = await self.db.operations(uid)
+        tid = await self.db.account_telegram_id(uid)
+        bot = self.config.bot_username if self.config.methods()["telegram"] else ""
+        ref = f"https://t.me/{bot}?start=ref_{int(tid)}" if bot and tid else ""
+        return reply(200, {"ok": True, "id": str(uid), "ref_link": ref,
+                           "operations": [{"amount": int(o["amount"]), "reason": str(o["reason"])[:120], "at": o["created_at"].isoformat()} for o in ops],
+                           "stats": await self.db.usage_counts(uid),
+                           "sessions": [{"created": r["created_at"].isoformat(), "expires": r["expires_at"].isoformat()} for r in await self.db.active_sessions(uid)]})
+
     async def _json(self, request):
         if not request.content_type.startswith("application/json") or (request.content_length or 0) > 2048:
             return None
@@ -759,6 +785,8 @@ class WebPlatform:
         add("GET", "/api/web/topup", self.topup)
         add("GET", "/api/user/avatar", self.user_avatar)
         add("POST", "/api/auth/logout", self.logout)
+        add("POST", "/api/auth/logout-all", self.logout_all)
+        add("GET", "/api/profile/overview", self.profile_overview)
         add("POST", "/api/auth/email/send-code", self.email_send)
         add("POST", "/api/auth/email/verify-code", self.email_verify)
         add("POST", "/api/auth/telegram/start", self.telegram_start)
