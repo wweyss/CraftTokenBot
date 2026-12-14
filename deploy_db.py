@@ -21,7 +21,7 @@ TABLES = {
     "ai_attempts": ("SELECT", "INSERT", "DELETE"),
     "image_trial": ("SELECT", "INSERT"),
     "image_retry": ("SELECT", "INSERT"),
-    "request_claims": ("SELECT", "INSERT", "DELETE"),
+    "request_claims": ("SELECT", "INSERT", "UPDATE", "DELETE"),
     "auth_identities": ("SELECT", "INSERT", "UPDATE"),
     "web_sessions": ("SELECT", "INSERT", "UPDATE", "DELETE"),
     "auth_challenges": ("SELECT", "INSERT", "UPDATE", "DELETE"),

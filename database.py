@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0019_qwen_slots"
+SCHEMA_REVISION = "0020_miniapp_intake"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -657,16 +657,127 @@ class Database:
             """, uid=user_id)).mappings().all()
             return [{"role": row["role"], "content": row["content"][:3000]} for row in reversed(rows)]
 
+    async def _purge_request_claims(self, conn):
+        # Never purge an active durable job, even when the legacy claim TTL has passed.
+        await query(conn, """
+            DELETE FROM request_claims
+            WHERE (miniapp_state IS NULL OR miniapp_state IN ('finished','uncertain','expired'))
+              AND COALESCE(miniapp_updated_at, created_at) < now() - make_interval(hours => :h)
+        """, h=CLAIM_RETENTION_HOURS)
+
     async def claim_request(self, user_id, request_id) -> bool:
         """True only for the first claim of this (user, request id); durable across restarts and Redis loss."""
         async with self.engine.begin() as conn:
-            await query(conn, "DELETE FROM request_claims WHERE created_at < now() - make_interval(hours => :h)",
-                        h=CLAIM_RETENTION_HOURS)
+            await self._purge_request_claims(conn)
             row = (await query(conn, """
                 INSERT INTO request_claims(user_id, request_id) VALUES (:uid, :rid)
                 ON CONFLICT DO NOTHING RETURNING 1
             """, uid=user_id, rid=request_id)).first()
             return row is not None
+
+    async def enqueue_miniapp_request(self, user_id, request_id, payload):
+        """Atomically persist a validated job and its replay guard, without reserving credits.
+
+        Internal API: caller supplies a JSON-serializable, authenticated and validated payload.
+        Returns (created/existing/conflict/busy/overload, state or None).
+        """
+        import hashlib
+        import json
+        if not isinstance(payload, dict):
+            raise ValueError("Mini App payload must be an object")
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+        if len(encoded) > 32 * 1024 * 1024:
+            raise ValueError("Mini App payload exceeds durable intake limit")
+        fingerprint = hashlib.sha256(encoded.encode("ascii")).hexdigest()
+        async with self.engine.begin() as conn:
+            # Serialize admission globally to enforce a hard bound on retained payloads.
+            await query(conn, "SELECT pg_advisory_xact_lock(:namespace, 0)", namespace=AI_USER_LOCK_NS + 7)
+            await self._purge_request_claims(conn)
+            old_sql = """
+                SELECT miniapp_state, miniapp_fingerprint FROM request_claims
+                WHERE user_id = :uid AND request_id = :rid
+            """
+            existing = (await query(conn, old_sql, uid=user_id, rid=request_id)).mappings().first()
+            if existing is not None:
+                if existing["miniapp_fingerprint"] == fingerprint:
+                    return "existing", existing["miniapp_state"]
+                return "conflict", None
+            active = (await query(conn, """
+                SELECT count(*) AS total,
+                       count(*) FILTER (WHERE user_id = :uid) AS owned
+                FROM request_claims WHERE miniapp_state IN ('queued','running')
+            """, uid=user_id)).mappings().one()
+            if active["owned"]:
+                return "busy", None
+            if active["total"] >= 32:
+                return "overload", None
+            inserted = (await query(conn, """
+                INSERT INTO request_claims
+                    (user_id, request_id, miniapp_state, miniapp_payload, miniapp_fingerprint, miniapp_updated_at)
+                VALUES (:uid, :rid, 'queued', CAST(:payload AS jsonb), :fingerprint, now())
+                ON CONFLICT DO NOTHING RETURNING 1
+            """, uid=user_id, rid=request_id, payload=encoded, fingerprint=fingerprint)).first()
+            if inserted is not None:
+                return "created", "queued"
+            # A legacy claim may have raced this insert. Never overwrite it.
+            existing = (await query(conn, old_sql, uid=user_id, rid=request_id)).mappings().first()
+            if existing is not None and existing["miniapp_fingerprint"] == fingerprint:
+                return "existing", existing["miniapp_state"]
+            return "conflict", None
+
+    async def start_miniapp_request(self, user_id, request_id):
+        """Claim a queued payload exactly once; expired or started jobs cannot be replayed."""
+        import json
+        async with self.engine.begin() as conn:
+            row = (await query(conn, """
+                SELECT miniapp_payload, created_at <= now() - interval '15 minutes' AS expired
+                FROM request_claims
+                WHERE user_id = :uid AND request_id = :rid AND miniapp_state = 'queued'
+                FOR UPDATE
+            """, uid=user_id, rid=request_id)).mappings().first()
+            if row is None:
+                return None
+            await query(conn, """
+                UPDATE request_claims SET miniapp_state = :state,
+                    miniapp_payload = NULL, miniapp_updated_at = now()
+                WHERE user_id = :uid AND request_id = :rid
+            """, uid=user_id, rid=request_id, state="expired" if row["expired"] else "running")
+            if row["expired"]:
+                return None
+            payload = row["miniapp_payload"]
+            return json.loads(payload) if isinstance(payload, str) else payload
+
+    async def finish_miniapp_request(self, user_id, request_id, *, uncertain=False):
+        """Record handler termination, not a financial or delivery success guarantee."""
+        async with self.engine.begin() as conn:
+            row = (await query(conn, """
+                UPDATE request_claims SET miniapp_state = :state, miniapp_updated_at = now()
+                WHERE user_id = :uid AND request_id = :rid AND miniapp_state = 'running'
+                RETURNING 1
+            """, uid=user_id, rid=request_id, state="uncertain" if uncertain else "finished")).first()
+            return row is not None
+
+    async def recover_miniapp_requests(self):
+        """Single-worker startup only, after the old worker has stopped.
+
+        Return fresh queued keys and newly interrupted/expired keys. Never retry
+        a running job: its provider call, charge or delivery may have happened.
+        """
+        async with self.engine.begin() as conn:
+            interrupted = (await query(conn, """
+                UPDATE request_claims SET
+                    miniapp_state = CASE WHEN miniapp_state = 'running' THEN 'uncertain' ELSE 'expired' END,
+                    miniapp_payload = NULL, miniapp_updated_at = now()
+                WHERE miniapp_state = 'running'
+                   OR (miniapp_state = 'queued' AND created_at <= now() - interval '15 minutes')
+                RETURNING user_id, request_id, miniapp_state
+            """)).mappings().all()
+            queued = (await query(conn, """
+                SELECT user_id, request_id FROM request_claims
+                WHERE miniapp_state = 'queued' ORDER BY created_at, user_id, request_id
+            """)).mappings().all()
+            return {"queued": [dict(row) for row in queued],
+                    "interrupted": [dict(row) for row in interrupted]}
 
     async def ai_history(self, user_id, limit=200, model_slot=None):
         """Chronological AI turns of the current dialog (newest `limit`), with the id of the last one."""
