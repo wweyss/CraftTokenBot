@@ -129,6 +129,23 @@ class QueueClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all("evil.example" not in u for _, u, _ in s.calls))
         self.assertEqual(s.calls[1][1], base + "/status")
 
+    async def test_status_http_202_keeps_polling_until_200(self):
+        routes = job_routes()
+        st = ("GET", f"{Q}/fal-ai/ace-step/requests/req-12345678/status")
+        routes[st] = [Resp(202), Resp(202, {"status": "IN_QUEUE"}), Resp(200, {"status": "COMPLETED"})]
+        s = FakeSession(routes)
+        with patched(s):
+            data, _ = await fal_client.run("fal-ai/ace-step", {}, "audio", "аудио", interval=0)
+        self.assertEqual(data, MP3)
+        self.assertEqual(sum(u.endswith("/status") for _, u, _ in s.calls), 3)
+
+    async def test_status_other_http_codes_still_fail(self):
+        routes = job_routes()
+        routes[("GET", f"{Q}/fal-ai/ace-step/requests/req-12345678/status")] = Resp(404)
+        with patched(FakeSession(routes)):
+            with self.assertRaises(AIError):
+                await fal_client.run("fal-ai/ace-step", {}, "audio", "аудио", interval=0)
+
     async def test_failed_status_raises_ai_error(self):
         for status in ("FAILED", "ERROR"):
             with patched(FakeSession(job_routes(statuses=("IN_PROGRESS", status)))):
