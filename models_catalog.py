@@ -82,8 +82,8 @@ IMAGE = (
 )
 
 VIDEO = (
-    ModelSpec("wan", "video", "alibaba/happywan", "Wan", "video",
-              "Wan — Быстрое видео", "W", brand="qwen", hint="быстрое видео 5 сек", reserves=("alibaba/wan-2.1",),
+    ModelSpec("wan", "video", "alibaba/happywan", "HappyWan 4.0", "video",
+              "HappyWan 4.0 — Быстрое видео", "W", brand="qwen", hint="быстрое видео 5 сек", reserves=("alibaba/wan-2.1",),
               fallback_usd=Decimal("0.15"), legacy_media=True, resolution="480p"),
     ModelSpec("grok_video", "video", "x-ai/grok-imagine-video-1.5-lite", "Grok Video 1.5 Lite", "video",
               "Grok Video 1.5 Lite — Экшн и динамика", "X", brand="grok", hint="экшн и динамика 5 сек",

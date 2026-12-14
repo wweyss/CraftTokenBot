@@ -288,13 +288,17 @@ class VideoUnsupported(AIError):
     """The provider has no video endpoint / model for us: refund and tell the user."""
 
 
-def video_request_body(model: str, prompt: str, duration: int = 5, resolution: str = ""):
+def video_request_body(model: str, prompt: str, duration: int = 5, resolution: str = "", first_frame=None):
     """Economy defaults: short clip, low resolution, no audio: exactly what the credit price was computed for."""
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
         raise AIError("Описание должно содержать от 1 до 1000 символов.")
     body = {"model": model_id(model), "prompt": prompt.strip(), "duration": int(duration), "generate_audio": False}
     if resolution in ("480p", "720p", "768p"):
         body["resolution"] = resolution
+    if first_frame:  # image-to-video: (bytes, mime) of the start frame; without it the clip is text-to-video
+        data, mime = first_frame
+        url = f"data:{mime};base64,{base64.b64encode(data).decode()}"
+        body["frame_images"] = [{"type": "image_url", "image_url": {"url": url}, "frame_type": "first_frame"}]
     return body
 
 
@@ -322,10 +326,10 @@ def _usd(payload) -> Decimal | None:
     return None
 
 
-async def generate_video(config: AIConfig, prompt: str, model: str, duration: int = 5, resolution: str = "", *,
+async def generate_video(config: AIConfig, prompt: str, model: str, duration: int = 5, resolution: str = "", first_frame=None, *,
                          poll_interval: float = 5.0, max_wait: float = 420.0) -> VideoResult:
     """POST /api/v1/videos, poll until completed, download the MP4."""
-    body = video_request_body(model, prompt, duration, resolution)
+    body = video_request_body(model, prompt, duration, resolution, first_frame)
     log = logging.getLogger(__name__)
     try:
         async with client_session(max_wait + 120) as session:

@@ -203,6 +203,16 @@ class InputLimitTests(GuardedJobCase):
             with self.assertRaises(mini_app.FormError):
                 self.check(fields, images)
 
+    def test_video_start_frame_rules(self):
+        video = self.base(action="generate", model="wan", prompt="sea")
+        self.assertEqual(self.check(video, [REAL_PNG])["images"][0][1], "image/png")
+        self.assertNotIn("images", self.check(video))
+        for fields, images, browser in ((video, [REAL_PNG], False), (video, [REAL_PNG, REAL_PNG], True),
+                                        (video, [b"GIF89a" + b"0" * 50], True),
+                                        (self.base(action="generate", model="flux", prompt="a"), [REAL_PNG], True)):
+            with self.assertRaises(mini_app.FormError):
+                self.check(fields, images, browser=browser)
+
     def test_photo_signature_is_checked(self):
         fields = self.base(action="photo_edit", edit_tier="speed", edit_preset="hd", prompt="")
         self.assertEqual(self.check(fields, [REAL_PNG])["images"][0][1], "image/png")

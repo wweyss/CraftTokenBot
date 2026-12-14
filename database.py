@@ -296,6 +296,38 @@ class Database:
                 SELECT amount, reason, created_at FROM ledger WHERE user_id=:uid ORDER BY id DESC LIMIT 10
             """, uid=user_id)).mappings().all()
 
+    async def operations(self, user_id, limit=50):
+        """Own balance movements (top-ups, bonuses, charges, refunds), newest first."""
+        limit = max(1, min(int(limit), 100))
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT amount, reason, created_at FROM ledger WHERE user_id=:uid ORDER BY id DESC LIMIT :lim",
+                                uid=user_id, lim=limit)).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def usage_counts(self, user_id):
+        """Succeeded works of THIS account by kind: {'text': n, 'image': n, 'video': n, 'edit': n, 'music': n}."""
+        import models_catalog as mc
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT action, model_slot, COUNT(*) AS n FROM generation_jobs WHERE user_id=:uid AND status='succeeded' "
+                                      "GROUP BY action, model_slot", uid=user_id)).mappings().all()
+        out = {k: 0 for k in self.HISTORY_KINDS}
+        for r in rows:
+            if r["action"] == "text_request":
+                out["text"] += r["n"]
+            elif r["action"] == "photo_edit":
+                out["edit"] += r["n"]
+            elif r["action"] == "generate":
+                spec = mc.ALL.get(r["model_slot"])
+                if spec and spec.kind in out:
+                    out[spec.kind] += r["n"]
+        return out
+
+    async def active_sessions(self, user_id):
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT created_at, expires_at FROM web_sessions WHERE user_id=:uid AND revoked_at IS NULL AND expires_at > now() "
+                                      "ORDER BY created_at DESC LIMIT 20", uid=user_id)).mappings().all()
+        return [dict(r) for r in rows]
+
     async def profile_stats(self, user_id):
         async with self.engine.connect() as conn:
             result = await query(conn, """

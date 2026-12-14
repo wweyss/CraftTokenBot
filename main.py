@@ -1580,8 +1580,8 @@ class WebBackend:
     async def image(self, model, prompt, ratio):
         return await generate_image(ai_config, model, prompt, ratio)
 
-    async def video(self, model, prompt, duration, resolution):
-        return await generate_video(ai_config, prompt, model, duration, resolution)
+    async def video(self, model, prompt, duration, resolution, first_frame=None):
+        return await generate_video(ai_config, prompt, model, duration, resolution, first_frame)
 
     async def edit(self, model, system, photos):
         return await edit_image(ai_config, model, system, photos)
