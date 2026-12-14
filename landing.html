@@ -197,15 +197,14 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 @keyframes tflow{to{transform:translate3d(-100%,0,0)}}
 .tflow .tc{width:100%;height:100%;grid-column:span 1;grid-row:span 1}.tflow .tc.w2{grid-column:span 2}.tflow .tc.h2{grid-row:span 2}
 .tflow .tc:hover{transform:translateY(-3px)}
-.tgo{position:absolute;right:10px;bottom:10px;z-index:3;border:1px solid rgba(245,158,11,.5);background:rgba(20,22,28,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#FBBF24;border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s}
+.tgo{position:absolute;right:10px;bottom:10px;z-index:15;pointer-events:auto;border:1px solid rgba(245,158,11,.5);background:rgba(20,22,28,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#FBBF24;border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s}
 .tc:hover .tgo,.tc:focus-within .tgo{opacity:1;transform:none}@media(hover:none){.tgo{opacity:1;transform:none}}
 .tc .tov{display:none}
 .ba{position:absolute;inset:0;z-index:2;--p:50%}.ba .tp{position:absolute;inset:0}
 .ba .bef{clip-path:inset(0 calc(100% - var(--p)) 0 0)}.ba .bef.tp{filter:grayscale(1) contrast(.85) brightness(.75)}
-.ba .bar{position:absolute;top:0;bottom:0;left:var(--p);width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 8px rgba(0,0,0,.5);pointer-events:none}
-.ba .bar::after{content:"↔";position:absolute;top:50%;left:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#fff;color:#111;display:grid;place-items:center;font-size:15px}
+.ba .bar{position:absolute;top:0;bottom:0;left:var(--p);width:1.5px;margin-left:-.75px;background:linear-gradient(180deg,rgba(255,236,200,.35),#fff6e0 50%,rgba(255,236,200,.35));box-shadow:0 0 6px 1px rgba(251,191,36,.55),0 0 18px rgba(255,244,214,.35);pointer-events:none;transition:left .12s ease-out}
 .ba .lb{position:absolute;top:10px;z-index:3;padding:2px 9px;border-radius:999px;font-size:11px;background:rgba(0,0,0,.55);color:#fff;pointer-events:none}.ba .lb.l{left:10px}.ba .lb.r{right:10px}
-.ba input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;z-index:4}
+.ba input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none;z-index:4}
 .ba:focus-within .bar{box-shadow:0 0 0 2px var(--copper2)}
 /* === premium background, flagship row, marquee === */
 @keyframes gsdrift{to{transform:translate3d(14vw,-6vh,0)}}
@@ -560,12 +559,14 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   if(t.sz&&t.sz.includes('cmp')){const w=document.createElement('div');w.className='ba';
    const aft=poster(t),bef=poster(t);bef.classList.add('bef');const bar=document.createElement('span');bar.className='bar';
    const inp=document.createElement('input');inp.type='range';inp.min=5;inp.max=95;inp.value=50;inp.setAttribute('aria-label','Сравнить: до и после — '+t.title);
+   const setP=x=>{const q=b.getBoundingClientRect();if(!q.width)return;const v=Math.max(5,Math.min(95,(x-q.left)/q.width*100));inp.value=v;w.style.setProperty('--p',v+'%')};
    inp.oninput=()=>w.style.setProperty('--p',inp.value+'%');
+   b.addEventListener('pointermove',e=>{if(e.pointerType!=='touch')setP(e.clientX)});b.addEventListener('touchmove',e=>{if(e.touches[0])setP(e.touches[0].clientX)},{passive:true});
    const l=document.createElement('span');l.className='lb l';l.textContent='До';const r=document.createElement('span');r.className='lb r';r.textContent='После';
    w.append(aft,bef,bar,l,r,inp);b.append(w)}
   else{b.append(poster(t));const bd=document.createElement('span');bd.className='tmb';bd.textContent=t.label;b.append(bd)}
   const g=document.createElement('button');g.type='button';g.className='tgo';g.textContent='Повторить запрос →';g.setAttribute('aria-label','Повторить запрос: '+t.title);if(clone)g.tabIndex=-1;
-  g.onclick=e=>{e.stopPropagation();go(t)};b.append(g);
+  g.onclick=e=>{e.stopPropagation();go(t)};g.onpointermove=g.onmousemove=g.ontouchmove=e=>e.stopPropagation();b.append(g);
   if(!(t.sz&&t.sz.includes('cmp'))){b.style.cursor='pointer';b.onclick=()=>go(t)}return b}
  const FLOW_ORDER=['restore','poster','interior','product','cinema','logo','copy','bgremove','anim'];
  const flow=document.getElementById('trends-flow');
