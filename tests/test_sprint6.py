@@ -76,6 +76,18 @@ class FakeDB:
             self.accounts[key] = self.next_id
         return self.accounts[key]
 
+    async def link_identity(self, uid, provider, subject):
+        key = (provider, subject)
+        owner = self.accounts.get(key)
+        if owner == uid:
+            return "already"
+        if owner is not None:
+            return "taken"
+        if any(k[0] == provider and v == uid for k, v in self.accounts.items()):
+            return "has_provider"
+        self.accounts[key] = uid
+        return "linked"
+
     async def account_profile(self, uid):
         return {"name": None, "telegram_linked": False, "providers": ["email"], "paid": 0, "bonus": 0, "balance": 0}
 
@@ -230,6 +242,101 @@ class AuthTests(PlatformCase):
             body = await (await self.client.get(path)).text()
             for secret in ("s" * 40, "o" * 40, "csecret"):
                 self.assertNotIn(secret, body)
+
+
+class EmailYandexLinkTests(PlatformCase):
+    async def test_link_email_and_yandex_to_logged_in_account(self):
+        await self.login("owner@example.com")
+        uid = self.db.accounts[("email", "owner@example.com")]
+        csrf = {**ORIGIN, "X-CSRF-Token": await self.csrf()}
+        r = await self.client.post("/api/auth/link/email/send-code", json={"email": "second@example.com"}, headers=csrf)
+        self.assertEqual(r.status, 200)
+        code = self.sent[-1][1]
+        bad = await self.client.post("/api/auth/link/email/verify-code", json={"email": "second@example.com", "code": "x"}, headers=csrf)
+        self.assertEqual(bad.status, 400)
+        r = await self.client.post("/api/auth/link/email/verify-code", json={"email": "second@example.com", "code": code}, headers=csrf)
+        self.assertEqual(r.status, 409)  # the account already has an e-mail: a second one is refused
+        self.assertNotIn(("email", "second@example.com"), self.db.accounts)
+        # yandex link: same account, no new user
+        r = await self.client.get("/api/auth/link/yandex/start", allow_redirects=False)
+        state = [p.split("=")[1] for p in r.headers["Location"].split("?")[1].split("&") if p.startswith("state=")][0]
+        ok = await self.client.get(f"/api/auth/yandex/callback?code=abc&state={state}", allow_redirects=False)
+        self.assertEqual(ok.headers["Location"], "/app?link=ok")
+        self.assertEqual(self.db.accounts[("yandex", "ya-1")], uid)
+        self.assertEqual(self.db.new_accounts, 1)
+
+    async def test_yandex_account_links_email_with_shared_user(self):
+        r = await self.client.get("/api/auth/yandex/start", allow_redirects=False)
+        state = [p.split("=")[1] for p in r.headers["Location"].split("?")[1].split("&") if p.startswith("state=")][0]
+        await self.client.get(f"/api/auth/yandex/callback?code=abc&state={state}", allow_redirects=False)
+        uid = self.db.accounts[("yandex", "ya-1")]
+        csrf = {**ORIGIN, "X-CSRF-Token": await self.csrf()}
+        await self.client.post("/api/auth/link/email/send-code", json={"email": "me@example.com"}, headers=csrf)
+        r = await self.client.post("/api/auth/link/email/verify-code", json={"email": "me@example.com", "code": self.sent[-1][1]}, headers=csrf)
+        self.assertEqual(r.status, 200)
+        self.assertEqual(self.db.accounts[("email", "me@example.com")], uid)
+        self.assertEqual(self.db.new_accounts, 1)
+
+    async def test_link_requires_session_and_csrf(self):
+        r = await self.client.post("/api/auth/link/email/send-code", json={"email": "a@example.com"}, headers=ORIGIN)
+        self.assertEqual(r.status, 401)
+        r = await self.client.get("/api/auth/link/yandex/start", allow_redirects=False)
+        self.assertIn("auth=failed", r.headers["Location"])
+        await self.login()
+        r = await self.client.post("/api/auth/link/email/send-code", json={"email": "z@example.com"}, headers=ORIGIN)
+        self.assertEqual(r.status, 403)
+
+    async def test_yandex_identity_owned_by_other_account_is_not_stolen(self):
+        self.db.accounts[("yandex", "ya-1")] = 42
+        await self.login()
+        r = await self.client.get("/api/auth/link/yandex/start", allow_redirects=False)
+        state = [p.split("=")[1] for p in r.headers["Location"].split("?")[1].split("&") if p.startswith("state=")][0]
+        ok = await self.client.get(f"/api/auth/yandex/callback?code=abc&state={state}", allow_redirects=False)
+        self.assertEqual(ok.headers["Location"], "/app?link=taken")
+        self.assertEqual(self.db.accounts[("yandex", "ya-1")], 42)
+
+    async def test_cooldown_message_and_retry_after(self):
+        self.db.issue_state = "cooldown"
+        r = await self.client.post("/api/auth/email/send-code", json={"email": "d@example.com"}, headers=ORIGIN)
+        self.assertEqual(r.status, 429)
+        self.assertEqual((await r.json())["retry_after"], 60)
+
+    async def test_send_failure_is_503_without_leaking(self):
+        async def boom(to, code):
+            raise OSError("smtp down smtp.invalid")
+        self.platform.mailer = boom
+        r = await self.client.post("/api/auth/email/send-code", json={"email": "d@example.com"}, headers=ORIGIN)
+        self.assertEqual(r.status, 503)
+        self.assertNotIn("smtp", await r.text())
+
+
+class MailBuildTests(unittest.TestCase):
+    def test_message_is_multipart_branded_with_code_and_10_min(self):
+        cfg = wa.WebConfig(ENV)
+        msg = web_platform.build_otp_message(cfg, "u@example.com", "123456")
+        self.assertIn("GPT Studio", msg["From"])
+        self.assertIn("123456", msg.get_body(("plain",)).get_content())
+        self.assertIn("123456", msg.get_body(("html",)).get_content())
+        self.assertIn("10 минут", msg.get_body(("plain",)).get_content())
+
+    def test_smtp_ssl_vs_starttls_and_threading(self):
+        from unittest import mock
+        for env, ssl_on in ((dict(ENV), False), (dict(ENV, EMAIL_SMTP_PORT="465"), True), (dict(ENV, EMAIL_SMTP_SSL="1"), True)):
+            cfg = wa.WebConfig(dict(env, EMAIL_SMTP_USER="u", EMAIL_SMTP_PASSWORD="p"))
+            self.assertEqual(cfg.smtp_ssl, ssl_on)
+            with mock.patch("web_platform.smtplib.SMTP") as plain, mock.patch("web_platform.smtplib.SMTP_SSL") as secure:
+                web_platform.send_email_sync(cfg, "u@example.com", "123456")
+                used = secure if ssl_on else plain
+                client = used.return_value
+                client.login.assert_called_once_with("u", "p")
+                client.send_message.assert_called_once()
+                self.assertEqual(bool(client.starttls.called), not ssl_on)
+
+    def test_unconfigured_smtp_and_yandex_warn_and_disable(self):
+        cfg = wa.WebConfig({"WEB_PLATFORM_ENABLED": "1", "WEB_AUTH_ENABLED": "1", "WEB_SESSION_SECRET": "s" * 40})
+        self.assertEqual(len(cfg.warnings()), 2)
+        self.assertFalse(cfg.methods()["email"])
+        self.assertEqual(wa.WebConfig(ENV).warnings(), [])
 
 
 class AvatarTests(PlatformCase):

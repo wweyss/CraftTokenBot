@@ -591,6 +591,28 @@ class Database:
                         uid=uid, p=provider, s=subject)
             return uid
 
+    async def link_identity(self, user_id, provider, subject):
+        """Attach a verified email/yandex identity to an existing account (shared wallet).
+        'linked' | 'already' | 'taken' (belongs to another account) | 'has_provider' (account already has another one)."""
+        if provider not in ("email", "yandex") or not subject:
+            raise ValueError("Unsupported identity provider")
+        async with self.engine.begin() as conn:
+            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))",
+                        ns=AI_USER_LOCK_NS + 1, key=f"{provider}:{subject}")
+            owner = (await query(conn, "SELECT user_id FROM auth_identities WHERE provider=:p AND provider_subject=:s",
+                                 p=provider, s=subject)).scalar_one_or_none()
+            if owner == user_id:
+                return "already"
+            if owner is not None:
+                return "taken"
+            have = (await query(conn, "SELECT COUNT(*) FROM auth_identities WHERE user_id=:u AND provider=:p",
+                                u=user_id, p=provider)).scalar_one()
+            if have:
+                return "has_provider"
+            await query(conn, "INSERT INTO auth_identities(user_id, provider, provider_subject) VALUES (:u, :p, :s)",
+                        u=user_id, p=provider, s=subject)
+            return "linked"
+
     async def create_session(self, user_id, token_hash, ttl_seconds):
         async with self.engine.begin() as conn:
             await query(conn, "DELETE FROM web_sessions WHERE expires_at < now() - interval '1 day'")
@@ -613,7 +635,7 @@ class Database:
         async with self.engine.begin() as conn:
             await query(conn, "UPDATE web_sessions SET revoked_at=now() WHERE user_id=:uid AND revoked_at IS NULL", uid=user_id)
 
-    async def issue_otp(self, subject_hash, code_hmac, ip_hash, *, ttl=300, cooldown=60, per_hour=5, per_ip_hour=20):
+    async def issue_otp(self, subject_hash, code_hmac, ip_hash, *, ttl=600, cooldown=60, per_hour=5, per_ip_hour=20):
         """Store a fresh code. 'ok' | 'cooldown' | 'limited'. Rate limits per subject and per IP; an older code is invalidated."""
         async with self.engine.begin() as conn:
             await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))",

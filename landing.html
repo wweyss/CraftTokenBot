@@ -308,6 +308,7 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
   <label id="code-label" hidden>Код из письма<input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
   <div class="err" id="auth-err" role="alert"></div>
   <button class="btn main" id="email-go" type="submit">Получить код</button>
+  <button class="btn" id="email-resend" type="button" hidden disabled>Отправить код ещё раз</button>
  </form>
  <div class="err" id="auth-msg" role="status"></div>
 </dialog>
@@ -511,10 +512,12 @@ const HERO_AND_TRENDS_SHOWCASE=[
  $('auth-x').onclick=()=>$('auth').close();
  $('auth').addEventListener('click',e=>{if(e.target===$('auth'))$('auth').close()});
  $('auth').addEventListener('close',()=>{stopTg();if(opener&&opener.focus)opener.focus()});
- $('email-form').onsubmit=async e=>{e.preventDefault();const err=$('auth-err');err.textContent='';const email=$('email').value.trim();
-  if(!codeSent){const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email})});if(d.ok){codeSent=true;$('code-label').hidden=false;$('code').focus();$('email-go').textContent='Войти';err.textContent=d.message||''}else err.textContent=d.error||'Ошибка'}
+ function resendTimer(n){const b=$('email-resend');clearInterval(window._rt);b.hidden=false;const t=()=>{b.textContent=n>0?`Отправить код ещё раз (${n} с)`:'Отправить код ещё раз';b.disabled=n>0;if(n--<=0)clearInterval(window._rt)};t();window._rt=setInterval(t,1000)}
+$('email-resend').onclick=async()=>{const err=$('auth-err');err.textContent='';const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email:$('email').value.trim()})});if(d.ok){err.textContent=d.message||'';resendTimer(d.retry_after||60)}else{err.textContent=d.error||'Ошибка';if(d.retry_after)resendTimer(d.retry_after)}};
+$('email-form').onsubmit=async e=>{e.preventDefault();const err=$('auth-err');err.textContent='';const email=$('email').value.trim();
+  if(!codeSent){const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email})});if(d.ok){codeSent=true;$('code-label').hidden=false;$('code').focus();$('email-go').textContent='Войти';err.textContent=d.message||'';resendTimer(d.retry_after||60)}else{err.textContent=d.error||'Ошибка';if(d.retry_after)resendTimer(d.retry_after)}}
   else{const d=await api('/api/auth/email/verify-code',{method:'POST',body:JSON.stringify({email,code:$('code').value.trim()})});
-   if(d.ok){codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';await done()}else err.textContent=d.error||'Ошибка'}};
+   if(d.ok){codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';$('email-resend').hidden=true;clearInterval(window._rt);await done()}else err.textContent=d.error||'Ошибка'}};
  refresh().catch(()=>{}).finally(()=>$('top').classList.remove('authwait'));
 })();
 // === NEW YEAR THEME START ===
