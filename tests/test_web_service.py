@@ -341,3 +341,80 @@ class DeployFilesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HandoffTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        import request_store
+        self.submit = AsyncMock()
+        self.platform = SimpleNamespace(
+            config=SimpleNamespace(enabled=True),
+            db=SimpleNamespace(telegram_account=AsyncMock(return_value=7), account_telegram_id=AsyncMock(return_value=7)),
+            session=AsyncMock(return_value=(88, "web-session")), writes_ok=lambda *a: True,
+            install=lambda app: None, guard=None,
+        )
+        self.patch = patch.object(request_store, "_client", return_value=None)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+        request_store._memory.clear()
+        self.addCleanup(request_store._memory.clear)
+        self.client = TestClient(TestServer(mini_app.build_web_app(TOKEN, self.submit, root=str(ROOT), platform=self.platform)))
+        await self.client.start_server()
+        self.addAsyncCleanup(self.client.close)
+
+    async def create(self, files=(), **over):
+        fields = {"initData": signed(), "model": "flux", "prompt": "private prompt", "count": "4", **over}
+        return await self.client.post("/api/miniapp/handoff", data=form(files, **fields))
+
+    async def read(self, ident):
+        return await self.client.post("/api/miniapp/handoff/read", json={"id": ident})
+
+    async def test_owner_bound_draft_no_charge_and_latest_only(self):
+        r = await self.create()
+        self.assertEqual(r.status, 201)
+        first = (await r.json())["id"]
+        self.assertEqual(len(first), 22)
+        self.platform.db.account_telegram_id.return_value = 8
+        self.assertEqual((await self.read(first)).status, 404)
+        self.platform.db.account_telegram_id.return_value = 7
+        r = await self.read(first)
+        self.assertEqual(r.headers["Cache-Control"], "no-store")
+        self.assertEqual((await r.json())["draft"], {"mode":"image","model":"flux","prompt":"private prompt","count":4,"duration":0})
+        self.assertEqual((await self.read(first)).status, 200)
+        r = await self.create(prompt="replacement")
+        second = (await r.json())["id"]
+        self.assertNotEqual(first, second)
+        self.assertEqual((await self.read(first)).status, 404)
+        self.assertEqual((await self.read(second)).status, 200)
+        self.submit.assert_not_awaited()
+
+    async def test_handoff_requires_both_credentials_and_csrf(self):
+        self.assertEqual((await self.create(initData="bad")).status, 401)
+        self.assertEqual((await self.create(model="primary")).status, 400)
+        self.assertEqual((await self.create(count="3")).status, 400)
+        self.assertEqual((await self.create(price="1")).status, 400)
+        r = await self.create()
+        ident = (await r.json())["id"]
+        self.platform.session.return_value = (None, None)
+        self.assertEqual((await self.read(ident)).status, 401)
+        self.platform.session.return_value = (88, "web-session")
+        self.platform.writes_ok = lambda *a: False
+        self.assertEqual((await self.read(ident)).status, 403)
+        self.submit.assert_not_awaited()
+
+    async def test_frame_and_long_duration_are_transferred_without_generation(self):
+        import io
+        import base64
+        from PIL import Image
+        f = io.BytesIO()
+        Image.new("RGB", (4, 4), "red").save(f, format="PNG")
+        fields = dict(initData=signed(), model="wan", prompt="scene", duration="30")
+        r = await self.client.post("/api/miniapp/handoff", data=form((("frame.png", f.getvalue()),), **fields))
+        self.assertEqual(r.status, 201)
+        ident = (await r.json())["id"]
+        draft = (await (await self.read(ident)).json())["draft"]
+        self.assertEqual((draft["mode"], draft["model"], draft["duration"]), ("video", "wan", 30))
+        self.assertEqual(base64.b64decode(draft["frame"]["data"]), f.getvalue())
+        self.assertEqual((await self.client.post("/api/miniapp/handoff", data=form(**{**fields,"model":"veo"}))).status, 400)
+        self.assertEqual((await self.client.post("/api/miniapp/handoff", data=form((("fake.png", PNG),), **fields))).status, 400)
+        self.submit.assert_not_awaited()

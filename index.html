@@ -304,17 +304,38 @@ function renderModels(target,items){$(target).replaceChildren();if(!items.length
 function renderFilter(){const q=query.trim().toLowerCase();renderModels('model-list',sortList(models.filter(m=>(filter==='all'||m.category===filter)&&(!bonusOnly||m.bonusOk)&&(!q||(m.name+' '+m.desc).toLowerCase().includes(q)))));document.querySelectorAll('#model-tabs [data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)));$('bonus-filter').setAttribute('aria-pressed',String(bonusOnly))}
 function validText(id,errId,empty){const p=$(id).value.trim();$(errId).hidden=!!p;if(!p){$(errId).textContent=empty;$(id).focus();return null}return p}
 function renderDrafts(){let list=$('draft-list');list.replaceChildren();$('clear-drafts').hidden=!drafts.length;if(!drafts.length){let box=document.createElement('div');box.className='empty';let b=document.createElement('b');b.textContent='Пока нет черновиков';let p=document.createElement('span');p.textContent='Сохрани идею в студии — она появится здесь.';let btn=document.createElement('button');btn.className='outline spaced';btn.dataset.view='studio';btn.textContent='В студию';box.append(b,p,document.createElement('br'),btn);list.append(box);return}drafts.forEach((x,i)=>{const el=document.createElement('div');el.className='draft';const meta=document.createElement('div');meta.className='meta';meta.textContent=(x.type==='video'?'ВИДЕО':'ФОТО')+' · ЧЕРНОВИК';const p=document.createElement('p');p.textContent=x.prompt;const use=document.createElement('button');use.className='textlink';use.dataset.draft=String(i);use.textContent='Открыть в студии →';el.append(meta,p,use);list.append(el)})}
-function sendGenerate(){const prompt=validText('prompt','prompt-error','Сначала опиши, что создать.'),cur=genCurrent();if(!prompt||!cur)return;if(extGen()){openWebStudio();return}if(webReady())return submitWeb({action:'generate',model:cur.slot,prompt},[],{button:$('gen-go'),models:[cur.slot]});send({action:'generate',type:genKind()==='video'?'video':'photo',model:cur.slot,prompt},{rid:true,button:$('gen-go'),done:'Задача отправлена в чат!',close:true})}
+function sendGenerate(){const prompt=validText('prompt','prompt-error','Сначала опиши, что создать.'),cur=genCurrent();if(!prompt||!cur)return;if(extGen())return openWebStudio(prompt,cur);if(webReady())return submitWeb({action:'generate',model:cur.slot,prompt},[],{button:$('gen-go'),models:[cur.slot]});send({action:'generate',type:genKind()==='video'?'video':'photo',model:cur.slot,prompt},{rid:true,button:$('gen-go'),done:'Задача отправлена в чат!',close:true})}
 function sendEnhance(){const idea=validText('prompt','prompt-error','Сначала опиши идею — помощник доработает её.'),cur=genCurrent();if(!idea||!cur||!$('assist-model').value)return;if(webReady())return submitWeb({action:'enhance_prompt',model:$('assist-model').value,target_model:cur.slot,prompt:idea},[],{button:$('assist-go'),models:[cur.slot,$('assist-model').value]});send({action:'enhance_prompt',target_type:genKind()==='video'?'video':'photo',target_model:cur.slot,text_model:$('assist-model').value,idea},{rid:true,button:$('assist-go'),done:'Помощник работает — запрос придёт в чат!',close:true})}
 function sendText(){const prompt=validText('text-prompt','text-error','Сначала напиши запрос.'),cur=textCurrent();if(!prompt||!cur)return;if(webReady())return submitWeb({action:'text_request',model:cur.slot,prompt},[],{button:$('text-go'),models:[cur.slot]});send({action:'text_request',model:cur.slot,prompt},{rid:true,button:$('text-go'),done:'Запрос отправлен в чат!',close:true})}
 // Batch photos, long video and a start frame are priced and run by the web studio only; the bot flow keeps its single photo / standard clip.
 let genCount=1,genDur=0,genFrame=null;const STUDIO_URL='https://gptstudioai.ru/app';
 function extGen(){return genKind()==='video'?(genDur>0||!!genFrame):genCount>1}
-function openWebStudio(){const url=STUDIO_URL+'?mode='+(genKind()==='video'?'video':'images');const tg=window.Telegram?.WebApp;try{if(tg&&typeof tg.openLink==='function')tg.openLink(url);else window.open(url,'_blank','noopener')}catch(e){showToast('Не удалось открыть веб-студию.')}}
+let handoffBusy=false;
+async function openWebStudio(prompt,cur){
+  if(handoffBusy)return false;
+  const auth=webReady()?webappAuth():null;
+  if(!auth){showToast('Открой Mini App из меню бота, чтобы безопасно перенести черновик.');return false}
+  const video=genKind()==='video';
+  if(video&&genDur&&!['wan','seedance'].includes(cur.slot)){showToast('Для длинного видео выбери HappyWan или Seedance, либо стандартную длительность.');return false}
+  handoffBusy=true;$('gen-go').disabled=true;
+  try{
+    const fd=new FormData();fd.append('initData',auth.init_data||'');if(auth.token)fd.append('token',auth.token);
+    fd.append('model',cur.slot);fd.append('prompt',prompt);
+    if(video){if(genDur)fd.append('duration',String(genDur));if(genFrame)fd.append('images[]',genFrame.file,genFrame.file.name||'frame')}
+    else fd.append('count',String(genCount));
+    const r=await fetch('/api/miniapp/handoff',{method:'POST',body:fd});let j={};try{j=await r.json()}catch(e){}
+    if(r.status===401){expireAuth();return false}
+    if(!r.ok||!j.ok||typeof j.id!=='string'||!/^[A-Za-z0-9_-]{22}$/.test(j.id)){showToast(j.error||'Не удалось сохранить черновик. Запрос остался в поле.');return false}
+    const url=STUDIO_URL+'#'+(video?'video':'images')+'?handoff='+encodeURIComponent(j.id),tg=window.Telegram?.WebApp;
+    if(tg&&typeof tg.openLink==='function')tg.openLink(url);else window.open(url,'_blank','noopener');
+    return true
+  }catch(e){showToast('Не удалось открыть веб-студию. Черновик остался в Mini App.');return false}
+  finally{handoffBusy=false;renderGen()}
+}
 function renderGenOpts(){const video=genKind()==='video',ext=extGen();$('opt-count').hidden=video;$('opt-video').hidden=!video;
   document.querySelectorAll('#count-row [data-count]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.count===genCount)));
   document.querySelectorAll('#dur-row [data-dur]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.dur===genDur)));
-  const n=$('opt-note');n.hidden=!ext&&!video;n.textContent=ext?'Эти параметры доступны в веб-студии gptstudioai.ru — кнопка ниже откроет её. Цена считается на сервере и показывается до запуска.':'Стандартная длина определяется моделью и указана в её описании. Длинные видео и стартовый кадр — в веб-студии.';
+  const n=$('opt-note');n.hidden=!ext&&!video;n.textContent=ext?'Черновик перенесётся в веб-студию после входа через тот же Telegram. Проверь модель и цену перед запуском. Длинные видео: HappyWan и Seedance.':'Стандартная длина определяется моделью и указана в её описании. Длинные видео и стартовый кадр — в веб-студии.';
   const cur=genCurrent(),go=$('gen-go');if(ext&&cur){go.disabled=false;go.textContent='Открыть в веб-студии'}}
 function renderFramePrev(){const box=$('frame-prev');box.replaceChildren();if(!genFrame)return;const d=document.createElement('div');d.className='thumb';const im=document.createElement('img');im.alt='Стартовый кадр';im.src=genFrame.url;const x=document.createElement('button');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Убрать кадр');x.onclick=()=>{try{URL.revokeObjectURL(genFrame.url)}catch(e){}genFrame=null;renderFramePrev();renderGen()};d.append(im,x);box.append(d)}
 document.querySelectorAll('#count-row [data-count]').forEach(b=>b.addEventListener('click',()=>{genCount=+b.dataset.count;renderGen()}));

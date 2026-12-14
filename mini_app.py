@@ -536,6 +536,91 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             return reply(404, {"ok": False, "error": "Аккаунт не найден. Отправь боту /start."})
         return reply(200, {"ok": True, "profile": data})
 
+    async def handoff_create(request):
+        """Store only an authenticated Telegram user's draft, never start a job."""
+        import asyncio
+        import base64
+        import request_store
+        import models_catalog as mc
+        from anti_abuse import shrink_image, ImageRejected
+        from web_platform import client_ip
+
+        guard = getattr(platform, "guard", None)
+        if guard is not None and not guard.ip_allowed(client_ip(request)):
+            return reply(429, {"ok": False, "error": ERR_IP})
+        if request.content_length is not None and request.content_length > MAX_IMAGE_FILE + 65536:
+            return reply(413, {"ok": False, "error": "Стартовый кадр должен быть не больше 10 МБ."})
+        if not request.content_type.startswith("multipart/"):
+            return reply(415, {"ok": False, "error": "Некорректный запрос."})
+        try:
+            fields, images = await read_form(await request.multipart())
+        except (FormError, ValueError, AssertionError, KeyError):
+            return reply(400, {"ok": False, "error": "Некорректный черновик."})
+        try:
+            tid = authenticate_form(fields, bot_token)
+        except (ValueError, TypeError, UnicodeError):
+            return reply(401, {"ok": False, "error": "Открой GPT Studio снова из бота."})
+        try:
+            if await platform.db.telegram_account(tid) is None:
+                return reply(403, {"ok": False, "error": "Сначала отправь боту /start."})
+            if set(fields) - {"initData", "token", "model", "prompt", "count", "duration"}:
+                raise FormError("Неподдерживаемый параметр.")
+            model = next((s for s in (*mc.IMAGE, *mc.VIDEO) if s.key == fields.get("model")), None)
+            if model is None or model.bot_only or model.web_only:
+                raise FormError("Модель недоступна.")
+            if model.kind == "image" and ("duration" in fields or images):
+                raise FormError("Некорректные параметры изображения.")
+            if model.kind == "video" and ("count" in fields or len(images) > 1):
+                raise FormError("Некорректные параметры видео.")
+            form = validate_form({**fields, "action": "generate", "request_id": "handoff-draft"}, images, browser=True)
+            count = form.get("count", 1)
+            duration = form.get("duration", 0)
+            if count not in (1, 2, 4):
+                raise FormError("Выбери 1, 2 или 4 изображения.")
+            if duration and (duration not in (20, 30, 60) or model.group not in mc.LONG_VIDEO_GROUPS):
+                raise FormError("Эта модель не поддерживает выбранную длительность.")
+            draft = {"mode": model.kind, "model": model.key, "prompt": form["prompt"],
+                     "count": count, "duration": duration}
+            if images:
+                frame, mime = await asyncio.to_thread(shrink_image, images[0])
+                if len(frame) > MAX_IMAGE_FILE:
+                    raise FormError("Стартовый кадр слишком большой.")
+                draft["frame"] = {"mime": mime, "data": base64.b64encode(frame).decode("ascii")}
+            ident = await request_store.put_latest("studio_handoff", tid, draft)
+            return reply(201, {"ok": True, "id": ident, "expires_in": request_store.TTL})
+        except (FormError, ImageRejected) as error:
+            return reply(400, {"ok": False, "error": str(error)})
+        except Exception:
+            log.exception("studio handoff store failed")
+            return reply(503, {"ok": False, "error": "Не удалось сохранить черновик. Повтори попытку."})
+
+    async def handoff_read(request):
+        """Read only for a browser session linked to the same Telegram identity."""
+        import request_store
+        uid, token = await platform.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войди через связанный Telegram-аккаунт."})
+        if not platform.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        try:
+            if request.content_length is not None and request.content_length > 1024:
+                raise ValueError("size")
+            body = await request.json()
+            if (not isinstance(body, dict) or set(body) != {"id"} or not isinstance(body["id"], str)
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{22}", body["id"])):
+                raise ValueError("schema")
+        except (ValueError, TypeError, UnicodeError):
+            return reply(400, {"ok": False, "error": "Некорректный идентификатор черновика."})
+        try:
+            tid = await platform.db.account_telegram_id(uid)
+            draft = await request_store.peek_latest("studio_handoff", tid, body["id"]) if tid is not None else None
+        except Exception:
+            log.exception("studio handoff read failed")
+            return reply(503, {"ok": False, "error": "Черновик временно недоступен."})
+        if draft is None:
+            return reply(404, {"ok": False, "error": "Черновик истёк или принадлежит другому аккаунту. Войди через тот же Telegram или открой новый черновик."})
+        return reply(200, {"ok": True, "draft": draft})
+
     async def generate(request):
         if request.content_length is not None and request.content_length > MAX_UPLOAD + 65536:
             return reply(413, {"ok": False, "error": "Слишком большой запрос (до 25 МБ)."})
@@ -587,6 +672,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         app.router.add_get("/app", workspace)
         app.router.add_get("/legal/{name}", legal)
         platform.install(app)
+        app.router.add_post("/api/miniapp/handoff", handoff_create)
+        app.router.add_post("/api/miniapp/handoff/read", handoff_read)
     app.router.add_get("/healthz", health)
     for path in STATIC_FILES:
         app.router.add_get(path, static_file)

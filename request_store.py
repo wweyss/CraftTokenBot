@@ -77,3 +77,25 @@ async def take(kind, owner, ident):
 async def claim_request(owner, request_id) -> bool:
     """True the first time a request id is seen for this user (replayed web_app_data returns False)."""
     return await _set(f"gs:req:{int(owner)}:{request_id}", "1", nx=True)
+
+
+async def put_latest(kind, owner, data):
+    """One bounded short-lived draft per owner; a new draft supersedes the old."""
+    ident = secrets.token_urlsafe(16)
+    await _set(f"gs:latest:{kind}:{int(owner)}", json.dumps({"id": ident, "data": data}, ensure_ascii=False))
+    return ident
+
+
+async def peek_latest(kind, owner, ident):
+    """Retryable read, without extending TTL. The ID is not a credential."""
+    key = f"gs:latest:{kind}:{int(owner)}"
+    redis = _client()
+    if redis is not None:
+        raw = await redis.get(key)
+    else:
+        _purge()
+        raw = (_memory.get(key) or (None,))[0]
+    entry = json.loads(raw) if raw else None
+    if not entry or not secrets.compare_digest(entry["id"], ident):
+        return None
+    return entry["data"]

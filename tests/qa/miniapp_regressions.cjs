@@ -46,7 +46,7 @@ const queue = [];
 const test = (name, fn) => { queue.push([name, fn]) };
 
 
-const PRICED = [['primary',1,0],['claude',9,0],['flux',5,0],['veo',400,0],['edit_speed',18,0]];
+const PRICED = [['primary',1,0],['claude',9,0],['flux',5,0],['veo',400,0],['wan',200,0],['edit_speed',18,0]];
 const web = () => {
   const t = load({search:'?data='+b64(profile(PRICED)),hostname:'miniapp.qa.invalid'});
   t.run('applyProfile()');
@@ -65,9 +65,12 @@ test('QA-01: no unsupported short-duration selector; explicit duration goes to s
   assert.strictEqual(t.posts[0].body.get('model'),'veo');
   let dest='';
   t.ctx.Telegram.WebApp.openLink=u=>{dest=u};
-  t.run('genDur=20;sendGenerate()');
-  assert.strictEqual(t.posts.length,1);
-  assert.ok(dest.includes('mode=video'));
+  t.ctx.fetch=async (url,opts)=>{t.posts.push({url,body:opts.body});return {ok:true,status:201,json:async()=>({ok:true,id:'abcdefghijklmnopqrstuv'})}};
+  t.run("genKeys.video='wan';genDur=20");await t.run('sendGenerate()');
+  assert.strictEqual(t.posts.length,2);
+  assert.strictEqual(t.posts[1].url,'/api/miniapp/handoff');
+  assert.strictEqual(t.posts[1].body.get('duration'),'20');
+  assert.ok(dest.includes('#video?handoff='));
 });
 
 test('QA-02: refreshing profile preserves an available selected model', () => {
@@ -141,15 +144,20 @@ test('QA-04: menu launch text request uses acknowledged transport', async () => 
   assert.strictEqual(t.posts[0].body.get('action'),'text_request');
 });
 
-test('QA-05: handoff to studio preserves draft and selected count', () => {
+test('QA-05: handoff to studio preserves draft and selected count', async () => {
   const t=web();
   let dest='';
   t.ctx.Telegram.WebApp.openLink=u=>{dest=u};
   t.run("setTool('image');genCount=4");
   t.els.prompt.value='QA draft';
-  t.run('sendGenerate()');
-  assert.ok(/[?&](?:draft|handoff)(?:_id)?=[A-Za-z0-9_-]+/.test(dest),
-    'handoff has no opaque draft identifier; do not put private prompts or auth data in URLs');
+  t.ctx.fetch=async (url,opts)=>{t.posts.push({url,body:opts.body});return {ok:true,status:201,json:async()=>({ok:true,id:'abcdefghijklmnopqrstuv'})}};
+  assert.strictEqual(await t.run('sendGenerate()'),true);
+  assert.strictEqual(t.posts.length,1);
+  assert.strictEqual(t.posts[0].url,'/api/miniapp/handoff');
+  assert.strictEqual(t.posts[0].body.get('prompt'),'QA draft');
+  assert.strictEqual(t.posts[0].body.get('count'),'4');
+  assert.strictEqual(t.posts[0].body.get('model'),'flux');
+  assert.strictEqual(dest,'https://gptstudioai.ru/app#images?handoff=abcdefghijklmnopqrstuv');
 });
 
 (async()=>{

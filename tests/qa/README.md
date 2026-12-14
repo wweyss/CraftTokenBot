@@ -46,3 +46,7 @@ QA-01/04/05 — проверки целевого контракта, а не у
 - Реальные Stars и выдача результата в чат: только в выделенном тестовом боте с согласованным бюджетом.
 
 Перед изменениями production согласовать файлы с Денчиком. Не мержить и не деплоить эту QA-ветку автоматически. Существующий CI использует общую группу gptstudio-production, поэтому независимый прогон не должен блокировать её.
+
+## Handoff update
+
+The Mini App creates one latest owner-bound draft (15-minute TTL, replaces previous draft). Only a web session linked to the same Telegram identity can read it with CSRF validation. Reading is retryable without extending TTL. The locator is an opaque 128-bit ID in the URL fragment; no prompt, frame or credential in URLs. A frame is validated/downscaled with the existing image guard. Restoring never auto-starts a paid job. Expired, wrong-account and unavailable-model cases fail visibly. The GitHub Pages fallback requires reopening the main-domain Mini App for secure handoff.
