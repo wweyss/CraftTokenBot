@@ -11,6 +11,7 @@ import logging
 import uuid
 
 import anti_abuse as aa
+import fal_client
 import models_catalog as mc
 import moderation
 from ai_provider import AIError
@@ -20,12 +21,14 @@ MAX_QUEUE = 50
 WORKERS = 3
 SAFE_ERROR = "Не удалось выполнить запрос. Кредиты возвращены."
 # Hard ceilings per provider call (slightly above the provider's own timeouts): a hung call is cancelled and the reservation refunded.
-JOB_TIMEOUTS = {"text": 90, "image": 150, "edit": 150, "video": 600}
+JOB_TIMEOUTS = {"text": 90, "image": 150, "edit": 150, "video": 600, "music": 360}
 
 
 def fingerprint(form, image_hashes=()):
     keys = ("action", "model", "prompt", "edit_tier", "edit_preset")
     body = {k: form.get(k) for k in keys}
+    if form.get("lyrics"):
+        body["lyrics"] = form["lyrics"]
     if form.get("ratio"):
         body["ratio"] = form["ratio"]
     body["images"] = list(image_hashes)
@@ -103,10 +106,12 @@ class WebJobs:
         if len(prompt) > aa.prompt_limit(form["action"]):
             return 400, {"ok": False, "error": f"Слишком длинный запрос (до {aa.prompt_limit(form['action'])} символов)."}
         spec, paid_only = self.resolve(form)
+        if mc.needs_fal(spec) and not fal_client.enabled():
+            return 503, {"ok": False, "error": fal_client.UNAVAILABLE}
         heavy = form["action"] == "photo_edit" or getattr(spec, "kind", None) in aa.AbuseGuard.HEAVY_KINDS
         if heavy and self.guard is not None and await self.guard.heavy_paused():
             return 503, {"ok": False, "error": aa.ERR_OVERLOAD}
-        if not await moderation.is_allowed(form.get("prompt"), visual=form["action"] in ("generate", "photo_edit")):
+        if not await moderation.is_allowed((form.get("prompt") or "") + "\n" + (form.get("lyrics") or ""), visual=form["action"] in ("generate", "photo_edit")):
             return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
         q = await self.backend.quote(spec)
         if not q.available:
@@ -123,7 +128,8 @@ class WebJobs:
         keys = [{"key": self.storage.save(data, mime), "mime": mime} for data, mime in images]
         job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint(form, hashes),
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
-               "params": {"inputs": keys, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio")}}
+               "params": {"inputs": keys, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"),
+                          "lyrics": form.get("lyrics") or None}}
         try:
             state, row = await self.db.create_job(uid, job, q.credits, self.label(spec, form), paid_only=paid_only)
         except Exception:
@@ -145,7 +151,7 @@ class WebJobs:
     def label(spec, form):
         if form["action"] == "photo_edit":
             return f"Фоторедактор · {spec.title} · {mc.EDIT_ACTIONS[form['edit_preset']][0]}"
-        return {"image": "Фото", "video": "Видео"}.get(spec.kind, "AI-запрос") + f" · {spec.title}"
+        return {"image": "Фото", "video": "Видео", "music": "Музыка"}.get(spec.kind, "AI-запрос") + f" · {spec.title}"
 
     def _drop_inputs(self, keys):
         for item in keys:
@@ -191,6 +197,9 @@ class WebJobs:
         if job["action"] == "generate" and spec.kind == "image":
             out = await self.backend.image(q.model, prompt, params.get("ratio") or "1:1")
             return self._media(out.data, "image/png", out.filename, q, getattr(out, "api_usd", None), q.credits)
+        if job["action"] == "generate" and spec.kind == "music":
+            out = await self.backend.music(prompt, params.get("lyrics") or "", spec.duration)
+            return self._media(out.data, "audio/mpeg", out.filename, q, getattr(out, "api_usd", None), q.credits)
         if job["action"] == "generate":
             frames = []
             for item in params.get("inputs", [])[:1]:
@@ -221,6 +230,8 @@ class WebJobs:
 
     def _media(self, data, mime, filename, q, reported_usd, final):
         mime = self._sniff(data, mime)
+        if mime == "audio/wav" and filename.endswith(".mp3"):
+            filename = filename[:-4] + ".wav"
         key = self.storage.save(data, mime)
         usd = reported_usd or q.api_usd
         return {"stored": {"files": [{"key": key, "mime": mime, "name": filename}], "final": final},
@@ -236,6 +247,8 @@ class WebJobs:
             return "image/webp"
         if data[4:8] == b"ftyp":
             return "video/mp4"
+        if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+            return "audio/wav"
         return default
 
     def _cleanup_inputs(self, params):

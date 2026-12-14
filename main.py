@@ -19,6 +19,7 @@ from database import BONUS_TTL_DAYS, CLAIM_RETENTION_HOURS, REFERRAL_BONUS, WELC
 import chat_context as cc
 import models_catalog as mc
 import moderation
+import fal_client
 import music_provider
 import openrouter_monitor
 import request_store
@@ -721,6 +722,13 @@ async def run_edit(message, uid: int, action: str, photos, instruction: str = ""
                    lambda: edit_image(ai_config, q.model, system, photos), deliver, prompt=instruction)
 
 
+async def video_for(model, prompt, duration, resolution, first_frame=None):
+    """fal.ai models (Kling) go through the fal Queue API; everything else through OpenRouter."""
+    if mc.is_fal_model(model):
+        return await fal_client.generate_kling(prompt, duration, first_frame)
+    return await generate_video(ai_config, prompt, model, duration, resolution, first_frame)
+
+
 async def run_video(message: types.Message, uid: int, key: str, prompt: str, studio: bool = False,
                     max_credits: int | None = None):
     spec = mc.ALL[key]
@@ -736,7 +744,7 @@ async def run_video(message: types.Message, uid: int, key: str, prompt: str, stu
         await message.answer_video(video=types.BufferedInputFile(result.data, filename=result.filename),
                                    caption=f"🎬 {prompt[:200]}", reply_markup=menu())
     await run_paid(message, uid, q, f"Видео · {spec.title}", studio_progress("video", spec, q) if studio else "⏳ Создаю видео, это займёт несколько минут…",
-                   lambda: generate_video(ai_config, prompt, q.model, spec.duration, spec.resolution), deliver, prompt=prompt)
+                   lambda: video_for(q.model, prompt, spec.duration, spec.resolution), deliver, prompt=prompt)
 
 
 async def run_music(message: types.Message, uid: int, key: str, text: str):
@@ -751,7 +759,7 @@ async def run_music(message: types.Message, uid: int, key: str, text: str):
         await message.answer_audio(audio=types.BufferedInputFile(result.data, filename=result.filename),
                                    title=spec.title, caption="🎵 " + style[:200], reply_markup=menu())
     await run_paid(message, uid, q, f"Музыка · {spec.title}", "⏳ Сочиняю музыку…",
-                   lambda: music_provider.generate_music(key, style, lyrics), deliver, prompt=text, visual=False)
+                   lambda: music_provider.generate_music(key if key in ("song", "beat") else "track", style, lyrics, spec.duration if spec.group else music_provider.DEFAULT_DURATION), deliver, prompt=text, visual=False)
 
 
 @router.message(F.photo)
@@ -1581,7 +1589,10 @@ class WebBackend:
         return await generate_image(ai_config, model, prompt, ratio)
 
     async def video(self, model, prompt, duration, resolution, first_frame=None):
-        return await generate_video(ai_config, prompt, model, duration, resolution, first_frame)
+        return await video_for(model, prompt, duration, resolution, first_frame)
+
+    async def music(self, prompt, lyrics, duration):
+        return await music_provider.generate_music("track", prompt, lyrics, duration)
 
     async def edit(self, model, system, photos):
         return await edit_image(ai_config, model, system, photos)

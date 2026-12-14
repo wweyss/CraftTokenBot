@@ -135,6 +135,7 @@ footer .cols{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:16px}footer a{co
 }
 :focus-visible{outline:2px solid var(--copper2);outline-offset:3px}
 @media (max-width:640px){.pchip .pn,.pchip .pp{display:none}.acct .pchip{padding-right:6px}.bpop{left:-8px;min-width:210px}}
+@media (max-width:560px){.bar{gap:12px}.btn{padding:9px 14px}#cta-main.guest{display:none}}
 @media (max-width:900px){nav,.hide-m{display:none}.menu{display:inline-block}.grid{grid-template-columns:1fr}
  header.open nav{display:flex;position:absolute;top:72px;left:0;right:0;flex-direction:column;background:var(--bg);padding:16px 24px;border-bottom:1px solid var(--line);gap:14px}}
 @media (min-width:901px) and (max-width:1100px){.grid{grid-template-columns:repeat(2,1fr)}}
@@ -241,8 +242,8 @@ body{overflow-x:clip}/* aurora borealis */
   <div class="bpop"><div><span>Основной баланс:</span><b><span id="bp-paid">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div><span>Бонусный баланс:</span><b><span id="bp-bonus">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div><a class="linkbtn" href="/app#bonus">Что за бонусы?</a></div></div></div>
   <span class="acc-sep" aria-hidden="true"></span><a class="pchip" id="pchip" href="/app#profile" hidden></a></div>
  <button class="lo-btn" type="button" id="logout-btn" title="Выйти из аккаунта" aria-label="Выйти из аккаунта" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg></button>
- <button class="btn hide-m" type="button" id="login-link">Войти</button>
- <a class="btn main" href="/app" id="cta-main">Начать создавать <span class="arr" aria-hidden="true">→</span></a>
+ <button class="btn" type="button" id="login-link">Войти</button>
+ <a class="btn main guest" href="/app" id="cta-main"><span id="cta-t">Начать создавать</span> <span class="arr" aria-hidden="true">→</span></a>
  <button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Меню</button>
 </div></header>
 <main>
@@ -287,7 +288,7 @@ body{overflow-x:clip}/* aurora borealis */
   <a class="card reveal" href="/app#images"><span class="ibadge" data-tool="image"></span><h3>Изображения</h3><p>Генерация по описанию в нескольких нейросетях.</p></a>
   <a class="card reveal" href="/app#video"><span class="ibadge" data-tool="video"></span><h3>Видео</h3><p>Короткие ролики без звука по текстовому описанию.</p></a>
   <a class="card reveal" href="/app#editor"><span class="ibadge" data-tool="editor"></span><h3>Фоторедактор</h3><p>Восемь сценариев: фон, качество, стиль, одежда и другие.</p></a>
-  <div class="card reveal"><span class="ibadge" data-tool="music"></span><h3>Музыка</h3><p>Генерация треков с вокалом и инструменталов (скоро)</p><span class="tag">Скоро</span></div>
+  <a class="card reveal" href="/app#music"><span class="ibadge" data-tool="music"></span><h3>Музыка</h3><p>Треки по описанию стиля: с текстом песни или инструментал, 30 и 60 секунд.</p></a>
   <a class="card reveal" href="/app#chat"><span class="ibadge" data-tool="prompt"></span><h3>Улучшение запросов</h3><p>Превращает идею в готовое описание для фото и видео.</p></a>
  </div></div></section>
 
@@ -442,7 +443,7 @@ function drawGrid(){
   if(!i.unavailable){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','coin');const u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#i-gcoin');s.append(u);t.append(s)}
   pr.append(t);c.append(hd,h,p,pr);g.append(c)});
 }
-fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{allItems=d.items||[];drawGrid()}).catch(()=>{document.getElementById('model-grid').textContent='';document.getElementById('model-note').hidden=false});
+fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{allItems=(d.items||[]).filter(i=>!i.bot_only&&!(i.group&&i.seconds>(((d.items||[]).filter(z=>z.group===i.group).map(z=>z.seconds).sort((x,y)=>x-y))[0])));drawGrid()}).catch(()=>{document.getElementById('model-grid').textContent='';document.getElementById('model-note').hidden=false});
 // hero prompt box: remembers mode/model/text in sessionStorage and continues in /app
 (()=>{let items=[],mode='text';const ta=document.getElementById('pprompt');
  const EX=EXAMPLES;
@@ -528,7 +529,7 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
  function stopTg(){clearInterval(tgTimer);tgTimer=0}
  function setSoon(b,on){b.setAttribute('aria-disabled',on?'true':'false');const t=b.querySelector('.soon');if(t)t.hidden=!on}
  function showUser(u){$('top').classList.remove('authwait');window.gsAuth.user=u;$('acct').hidden=!u;if(u){$('bal-n').textContent=String(u.paid??0);$('bp-paid').textContent=String(u.paid??0);$('bp-bonus').textContent=String(u.bonus??0)}
-  $('login-link').hidden=!!u;$('logout-btn').hidden=!u;fillChip($('pchip'),u);$('cta-main').hidden=!!u}
+  $('login-link').hidden=!!u;$('logout-btn').hidden=!u;fillChip($('pchip'),u);$('cta-t').textContent=u?'В студию':'Начать создавать';$('cta-main').classList.toggle('guest',!u)}
  async function logout(){await api('/api/auth/logout',{method:'POST',body:'{}'});await refresh()}
  $('logout-btn').onclick=logout;
  async function refresh(){const d=await api('/api/auth/me');csrf=d.csrf||'';showUser(d.user||null);return d.user||null}
