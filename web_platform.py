@@ -31,6 +31,7 @@ YANDEX_AUTHORIZE = "https://oauth.yandex.ru/authorize"
 YANDEX_TOKEN = "https://oauth.yandex.ru/token"
 YANDEX_INFO = "https://login.yandex.ru/info?format=json"
 GENERIC_CODE_ERROR = "Неверный или просроченный код."
+STOP_REASONS = ("completed", "budget_cap", "insufficient_balance")  # why a text answer ended (see WebBackend.text)
 
 
 def reply(status, body, headers=None):
@@ -139,6 +140,8 @@ def public_job(row):
             "text": result.get("text") if ready else None,
             "reasoning": result.get("reasoning") if ready and isinstance(result.get("reasoning"), str) else None,
             "truncated": bool(ready and result.get("truncated")),
+            "stop_reason": (result.get("stop_reason") if result.get("stop_reason") in STOP_REASONS
+                            else "budget_cap" if result.get("truncated") else "completed") if ready and row["action"] == "text_request" else None,
             "error": "Не удалось выполнить запрос." if row["status"] == "failed" else None}
 
 
@@ -609,11 +612,19 @@ class WebPlatform:
         except Exception:
             body = None
         text = body.get("text") if isinstance(body, dict) else None
-        if not isinstance(text, str) or not 2 <= len(text.strip()) <= 200 or body.get("kind") != "model_request":
+        report = isinstance(body, dict) and body.get("kind") == "report"
+        message_id = str(body.get("message_id") or "") if report else ""
+        if report:  # «⚑ Пожаловаться» on an answer: signed-in users only, bound to a message id of their own dialog
+            if not re.fullmatch(r"[0-9A-Za-z_-]{1,40}", message_id) or not (text is None or isinstance(text, str) and len(text) <= 200):
+                return reply(400, {"ok": False, "error": "Не удалось отправить жалобу."})
+            text = (text or "").strip() or "жалоба на ответ"
+        elif not isinstance(text, str) or not 2 <= len(text.strip()) <= 200 or body.get("kind") != "model_request":
             return reply(400, {"ok": False, "error": "Напишите название нейросети (до 200 символов)."})
         if self.support_notify is None:
             return reply(503, {"ok": False, "error": "Сервис временно недоступен."})
         uid, _ = await self.session(request)
+        if report and uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы отправить жалобу."})
         who = f"u{uid}" if uid is not None else "ip:" + wa.ip_hash(client_ip(request), self.config.session_secret)
         now, (limit, window) = asyncio.get_running_loop().time(), self.SUPPORT_LIMIT
         recent = [t for t in self._support_log.get(who, []) if now - t < window]
@@ -624,7 +635,9 @@ class WebPlatform:
         self._support_log[who] = [*recent, now]
         clean = " ".join(text.split())
         try:
-            await self.support_notify("💬 Заявка на нейросеть" + (f" (аккаунт {uid})" if uid is not None else " (гость)") + ": " + clean)
+            head = f"⚑ Жалоба на ответ (аккаунт {uid}, сообщение {message_id})" if report else \
+                "💬 Заявка на нейросеть" + (f" (аккаунт {uid})" if uid is not None else " (гость)")
+            await self.support_notify(head + ": " + clean)
         except Exception:
             log.warning("support note was not delivered")
             return reply(503, {"ok": False, "error": "Не удалось отправить. Попробуйте позже."})

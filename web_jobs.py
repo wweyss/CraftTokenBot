@@ -20,6 +20,8 @@ import video_stitch
 from spool import Spooled
 
 import anti_abuse as aa
+import attachments
+import chat_context as cc
 import fal_client
 import models_catalog as mc
 import moderation
@@ -42,7 +44,7 @@ BATCH_TIMEOUT = 150   # a photo batch waits this long for its images; the finish
 STITCH_TIMEOUT = 300  # extra time for ffmpeg frame extraction / concatenation of a long video
 
 
-def fingerprint(form, image_hashes=()):
+def fingerprint(form, image_hashes=(), doc_hashes=()):
     keys = ("action", "model", "prompt", "edit_tier", "edit_preset")
     body = {k: form.get(k) for k in keys}
     if form.get("lyrics"):
@@ -53,6 +55,8 @@ def fingerprint(form, image_hashes=()):
         if form.get(extra):
             body[extra] = form[extra]
     body["images"] = list(image_hashes)
+    if doc_hashes:
+        body["docs"] = list(doc_hashes)
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -240,6 +244,18 @@ class WebJobs:
         if not q.available:
             return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
         total = q.credits * units
+        text_budget = None
+        doc_blocks = []
+        if form["action"] == "text_request":
+            try:  # photos / documents of a text request: text is extracted here, once, with hard size limits
+                doc_blocks = await asyncio.to_thread(attachments.extract_all, form.get("docs") or [])
+            except attachments.AttachmentError as error:
+                return 400, {"ok": False, "error": str(error)}
+            if doc_blocks and not await moderation.is_allowed("\n".join(d["text"][:3000] for d in doc_blocks)):
+                return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
+            text_budget = await self._text_budget(uid, spec, q, prompt, doc_blocks, len(form.get("images") or []), paid_only)
+            if text_budget is None:
+                return 402, {"ok": False, "error": "Не хватает 🪙 даже на короткий ответ на такой запрос. Пополните баланс или сократите запрос."}
         if self.guard is not None and await self.guard.user_over_limit(uid, total):
             return 429, {"ok": False, "error": aa.ERR_USER_LIMIT.format(limit=self.guard.user_cr_per_hour)}
         images = []
@@ -249,15 +265,19 @@ class WebJobs:
             except aa.ImageRejected as error:
                 return 400, {"ok": False, "error": str(error)}
         hashes = [hashlib.sha256(data).hexdigest() for data, _ in images]
+        doc_hashes = [hashlib.sha256(d["text"].encode()).hexdigest() for d in doc_blocks]
         keys = [{"key": self.storage.save(data, mime), "mime": mime} for data, mime in images]
         lane = "heavy" if units > 1 or getattr(spec, "kind", None) in ("video", "music") else "fast"
-        job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint(form, hashes),
+        job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint(form, hashes, doc_hashes),
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
                "params": {"inputs": keys, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"),
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
                           "continue": bool(form.get("continue")) or None,
+                          "docs": doc_blocks or None,
                           # the price and model the user was shown are frozen with the job: execution never charges above them
-                          "quote": {"model": q.model, "credits": q.credits, "units": units, "ceiling": getattr(q, "ceiling", None)},
+                          "quote": {"model": q.model, "credits": q.credits, "units": units,
+                                     "ceiling": text_budget["credits"] if text_budget else getattr(q, "ceiling", None),
+                                     "by_balance": bool(text_budget and text_budget["by_balance"])},
                           "lane": lane}}
         budget = self.guard.budget(total, q.api_usd * units, heavy) if self.guard is not None else None
         try:
@@ -280,6 +300,28 @@ class WebJobs:
         if state == "created":
             self._enqueue(row)
         return 202, {"ok": True, "generation_id": str(row["id"]), "status": row["status"]}
+
+    async def _text_budget(self, uid, spec, q, prompt, docs, photos, paid_only):
+        """The most this text answer may cost: the standard price ceiling, cut to what the account can pay (paid balance for paid-only
+        models). None = the budget cannot pay for even a short answer. -> {'credits': Y, 'by_balance': bool}."""
+        ceiling = max(int(getattr(q, "ceiling", None) or 0), q.credits)
+        available = None
+        balances = getattr(self.db, "balances", None)
+        if balances is not None:
+            row = await balances(uid)
+            if row:
+                available = int(row["paid_credits"] if paid_only else row["balance"])
+        limit = ceiling if available is None else max(min(ceiling, available), 0)
+        if limit < q.credits:
+            return {"credits": q.credits, "by_balance": True}  # create_job answers 'funds' for a balance below the start price
+        tokens_in = cc.SYSTEM_TOKENS + cc.estimate_tokens(prompt) + sum(cc.estimate_tokens(d["text"]) for d in docs) + 2000 * photos
+        try:
+            capable = getattr(q, "rates", None) and mc.completion_token_cap(q, await mc.get_usd_rub(), limit, tokens_in)
+        except Exception:
+            capable = None
+        if getattr(q, "rates", None) and not capable:
+            return None
+        return {"credits": limit, "by_balance": limit < ceiling}
 
     @staticmethod
     def units(spec, form):
@@ -439,6 +481,20 @@ class WebJobs:
                 out = await self.backend.edit(q.model, system, photos)
             return self._media(out.data, "image/png", out.filename, q, None, q.credits)
         extra = {"continue_last": True} if params.get("continue") else {}  # only a real continuation passes the flag
+        pinned = params.get("quote") or {}
+        wanted = {"budget": int(pinned.get("ceiling") or 0) or None, "by_balance": bool(pinned.get("by_balance")) or None,
+                  "docs": params.get("docs") or None}
+        photos = []
+        if getattr(spec, "vision", False):
+            for item in params.get("inputs", []):
+                data = self.storage.read(item["key"])
+                if data is None:
+                    raise AIError("Фото недоступно.")
+                photos.append((data, item["mime"]))
+        wanted["images"] = photos or None
+        parameters = inspect.signature(self.backend.text).parameters
+        wide = any(p.kind is p.VAR_KEYWORD for p in parameters.values())
+        extra.update({k: v for k, v in wanted.items() if v is not None and (wide or k in parameters)})
         text, usd, estimated, final, *rest = await self.backend.text(job["user_id"], spec, q, prompt, **extra)
         meta = rest[0] if rest and isinstance(rest[0], dict) else {}
         ceiling = int((params.get("quote") or {}).get("ceiling") or 0)
@@ -449,6 +505,7 @@ class WebJobs:
             stored["reasoning"] = str(meta["reasoning"])[:20000]
         if meta.get("truncated"):
             stored["truncated"] = True
+        stored["stop_reason"] = meta.get("stop_reason") or ("budget_cap" if meta.get("truncated") else "completed")
         return {"stored": stored, "usd": usd, "estimated": estimated, "model": q.model}
 
     @staticmethod

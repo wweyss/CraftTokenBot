@@ -283,6 +283,7 @@ MAX_IMAGE_FILE = 10 * 1024 * 1024    # one photo
 MAX_EDIT_FORM_IMAGES = 2
 MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1..2)
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
+MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
                 "edit_preset": 20, "prompt": 16000, "request_id": 40, "ratio": 5, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1}
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
@@ -296,15 +297,17 @@ class FormError(ValueError):
     """A request problem that is safe to show to the client."""
 
 
-async def read_form(reader):
-    """Stream a multipart body into ({field: str}, [image bytes]); every limit is enforced while reading."""
+async def read_form(reader, docs=None):
+    """Stream a multipart body into ({field: str}, [image bytes]); every limit is enforced while reading.
+    Documents (`files[]`) are collected as (file name, bytes) into the optional `docs` list."""
     fields, images, total = {}, [], 0
     while True:
         part = await reader.next()
         if part is None:
             break
         name = part.name
-        limit = MAX_IMAGE_FILE if name in ("images[]", "images") else FIELD_LIMITS.get(name)
+        is_doc = name == "files[]" and docs is not None
+        limit = MAX_DOC_FILE if is_doc else MAX_IMAGE_FILE if name in ("images[]", "images") else FIELD_LIMITS.get(name)
         if limit is None or (name in fields):
             raise FormError("Неизвестное поле запроса.")
         data = bytearray()
@@ -316,9 +319,14 @@ async def read_form(reader):
             total += len(chunk)
             if len(data) > limit or total > MAX_UPLOAD:
                 raise FormError("Слишком большой запрос (до 25 МБ, фото до 10 МБ).")
-        if name in ("images[]", "images"):
+        if is_doc:
+            if len(docs) >= MAX_FORM_IMAGES:
+                raise FormError("Можно прикрепить не больше 4 файлов.")
+            if data:
+                docs.append((part.filename or "", bytes(data)))
+        elif name in ("images[]", "images"):
             if len(images) >= MAX_FORM_IMAGES:
-                raise FormError("Можно прикрепить не больше 2 фото.")
+                raise FormError("Можно прикрепить не больше 4 фото.")
             if data:
                 images.append(bytes(data))
         else:
@@ -349,12 +357,13 @@ def parse_small_int(fields, name, allowed):
     return int(raw)
 
 
-def validate_form(fields, images, *, browser=False):
+def validate_form(fields, images, *, browser=False, docs=()):
     """Strict schema for POST /api/miniapp/generate; returns a normalised dict or raises FormError.
     Both modes accept text_request; browser mode refuses the Telegram-only prompt assistant."""
     from ai_provider import sniff_image_mime
-    from models_catalog import (EDIT_ACTIONS, EDIT_TIERS, IMAGE, MAX_IMAGE_COUNT, MUSIC_WEB, TEXT_BY_KEY, VIDEO, VIDEO_DURATIONS,
+    from models_catalog import (EDIT_ACTIONS, EDIT_TIERS, IMAGE, IMAGE_WEB, MAX_IMAGE_COUNT, MUSIC_WEB, TEXT_BY_KEY, VIDEO, VIDEO_DURATIONS,
                                 VIDEO_LONG, VIDEO_WEB)
+    IMAGE_ALL = (*IMAGE, *IMAGE_WEB) if browser else IMAGE  # fal.ai image models exist in the browser studio only
     action = fields.get("action")
     if action not in ((*WEB_ACTIONS[:2], "text_request") if browser else WEB_ACTIONS):
         raise FormError("Неподдерживаемое действие.")
@@ -382,11 +391,16 @@ def validate_form(fields, images, *, browser=False):
                 raise FormError("Неподдерживаемый параметр.")
             out["count"] = parse_small_int(fields, "count", range(1, MAX_IMAGE_COUNT + 1))
         return out
+    if docs and not (browser and action == "text_request"):
+        raise FormError("Файлы можно прикреплять только к текстовому запросу.")
+    text_files = browser and action == "text_request"
+    if text_files and len(images) + len(docs) > MAX_FORM_IMAGES:
+        raise FormError("Можно прикрепить не больше 4 файлов.")
     video_frame = (browser and action == "generate" and len(images) == 1
                    and fields.get("model") in {s.key for s in (*VIDEO, *VIDEO_WEB, *VIDEO_LONG)})
     image_refs = (browser and action == "generate" and 1 <= len(images) <= MAX_FORM_IMAGES
-                  and fields.get("model") in {s.key for s in IMAGE if s.ref_image})
-    if images and not video_frame and not image_refs:
+                  and fields.get("model") in {s.key for s in IMAGE_ALL if s.ref_image})
+    if images and not video_frame and not image_refs and not text_files:
         raise FormError("Фото принимает только фоторедактор, стартовый кадр видео и модели с загрузкой референса.")
     if action == "text_request":
         if set(fields) - {"initData", "token", "action", "model", "request_id", "prompt", "continue"}:
@@ -398,16 +412,28 @@ def validate_form(fields, images, *, browser=False):
         if not 1 <= len(prompt) <= MAX_TEXT_PROMPT or fields.get("model") not in TEXT_BY_KEY:
             raise FormError(f"Введите вопрос (до {MAX_TEXT_PROMPT} символов) и выберите модель.")
         out["model"] = fields["model"]
+        if images:
+            if not TEXT_BY_KEY[fields["model"]].vision:
+                raise FormError("Эта модель не принимает изображения. Выберите модель со зрением (GPT, Claude, Gemini) или уберите фото.")
+            mimes = [sniff_image_mime(data) for data in images]
+            if not all(mimes):
+                raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
+            out["images"] = list(zip(images, mimes))
+        if docs:
+            from attachments import doc_ext
+            if any(doc_ext(name) is None for name, _ in docs):
+                raise FormError("Можно прикреплять фото и файлы .txt, .md, .csv, .json, .py, .js, .html, .pdf, .docx.")
+            out["docs"] = [(name, data) for name, data in docs]
         return out
     if not 1 <= len(prompt) <= MAX_MEDIA_PROMPT:
         raise FormError(f"Описание должно содержать от 1 до {MAX_MEDIA_PROMPT} символов.")
     if action == "generate":
         music = browser and fields.get("model") in {s.key for s in MUSIC_WEB}
-        if not music and fields.get("model") not in {s.key for s in (*IMAGE, *VIDEO, *((*VIDEO_WEB, *VIDEO_LONG) if browser else ()))}:
+        if not music and fields.get("model") not in {s.key for s in (*IMAGE_ALL, *VIDEO, *((*VIDEO_WEB, *VIDEO_LONG) if browser else ()))}:
             raise FormError("Модель недоступна.")
         out["model"] = fields["model"]
         if "count" in fields:  # batch of photos (1..4): browser image models only
-            if not browser or fields["model"] not in {s.key for s in IMAGE}:
+            if not browser or fields["model"] not in {s.key for s in IMAGE_ALL}:
                 raise FormError("Неподдерживаемый параметр.")
             out["count"] = parse_small_int(fields, "count", range(1, MAX_IMAGE_COUNT + 1))
         if "duration" in fields:  # video length 5/10/20/30/60 s: browser video models only; the slot/length match is checked in WebJobs
@@ -432,7 +458,7 @@ def validate_form(fields, images, *, browser=False):
                 raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
             out["images"] = list(zip(images, mimes))
         if "ratio" in fields:  # image aspect ratio; video has no aspect control, so it is refused rather than silently ignored
-            if not browser or fields["ratio"] not in IMAGE_RATIOS or fields["model"] not in {s.key for s in IMAGE}:
+            if not browser or fields["ratio"] not in IMAGE_RATIOS or fields["model"] not in {s.key for s in IMAGE_ALL}:
                 raise FormError("Неподдерживаемый формат изображения.")
             out["ratio"] = fields["ratio"]
         return out
@@ -464,7 +490,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         return web.Response(body=body, content_type="text/html", charset="utf-8", headers={**headers, **(extra or {})})
 
     web_on = bool(platform and platform.config.enabled)
-    own_csp = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+    own_csp = {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
                                           "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}
 
     async def index(request):
@@ -634,7 +660,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         if not request.content_type.startswith("multipart/"):
             return reply(415, {"ok": False, "error": "Некорректный запрос."})
         try:
-            fields, images = await read_form(await request.multipart())
+            docs = []
+            fields, images = await read_form(await request.multipart(), docs)
         except FormError as error:
             return reply(400, {"ok": False, "error": str(error)})
         except (ValueError, AssertionError, KeyError):
@@ -661,7 +688,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             except (ValueError, TypeError, UnicodeError):
                 return reply(401, {"ok": False, "error": "Данные приложения не приняты. Открой GPT Studio снова из бота."})
         try:
-            form = validate_form(fields, images, browser=browser)
+            form = validate_form(fields, images, browser=browser, docs=docs)
         except FormError as error:
             return reply(400, {"ok": False, "error": str(error)})
         try:

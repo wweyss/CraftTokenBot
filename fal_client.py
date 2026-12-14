@@ -283,3 +283,43 @@ async def generate_kling(prompt: str, duration: int = 5, first_frame=None, **kw)
     endpoint, body = kling_request(prompt, duration, first_frame)
     data, _ = await run(endpoint, body, "video", "видео", **kw)
     return FalVideo(data)
+
+
+# ------------------------------------------------------------------ FLUX.1 [dev]
+FLUX_DEV = "fal-ai/flux/dev"
+FLUX_DEV_I2I = "fal-ai/flux/dev/image-to-image"
+# aspect ratio -> fal image_size (an enum name or an explicit size); "auto" with a reference sends no size (fal keeps its shape)
+FLUX_SIZES = {"1:1": "square_hd", "4:3": "landscape_4_3", "3:4": "portrait_4_3", "16:9": "landscape_16_9", "9:16": "portrait_16_9",
+              "4:5": {"width": 896, "height": 1120}}
+
+
+@dataclass(frozen=True)
+class FalImage:
+    data: bytes
+    api_usd: Decimal | None = None
+    filename: str = "gpt-studio.png"
+
+
+def flux_request(prompt: str, ratio: str = "1:1", refs=None):
+    """-> (endpoint, body). With a reference photo: image-to-image (the first photo, as a data URI); otherwise text-to-image."""
+    import base64
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
+        raise AIError("Описание должно содержать от 1 до 1000 символов.")
+    body = {"prompt": prompt.strip(), "num_images": 1, "output_format": "png", "enable_safety_checker": True}
+    if refs:
+        data, mime = refs[0]
+        if mime not in ("image/jpeg", "image/png", "image/webp") or not data:
+            raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
+        body["image_url"] = f"data:{mime};base64,{base64.b64encode(data).decode()}"
+        body["strength"] = 0.85
+        if ratio in FLUX_SIZES:
+            body["image_size"] = FLUX_SIZES[ratio]
+        return FLUX_DEV_I2I, body
+    body["image_size"] = FLUX_SIZES.get(ratio, "square_hd")
+    return FLUX_DEV, body
+
+
+async def generate_flux(prompt: str, ratio: str = "1:1", refs=None, **kw) -> FalImage:
+    endpoint, body = flux_request(prompt, ratio, refs)
+    data, _ = await run(endpoint, body, "images", "изображение", **kw)
+    return FalImage(data)
