@@ -41,6 +41,8 @@ class WebConfig:
         self.bot_username = get("BOT_USERNAME").lstrip("@")
         channel = get("TELEGRAM_CHANNEL_URL")
         self.channel_url = channel if re.fullmatch(r"https://t\.me/[A-Za-z0-9_+/-]{3,64}", channel) else ""
+        support = get("SUPPORT_URL")
+        self.support_url = support if re.fullmatch(r"https://t\.me/[A-Za-z0-9_+/-]{3,64}", support) else ""
         try:
             self.retention_days = max(1, int(get("GENERATION_RETENTION_DAYS", "30") or 30))
         except ValueError:

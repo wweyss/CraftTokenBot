@@ -65,7 +65,7 @@ TEXT = (
               reserves=("anthropic/claude-sonnet-4.5", "anthropic/claude-sonnet-4"), fallback_rates=("3", "15"), recommended=True),
     ModelSpec("astra", "text", "openai/gpt-6.3-astra", "GPT Astra 6.3", "flagship_text",
               "OpenAI GPT Astra 6.3 • Новый флагман для сложных задач и аналитики", "GPT", brand="openai", hint="новый флагман OpenAI",
-              fallback_rates=("5", "20"), recommended=True, is_new=True),
+              fallback_rates=("8", "40"), recommended=True, is_new=True),
 )
 
 # Photo/video: the specialised media APIs are not listed in the text catalog, so a missing slug never blocks
@@ -92,13 +92,13 @@ IMAGE = (
 VIDEO = (
     ModelSpec("wan", "video", "alibaba/happywan", "HappyWan 4.0", "video",
               "HappyWan 4.0 — Быстрое видео", "W", brand="qwen", hint="быстрое видео 5 сек", reserves=("alibaba/wan-2.1",),
-              fallback_usd=Decimal("0.15"), legacy_media=True, resolution="480p"),
+              fallback_usd=Decimal("0.25"), legacy_media=True, resolution="480p", group="wan"),
     ModelSpec("grok_video", "video", "x-ai/grok-imagine-video-1.5-lite", "Grok Video 1.5 Lite", "video",
               "Grok Video 1.5 Lite — Экшн и динамика", "X", brand="grok", hint="экшн и динамика 5 сек",
               fallback_usd=Decimal("0.35"), resolution="480p", is_new=True),
     ModelSpec("seedance", "video", "bytedance/seedance-2.5", "Seedance 2.5", "video",
               "Seedance 2.5 — Тренды и люди", "Sd", brand="bytedance", hint="тренды и люди 5 сек",
-              fallback_usd=Decimal("0.50"), resolution="480p", is_new=True),
+              fallback_usd=Decimal("0.52"), resolution="480p", is_new=True, group="seedance"),
     ModelSpec("hailuo", "video", "minimax/hailuo-3-max", "Hailuo", "video",
               "Hailuo — Кино и физика", "H", brand="camera", hint="кино и физика 5 сек",
               fallback_usd=Decimal("0.25"), legacy_media=True, resolution="480p"),
@@ -125,6 +125,34 @@ VIDEO_WEB = (
               brand="kling", hint="кино и стартовый кадр", fallback_usd=Decimal("0.50"), duration=10, provider="fal", group="kling",
               web_only=True, is_new=True),
 )
+# 10-second segments: the unit of the 20/30/60 s long video (see LONG_VIDEO_GROUPS). They are NOT legacy_media: such a slot is
+# sellable only while the live provider catalog confirms that 10 s is supported. fallback_usd = the live OpenRouter per-second SKU x 10 s (checked
+# against /api/v1/videos/models on 2026-12-14: happywan 480p $0.05/s, seedance-2.5 token formula ~$0.103/s); invoices still decide.
+VIDEO_LONG = (
+    ModelSpec("wan_10", "video", "alibaba/happywan", "HappyWan 4.0", "video", "HappyWan 4.0 — Быстрое видео", "W", brand="qwen",
+              hint="быстрое видео", reserves=("alibaba/wan-2.1",), fallback_usd=Decimal("0.50"), duration=10, resolution="480p",
+              group="wan", web_only=True),
+    ModelSpec("seedance_10", "video", "bytedance/seedance-2.5", "Seedance 2.5", "video", "Seedance 2.5 — Тренды и люди", "Sd",
+              brand="bytedance", hint="тренды и люди", fallback_usd=Decimal("1.04"), duration=10, resolution="480p", group="seedance",
+              web_only=True, is_new=True),
+)
+# Groups whose 10 s slot can be chained into 20 / 30 / 60 s videos (Image-to-Video: the last frame starts the next segment).
+LONG_VIDEO_GROUPS = ("kling", "wan", "seedance")
+LONG_SEGMENT = 10
+VIDEO_DURATIONS = (5, 10, 20, 30, 60)
+MAX_IMAGE_COUNT = 4
+
+
+def video_units(spec, duration):
+    """Number of 10 s segments to sell for `duration` seconds on `spec`; None if this combination is not offered.
+    5/10 s: exactly the slot's own duration (1 unit); 20/30/60 s: the 10 s slot of a long-video group (2/3/6 units)."""
+    if duration is None or duration == spec.duration:
+        return 1
+    if duration in (20, 30, 60) and spec.duration == LONG_SEGMENT and spec.group in LONG_VIDEO_GROUPS:
+        return duration // LONG_SEGMENT
+    return None
+
+
 MUSIC_WEB = (
     ModelSpec("ace_30", "music", FAL_MODEL, "ACE-Step Music", "music", "ACE-Step Music — Трек по описанию стиля, с текстом песни или без", "♪",
               brand="music", hint="трек 30 сек, текст песни по желанию", fallback_usd=Decimal("0.006"), duration=30, provider="fal",
@@ -173,7 +201,7 @@ EDIT_ACTIONS = {
 }
 MAX_EDIT_IMAGES = 2
 
-CATALOG = (*TEXT, *IMAGE, *VIDEO, *VIDEO_WEB, *MUSIC, *MUSIC_WEB, *EDIT)
+CATALOG = (*TEXT, *IMAGE, *VIDEO, *VIDEO_WEB, *VIDEO_LONG, *MUSIC, *MUSIC_WEB, *EDIT)
 ALL = {spec.key: spec for spec in CATALOG}
 TEXT_BY_KEY = {spec.key: spec for spec in TEXT}
 TEXT_BY_MODEL = {spec.model: spec for spec in TEXT}

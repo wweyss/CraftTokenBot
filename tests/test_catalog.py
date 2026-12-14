@@ -86,12 +86,12 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s.model for s in mc.VIDEO], ["alibaba/happywan", "x-ai/grok-imagine-video-1.5-lite", "bytedance/seedance-2.5",
                                                        "minimax/hailuo-3-max", "google/veo-3.1-lite"])
         self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.020", "0.020", "0.067", "0.080", "0.100", "0.134")])
-        self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.15", "0.35", "0.50", "0.25", "0.12")])
+        self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.25", "0.35", "0.52", "0.25", "0.12")])
         self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.05"), Decimal("0.035")])
         self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.067")])
         self.assertEqual([s.model for s in mc.EDIT], ["google/gemini-3.1-flash-lite-image", "google/gemini-3-pro-image"])
         self.assertEqual(len(mc.TEXT) + len(mc.IMAGE) + len(mc.VIDEO), 17 + 0)
-        self.assertEqual(len(mc.ALL), 17 + 2 + 2 + 4)  # 16 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (ACE-Step, Kling)
+        self.assertEqual(len(mc.ALL), 17 + 2 + 2 + 4 + 2)  # 17 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (ACE-Step, Kling) + 2 ten-second long-video slots
         for removed in ("gemini", "gemini_pro", "qwen", "o3mini", "grok", "sonar", "flux_pro", "recraft", "kling"):
             self.assertNotIn(removed, mc.ALL)
         for s in (*mc.IMAGE, *mc.VIDEO, *mc.MUSIC, *mc.EDIT):
@@ -119,7 +119,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         # Without a specialised media list nothing is swapped: wan stays happywan and is priced by its fallback.
         video = await mc.quote(mc.VIDEO[0], cat, Decimal(90), {})
         self.assertEqual(video.model, "alibaba/happywan")
-        self.assertEqual(video.credits, calc_credits("0.2", 90, "0.48"))  # the live API tariff (0.2) beats the 0.15 fallback
+        self.assertEqual(video.credits, calc_credits("0.25", 90, "0.48"))  # the 0.25 fallback (the live 480p price) beats the older 0.2 API figure
         self.assertTrue(video.available)
         # A reserve of the same family serves the slot only when the preferred slug is gone from the live lists.
         media = {"alibaba/wan-2.1": {"kind": "video", "usd5": None, "ok5": True}}

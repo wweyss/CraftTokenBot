@@ -211,7 +211,7 @@ class WebPlatform:
         from payments import PACKAGES
         bot = self.config.bot_username if self.config.methods()["telegram"] else ""
         channel = self.config.channel_url
-        return reply(200, {"ok": True, "bot": bot, "channel": channel,
+        return reply(200, {"ok": True, "bot": bot, "channel": channel, "support": self.config.support_url,
                            "methods": {"stars": bool(bot), "yookassa": False, "promo": False},
                            "packages": [{"key": p.key, "credits": p.credits, "stars": p.stars, "bonus": 0} for p in PACKAGES.values()]})
 
