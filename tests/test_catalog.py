@@ -82,21 +82,20 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s.bonus_ok for s in mc.TEXT], [True] * 3 + [False] * 3)
         self.assertEqual([s.category for s in mc.TEXT], ["mass_text"] * 3 + ["flagship_text"] * 3)
         self.assertEqual([s.key for s in mc.IMAGE], ["flux", "seedream", "gemini_image", "gpt_image", "banana3", "banana_pro"])
-        self.assertEqual([s.key for s in mc.VIDEO], ["wan", "grok_video", "seedance", "hailuo", "veo"])
-        self.assertEqual([s.model for s in mc.VIDEO], ["alibaba/happywan", "x-ai/grok-imagine-video-1.5-lite", "bytedance/seedance-2.5",
-                                                       "minimax/hailuo-3-max", "google/veo-3.1-lite"])
-        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.020", "0.020", "0.067", "0.080", "0.100", "0.134")])
-        self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.15", "0.35", "0.50", "0.25", "0.12")])
+        self.assertEqual([s.key for s in mc.VIDEO], ["wan", "seedance", "hailuo", "veo"])
+        self.assertEqual([s.model for s in mc.VIDEO], ["alibaba/happywan", "bytedance/seedance-2.5", "minimax/hailuo-3-max", "google/veo-3.1-lite"])
+        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.020", "0.020", "0.067", "0.100", "0.100", "0.134")])
+        self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.25", "0.52", "0.25", "0.12")])
         self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.05"), Decimal("0.035")])
         self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.067")])
         self.assertEqual([s.model for s in mc.EDIT], ["google/gemini-3.1-flash-lite-image", "google/gemini-3-pro-image"])
-        self.assertEqual(len(mc.TEXT) + len(mc.IMAGE) + len(mc.VIDEO), 17 + 0)
-        self.assertEqual(len(mc.ALL), 17 + 2 + 2 + 4)  # 16 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (ACE-Step, Kling)
+        self.assertEqual(len(mc.TEXT) + len(mc.IMAGE) + len(mc.VIDEO), 16 + 0)
+        self.assertEqual(len(mc.ALL), 16 + 2 + 2 + 4 + 2)  # 16 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (ACE-Step, Kling) + 2 ten-second long-video slots
         for removed in ("gemini", "gemini_pro", "qwen", "o3mini", "grok", "sonar", "flux_pro", "recraft", "kling"):
             self.assertNotIn(removed, mc.ALL)
         for s in (*mc.IMAGE, *mc.VIDEO, *mc.MUSIC, *mc.EDIT):
             self.assertTrue(s.paid_only)
-        self.assertEqual([s.category for s in mc.VIDEO], ["video"] * 5)
+        self.assertEqual([s.category for s in mc.VIDEO], ["video"] * 4)
         self.assertEqual([s.category for s in mc.MUSIC], ["music", "music"])
         self.assertEqual(set(mc.EDIT_ACTIONS), {"rmbg", "hd", "anime", "clothes", "face", "bg", "erase", "custom"})
         self.assertEqual(mc.text_spec("gpt").key, "primary")  # legacy slot
@@ -119,7 +118,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         # Without a specialised media list nothing is swapped: wan stays happywan and is priced by its fallback.
         video = await mc.quote(mc.VIDEO[0], cat, Decimal(90), {})
         self.assertEqual(video.model, "alibaba/happywan")
-        self.assertEqual(video.credits, calc_credits("0.2", 90, "0.48"))  # the live API tariff (0.2) beats the 0.15 fallback
+        self.assertEqual(video.credits, calc_credits("0.25", 90, "0.48"))  # the 0.25 fallback (the live 480p price) beats the older 0.2 API figure
         self.assertTrue(video.available)
         # A reserve of the same family serves the slot only when the preferred slug is gone from the live lists.
         media = {"alibaba/wan-2.1": {"kind": "video", "usd5": None, "ok5": True}}
@@ -131,8 +130,8 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_media_availability_comes_from_specialised_catalogs_not_from_models_list(self):
         cat = orp.parse_models(API)  # plain /models list: none of the media slugs are in it
-        media = {"bytedance-seed/seedream-5-0-flash": {"kind": "image"}, "x-ai/grok-imagine-video-1.5-lite": {"kind": "video", "usd5": "0.3", "ok5": True}}
-        for key in ("seedream", "grok_video"):      # new models listed in the specialised catalogs
+        media = {"bytedance-seed/seedream-5-0-flash": {"kind": "image"}, "google/gemini-nano-banana-3": {"kind": "image"}}
+        for key in ("seedream", "banana3"):      # new models listed in the specialised catalogs
             q = await mc.quote(mc.ALL[key], cat, Decimal(90), media)
             self.assertTrue(q.available)
             self.assertEqual(q.model, mc.ALL[key].model)
@@ -146,15 +145,11 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_video_cost_floor_and_5_second_support(self):
         media = {"alibaba/happywan": {"kind": "video", "usd5": "1.0", "ok5": True},
-                 "x-ai/grok-imagine-video-1.5-lite": {"kind": "video", "usd5": "0.9", "ok5": True},
                  "bytedance/seedance-2.5": {"kind": "video", "usd5": None, "ok5": True},
                  "minimax/hailuo-3-max": {"kind": "video", "usd5": "0.5", "ok5": False}}
         wan = await mc.quote(mc.ALL["wan"], None, Decimal(90), media)
         self.assertEqual(wan.api_usd, Decimal("1.0"))                    # catalog floor beats the cheaper fallback
         self.assertEqual(wan.credits, calc_credits("1.0", 90, "0.48"))
-        grok = await mc.quote(mc.ALL["grok_video"], None, Decimal(90), media)
-        self.assertTrue(grok.available)
-        self.assertEqual(grok.api_usd, Decimal("0.9"))
         self.assertFalse((await mc.quote(mc.ALL["seedance"], None, Decimal(90), media)).available)  # token-priced: no safe bound
         self.assertFalse((await mc.quote(mc.ALL["hailuo"], None, Decimal(90), media)).available)    # 5 s not supported
         wrong_kind = {"alibaba/happywan": {"kind": "image"}}
@@ -202,7 +197,8 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(items["claude"]["unavailable"])
         self.assertEqual(mc.price_label(items["claude"]), "Временно недоступна")
         self.assertNotIn("unavailable", items["wan"])
-        self.assertTrue(items["grok_video"]["unavailable"])  # new video model without a specialised-catalog entry
+        self.assertTrue(items["seedance"]["unavailable"])  # new video model without a specialised-catalog entry
+        self.assertNotIn("grok_video", items)
 
     async def test_zero_image_price_is_ignored(self):
         for zero in ("0", 0.0):

@@ -90,7 +90,7 @@ def buttons(msg):
 
 class Base(unittest.IsolatedAsyncioTestCase):
     catalog = LIVE
-    media = {"bytedance-seed/seedream-5-0-flash": {"kind": "image"}, "x-ai/grok-imagine-video-1.5-lite": {"kind": "video", "usd5": "0.4", "ok5": True}}
+    media = {"bytedance-seed/seedream-5-0-flash": {"kind": "image"}, "bytedance/seedance-2.5": {"kind": "video", "usd5": "0.4", "ok5": True}}
     history = ()
 
     def setUp(self):
@@ -345,11 +345,11 @@ class AssistantTests(Base):
         self.msg.answer_photo.assert_awaited_once()
 
     async def test_video_draft_uses_video_pipeline(self):
-        ident = await self.make_draft("grok_video", "video")
+        ident = await self.make_draft("seedance", "video")
         from ai_provider import VideoResult
         with patch.object(main, "generate_video", AsyncMock(return_value=VideoResult(b"mp4", Decimal("0.4")))) as gen:
             await self.tap(f"dg:{ident}:go")
-        self.assertEqual(gen.await_args.args[1:3], ("готовый промпт", "x-ai/grok-imagine-video-1.5-lite"))
+        self.assertEqual(gen.await_args.args[1:3], ("готовый промпт", "bytedance/seedance-2.5"))
         self.msg.answer_video.assert_awaited_once()
 
     async def test_foreign_cancelled_and_expired_drafts(self):
@@ -434,7 +434,7 @@ class ProfileUrlTests(Base):
                             "packages": [{"key": k.key, "credits": k.credits, "stars": k.stars} for k in main.PACKAGES.values()],
                             "catalog": items}
         profile = main.web_profile(main.profiles[7])
-        self.assertEqual(len(profile["c"]), 21)
+        self.assertEqual(len(profile["c"]), 20)
         from mini_app import build_profile_url
         url = build_profile_url("https://wweyss.github.io/CraftTokenBot/index.html", profile, TOKEN)
         self.assertLessEqual(len(url.encode()), 4000)
@@ -481,7 +481,7 @@ class SearchSurchargeCostTests(Base):
         self.assertTrue(self.db.captured["estimated"])  # image APIs report no cost
         from ai_provider import VideoResult
         with patch.object(main, "generate_video", AsyncMock(return_value=VideoResult(b"mp4", Decimal("0.4")))):
-            await main.run_video(self.msg, 7, "grok_video", "волна")
+            await main.run_video(self.msg, 7, "seedance", "волна")
         self.assertFalse(self.db.captured["estimated"])
         self.assertEqual(self.db.captured["api_usd"], Decimal("0.4"))
 

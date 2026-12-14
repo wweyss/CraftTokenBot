@@ -283,9 +283,11 @@ MAX_IMAGE_FILE = 10 * 1024 * 1024    # one photo
 MAX_FORM_IMAGES = 2
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt")
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 16000, "request_id": 40, "ratio": 5, "lyrics": 4000}
+                "edit_preset": 20, "prompt": 16000, "request_id": 40, "ratio": 5, "lyrics": 4000, "count": 2, "duration": 3}
 IMAGE_RATIOS = ("1:1", "9:16", "16:9")
 STATIC_FILES = {"/hero.webp": "hero.webp"}  # explicit allowlist: nothing else is ever served from disk
+PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
+PREVIEW_NAME = re.compile(r"[a-z0-9_]{1,40}\.webp")
 log = logging.getLogger(__name__)
 
 
@@ -336,11 +338,22 @@ def authenticate_form(fields, bot_token, *, now=None):
     raise ValueError("No credentials")
 
 
+def parse_small_int(fields, name, allowed):
+    """Optional integer form field restricted to `allowed`; None when absent, FormError for anything else."""
+    if name not in fields:
+        return None
+    raw = fields[name].strip()
+    if not (raw.isascii() and raw.isdigit()) or int(raw) not in allowed:
+        raise FormError("Некорректный параметр запроса.")
+    return int(raw)
+
+
 def validate_form(fields, images, *, browser=False):
     """Strict schema for POST /api/miniapp/generate; returns a normalised dict or raises FormError.
     browser=True (cookie session) additionally accepts text_request and refuses the Telegram-only prompt assistant."""
     from ai_provider import sniff_image_mime
-    from models_catalog import EDIT_ACTIONS, EDIT_TIERS, IMAGE, MUSIC_WEB, TEXT_BY_KEY, VIDEO, VIDEO_WEB
+    from models_catalog import (EDIT_ACTIONS, EDIT_TIERS, IMAGE, MAX_IMAGE_COUNT, MUSIC_WEB, TEXT_BY_KEY, VIDEO, VIDEO_DURATIONS,
+                                VIDEO_LONG, VIDEO_WEB)
     action = fields.get("action")
     if action not in ((*WEB_ACTIONS[:2], "text_request") if browser else WEB_ACTIONS):
         raise FormError("Неподдерживаемое действие.")
@@ -361,9 +374,13 @@ def validate_form(fields, images, *, browser=False):
         if not all(mimes):
             raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
         out.update(edit_tier=fields["edit_tier"], edit_preset=preset, images=list(zip(images, mimes)))
+        if "count" in fields:
+            if not browser:
+                raise FormError("Неподдерживаемый параметр.")
+            out["count"] = parse_small_int(fields, "count", range(1, MAX_IMAGE_COUNT + 1))
         return out
     video_frame = (browser and action == "generate" and len(images) == 1
-                   and fields.get("model") in {s.key for s in (*VIDEO, *VIDEO_WEB)})
+                   and fields.get("model") in {s.key for s in (*VIDEO, *VIDEO_WEB, *VIDEO_LONG)})
     if images and not video_frame:
         raise FormError("Фото принимает только фоторедактор и стартовый кадр видео.")
     if action == "text_request":
@@ -375,9 +392,17 @@ def validate_form(fields, images, *, browser=False):
         raise FormError(f"Описание должно содержать от 1 до {MAX_MEDIA_PROMPT} символов.")
     if action == "generate":
         music = browser and fields.get("model") in {s.key for s in MUSIC_WEB}
-        if not music and fields.get("model") not in {s.key for s in (*IMAGE, *VIDEO, *(VIDEO_WEB if browser else ()))}:
+        if not music and fields.get("model") not in {s.key for s in (*IMAGE, *VIDEO, *((*VIDEO_WEB, *VIDEO_LONG) if browser else ()))}:
             raise FormError("Модель недоступна.")
         out["model"] = fields["model"]
+        if "count" in fields:  # batch of photos (1..4): browser image models only
+            if not browser or fields["model"] not in {s.key for s in IMAGE}:
+                raise FormError("Неподдерживаемый параметр.")
+            out["count"] = parse_small_int(fields, "count", range(1, MAX_IMAGE_COUNT + 1))
+        if "duration" in fields:  # video length 5/10/20/30/60 s: browser video models only; the slot/length match is checked in WebJobs
+            if not browser or fields["model"] not in {s.key for s in (*VIDEO, *VIDEO_WEB, *VIDEO_LONG)}:
+                raise FormError("Неподдерживаемый параметр.")
+            out["duration"] = parse_small_int(fields, "duration", VIDEO_DURATIONS)
         if music:  # ACE-Step: style description (<=500) + optional lyrics (<=2000); duration is fixed by the slot
             lyrics = fields.get("lyrics", "").strip()
             if len(prompt) > 500 or len(lyrics) > 2000:
@@ -450,6 +475,13 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         path = os.path.join(root, name) if name else None
         if not path or not os.path.isfile(path):
             raise web.HTTPNotFound()
+        return web.FileResponse(path, headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+    async def preview_file(request):
+        name = request.match_info["name"]
+        path = os.path.join(root, PREVIEW_DIR, name)
+        if not PREVIEW_NAME.fullmatch(name) or not os.path.isfile(path):
+            raise web.HTTPNotFound()  # the page falls back to a themed placeholder
         return web.FileResponse(path, headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
     async def health(request):
@@ -549,6 +581,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     app.router.add_get("/healthz", health)
     for path in STATIC_FILES:
         app.router.add_get(path, static_file)
+    app.router.add_get("/static/trends/previews/{name}", preview_file)
     app.router.add_get("/api/miniapp/catalog", public_catalog)
     app.router.add_post("/api/miniapp/generate", generate)
     app.router.add_post("/api/miniapp/profile", miniapp_profile)
