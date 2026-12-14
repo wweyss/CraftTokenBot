@@ -25,7 +25,7 @@ jobs:
       - name: Known regression requirements (fail until fixed)
         run: node tests/qa/miniapp_regressions.cjs
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     defaults:
       run:
