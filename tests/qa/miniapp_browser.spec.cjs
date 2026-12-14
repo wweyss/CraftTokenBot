@@ -127,3 +127,65 @@ for(const size of [{width:320,height:568},{width:390,height:844},{width:768,heig
     expect(events.pageErrors).toEqual([]);
   });
 }
+
+
+// Actual browser studio restoration, with all traffic confined to the virtual QA origin.
+const appHtml=fs.readFileSync(path.resolve(__dirname,'../../app.html'),'utf8');
+const locatorId='abcdefghijklmnopqrstuv';
+const webCatalog=[
+  {key:'flux',kind:'image',name:'Nano Banana Lite',price:5,ref:true},
+  {key:'wan',kind:'video',name:'HappyWan',price:100,group:'wan',seconds:5},
+  {key:'wan_10',kind:'video',name:'HappyWan',price:200,group:'wan',seconds:10}
+];
+async function studioBoot(page,kind,draft,{denied=false}={}){
+  const events={reads:[],paid:[],errors:[]};
+  page.on('pageerror',e=>events.errors.push(e.message));
+  await page.route('**/*',async route=>{
+    const req=route.request(),u=new URL(req.url());
+    if(u.origin!==ORIGIN)return route.abort();
+    if(u.pathname==='/app')return route.fulfill({contentType:'text/html; charset=utf-8',body:appHtml});
+    if(u.pathname==='/api/auth/me')return route.fulfill({json:{ok:true,user:{name:'QA',paid:1000,bonus:5,providers:['telegram']},csrf:'qa-csrf'}});
+    if(u.pathname==='/api/auth/methods')return route.fulfill({json:{ok:true,methods:{telegram:true}}});
+    if(u.pathname==='/api/miniapp/catalog')return route.fulfill({json:{ok:true,items:webCatalog,edit_presets:[]}});
+    if(u.pathname==='/api/miniapp/handoff/read'){
+      events.reads.push({body:req.postDataJSON(),csrf:req.headers()['x-csrf-token']});
+      return route.fulfill(denied?{status:404,json:{ok:false,error:'Черновик истёк или принадлежит другому аккаунту.'}}:{json:{ok:true,draft}});
+    }
+    if(u.pathname==='/api/miniapp/generate'){
+      events.paid.push(req.postData());
+      return route.fulfill({status:500,json:{ok:false,error:'Unexpected paid operation in QA'}});
+    }
+    if(u.pathname.startsWith('/api/'))return route.fulfill({json:{ok:true,items:[]}});
+    return route.fulfill({status:404,body:''});
+  });
+  await page.goto(ORIGIN+'/app#'+kind+'?handoff='+locatorId);
+  await expect.poll(()=>events.reads.length).toBe(1);
+  return events;
+}
+test('QA-05 browser: image draft restores model, prompt and count without auto charge',async({page})=>{
+  const events=await studioBoot(page,'images',{mode:'image',model:'flux',prompt:'private QA image',count:4,duration:0});
+  await expect(page.locator('#st-prompt')).toHaveValue('private QA image');
+  await expect(page.locator('#st-note')).toContainText('Черновик перенесён');
+  expect(await page.evaluate(()=>({model:state.drafts.images.model,count:state.drafts.images.count}))).toEqual({model:'flux',count:4});
+  expect(events.reads[0]).toEqual({body:{id:locatorId},csrf:'qa-csrf'});
+  expect(page.url()).toBe(ORIGIN+'/app#images');
+  expect(events.paid).toEqual([]);
+  expect(events.errors).toEqual([]);
+});
+test('QA-05 browser: video draft restores the 10s slot, full duration and starting frame',async({page})=>{
+  const frame={mime:'image/png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uUAAAAASUVORK5CYII='};
+  const events=await studioBoot(page,'video',{mode:'video',model:'wan',prompt:'private QA video',count:1,duration:30,frame});
+  await expect(page.locator('#st-prompt')).toHaveValue('private QA video');
+  await expect(page.locator('#st-note')).toContainText('Черновик перенесён');
+  expect(await page.evaluate(()=>({model:state.drafts.video.model,long:state.drafts.video.long,files:state.drafts.video.files.map(f=>f.type)}))).toEqual({model:'wan_10',long:30,files:['image/png']});
+  expect(events.paid).toEqual([]);
+  expect(events.errors).toEqual([]);
+});
+test('QA-05 browser: wrong account or expired draft is visible and never auto-submits',async({page})=>{
+  const events=await studioBoot(page,'images',null,{denied:true});
+  await expect(page.locator('#st-note')).toContainText('принадлежит другому аккаунту');
+  await expect(page.locator('#st-prompt')).toHaveValue('');
+  expect(page.url()).toContain('handoff='+locatorId);
+  expect(events.paid).toEqual([]);
+  expect(events.errors).toEqual([]);
+});
