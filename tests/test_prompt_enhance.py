@@ -20,7 +20,7 @@ class BillingDB(FakeDB):
         super().__init__()
         self.balance, self.calls, self.kinds = 5, [], []
 
-    async def reserve_credits(self, uid, amount, reason, *, paid_only=False):
+    async def reserve_credits(self, uid, amount, reason, *, paid_only=False, budget=None):
         self.calls.append(("reserve", amount))
         if self.balance < amount:
             return None
@@ -127,7 +127,7 @@ class EnhanceCase(PlatformCase):
         flags = []
         original = self.db.reserve_credits
 
-        async def spy(uid, amount, reason, *, paid_only=False):
+        async def spy(uid, amount, reason, *, paid_only=False, budget=None):
             flags.append(paid_only)
             return await original(uid, amount, reason, paid_only=paid_only)
         self.db.reserve_credits = spy

@@ -40,6 +40,11 @@ class TransientError(AIError):
     """Temporary upstream failure (429/5xx/network); safe to retry."""
 
 
+class UnknownOutcome(AIError):
+    """A paid request may or may not have been accepted (network break / timeout / 5xx after the POST was sent).
+    It must NOT be re-sent and must NOT be refunded blindly: the caller reconciles (poll the saved request id, or wait)."""
+
+
 @dataclass(frozen=True)
 class AIConfig:
     api_key: str = field(repr=False)
@@ -327,30 +332,46 @@ def _usd(payload) -> Decimal | None:
 
 
 async def generate_video(config: AIConfig, prompt: str, model: str, duration: int = 5, resolution: str = "", first_frame=None, *,
-                         poll_interval: float = 5.0, max_wait: float = 420.0) -> VideoResult:
-    """POST /api/v1/videos, poll until completed, download the MP4."""
-    body = video_request_body(model, prompt, duration, resolution, first_frame)
+                         poll_interval: float = 5.0, max_wait: float = 420.0, on_request=None, resume=None) -> VideoResult:
+    """POST /api/v1/videos, poll until completed, download the MP4.
+    on_request(job_id) is awaited as soon as the provider accepted the job (persist it); resume=<job_id> skips the POST and keeps
+    polling that job. After a POST whose outcome is unknown (network break, timeout, 502/504) the request is NEVER re-sent: UnknownOutcome."""
+    body = video_request_body(model, prompt, duration, resolution, first_frame) if resume is None else None
     log = logging.getLogger(__name__)
     try:
         async with client_session(max_wait + 120) as session:
-            async with session.post(VIDEO_URL, proxy=proxy_url(), headers=headers(config), json=body,
-                                    allow_redirects=False) as response:
-                if response.status in (400, 404, 405, 410, 501):
-                    log.warning("video endpoint unsupported: HTTP %s", response.status)
-                    raise VideoUnsupported("Видео-генерация сейчас недоступна у провайдера.")
-                if response.status in RETRY_STATUSES:
-                    raise TransientError("GPTStudio временно перегружен. Попробуй позже.")
-                if response.status not in (200, 201, 202):
+            if resume is not None:
+                if not re.fullmatch(r"[A-Za-z0-9_.:-]+", str(resume)):
                     raise AIError("GPTStudio не смог создать видео. Попробуй позже.")
-                job = await response.json()
+                job = {"id": str(resume)}
+            else:
+                try:
+                    async with session.post(VIDEO_URL, proxy=proxy_url(), headers=headers(config), json=body,
+                                            allow_redirects=False) as response:
+                        if response.status in (400, 404, 405, 410, 501):
+                            log.warning("video endpoint unsupported: HTTP %s", response.status)
+                            raise VideoUnsupported("Видео-генерация сейчас недоступна у провайдера.")
+                        if response.status in (429, 503):
+                            raise TransientError("GPTStudio временно перегружен. Попробуй позже.")  # refused: safe to retry
+                        if response.status in RETRY_STATUSES:
+                            raise UnknownOutcome("GPTStudio не подтвердил запуск видео.")
+                        if response.status not in (200, 201, 202):
+                            raise AIError("GPTStudio не смог создать видео. Попробуй позже.")
+                        job = await response.json()
+                except aiohttp.ClientConnectorError:
+                    raise TransientError("Не удалось создать видео. Попробуй позже.") from None  # never connected: nothing was sent
+                except (aiohttp.ClientError, TimeoutError):
+                    raise UnknownOutcome("GPTStudio не подтвердил запуск видео.") from None
             job_id = job.get("id") if isinstance(job, dict) else None
             poll_url = job.get("polling_url") if isinstance(job, dict) else None
             if not isinstance(poll_url, str) and isinstance(job_id, str) and re.fullmatch(r"[A-Za-z0-9_.:-]+", job_id):
                 poll_url = f"{VIDEO_URL}/{job_id}"
             if not isinstance(poll_url, str) or not poll_url.startswith("https://openrouter.ai/"):
                 raise AIError("GPTStudio не смог создать видео. Попробуй позже.")
+            if resume is None and on_request is not None and isinstance(job_id, str):
+                await on_request(job_id)
             waited = 0.0
-            status = job
+            status = {"status": "pending"} if resume is not None else job
             while True:
                 state = str(status.get("status", "")).lower()
                 if state in ("completed", "succeeded", "success"):

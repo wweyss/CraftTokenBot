@@ -34,7 +34,7 @@ class DB:
     def __init__(self, history=None, ok=True, balance=10_000):
         self.history, self.ok, self.balance, self.events, self.claims = history or [], ok, balance, [], set()
 
-    async def reserve_credits(self, uid, amount, reason, *, paid_only=False):
+    async def reserve_credits(self, uid, amount, reason, *, paid_only=False, budget=None):
         self.events.append(("reserve", amount, paid_only))
         return SimpleNamespace(total=amount) if self.ok else None
 

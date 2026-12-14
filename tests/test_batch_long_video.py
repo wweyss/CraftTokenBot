@@ -79,8 +79,12 @@ class BatchTests(JobCase):
 class LongVideoTests(JobCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        self.stitch = mock.patch.multiple(web_jobs.video_stitch, last_frame=mock.AsyncMock(return_value=(b"frame", "image/png")),
-                                          concat=mock.AsyncMock(return_value=MP4 + b"joined"))
+        async def join(paths, out):
+            with open(out, "wb") as handle:
+                handle.write(MP4 + b"joined")
+        self.stitch = mock.patch.multiple(web_jobs.video_stitch, last_frame_file=mock.AsyncMock(return_value=(b"frame", "image/png")),
+                                          concat_files=mock.AsyncMock(side_effect=join),
+                                          probe=mock.AsyncMock(return_value={"duration": 10.0, "video": True, "audio": False}))
         self.stitch.start()
 
     async def asyncTearDown(self):
@@ -98,8 +102,8 @@ class LongVideoTests(JobCase):
         self.assertEqual(row["reserved_paid"], 21)  # 3 x 7 reserved up front
         self.assertEqual((row["status"], row["charged_credits"], self.backend.calls), ("succeeded", 21, 3))
         self.assertEqual([f is not None for f in self.backend.frames], [False, True, True])  # text -> last frame -> last frame
-        self.assertEqual(web_jobs.video_stitch.last_frame.await_count, 2)
-        self.assertEqual(len(web_jobs.video_stitch.concat.await_args.args[0]), 3)
+        self.assertEqual(web_jobs.video_stitch.last_frame_file.await_count, 2)
+        self.assertEqual(len(web_jobs.video_stitch.concat_files.await_args.args[0]), 3)
         self.assertEqual(len(row["result"]["files"]), 1)
 
     async def test_user_start_frame_goes_to_the_first_segment(self):
@@ -119,7 +123,7 @@ class LongVideoTests(JobCase):
         self.assertEqual(row["reserved_paid"], 42)  # 6 x 7 reserved up front
         self.assertEqual((row["status"], row["charged_credits"], self.backend.calls), ("succeeded", 14, 3))
         self.assertEqual((self.db.wallet["paid"], len(row["result"]["files"])), (86, 1))
-        self.assertEqual(len(web_jobs.video_stitch.concat.await_args.args[0]), 2)
+        self.assertEqual(len(web_jobs.video_stitch.concat_files.await_args.args[0]), 2)
 
     async def test_first_segment_failure_refunds_everything(self):
         self.jobs.backend = self.backend = ScriptedBackend([False])
@@ -131,7 +135,7 @@ class LongVideoTests(JobCase):
         self.jobs.backend = self.backend = ScriptedBackend()
         self.assertEqual((await self.post(self.form(model="kling_10", duration="10"))).status, 202)
         await self.settle()
-        web_jobs.video_stitch.concat.assert_not_awaited()
+        web_jobs.video_stitch.concat_files.assert_not_awaited()
         self.assertEqual(self.row()["charged_credits"], 7)
 
     async def test_durations_are_checked_against_the_slot(self):
@@ -219,7 +223,7 @@ class StitchCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(join[:6], ("-y", "-f", "concat", "-safe", "0", "-i"))
         self.assertEqual(join[7:9], ("-c", "copy"))
         self.assertTrue(os.path.basename(join[6]) == "list.txt")
-        self.assertEqual(video_stitch.FFMPEG_SLOTS, 4)
+        self.assertEqual(video_stitch.FFMPEG_SLOTS, 2)
 
 
 if __name__ == "__main__":

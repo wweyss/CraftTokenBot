@@ -29,6 +29,27 @@ class ResultStorage:
         os.replace(tmp, path)
         return key
 
+    def path(self, key):
+        """Absolute path of a stored object (None for an invalid key / no root). Large media is processed from disk, not RAM."""
+        return wa.safe_result_path(self.root, key) if self.root else None
+
+    def new_target(self, mime: str):
+        """(key, tmp_path) for a file produced by a tool (ffmpeg); commit() publishes it atomically."""
+        ext = EXT.get(mime)
+        if not self.root or not ext:
+            raise ValueError("unsupported result")
+        name = str(uuid.uuid4())
+        key = f"{name[:2]}/{name}.{ext}"
+        path = wa.safe_result_path(self.root, key)
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        return key, path + ".tmp"
+
+    def commit(self, key, tmp_path):
+        path = wa.safe_result_path(self.root, key)
+        if not path or os.path.getsize(tmp_path) <= 0:
+            raise ValueError("empty result")
+        os.replace(tmp_path, path)
+
     def read(self, key):
         path = wa.safe_result_path(self.root, key) if self.root else None
         if not path or not os.path.isfile(path):

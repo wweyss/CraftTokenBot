@@ -30,7 +30,7 @@ class JobDB(FakeDB):
         self.tg = {}            # challenge id -> dict
         self.tg_accounts, self.linked = {777: 777}, {}
 
-    async def create_job(self, uid, job, amount, label, *, paid_only):
+    async def create_job(self, uid, job, amount, label, *, paid_only, budget=None):
         for old in self.by_id.values():
             if old["user_id"] == uid and old["request_id"] == job["request_id"]:
                 return ("existing", old) if old["fingerprint"] == job["fingerprint"] else ("conflict", None)
@@ -42,6 +42,7 @@ class JobDB(FakeDB):
         self.ledger.append(-amount)
         row = {**job, "user_id": uid, "status": "queued", "reservation_ledger_id": len(self.ledger), "reserved_paid": amount,
                "reserved_bonus": 0, "charged_credits": None, "refunded": False, "result": None, "error": None,
+               "progress": [], "provider_task_id": None,
                "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc), "id": uuid.UUID(job["id"])}
         self.by_id[job["id"]] = row
         self.jobs.append(row)
@@ -53,6 +54,26 @@ class JobDB(FakeDB):
             return None
         row["status"] = "running"
         return row
+
+    async def claim_next_job(self, lane="fast"):
+        for row in self.by_id.values():
+            if row["status"] == "queued" and (row["params"] or {}).get("lane", "fast") == lane:
+                row["status"] = "running"
+                return row
+        return None
+
+    async def resume_job(self, jid):
+        row = self.by_id[str(jid)]
+        if row["status"] in ("running", "reconciliation") and row["charged_credits"] is None and not row["refunded"]:
+            row["status"] = "queued"
+            return True
+        return False
+
+    async def set_provider_task(self, jid, task_id):
+        self.by_id[str(jid)]["provider_task_id"] = task_id
+
+    async def save_progress(self, jid, progress):
+        self.by_id[str(jid)]["progress"] = [dict(p) for p in progress]
 
     async def save_job_result(self, jid, result, **kw):
         self.by_id[str(jid)]["result"] = result
@@ -160,7 +181,7 @@ class JobCase(PlatformCase):
         self.backend = Backend()
         self.storage = web_storage.ResultStorage(self.tmp.name, 1)
         self.jobs = self.platform.jobs = web_jobs.WebJobs(self.db, self.storage, self.backend)
-        self.workers = [asyncio.create_task(self.jobs._worker())]
+        self.workers = [asyncio.create_task(self.jobs._worker()), asyncio.create_task(self.jobs._worker(heavy=True))]
         await self.login()
         self.csrf_value = await self.csrf()
 
@@ -184,6 +205,7 @@ class JobCase(PlatformCase):
 
     async def settle(self):
         await self.jobs.queue.join()
+        await self.jobs.heavy_queue.join()
 
 
 class GenerateTests(JobCase):
