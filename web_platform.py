@@ -3,6 +3,7 @@
 Everything here is additive and switched off unless WEB_PLATFORM_ENABLED=1 (see web_auth.WebConfig); the Telegram
 Mini App routes in mini_app.py never depend on it. Prices, balances and ownership always come from the server.
 """
+import re
 import asyncio
 import base64
 import hashlib
@@ -143,6 +144,16 @@ def public_message(row):
     return {"id": str(row["id"]), "role": row["role"], "content": row["content"], "model": row.get("model_slot"), "created_at": row["created_at"].isoformat()}
 
 
+
+def public_reason(reason, amount=0) -> str:
+    """Ledger text shown to the user: no admin/telegram ids, charge ids or internal 'Резерв:' prefixes."""
+    text = str(reason or "").strip()
+    if re.search(r"администратор|\badmin\b", text, re.I):
+        return "Пополнение баланса" if int(amount) >= 0 else "Корректировка баланса"
+    text = re.sub(r"^Резерв:\s*", "", text)
+    text = re.sub(r"\s*\((?:charge|ID|id)\s[^)]*\)", "", text)
+    return text[:120] or "Операция"
+
 class WebPlatform:
     def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None, guard=None):
         self.guard = guard  # anti_abuse.AbuseGuard (hourly spend cap, circuit breaker, per-IP limit); optional
@@ -276,7 +287,7 @@ class WebPlatform:
         bot = self.config.bot_username if self.config.methods()["telegram"] else ""
         ref = f"https://t.me/{bot}?start=ref_{int(tid)}" if bot and tid else ""
         return reply(200, {"ok": True, "id": str(uid), "ref_link": ref,
-                           "operations": [{"amount": int(o["amount"]), "reason": str(o["reason"])[:120], "at": o["created_at"].isoformat()} for o in ops],
+                           "operations": [{"amount": int(o["amount"]), "reason": public_reason(o["reason"], o["amount"]), "at": o["created_at"].isoformat()} for o in ops],
                            "stats": await self.db.usage_counts(uid),
                            "sessions": [{"created": r["created_at"].isoformat(), "expires": r["expires_at"].isoformat()} for r in await self.db.active_sessions(uid)]})
 
