@@ -43,12 +43,4 @@ def upgrade():
 
 
 def downgrade():
-    op.execute("DROP INDEX request_claims_miniapp_active_idx")
-    op.execute("""
-        ALTER TABLE request_claims
-          DROP CONSTRAINT request_claims_miniapp_state_check,
-          DROP COLUMN miniapp_updated_at,
-          DROP COLUMN miniapp_fingerprint,
-          DROP COLUMN miniapp_payload,
-          DROP COLUMN miniapp_state
-    """)
+    raise RuntimeError("Downgrade is disabled; restore a verified backup instead")
