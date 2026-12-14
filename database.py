@@ -830,9 +830,10 @@ class Database:
             if user is None:
                 return None
             ids = (await query(conn, "SELECT provider FROM auth_identities WHERE user_id=:uid ORDER BY provider", uid=user_id)).scalars().all()
+            email = (await query(conn, "SELECT provider_subject FROM auth_identities WHERE user_id=:uid AND provider='email' LIMIT 1", uid=user_id)).scalar_one_or_none()
         balances = await self.balances(user_id) or {"paid_credits": 0, "bonus_credits": 0, "balance": 0}
         return {"name": user["display_name"] or user["username"], "telegram_linked": user["telegram_id"] is not None,
-                "providers": list(ids), "history_retention": user["history_retention"], "paid": balances["paid_credits"], "bonus": balances["bonus_credits"], "balance": balances["balance"]}
+                "providers": list(ids), "email": email, "history_retention": user["history_retention"], "paid": balances["paid_credits"], "bonus": balances["bonus_credits"], "balance": balances["balance"]}
 
     HISTORY_COLUMNS = "id, action, model_slot, actual_model, prompt, status, charged_credits, refunded, result, error, created_at"
 

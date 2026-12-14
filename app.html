@@ -398,6 +398,10 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
 .bcell{cursor:pointer}.bcell:focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
 .sup{max-width:760px;display:grid;gap:14px}.sup .scard{border:1px solid var(--line);border-radius:20px;padding:20px;background:rgba(255,255,255,.05);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
 .sup a.btn{text-decoration:none;color:#1a0f05}.sup h2{margin:0 0 6px;font-size:19px}.sup p{margin:0 0 12px;color:var(--muted)}.sup details{border-top:1px solid var(--line);padding:10px 0}.sup details:first-of-type{border-top:0}.sup summary{cursor:pointer;font-weight:600}.sup details p{margin:8px 0 0}
+.ewrap{position:relative;display:block;margin:6px 0 10px}.ewrap input{margin:0!important;padding-right:150px!important}
+.esend{position:absolute;right:5px;top:50%;transform:translateY(-50%);border:0;border-radius:8px;background:rgba(255,138,61,.16);color:#ffb87f;font:600 13px/1 inherit;font-family:inherit;padding:8px 10px;cursor:pointer;white-space:nowrap}.esend:disabled{opacity:.7;cursor:default;color:#a9a9b3;background:rgba(255,255,255,.08)}
+#auth-err.ok{color:#10b981;background:rgba(16,185,129,.14);border-radius:8px;padding:6px 10px}
+#email-go{width:100%;padding:14px;font-size:16px;outline:0;box-shadow:none}#email-go:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </style>
 </head>
 <body data-mode="browser">
@@ -426,11 +430,10 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
   <button class="abtn" id="em-btn" type="button" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#ffb87f" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><span>Войти по Email</span><span class="soon">Скоро</span></button>
  </div>
  <form id="email-form" hidden>
-  <label>E-mail<input id="email" type="email" autocomplete="email" required></label>
+  <label>E-mail<span class="ewrap"><input id="email" type="email" autocomplete="email" required><button class="esend" id="email-resend" type="button">Отправить код →</button></span></label>
   <label id="code-label" hidden>Код из письма<input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
   <div class="err" id="auth-err" role="alert"></div>
-  <button class="btn main" id="email-go" type="submit">Получить код</button>
-  <button class="btn" id="email-resend" type="button" hidden disabled>Отправить код ещё раз</button>
+  <button class="btn main" id="email-go" type="submit" hidden>Войти</button>
  </form>
  <div class="err" id="auth-msg" role="status"></div>
  <a id="auth-back" href="/" hidden>← Вернуться на лендинг</a>
@@ -483,11 +486,13 @@ const KIND_TOOL={text:'chat',image:'image',video:'video',edit:'editor',music:'mu
 // ---- hero / home quick-prompt examples
 const EXAMPLES={text:['Объясни блокчейн простыми словами','Напиши пост для блога про кофе','Составь план поездки в Токио на 5 дней','Перепиши письмо клиенту вежливее'],image:['Золотой дракон над ночным городом','Уютная кофейня в стиле акварели','Космонавт на коне в стиле ретро-постера','Минималистичный логотип лисы'],video:['Волны разбиваются о скалы на закате','Робот идёт по неоновой улице','Дрон летит над осенним лесом','Капля молока падает в чашку кофе'],edit:['Заменить фон','Улучшить качество','Удалить фон','Сменить одежду','Реставрация фото','Арт-стиль','Добавить деталь','Убрать лишнее']};
 // ---- profile chip: Telegram photo via /api/user/avatar, otherwise a gradient circle with the initial
-function avatarEl(u){const w=document.createElement('span');w.className='av';const n=(u.name||'').trim();w.textContent=(n.charAt(0)||'?').toUpperCase();
+function avatarEl(u){const w=document.createElement('span');w.className='av';const n=(u.name||u.email||'').trim();w.textContent=(n.charAt(0)||'?').toUpperCase();
  let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%360;w.style.background='linear-gradient(135deg,hsl('+h+' 85% 58%),hsl('+((h+45)%360)+' 85% 42%))';
  if(u.telegram_linked){const im=new Image();im.alt='';im.onload=()=>{w.textContent='';w.style.background='none';w.append(im)};im.src='/api/user/avatar'}return w}
 function loginProvider(u){const p=u.providers||[];return u.telegram_linked||p.includes('telegram')?'telegram':(PROVIDER_ICONS[p[0]]?p[0]:'default')}
-function fillChip(chip,u){chip.textContent='';chip.hidden=!u;if(!u)return;const nm=document.createElement('span');nm.className='pn';nm.textContent=u.name||'Аккаунт';
+function maskEmail(e){const [a,d]=String(e||'').split('@');return d?a.slice(0,2)+'***@'+d:''}
+function accName(u,full){return u.name||(u.email?(full?u.email:maskEmail(u.email)):'Аккаунт')}
+function fillChip(chip,u){chip.textContent='';chip.hidden=!u;if(!u)return;const nm=document.createElement('span');nm.className='pn';nm.textContent=accName(u);
  const pv=document.createElement('span');pv.className='pp';pv.innerHTML=PROVIDER_ICONS[loginProvider(u)];chip.title='Личный кабинет';chip.append(avatarEl(u),nm,pv)}
 
 const SECTIONS=[['studio','home','Студия'],['chat','chat','Чат'],['library','history','Библиотека'],['models','models','Нейросети'],['prompts','bookmark','Мои шаблоны'],['music','music','Музыка']];
@@ -531,12 +536,12 @@ $('em-btn').onclick=()=>{if($('em-btn').getAttribute('aria-disabled')==='true')r
 $('auth-x').onclick=()=>$('auth').close();
 $('auth').addEventListener('close',()=>{stopTg();if(document.body.classList.contains('gated')){location.replace('/');return}if(opener&&opener.focus)opener.focus()});
 let codeSent=false;
-function resendTimer(n){const b=$('email-resend');clearInterval(window._rt);b.hidden=false;const t=()=>{b.textContent=n>0?`Отправить код ещё раз (${n} с)`:'Отправить код ещё раз';b.disabled=n>0;if(n--<=0)clearInterval(window._rt)};t();window._rt=setInterval(t,1000)}
-$('email-resend').onclick=async()=>{const err=$('auth-err');err.textContent='';const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email:$('email').value.trim()})});if(d.ok){err.textContent=d.message||'';resendTimer(d.retry_after||60)}else{err.textContent=d.error||'Ошибка';if(d.retry_after)resendTimer(d.retry_after)}};
-$('email-form').onsubmit=async e=>{e.preventDefault();const err=$('auth-err');err.textContent='';const email=$('email').value.trim();
- if(!codeSent){const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email})});if(d.ok){codeSent=true;$('code-label').hidden=false;$('code').focus();$('email-go').textContent='Войти';err.textContent=d.message||'';resendTimer(d.retry_after||60)}else{err.textContent=d.error||'Ошибка';if(d.retry_after)resendTimer(d.retry_after)}}
- else{const d=await api('/api/auth/email/verify-code',{method:'POST',body:JSON.stringify({email,code:$('code').value.trim()})});
-  if(d.ok){document.body.classList.remove('gated');$('auth').close();codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';$('email-resend').hidden=true;clearInterval(window._rt);await afterLogin()}else err.textContent=d.error||'Ошибка'}};
+function resendTimer(n){const b=$('email-resend');clearInterval(window._rt);const t=()=>{b.textContent=n>0?`Через ${n} с`:'Отправить снова';b.disabled=n>0;if(n--<=0)clearInterval(window._rt)};t();window._rt=setInterval(t,1000)}
+async function sendCode(){const err=$('auth-err');err.className='err';err.textContent='';const email=$('email').value.trim();if(!email){$('email').focus();return}const d=await api('/api/auth/email/send-code',{method:'POST',body:JSON.stringify({email})});if(d.ok){codeSent=true;$('code-label').hidden=false;$('email-go').hidden=false;$('code').focus();err.className='err ok';err.textContent='✓ Код отправлен на '+email;resendTimer(d.retry_after||60)}else{err.textContent=d.error||'Ошибка';if(d.retry_after)resendTimer(d.retry_after)}}
+$('email-resend').onclick=sendCode;
+$('email-form').onsubmit=async e=>{e.preventDefault();const err=$('auth-err');if(!codeSent)return sendCode();err.className='err';err.textContent='';const email=$('email').value.trim();
+ const d=await api('/api/auth/email/verify-code',{method:'POST',body:JSON.stringify({email,code:$('code').value.trim()})});
+ if(d.ok){document.body.classList.remove('gated');$('auth').close();codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').hidden=true;$('email-resend').textContent='Отправить код →';$('email-resend').disabled=false;clearInterval(window._rt);await afterLogin()}else err.textContent=d.error||'Ошибка'};
 // ---- views
 const SVGNS='http://www.w3.org/2000/svg';
 function svgIcon(shapes){const s=document.createElementNS(SVGNS,'svg');s.setAttribute('viewBox','0 0 24 24');for(const [t,a] of shapes){const e=document.createElementNS(SVGNS,t);for(const k in a)e.setAttribute(k,a[k]);s.append(e)}return s}
@@ -1002,7 +1007,7 @@ function goProfile(tab){if(tab)state.profileTab=tab;closeProfileMenu();if(locati
 async function openProfileMenu(){const m=$('ppop'),u=state.user;if(!u)return;
  if(!m.hidden){closeProfileMenu();return}
  m.textContent='';
- const card=el('button',{type:'button',className:'pm-card',role:'menuitem',onclick:()=>goProfile()},avatarEl(u),el('span',{className:'pm-t'},el('b',{textContent:u.name||'Аккаунт'}),el('small',{textContent:'Профиль'})),el('span',{className:'pm-chev','aria-hidden':'true',textContent:'›'}));
+ const card=el('button',{type:'button',className:'pm-card',role:'menuitem',onclick:()=>goProfile()},avatarEl(u),el('span',{className:'pm-t'},el('b',{textContent:accName(u)}),el('small',{textContent:'Профиль'})),el('span',{className:'pm-chev','aria-hidden':'true',textContent:'›'}));
  const bal=el('div',{className:'pm-bal'},el('span',{className:'muted',textContent:'Основной баланс'}),el('b',{},String(u.paid??0)+' ',coin()));
  const top=el('button',{type:'button',className:'btn main pm-top',textContent:'Пополнить баланс',onclick:()=>{closeProfileMenu();openTopup()}});
  const item=(ic,t,fn)=>el('button',{type:'button',className:'pm-item',role:'menuitem',onclick:fn},el('span',{className:'pm-ic',innerHTML:ic}),el('span',{textContent:t}));
@@ -1020,7 +1025,7 @@ function profileView(v){if(!state.user){v.append(el('div',{className:'note',text
  const u=state.user;overviewP=null;const tab=PTABS.some(t=>t[0]===state.profileTab)?state.profileTab:'general';state.profileTab=tab;
  const idBtn=el('button',{type:'button',className:'idbtn',title:'Скопировать ID','aria-label':'Скопировать ID'},el('span',{textContent:'Скопировать ID'}),el('span',{className:'idic','aria-hidden':'true',textContent:'❐'}));
  idBtn.onclick=async()=>{const d=await overview();if(!d.ok||!d.id){toast('Не удалось получить ID');return}await copyText(d.id);const ic=idBtn.querySelector('.idic');ic.textContent='✓';idBtn.classList.add('ok');setTimeout(()=>{ic.textContent='❐';idBtn.classList.remove('ok')},1400)};
- const head=el('div',{className:'phead'},avatarEl(u),el('div',{className:'pwho'},el('div',{className:'pname',textContent:u.name||'Аккаунт'}),idBtn));
+ const head=el('div',{className:'phead'},avatarEl(u),el('div',{className:'pwho'},el('div',{className:'pname',textContent:accName(u,true)}),idBtn));
  const help=()=>el('button',{type:'button',className:'qbtn',textContent:'?',title:'Что за бонусы?','aria-label':'Что за бонусы?',onclick:openBonusInfo});
  const promoForm=el('form',{className:'promof',hidden:true});const pin=el('input',{type:'text',maxLength:32,placeholder:'Промокод','aria-label':'Промокод',autocomplete:'off'}),pgo=el('button',{type:'submit',className:'btn main sm',textContent:'Активировать'}),pmsg=el('div',{className:'muted',role:'status'});
  promoForm.append(pin,pgo,pmsg);
