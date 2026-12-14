@@ -53,19 +53,45 @@ const web = () => {
   return t;
 };
 
-test('QA-01: selected 10s video duration is sent', async () => {
+test('QA-01: no unsupported short-duration selector; explicit duration goes to studio', async () => {
   const t=web();
-  t.run("setTool('video');genDur=10");
+  assert.ok(html.includes('data-dur="0"'));
+  assert.ok(!html.includes('data-dur="5"')&&!html.includes('data-dur="10"'));
+  t.run("setTool('video');genDur=0");
+  assert.strictEqual(t.run('extGen()'),false);
   t.els.prompt.value='QA video';
   await t.run('sendGenerate()');
   assert.strictEqual(t.posts.length,1);
-  assert.strictEqual(t.posts[0].body.get('duration'),'10');
+  assert.strictEqual(t.posts[0].body.get('model'),'veo');
+  let dest='';
+  t.ctx.Telegram.WebApp.openLink=u=>{dest=u};
+  t.run('genDur=20;sendGenerate()');
+  assert.strictEqual(t.posts.length,1);
+  assert.ok(dest.includes('mode=video'));
 });
 
 test('QA-02: refreshing profile preserves an available selected model', () => {
   const t=web();
   t.run("setTool('chat');textKey='claude';applyProfile()");
   assert.strictEqual(t.run('textCurrent().slot'),'claude');
+});
+
+test('QA-02b: late public catalog cannot overwrite fresh profile', async () => {
+  const t=load({hostname:'miniapp.qa.invalid'});
+  let release;
+  t.ctx.fetch=()=>new Promise(resolve=>{release=resolve});
+  const pending=t.run('loadPublicCatalog()');
+  t.run("applyProfile("+JSON.stringify(profile(PRICED))+");setTool('chat');textKey='claude'");
+  release({ok:true,json:async()=>({ok:true,c:[['primary',99,0]]})});
+  await pending;
+  assert.strictEqual(t.run('textCurrent().slot'),'claude');
+  assert.strictEqual(t.run("models.find(m=>m.slot==='primary').price"),1);
+});
+
+test('QA-02c: selected unavailable model falls back safely', () => {
+  const t=web();
+  t.run("setTool('chat');textKey='claude';applyProfile("+JSON.stringify(profile([['primary',1,0],['claude',9,2]]))+")");
+  assert.strictEqual(t.run('textCurrent().slot'),'primary');
 });
 
 test('QA-03: retry after lost HTTP response reuses pending operation ID', async () => {
