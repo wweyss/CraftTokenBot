@@ -313,11 +313,60 @@ async def welcome(message, referrer_id=None):
 async def confirm_web_code(message, code):
     """Bot side of the website's Telegram login/link: the real sender id (from Telegram, never from text) confirms a challenge."""
     config = WebConfig()
-    await register(message.from_user)
+    # the website appends «r<referrer id>» after its 12-character code when the visitor came from a shared work
+    referrer = int(code[13:]) if len(code) > 13 and code[12] == "r" and code[13:].isdigit() and int(code[13:]) < 2**63 else None
+    if referrer:
+        code = code[:12]
+    await register(message.from_user, referrer)
     ok = config.secrets_ok and len(code) <= 32 and await db.confirm_telegram_challenge(
         web_auth.challenge_hmac(code, config.session_secret), message.from_user.id)
     await message.answer("✅ Готово! Вернитесь на сайт — вход подтверждён." if ok else
                          "Ссылка устарела или уже использована. Начните вход на сайте заново.", reply_markup=menu())
+
+
+def trend_keyboard(gid):
+    return types.InlineKeyboardMarkup(inline_keyboard=[[types.InlineKeyboardButton(text="✅ Одобрить в Тренды", callback_data=f"trend:ok:{gid}"),
+                                                       types.InlineKeyboardButton(text="❌ Отклонить", callback_data=f"trend:no:{gid}")]])
+
+
+async def send_trend_for_moderation(bot, info):
+    """Preview of a user's work with approve / reject buttons -> every admin chat (the site's «Опубликовать в Тренды»)."""
+    caption = (f"🔥 Работа на модерацию Трендов\nМодель: {info['model']}\nПромпт: {info['prompt'][:600]}")[:1000]
+    markup = trend_keyboard(info["id"])
+    for admin in admin_ids():
+        try:
+            media = types.FSInputFile(info["path"]) if info.get("path") else None
+            if media is not None and info["kind"] == "image":
+                await bot.send_photo(admin, media, caption=caption, reply_markup=markup)
+            elif media is not None and info["kind"] == "video":
+                await bot.send_video(admin, media, caption=caption, reply_markup=markup)
+            elif media is not None:
+                await bot.send_audio(admin, media, caption=caption, reply_markup=markup)
+            else:
+                await bot.send_message(admin, caption, reply_markup=markup)
+        except Exception:
+            logging.getLogger(__name__).warning("trend preview was not delivered; sending text only")
+            try:
+                await bot.send_message(admin, caption, reply_markup=markup)
+            except Exception:
+                logging.getLogger(__name__).warning("trend notice was not delivered to one admin")
+
+
+@router.callback_query(F.data.regexp(r"^trend:(ok|no):[0-9a-f-]{36}$"))
+async def trend_decision(callback: types.CallbackQuery):
+    if callback.from_user.id not in admin_ids():  # the server decides: the button text is never trusted
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    _, verdict, gid = callback.data.split(":")
+    outcome = await db.moderate_trend(gid, verdict == "ok")
+    note = {"ok": "✅ Одобрено — работа в Трендах" if verdict == "ok" else "❌ Отклонено", "done": "Решение уже принято", "missing": "Работа не найдена"}[outcome]
+    await callback.answer(note)
+    if outcome in ("ok", "done"):
+        try:
+            await callback.message.edit_reply_markup(reply_markup=None)
+            await callback.message.reply(note)
+        except TelegramAPIError:
+            pass
 
 
 @router.message(CommandStart())
@@ -1663,7 +1712,7 @@ async def web_avatar(telegram_id):
     return buffer.getvalue(), "image/jpeg"
 
 
-WEB_ENHANCE_MODELS = {"fast": "primary", "creative": "claude"}
+WEB_ENHANCE_MODELS = {"fast": "deepseek_flash", "creative": "claude"}   # «Быстро» = DeepSeek, «Креативно» = Claude
 WEB_ENHANCE_STYLE = {
     "fast": "Режим «быстро»: строгая детализация без воды, 2–4 предложения. ",
     "creative": "Режим «креативно»: художественно опиши свет, композицию, камеру и атмосферу. ",
@@ -1896,7 +1945,7 @@ async def main():
                 jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend(), guard=guard)
                 await jobs.start()
             try:
-                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices, guard=guard, support_notify=alert_admins)), os.getenv("WEB_HOST", "0.0.0.0"),
+                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices, guard=guard, support_notify=alert_admins, trend_notify=lambda info: send_trend_for_moderation(bot, info))), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0021_more_text_slots"
+SCHEMA_REVISION = "0022_trends_and_private_share"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -1213,6 +1213,107 @@ class Database:
             row = (await query(conn, f"SELECT {self.HISTORY_COLUMNS} FROM generation_jobs WHERE user_id=:uid AND id=CAST(:id AS UUID) "
                                      "AND hidden_at IS NULL AND created_at > now() - make_interval(secs => :secs)",
                                uid=user_id, id=str(generation_id), secs=secs)).mappings().one_or_none()
+        return dict(row) if row else None
+
+    # ------------------------------------------------------------------ trends showcase + private share links
+    MEDIA_ACTIONS_SQL = ("status = 'succeeded' AND action IN ('generate','photo_edit') "
+                         "AND jsonb_array_length(COALESCE(result->'files', CAST('[]' AS JSONB))) > 0")
+    SHARE_COLUMNS = "id, action, model_slot, prompt, result, created_at, shared_by_ref_code"
+
+    async def account_email(self, user_id):
+        async with self.engine.connect() as conn:
+            return (await query(conn, "SELECT provider_subject FROM auth_identities WHERE user_id=:u AND provider='email' LIMIT 1",
+                                u=user_id)).scalar_one_or_none()
+
+    async def set_trend_status(self, user_id, generation_id, status, pending_limit=None):
+        """Own finished media work -> 'pending' | 'approved'. -> (state, row): 'ok' | 'missing' | 'already' (pending/approved) | 'rejected' | 'limit'."""
+        import uuid
+        if status not in ("pending", "approved"):
+            raise ValueError("status")
+        try:
+            uuid.UUID(str(generation_id))
+        except ValueError:
+            return "missing", None
+        async with self.engine.begin() as conn:
+            row = (await query(conn, f"SELECT {self.HISTORY_COLUMNS}, trend_status FROM generation_jobs WHERE user_id=:u AND id=CAST(:i AS UUID) "
+                                     f"AND hidden_at IS NULL AND {self.MEDIA_ACTIONS_SQL} FOR UPDATE", u=user_id, i=str(generation_id))).mappings().one_or_none()
+            if row is None:
+                return "missing", None
+            row = dict(row)
+            if row["trend_status"] == "rejected":
+                return "rejected", row
+            if row["trend_status"] == "approved" or (row["trend_status"] == "pending" and status == "pending"):
+                return "already", row
+            if status == "pending" and pending_limit:
+                n = (await query(conn, "SELECT COUNT(*) FROM generation_jobs WHERE user_id=:u AND trend_status='pending'", u=user_id)).scalar_one()
+                if n >= pending_limit:
+                    return "limit", row
+            await query(conn, "UPDATE generation_jobs SET trend_status=:s WHERE id=CAST(:i AS UUID)", s=status, i=str(generation_id))
+            row["trend_status"] = status
+            return "ok", row
+
+    async def moderate_trend(self, generation_id, approve):
+        """Admin decision on a pending work. -> 'ok' | 'missing' | 'done' (already decided)."""
+        import uuid
+        try:
+            uuid.UUID(str(generation_id))
+        except ValueError:
+            return "missing"
+        async with self.engine.begin() as conn:
+            status = (await query(conn, "SELECT trend_status FROM generation_jobs WHERE id=CAST(:i AS UUID) FOR UPDATE", i=str(generation_id))).scalar_one_or_none()
+            if status is None or status == "none":
+                return "missing"
+            if status != "pending":
+                return "done"
+            await query(conn, "UPDATE generation_jobs SET trend_status=:s WHERE id=CAST(:i AS UUID)", s="approved" if approve else "rejected", i=str(generation_id))
+            return "ok"
+
+    async def list_trends(self, limit=24):
+        limit = max(1, min(int(limit), 50))
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, f"SELECT {self.SHARE_COLUMNS} FROM generation_jobs WHERE trend_status='approved' AND hidden_at IS NULL "
+                                      f"AND {self.MEDIA_ACTIONS_SQL} ORDER BY created_at DESC, id DESC LIMIT :lim", lim=limit)).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def get_trend(self, generation_id):
+        import uuid
+        try:
+            uuid.UUID(str(generation_id))
+        except ValueError:
+            return None
+        async with self.engine.connect() as conn:
+            row = (await query(conn, f"SELECT {self.SHARE_COLUMNS} FROM generation_jobs WHERE id=CAST(:i AS UUID) AND trend_status='approved' "
+                                     f"AND hidden_at IS NULL AND {self.MEDIA_ACTIONS_SQL}", i=str(generation_id))).mappings().one_or_none()
+        return dict(row) if row else None
+
+    async def ensure_private_share(self, user_id, generation_id, ref_code):
+        """Own finished media work -> its personal share token (created once, then returned as is). None for a foreign / unfinished work.
+        The work stays out of every public list: only the unguessable token opens it."""
+        import secrets
+        import uuid
+        try:
+            uuid.UUID(str(generation_id))
+        except ValueError:
+            return None
+        async with self.engine.begin() as conn:
+            row = (await query(conn, f"SELECT private_share_token FROM generation_jobs WHERE user_id=:u AND id=CAST(:i AS UUID) "
+                                     f"AND hidden_at IS NULL AND {self.MEDIA_ACTIONS_SQL} FOR UPDATE", u=user_id, i=str(generation_id))).mappings().one_or_none()
+            if row is None:
+                return None
+            token = row["private_share_token"]
+            if not token:
+                token = secrets.token_urlsafe(24)
+            await query(conn, "UPDATE generation_jobs SET private_share_token=:t, shared_by_ref_code=:r WHERE id=CAST(:i AS UUID)",
+                        t=token, r=ref_code or None, i=str(generation_id))
+            return token
+
+    async def get_shared(self, token):
+        """The work behind a private share token (the owner's trash or a stopped job -> None)."""
+        if not isinstance(token, str) or not (16 <= len(token) <= 64):
+            return None
+        async with self.engine.connect() as conn:
+            row = (await query(conn, f"SELECT {self.SHARE_COLUMNS} FROM generation_jobs WHERE private_share_token=:t AND hidden_at IS NULL "
+                                     f"AND {self.MEDIA_ACTIONS_SQL}", t=token)).mappings().one_or_none()
         return dict(row) if row else None
 
     # ------------------------------------------------------------------ Sprint 6: durable browser generation jobs

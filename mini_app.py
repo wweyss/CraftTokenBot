@@ -505,6 +505,9 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     async def workspace(request):
         return page("app.html", own_csp)
 
+    async def glossary(request):
+        return page("glossary.html", own_csp)
+
     async def legal(request):
         import legal_docs
         body = legal_docs.render(request.match_info["name"])
@@ -705,6 +708,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     if web_on:
         app.router.add_get("/app", workspace)
         app.router.add_get("/legal/{name}", legal)
+        app.router.add_get("/glossary", glossary)
         platform.install(app)
         app.router.add_post("/api/miniapp/handoff", handoff_create)
         app.router.add_post("/api/miniapp/handoff/read", handoff_read)

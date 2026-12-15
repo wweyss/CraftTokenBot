@@ -13,7 +13,7 @@ import models_catalog as mc
 import openrouter_pricing
 from pricing import text_price, tokens_cost_usd
 
-MODES = {"fast": "primary", "creative": "claude"}   # mode -> text model key (same as main.WEB_ENHANCE_MODELS)
+MODES = {"fast": "deepseek_flash", "creative": "claude"}   # mode -> text model key (same as main.WEB_ENHANCE_MODELS)
 STATIC_FALLBACK = {"fast": 1, "creative": 4}        # last resort when there is neither cache nor a usable tariff
 TTL = timedelta(hours=24)
 PROMPT_TOKENS = 300      # a short idea plus the system instruction

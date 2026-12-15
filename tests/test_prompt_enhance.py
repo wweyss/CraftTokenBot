@@ -159,7 +159,8 @@ class FakePriceDB:
                      for m, mod, p, c, cr in rows}
 
 
-CATALOG = {"deepseek/deepseek-chat": {"prompt": "0.0000003", "completion": "0.0000012"},
+CATALOG = {"deepseek/deepseek-v4.1-flash-1214": {"prompt": "0.00000015", "completion": "0.0000006"},
+           "deepseek/deepseek-chat": {"prompt": "0.0000003", "completion": "0.0000012"},
            "anthropic/claude-sonnet-4.6": {"prompt": "0.000003", "completion": "0.000015"}}
 
 

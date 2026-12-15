@@ -10,8 +10,8 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash) || /[?&](data|tok|sig)
 <meta name="referrer" content="no-referrer">
 <title>GPT Studio — все нейросети в одной платформе</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Onest:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=PT+Sans:wght@400;700&family=Nunito+Sans:wght@400;600;700&family=Montserrat:wght@400;500;600;700&family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Andika:wght@400;700&display=swap&subset=cyrillic,latin">
-<script>try{var f=localStorage.getItem('gs.font');if(/^(roboto|onest|manrope|ptsans|nunito|montserrat|golos)$/.test(f))document.documentElement.setAttribute('data-font',f);if(localStorage.getItem('gs.dys')==='1')document.documentElement.setAttribute('data-dys','on')}catch(e){}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Onest:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=PT+Sans:wght@400;700&family=Nunito+Sans:wght@400;600;700&family=Montserrat:wght@400;500;600;700&family=Golos+Text:wght@400;500;600;700&family=Open+Sans:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;700&family=Fira+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Andika:wght@400;700&display=swap&subset=cyrillic,latin">
+<script>try{var f=localStorage.getItem('gs.font');if(/^(roboto|onest|manrope|golos|ptsans|nunito|montserrat|opensans|plex|fira)$/.test(f))document.documentElement.setAttribute('data-font',f);if(localStorage.getItem('gs.dys')==='1')document.documentElement.setAttribute('data-dys','on')}catch(e){}</script>
 <meta name="description" content="GPT Studio: AI-чат, генерация изображений и видео, редактор фото в одном кабинете. Единый баланс монеток, прозрачные цены.">
 <meta property="og:title" content="GPT Studio — все нейросети. Одна платформа.">
 <meta property="og:image" content="/hero.webp">
@@ -337,7 +337,7 @@ dialog#wish{width:min(420px,92vw);text-align:left}dialog#wish h2{padding-right:3
 @media (max-width:700px){#trends{--u:150px}.tarr{width:38px;height:38px;margin-top:-19px}.tflow{padding:16px 0}}
 @media (prefers-reduced-motion:reduce){.tflow .tc,.ddb .chev{transition:none}}
 /* before / after: the glowing divider spans the whole card and follows the pointer with no easing */
-.ba .bar{height:100%;display:block;gap:0;transition:none;background:linear-gradient(180deg,#fff6e0,#fff6e0)}
+.ba .bar{height:100%;display:block;gap:0;transition:none;left:clamp(1px,var(--p),calc(100% - 1px));background:linear-gradient(180deg,#fff6e0,#fff6e0)}
 /* confident arrow in the hero send button */
 .psend svg{transition:transform .2s var(--ease-premium,ease)}.psend:hover svg,.psend:focus-visible svg{transform:translateX(2px)}
 @media (prefers-reduced-motion:reduce){.psend svg{transition:none}}
@@ -353,10 +353,12 @@ body{font-family:var(--font)}button,input,textarea,select{font-family:inherit}co
 .mgfam{margin:0 0 10px}.mgfh{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13.5px;margin-bottom:5px}.mgfh .pv{width:18px;height:18px;display:inline-flex}.mgfh .pv svg{width:100%;height:100%}
 .mgchips{display:flex;flex-wrap:wrap;gap:5px}.mgchip{font-size:12px;padding:3px 10px;border:1px solid rgba(255,255,255,.14);color:var(--muted);text-decoration:none;background:rgba(255,255,255,.04)}.mgchip:hover{color:var(--copper2);border-color:rgba(245,158,11,.5)}
 @media (max-width:899px){header .fsw{display:none}}
+.fslb{align-self:center;color:var(--muted);font-size:14px}.fsw .dysrow .dyst{display:flex;flex-direction:column;gap:2px;text-align:left}.fsw .dysrow .dyst b{font-weight:500}.fsw .dysrow .dyst small{font-size:12px;color:var(--muted);line-height:1.35;white-space:normal}.fsw .fsl{max-height:70vh;overflow:auto}
+.tp.mus .tnote{position:absolute;inset:0;display:grid;place-items:center;font-size:56px;color:rgba(255,255,255,.85);text-shadow:0 0 24px rgba(251,191,36,.6)}.tp .tau{position:absolute;left:8px;right:8px;bottom:44px;width:calc(100% - 16px);height:32px;z-index:5}
 ::selection{background:rgba(245,158,11,.28);color:#fff7ec}
 /* === v4 fonts: Roboto default; Onest, Manrope, PT Sans, Nunito Sans, Montserrat, Golos Text; JetBrains Mono for code; dyslexia mode === */
 :root{--font:"Roboto",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace}
-html[data-font=onest]{--font:"Onest","Roboto",system-ui,sans-serif}html[data-font=manrope]{--font:"Manrope","Roboto",system-ui,sans-serif}html[data-font=ptsans]{--font:"PT Sans","Roboto",system-ui,sans-serif}html[data-font=nunito]{--font:"Nunito Sans","Roboto",system-ui,sans-serif}html[data-font=montserrat]{--font:"Montserrat","Roboto",system-ui,sans-serif}html[data-font=golos]{--font:"Golos Text","Roboto",system-ui,sans-serif}
+html[data-font=onest]{--font:"Onest","Roboto",system-ui,sans-serif}html[data-font=manrope]{--font:"Manrope","Roboto",system-ui,sans-serif}html[data-font=ptsans]{--font:"PT Sans","Roboto",system-ui,sans-serif}html[data-font=nunito]{--font:"Nunito Sans","Roboto",system-ui,sans-serif}html[data-font=montserrat]{--font:"Montserrat","Roboto",system-ui,sans-serif}html[data-font=golos]{--font:"Golos Text","Roboto",system-ui,sans-serif}html[data-font=opensans]{--font:"Open Sans","Roboto",system-ui,sans-serif}html[data-font=plex]{--font:"IBM Plex Sans","Roboto",system-ui,sans-serif}html[data-font=fira]{--font:"Fira Sans","Roboto",system-ui,sans-serif}
 html[data-dys=on]{--font:"Atkinson Hyperlegible Next","Andika","Roboto",system-ui,sans-serif;--text:#f3eee4}
 html[data-dys=on] body{font-family:var(--font);color:#f3eee4;letter-spacing:.04em;word-spacing:.12em;line-height:1.75}
 html[data-dys=on] body :where(p,li,td,textarea,input,summary,small,.mbody,.mbody *,.mdesc,.lp,.ltxt){line-height:1.75}
@@ -371,18 +373,13 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 .dysw{position:relative;flex:none;width:36px;height:20px;border-radius:999px;background:rgba(255,255,255,.16);transition:background .2s}.dysw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s}
 .dysrow[aria-checked=true] .dysw{background:linear-gradient(135deg,#FBBF24,#EA580C)}.dysrow[aria-checked=true] .dysw::after{transform:translateX(16px)}
 .fsw .fsl{min-width:240px}
-/* hero: floating glass cards on the outer edges (wide screens only) */
-.hfloat{display:none}
-@media (min-width:1280px){
- .hfloat{display:block;position:absolute;inset:0;z-index:0;pointer-events:none}
- .hfc{position:absolute;width:clamp(150px,calc((100vw - 820px)/2 - 64px),230px);aspect-ratio:4/5;pointer-events:auto;padding:0;border:1px solid rgba(255,255,255,.16);border-radius:20px;overflow:hidden;cursor:pointer;background:rgba(20,20,22,.5);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 18px 44px rgba(0,0,0,.45);animation:hfloat 7s ease-in-out infinite;animation-delay:var(--d,0s);transition:border-color .2s,box-shadow .2s}
- .hfc:hover,.hfc:focus-visible{border-color:rgba(245,158,11,.6);box-shadow:0 22px 50px rgba(0,0,0,.55),0 0 24px rgba(245,158,11,.2)}
- .hfc .tp{--fs:clamp(16px,1.5vw,22px)}
- .hfc.l1{left:clamp(16px,2.4vw,48px);top:8%;--d:0s}.hfc.l2{left:clamp(48px,6vw,120px);top:52%;--d:-2.4s;aspect-ratio:1/1}
- .hfc.r1{right:clamp(16px,2.4vw,48px);top:10%;--d:-1.2s;aspect-ratio:1/1}.hfc.r2{right:clamp(48px,6vw,120px);top:50%;--d:-3.6s}
-}
-@keyframes hfloat{0%,100%{transform:translate3d(0,0,0) rotate(-.6deg)}50%{transform:translate3d(0,-14px,0) rotate(.6deg)}}
-@media (prefers-reduced-motion:reduce){.hfc{animation:none}}
+/* hero: levitating backdrop */
+.hbg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;-webkit-mask-image:radial-gradient(ellipse 46% 62% at 50% 50%,transparent 55%,#000 100%);mask-image:radial-gradient(ellipse 46% 62% at 50% 50%,transparent 55%,#000 100%)}
+.hbg .fc{position:absolute;width:150px;height:200px;border-radius:18px;opacity:.3;filter:saturate(.6);overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.5),0 0 34px rgba(245,158,11,.22);border:1px solid rgba(255,214,150,.22);will-change:transform;animation:flo var(--d,16s) cubic-bezier(.45,.05,.55,.95) var(--dl,0s) infinite alternate}
+.hbg.paused .fc{animation-play-state:paused}
+@keyframes flo{0%{transform:translate3d(0,0,0) rotate(var(--r,0deg)) scale(1)}50%{transform:translate3d(calc(var(--dx,10px)*.4),calc(var(--dy,-22px)*1.1),0) rotate(calc(var(--r,0deg) + 2.5deg)) scale(1.03)}100%{transform:translate3d(var(--dx,10px),var(--dy,-22px),0) rotate(calc(var(--r,0deg) - 1.5deg)) scale(1)}}
+@media(max-width:700px){.hbg .fc{animation:none;opacity:.18}.hbg .fc:nth-child(n+5){display:none}}
+@media(prefers-reduced-motion:reduce){.hbg .fc{animation:none}}
 
 </style>
 </head>
@@ -402,7 +399,7 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
  <button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Меню</button>
 </div></header>
 <main>
-<section class="hero"><div class="wrap">
+<section class="hero"><div class="hbg" id="hbg" aria-hidden="true"></div><div class="wrap">
   <div class="badge reveal">✨ Все топовые нейросети в едином окне</div>
  <h1 class="reveal"><span>Все нейросети.</span><em>Одна платформа.</em></h1>
  <p class="reveal">Тексты, изображения, видео и редактор фото в одном кабинете. Единый баланс монеток и понятная цена каждой операции.</p>
@@ -479,7 +476,8 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 </div></section>
 </main>
 <footer><div class="wrap"><div class="cols">
- <a href="https://t.me/" rel="noopener">Поддержка</a></div>
+ <a href="https://t.me/" rel="noopener">Поддержка</a>
+ <a href="/glossary">Словарь ИИ-терминов</a></div>
  <p>GPT Studio. Юридические документы находятся в подготовке; реквизиты продавца будут добавлены владельцем сервиса.</p></div></footer>
 <dialog id="wish" aria-modal="true" aria-labelledby="wish-title">
  <button id="wish-x" type="button" aria-label="Закрыть">✕</button>
@@ -665,9 +663,15 @@ const HERO_AND_TRENDS_SHOWCASE=[
  {id:'bgremove',sz:'w2 cmp',to:'editor',row:'main',title:'Удаление фона',model:'',mode:'image',label:'Фоторедактор',g:'linear-gradient(135deg,#0e7490,#38bdf8 55%,#e0f2fe)',prompt:'Удалить фон и оставить предмет на чистой подложке',media:null},
 ];
 for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[HERO_AND_TRENDS_SHOWCASE[i],HERO_AND_TRENDS_SHOWCASE[j]]=[HERO_AND_TRENDS_SHOWCASE[j],HERO_AND_TRENDS_SHOWCASE[i]]}
-(()=>{const SEC={text:'chat',image:'images',video:'video'},rm=matchMedia('(prefers-reduced-motion: reduce)');
+(()=>{const SEC={text:'chat',image:'images',video:'video',music:'music'},rm=matchMedia('(prefers-reduced-motion: reduce)');
  function poster(t){const d=document.createElement('div');d.className='tp';d.style.setProperty('--g',t.g);
   if(t.media&&t.media.webp){const im=document.createElement('img');im.loading='lazy';im.alt='';im.src=t.media.webp;d.append(im)}
+  if(t.srv){const u=t.srv.url;
+   if(t.srv.kind==='image'){const im=document.createElement('img');im.loading='lazy';im.alt='';im.src=u;d.append(im)}
+   else if(t.srv.kind==='video'){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.dataset.src=u;d.append(v)}
+   else{d.classList.add('mus');const n=document.createElement('div');n.className='tnote';n.textContent='♪';d.append(n);
+    const a=document.createElement('audio');a.controls=true;a.preload='none';a.className='tau';a.dataset.src=u;a.addEventListener('play',()=>{if(!a.src)a.src=u});
+    ['pointerdown','pointermove','mousedown','touchstart','touchmove','click'].forEach(ev=>a.addEventListener(ev,e=>e.stopPropagation()));a.src=u;d.append(a)}}
   if(t.media&&t.media.mp4){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.dataset.src=t.media.mp4;d.append(v)}
   const m=document.createElement('div');m.className='tm';m.textContent=t.label;const h=document.createElement('div');h.className='tt';h.textContent=t.title;d.append(m,h);return d}
  function go(t){if(t.to==='editor'){const to='/app#editor';if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(to);return}location.href=to;return}
@@ -677,9 +681,10 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   if(t.sz&&t.sz.includes('cmp')){const w=document.createElement('div');w.className='ba';
    const aft=poster(t),bef=poster(t);bef.classList.add('bef');const bar=document.createElement('span');bar.className='bar';
    const inp=document.createElement('input');inp.type='range';inp.min=0;inp.max=100;inp.value=50;inp.setAttribute('aria-label','Сравнить: до и после — '+t.title);
-   const setP=x=>{const q=b.getBoundingClientRect();if(!q.width)return;const v=Math.max(0,Math.min(100,(x-q.left)/q.width*100));inp.value=v;w.style.setProperty('--p',v+'%')};
+   const setP=x=>{const q=b.getBoundingClientRect();if(!q.width)return;const G=Math.min(8,q.width/4),v=Math.max(0,Math.min(100,(x-q.left-G)/(q.width-2*G)*100));inp.value=v;w.style.setProperty('--p',v+'%')};
    inp.oninput=()=>w.style.setProperty('--p',inp.value+'%');
    b.addEventListener('pointermove',e=>{if(e.pointerType!=='touch')setP(e.clientX)});b.addEventListener('touchmove',e=>{if(e.touches[0])setP(e.touches[0].clientX)},{passive:true});
+   b.addEventListener('pointerleave',e=>{if(e.pointerType==='touch')return;const q=b.getBoundingClientRect();setP(e.clientX<q.left+q.width/2?q.left-1000:q.right+1000)});
    const l=document.createElement('span');l.className='lb l';l.textContent='До';const r=document.createElement('span');r.className='lb r';r.textContent='После';
    w.append(aft,bef,bar,l,r,inp);b.append(w)}
   else{b.append(poster(t));const bd=document.createElement('span');bd.className='tmb';bd.textContent=t.label;b.append(bd)}
@@ -687,16 +692,10 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   g.onclick=e=>{e.stopPropagation();go(t)};g.onpointermove=g.onmousemove=g.ontouchmove=e=>e.stopPropagation();b.append(g);
   if(!(t.sz&&t.sz.includes('cmp'))){b.style.cursor='pointer';b.onclick=()=>go(t)}return b}
 
- // hero: four floating glass cards on the outer edges (CSS shows them from 1280px); a click hands the prompt to the studio
- const hero=document.querySelector('.hero');
- if(hero){const wrap=document.createElement('div');wrap.className='hfloat';wrap.setAttribute('aria-label','Примеры запросов');
-  [['cinema','l1'],['interior','l2'],['poster','r1'],['logo','r2']].forEach(([id,pos])=>{const t=HERO_AND_TRENDS_SHOWCASE.find(x=>x.id===id);if(!t)return;
-   const b=document.createElement('button');b.type='button';b.className='hfc '+pos;b.setAttribute('aria-label','Попробовать: '+t.title);b.append(poster(t));b.onclick=()=>go(t);wrap.append(b)});
-  hero.prepend(wrap)}
  const FLOW_ORDER=['restore','poster','interior','product','cinema','logo','copy','bgremove','anim'];
  // full-width 3D panorama: a JS-driven track (auto-drift, paused on hover / focus / drag, swipe, glass arrows); the edge cards turn toward the centre
  const flow=document.getElementById('trends-flow');
- if(flow){const order=FLOW_ORDER.map(id=>HERO_AND_TRENDS_SHOWCASE.find(t=>t.id===id)).filter(Boolean);
+ if(flow){let order=FLOW_ORDER.map(id=>HERO_AND_TRENDS_SHOWCASE.find(t=>t.id===id)).filter(Boolean);
   const track=document.createElement('div');track.className='ttrack';flow.append(track);
   const mkTfl=n=>{const tr=document.createElement('div');tr.className='tfl';order.forEach(t=>tr.append(card(t,n)));if(n){tr.setAttribute('aria-hidden','true');tr.querySelectorAll('input,button').forEach(i=>{i.tabIndex=-1})}return tr};
   track.append(mkTfl(0));
@@ -714,6 +713,15 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
    else if(!dragging&&!hold&&!rm.matches)x-=SPEED*dt/1000;
    wrap();paint()};
   measure();requestAnimationFrame(tick);
+  // approved user works from the server go first; any error is ignored and the base showcase stays
+  fetch('/api/public/trends',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{
+   if(!d||!d.ok||!Array.isArray(d.items))return;
+   const GR=['linear-gradient(145deg,#312e81,#7c3aed 60%,#f0abfc)','linear-gradient(150deg,#7c2d12,#ea580c 60%,#fbbf24)','linear-gradient(150deg,#134e4a,#0f766e 60%,#99f6e4)'];
+   const sv=d.items.slice(0,24).map((it,i)=>{const kind=['image','video','music'].includes(it.kind)?it.kind:'image',mode=['image','video','music','text'].includes(it.mode)?it.mode:kind,prompt=String(it.prompt||''),url=String(it.media_url||'');
+    if(!url.startsWith('/api/public/trends/'))return null;
+    return{id:'srv'+String(it.id),sz:kind==='video'?'w2':(i%3===1?'h2':''),title:String(it.title||'').trim()||prompt.slice(0,40),model:String(it.model||''),mode,label:String(it.label||it.model||''),g:GR[i%3],prompt,media:null,srv:{kind,url}}}).filter(Boolean);
+   if(!sv.length)return;order=[...sv,...order];track.replaceChildren(mkTfl(0));x=0;target=null;measure();paint();
+  }).catch(()=>{});
   new ResizeObserver(()=>{const w=flow.clientWidth;if(w!==W){measure();paint()}}).observe(flow);
   if('IntersectionObserver' in window)new IntersectionObserver(es=>{vis=es[0].isIntersecting}).observe(flow);
   flow.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')hold=true});flow.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hold=false});
@@ -728,6 +736,16 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   const step=dir=>{const s=Math.max(240,Math.min(W*.6,720));target=(target===null?x:target)+dir*s};
   document.querySelectorAll('#tstage .tarr').forEach(b=>b.addEventListener('click',()=>step(b.dataset.dir==='l'?1:-1)));
   flow.setAttribute('tabindex','0');flow.addEventListener('keydown',e=>{if(e.target!==flow)return;if(e.key==='ArrowLeft'){e.preventDefault();step(1)}else if(e.key==='ArrowRight'){e.preventDefault();step(-1)}})}
+ // levitating backdrop: GPU transforms only, paused when tab hidden, static on reduced motion
+ const bg=document.getElementById('hbg');if(bg){
+ const POS=[[2,6,-6],[10,52,5],[84,6,6],[88,48,-5],[20,26,3],[74,28,-3],[-1,60,4],[91,60,-4]];
+ HERO_AND_TRENDS_SHOWCASE.filter(t=>t.float).slice(0,POS.length).forEach((t,i)=>{const f=document.createElement('div');f.className='fc';
+  const p=POS[i];f.style.cssText='left:'+p[0]+'%;top:'+p[1]+'%;--r:'+p[2]+'deg;--d:'+(9+i*1.3)+'s;--dl:-'+(i*2)+'s;--dx:'+((i%2?-1:1)*(18+i*3))+'px;--dy:'+(-26-i*3)+'px';
+  f.append(poster(t));bg.append(f)});
+ if(rm.matches)bg.classList.add('paused');
+ document.addEventListener('visibilitychange',()=>bg.classList.toggle('paused',document.hidden||rm.matches));
+ // lazy-load optional looping clips after first paint (desktop only)
+ if(!matchMedia('(max-width:700px)').matches&&!rm.matches)setTimeout(()=>bg.querySelectorAll('video[data-src]').forEach(v=>{v.src=v.dataset.src;v.play().catch(()=>{})}),1500)}
 })();
 // hero model tiles: same hand-off as the prompt box, with the chosen model
 (()=>{const MODE={text:'text',image:'image',video:'video'},SEC={text:'chat',image:'images',video:'video'};
@@ -875,7 +893,7 @@ const btn=document.createElement('button');btn.type='button';btn.className='gbtn
 })();
 
 // font switcher: Aa ▾ in the header and the footer; the choice is shared with the cabinet through localStorage
-(()=>{const F=[['roboto','Roboto'],['onest','Onest'],['manrope','Manrope'],['ptsans','PT Sans'],['nunito','Nunito Sans'],['montserrat','Montserrat'],['golos','Golos Text']];
+(()=>{const F=[['roboto', 'Roboto'], ['onest', 'Onest'], ['manrope', 'Manrope'], ['golos', 'Golos Text'], ['ptsans', 'PT Sans'], ['nunito', 'Nunito Sans'], ['montserrat', 'Montserrat'], ['opensans', 'Open Sans'], ['plex', 'IBM Plex Sans'], ['fira', 'Fira Sans']];
  const dys=()=>document.documentElement.getAttribute('data-dys')==='on';
  const setDys=on=>{if(on)document.documentElement.setAttribute('data-dys','on');else document.documentElement.removeAttribute('data-dys');try{localStorage.setItem('gs.dys',on?'1':'0')}catch(e){}};
  const cur=()=>{const f=document.documentElement.getAttribute('data-font');return F.some(x=>x[0]===f)?f:'roboto'};
@@ -883,9 +901,9 @@ const btn=document.createElement('button');btn.type='button';btn.className='gbtn
  const make=up=>{const w=document.createElement('span');w.className='fsw'+(up?' up':'');const b=document.createElement('button');b.type='button';b.setAttribute('aria-haspopup','true');b.setAttribute('aria-expanded','false');b.setAttribute('aria-label','Шрифт');b.innerHTML='<b>Aa</b> <span aria-hidden="true">▾</span>';
   const l=document.createElement('div');l.className='fsl';l.hidden=true;l.setAttribute('role','radiogroup');
   const draw=()=>{l.textContent='';F.forEach(([k,t])=>{const o=document.createElement('button');o.type='button';o.setAttribute('role','radio');o.setAttribute('aria-checked',String(k===cur()));o.style.fontFamily='"'+t+'",sans-serif';o.innerHTML='<span></span><span>Аа Яя 123</span>';o.firstChild.textContent=t;o.onclick=e=>{e.stopPropagation();set(k);draw()};l.append(o)});
-   const dr=document.createElement('button');dr.type='button';dr.className='dysrow';dr.setAttribute('role','switch');dr.setAttribute('aria-checked',String(dys()));dr.innerHTML='<span>Режим для дислексии</span><span class="dysw" aria-hidden="true"></span>';dr.onclick=e=>{e.stopPropagation();setDys(!dys());dr.setAttribute('aria-checked',String(dys()))};l.append(dr)};
+   const dr=document.createElement('button');dr.type='button';dr.className='dysrow';dr.setAttribute('role','switch');dr.setAttribute('aria-checked',String(dys()));dr.innerHTML='<span class="dyst"><b>Тяжело читать?</b><small>Увеличенные интервалы, шрифт Andika и мягкий тёплый контраст</small></span><span class="dysw" aria-hidden="true"></span>';dr.onclick=e=>{e.stopPropagation();setDys(!dys());dr.setAttribute('aria-checked',String(dys()))};l.append(dr)};
   b.onclick=e=>{e.stopPropagation();document.querySelectorAll('.fsw .fsl').forEach(x=>{if(x!==l)x.hidden=true});l.hidden=!l.hidden;b.setAttribute('aria-expanded',String(!l.hidden));if(!l.hidden)draw()};w.append(b,l);return w};
- const h=document.querySelector('header .sp'),f=document.querySelector('footer .cols');if(h)h.after(make(false));if(f)f.append(make(true));
+ const h=document.querySelector('header .sp'),f=document.querySelector('footer .cols');if(f){const lb=document.createElement('span');lb.className='fslb';lb.textContent='Шрифт сайта';f.append(lb,make(true))}
  document.addEventListener('click',()=>document.querySelectorAll('.fsw .fsl').forEach(x=>x.hidden=true))})();
 </script>
 </body>
