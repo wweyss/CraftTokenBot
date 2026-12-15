@@ -125,6 +125,8 @@ details:hover{border-bottom-color:rgba(255,146,63,.5)}summary:hover{color:var(--
 footer a{transition:all .2s ease}footer a:hover{color:var(--copper2)}
 .pmodes button:not([aria-pressed=true]):hover{color:var(--text);border-color:var(--copper)}details p{color:var(--muted);margin:10px 0 0;max-width:46em}
 footer{border-top:1px solid var(--line);padding:40px 0 60px;color:var(--muted);font-size:14px}
+footer .fgrid{display:grid;grid-template-columns:1.2fr 1fr 1.4fr;gap:36px;padding-bottom:28px}footer .fcol h4{margin:0 0 12px;color:var(--text);font-size:15px}footer .fcol ul{list-style:none;margin:0;padding:0;display:grid;gap:9px}footer .fcol p{margin:8px 0 14px;max-width:320px;line-height:1.5}footer .flogo{font-weight:700;font-size:20px}footer .fcont li{display:grid;gap:2px}footer .fcont span{font-size:13px}footer .flegal{margin:0;padding-top:20px;border-top:1px solid var(--line);font-size:13px}
+@media (max-width:760px){footer .fgrid{grid-template-columns:1fr;gap:24px}}
 footer .cols{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:16px}footer a{color:var(--text)}
 .reveal{opacity:1}.js .reveal{opacity:0;transform:translateY(16px);transition:opacity var(--motion-slow) var(--ease-premium),transform var(--motion-slow) var(--ease-premium)}
 .js .reveal.in{opacity:1;transform:none}
@@ -202,6 +204,7 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 .ba .bef{clip-path:inset(0 calc(100% - var(--p)) 0 0)}.ba .bef.tp{filter:grayscale(1) contrast(.85) brightness(.75)}
 .ba .bar{position:absolute;top:0;bottom:0;left:var(--p);width:1.5px;margin-left:-.75px;background:linear-gradient(180deg,rgba(255,236,200,.35),#fff6e0 50%,rgba(255,236,200,.35));box-shadow:0 0 6px 1px rgba(251,191,36,.55),0 0 18px rgba(255,244,214,.35);pointer-events:none;transition:left .12s ease-out}
 .ba .lb{position:absolute;top:10px;z-index:3;padding:2px 9px;border-radius:999px;font-size:11px;background:rgba(0,0,0,.55);color:#fff;pointer-events:none}.ba .lb.l{left:10px}.ba .lb.r{right:10px}
+.ba,.ba .tp,.ba .tp *,.ba .lb,.ba .bar{pointer-events:none}.tc .tgo{pointer-events:auto}.ba .tp{transform:translateZ(0);will-change:clip-path;backface-visibility:hidden}.tc{transform:translateZ(0)}
 .ba input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none;z-index:4}
 .ba:focus-within .bar{box-shadow:0 0 0 2px var(--copper2)}
 /* === premium background, flagship row, marquee === */
@@ -489,12 +492,15 @@ input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
  <details><summary>Бывают ли возвраты?</summary><p>Если генерация не удалась, зарезервированные монетки возвращаются автоматически после подтверждения в базе.</p></details>
 </div></section>
 </main>
-<footer><div class="wrap"><div class="cols">
- <a href="https://t.me/" rel="noopener">Поддержка</a>
- <a href="mailto:support@gptstudioai.ru">support@gptstudioai.ru</a>
- <a href="mailto:info@gptstudioai.ru">info@gptstudioai.ru</a>
- <a href="/glossary">Словарь ИИ-терминов</a></div>
- <p>GPT Studio. Юридические документы находятся в подготовке; реквизиты продавца будут добавлены владельцем сервиса.</p></div></footer>
+<footer><div class="wrap"><div class="fgrid">
+ <div class="fcol fbrand"><a class="flogo" href="/">GPT Studio</a><p>Все нейросети для текста, картинок, видео и музыки — в одном окне.</p><div class="cols"></div></div>
+ <div class="fcol" role="group" aria-label="Разделы"><h4>Разделы</h4><ul>
+  <li><a href="/app?tab=models">Нейросети</a></li><li><a href="#pricing">Тарифы</a></li><li><a href="/glossary">Словарь ИИ-терминов</a></li><li><a href="https://t.me/" rel="noopener">Поддержка в Telegram</a></li></ul></div>
+ <div class="fcol"><h4>Контакты</h4><ul class="fcont">
+  <li><a href="mailto:support@gptstudioai.ru">support@gptstudioai.ru</a><span>Поддержка пользователей, возвраты и помощь с генерациями</span></li>
+  <li><a href="mailto:info@gptstudioai.ru">info@gptstudioai.ru</a><span>Общие вопросы, сотрудничество и предложения</span></li></ul></div>
+ </div>
+ <p class="flegal">GPT Studio. Юридические документы находятся в подготовке; реквизиты продавца будут добавлены владельцем сервиса.</p></div></footer>
 <dialog id="wish" aria-modal="true" aria-labelledby="wish-title">
  <button id="wish-x" type="button" aria-label="Закрыть">✕</button>
  <h2 id="wish-title">Нужна другая нейросеть?</h2>
@@ -700,7 +706,8 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   if(t.sz&&t.sz.includes('cmp')){const w=document.createElement('div');w.className='ba';
    const aft=poster(t),bef=poster(t,true);bef.classList.add('bef');const bar=document.createElement('span');bar.className='bar';
    const inp=document.createElement('input');inp.type='range';inp.min=0;inp.max=100;inp.value=50;inp.setAttribute('aria-label','Сравнить: до и после — '+t.title);
-   const setP=x=>{const q=b.getBoundingClientRect();if(!q.width)return;const G=Math.min(8,q.width/4),v=Math.max(0,Math.min(100,(x-q.left-G)/(q.width-2*G)*100));inp.value=v;w.style.setProperty('--p',v+'%')};
+   let pv=50,pr=0;const paintP=()=>{pr=0;inp.value=pv;w.style.setProperty('--p',pv+'%')};
+   const setP=x=>{const q=b.getBoundingClientRect();if(!q.width)return;const G=Math.min(8,q.width/4);pv=Math.max(0,Math.min(100,(x-q.left-G)/(q.width-2*G)*100));if(!pr)pr=requestAnimationFrame(paintP)};
    inp.oninput=()=>w.style.setProperty('--p',inp.value+'%');
    b.addEventListener('pointermove',e=>{if(e.pointerType!=='touch')setP(e.clientX)});b.addEventListener('touchmove',e=>{if(e.touches[0])setP(e.touches[0].clientX)},{passive:true});
    b.addEventListener('pointerleave',e=>{if(e.pointerType==='touch')return;const q=b.getBoundingClientRect();setP(e.clientX<q.left+q.width/2?q.left-1000:q.right+1000)});
@@ -925,24 +932,28 @@ const btn=document.createElement('button');btn.type='button';btn.className='gbtn
 // === ADBLOCK NOTICE: a soft, dismissible hint (never blocks the studio) ===
 (function(){
  var KEY='gs_adblock_hint_closed';
- try{if(localStorage.getItem(KEY)==='1')return}catch(e){}
+ try{if(sessionStorage.getItem(KEY)==='1')return}catch(e){}
  function show(){
   if(document.getElementById('adb-note'))return;
   var st=document.createElement('style');
-  st.textContent='.adb-note{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147483000;display:flex;align-items:center;gap:12px;max-width:min(640px,calc(100% - 24px));padding:10px 14px;border-radius:16px;background:rgba(28,22,18,.72);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);border:1px solid rgba(255,255,255,.16);box-shadow:0 10px 30px rgba(0,0,0,.4);color:#f4ece4;font:13px/1.4 system-ui,sans-serif}.adb-note button{flex:none;width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:inherit;font-size:18px;line-height:1;cursor:pointer}';
+  st.textContent='.adb-note{position:fixed;right:16px;bottom:16px;z-index:2147483000;display:flex;align-items:flex-start;gap:12px;max-width:min(360px,calc(100% - 32px));padding:12px 14px;border-radius:18px;background:rgba(14,16,22,.82);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);border:1px solid rgba(255,255,255,.14);box-shadow:0 16px 40px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.07);color:#f4ece4;font:13px/1.45 system-ui,sans-serif}.adb-note button{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:inherit;font-size:16px;line-height:1;cursor:pointer}.adb-note button:hover{background:rgba(255,255,255,.18)}';
   document.head.appendChild(st);
   var n=document.createElement('div');n.id='adb-note';n.className='adb-note';n.setAttribute('role','status');
   var t=document.createElement('span');t.textContent='На нашем сайте нет рекламы. Пожалуйста, отключите AdBlock / AdGuard для корректного отображения всех инструментов студии';
   var b=document.createElement('button');b.type='button';b.textContent='×';b.setAttribute('aria-label','Закрыть');
-  b.onclick=function(){try{localStorage.setItem(KEY,'1')}catch(e){}n.remove()};
+  b.onclick=function(){try{sessionStorage.setItem(KEY,'1')}catch(e){}n.remove()};
   n.appendChild(t);n.appendChild(b);document.body.appendChild(n)}
- function check(){
+ function hidden(){return new Promise(function(res){
   var bait=document.createElement('div');bait.className='adsbox ad-banner ads advert pub_300x250 text-ad textAd';
   bait.style.cssText='position:absolute;left:-9999px;top:-9999px;width:10px;height:10px;pointer-events:none';
   bait.innerHTML='&nbsp;';document.body.appendChild(bait);
   setTimeout(function(){var cs=window.getComputedStyle?getComputedStyle(bait):null;
-   var blocked=!bait.offsetHeight||bait.offsetHeight===0||(cs&&(cs.display==='none'||cs.visibility==='hidden'));
-   bait.remove();if(blocked)show()},150)}
+   var blocked=bait.offsetHeight===0||(cs&&(cs.display==='none'||cs.visibility==='hidden'));
+   bait.remove();res(blocked)},150)})}
+ function netBlocked(){  // blockers reject requests whose URL looks like an ad; a plain 404 is still a normal answer
+  if(!window.fetch)return Promise.resolve(false);
+  return fetch('/favicon.ico?ad=1',{method:'GET',cache:'no-store',credentials:'omit'}).then(function(){return false},function(){return true})}
+ function check(){Promise.all([hidden(),netBlocked()]).then(function(r){if(r[0]||r[1])show()})}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',check);else check();
 })();
 

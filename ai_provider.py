@@ -18,13 +18,19 @@ from pricing import LENGTH_STYLE
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
 VIDEO_URL = "https://openrouter.ai/api/v1/videos"
-HTTP_REFERER = "https://gptstudio.local/"
+HTTP_REFERER = "https://gptstudioai.ru"
 
 MAX_IMAGE = 10 * 1024 * 1024
 MAX_TOKENS_CEILING = 10000
 MAX_JSON = 14 * 1024 * 1024
 MAX_VIDEO = 49 * 1024 * 1024  # Telegram bots may upload up to 50 MB
 # Families that can return a chain of thought (OpenRouter `reasoning`): DeepSeek, Claude Sonnet/Opus, OpenAI o-series / GPT-5, Gemini Pro, Qwen3.
+REASONING_LEVELS = ("low", "medium", "high")
+# Share of max_tokens a chain of thought may take per depth level; the rest is reserved for the visible answer (content).
+REASONING_SHARE = {"low": 0.25, "medium": 0.45, "high": 0.65}
+VISIBLE_RESERVE = 512        # tokens always left for the visible answer on top of the thinking budget
+MIN_REASONING_BUDGET = 1024  # Anthropic / Gemini reject a smaller reasoning.max_tokens
+EMPTY_REASONING_CAP = 6000   # an answer rebuilt from the chain of thought is cut to this many characters
 REASONING_MODELS = re.compile(r"^(deepseek/|anthropic/claude-(sonnet|opus)|openai/(o\d|gpt-5)|google/gemini-[\d.]+-pro|qwen/qwen3)")
 MODEL_PATTERN = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.:-]+"
 
@@ -96,7 +102,18 @@ def close_markdown(text: str) -> str:
     return text + ("\n```" if fences % 2 else "")
 
 
-def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None, reasoning_mode: str | None = None, length: str | None = None):
+def reasoning_param(model: str, max_tokens: int, level: str = "low") -> dict:
+    """OpenRouter `reasoning` for a thinking request. Where the family takes an explicit thinking budget (Claude, Gemini) it is
+    reasoning.max_tokens, always at least VISIBLE_RESERVE below max_tokens so the visible answer can never be starved; other families
+    are steered with `effort` only (the empty-content fallback in the response parser covers them)."""
+    level = level if level in REASONING_LEVELS else "low"
+    budget = min(int(max_tokens * REASONING_SHARE[level]), int(max_tokens) - VISIBLE_RESERVE)
+    if model.startswith(("anthropic/", "google/")) and budget >= MIN_REASONING_BUDGET:
+        return {"max_tokens": budget}
+    return {"effort": level}
+
+
+def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None, reasoning_mode: str | None = None, length: str | None = None, reasoning_effort: str | None = None):
     own = (f"Сейчас ты отвечаешь как модель «{model_name}». Если спросят, какая ты модель, назови это название. " if model_name else "")
     identity = (
         "Ты универсальный текстовый AI-ассистент в Telegram-сервисе GPT Studio. "
@@ -127,9 +144,9 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
         # Catalog-driven (OpenRouter `reasoning`): toggleable models think only when the user asked (effort "none" = off, so no hidden
         # thinking tokens are paid for); always_on models cannot be configured; "none" models are never sent the parameter.
         if reasoning_mode == "toggleable":
-            body["reasoning"] = {"effort": "low"} if reasoning else {"effort": "none"}
+            body["reasoning"] = reasoning_param(model, body["max_tokens"], reasoning_effort or "low") if reasoning else {"effort": "none"}
     elif reasoning and supports_reasoning(model):
-        body["reasoning"] = {"effort": "low"}  # visible chain of thought; its tokens count inside max_tokens and the real usage.cost
+        body["reasoning"] = reasoning_param(model, body["max_tokens"], reasoning_effort or "low")  # visible chain of thought; its tokens count inside max_tokens and the real usage.cost
     if config.providers:
         body["provider"] = {"only": list(config.providers), "allow_fallbacks": False}
     return body
@@ -214,13 +231,17 @@ async def _generate_once(config: AIConfig, model: str, mode: str, context: list[
                     raise _provider_error(choice, "GPTStudio не смог выполнить запрос. Попробуй позже.")
                 message = choice["message"]
                 result = _message_text(message)
+                thoughts = extract_reasoning(message)
+                if not result.strip() and thoughts:
+                    # The thinking ate the whole budget and content came back empty: show the reasoning instead of failing the paid answer.
+                    result = thoughts[-EMPTY_REASONING_CAP:]
                 if not result.strip():
                     refused = message.get("refusal") if isinstance(message, dict) else None
                     exc = AIError("Модель вернула пустой ответ.")
                     exc.raw = _tech_raw(refused or f"empty answer, finish_reason={choice.get('finish_reason')}")
                     raise exc
                 usage = data.get("usage")
-                return TextResult(result.strip(), usage if isinstance(usage, dict) else {}, extract_reasoning(message),
+                return TextResult(result.strip(), usage if isinstance(usage, dict) else {}, thoughts,
                                   str(choice.get("finish_reason") or ""))
     except aiohttp.ClientConnectorError:
         raise TransientError("Не удалось получить ответ от AI. Попробуй позже.") from None  # never connected: nothing was sent
@@ -320,8 +341,8 @@ def image_request_body(model: str, prompt: str, ratio: str = "1:1", refs=None):
     """Text-to-image; with `refs` ([(bytes, mime), ...], 1..4) the photos are sent as reference images (image-to-image).
     OpenRouter chat-completions image API: `modalities` + `image_config.aspect_ratio`; ratio "auto" sends no aspect_ratio
     (the model decides, or follows the reference)."""
-    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
-        raise AIError("Описание должно содержать от 1 до 1000 символов.")
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
+        raise AIError("Описание должно содержать от 1 до 4000 символов.")
     if ratio not in IMAGE_RATIOS:
         raise AIError("Неподдерживаемый формат изображения.")
     content = prompt.strip()
@@ -555,8 +576,8 @@ VEO_PERSON_OPTIONS = {"google-vertex": {"parameters": {"personGeneration": "allo
 def video_request_body(model: str, prompt: str, duration: int = 5, resolution: str = "", first_frame=None, audio: bool = False):
     """OpenRouter POST /api/v1/videos: prompt, duration, resolution, generate_audio (economy default: silent, exactly what was priced),
     frame_images[] for image-to-video and provider.options.<slug> passthrough where the model lists it."""
-    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
-        raise AIError("Описание должно содержать от 1 до 1000 символов.")
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
+        raise AIError("Описание должно содержать от 1 до 4000 символов.")
     body = {"model": model_id(model), "prompt": prompt.strip(), "duration": int(duration), "generate_audio": bool(audio)}
     if resolution in VIDEO_RESOLUTIONS:
         body["resolution"] = resolution

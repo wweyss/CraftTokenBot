@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import smtplib
+import uuid
 import ssl
 import html as htmllib
 from email.message import EmailMessage
@@ -926,7 +927,7 @@ class WebPlatform:
             except BudgetExceeded:
                 return reply(429, {"ok": False, "error": aa.ERR_USER_LIMIT.format(limit=self.guard.user_cr_per_hour)})
             if reservation is None:
-                return reply(402, {"ok": False, "error": f"Недостаточно кредитов: нужно {price}."})
+                return reply(402, {"ok": False, "error": f"Недостаточно монеток: нужно {price}."})
             # The reservation is a durable ledger row (split included): a crash before the capture is refunded by the stale
             # reservation sweep. The refund is committed BEFORE the user is told that the credit is back.
             failure = None
@@ -959,7 +960,7 @@ class WebPlatform:
                     await self._enhance_finish(uid, rid, "failed")
             except Exception:
                 log.exception("prompt enhance refund failed")
-                return reply(502, {"ok": False, "error": "Не удалось улучшить промпт. Возврат кредита будет выполнен автоматически."})
+                return reply(502, {"ok": False, "error": "Не удалось улучшить промпт. Возврат монеток будет выполнен автоматически."})
             return reply(502, {"ok": False, "error": "Не удалось улучшить промпт. Кредит возвращён." if refunded is not False
                                                        else "Не удалось улучшить промпт."})
         finally:
@@ -1274,6 +1275,32 @@ class WebPlatform:
                 storage.delete(key)
         return reply(200, {"ok": True})
 
+    async def admin_review_list(self, request):
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        rows = await self.db.admin_review_jobs()
+        return reply(200, {"ok": True, "items": [
+            {"id": str(r["id"]), "model": model_title(r["model_slot"]), "action": r["action"], "prompt": r["prompt"], "credits": int(r["credits"] or 0),
+             "created_at": r["created_at"].isoformat()} for r in rows]})
+
+    async def admin_review_refund(self, request):
+        """One-click «Вернуть монетки» for a needs_review job: the existing journaled resolve_reconciliation('refund'); settles at most once."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        try:
+            job_id = str(uuid.UUID(request.match_info["jid"]))
+        except ValueError:
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        job = await self.db.job_by_id(job_id)
+        if job is None or job["status"] != "reconciliation" or job.get("error") != "needs_review":
+            return reply(409, {"ok": False, "error": "Задача уже не на проверке."})
+        outcome = await self.db.resolve_reconciliation(uid, job_id, "refund", "needs_review: возврат из админки")
+        if outcome != "refunded":
+            return reply(409, {"ok": False, "error": "Не удалось вернуть монетки: задача уже обработана."})
+        return reply(200, {"ok": True})
+
     async def share_create(self, request):
         uid, token = await self.session(request)
         if uid is None:
@@ -1417,6 +1444,8 @@ class WebPlatform:
         add("POST", "/api/web/admin/site-trends", self.admin_site_save)
         add("PUT", "/api/web/admin/site-trends/{tid}", self.admin_site_save)
         add("DELETE", "/api/web/admin/site-trends/{tid}", self.admin_site_delete)
+        add("GET", "/api/web/admin/review-jobs", self.admin_review_list)
+        add("POST", "/api/web/admin/review-jobs/{jid}/refund", self.admin_review_refund)
         add("GET", "/s/{token}", self.share_page)
         add("GET", "/s/{token}/media", self.share_media)
         add("POST", "/api/web/support", self.support)

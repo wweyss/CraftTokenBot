@@ -329,7 +329,7 @@ class WebJobs:
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
                "params": {"inputs": keys, "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"),
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
-                          "continue": bool(form.get("continue")) or None, "length": length, "reasoning": bool(form.get("reasoning")) or None,
+                          "continue": bool(form.get("continue")) or None, "length": length, "reasoning": (form.get("reasoning") if isinstance(form.get("reasoning"), str) else "low") if form.get("reasoning") else None,
                           "docs": doc_blocks or None,
                           # the price and model the user was shown are frozen with the job: execution never charges above them
                           "quote": {"model": q.model, "credits": q.credits, "units": units,
@@ -345,7 +345,7 @@ class WebJobs:
         if state != "created":
             self._drop_inputs(keys)
         if state == "funds":
-            return 402, {"ok": False, "error": f"Недостаточно кредитов: нужно {total}."}
+            return 402, {"ok": False, "error": f"Недостаточно монеток: нужно {total}."}
         if state == "conflict":
             return 409, {"ok": False, "error": "Этот запрос уже принят с другими параметрами."}
         if state == "busy":
@@ -595,7 +595,7 @@ class WebJobs:
         pinned = params.get("quote") or {}
         wanted = {"budget": int(pinned.get("ceiling") or 0) or None, "by_balance": bool(pinned.get("by_balance")) or None,
                   "docs": params.get("docs") or None,
-                  "reasoning": bool(params.get("reasoning")) or None, "length": params.get("length") or None}
+                  "reasoning": (params.get("reasoning") if isinstance(params.get("reasoning"), str) else "low") if params.get("reasoning") else None, "length": params.get("length") or None}
         photos = self._read_inputs(params, "Фото недоступно.") if getattr(spec, "vision", False) else []
         wanted["images"] = photos or None
         parameters = inspect.signature(self.backend.text).parameters

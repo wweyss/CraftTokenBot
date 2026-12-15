@@ -109,7 +109,7 @@ class JobWiringTests(unittest.IsolatedAsyncioTestCase):
         q = mc.Quote(spec, spec.model, Decimal("0.001"), 2, RATES, True, True, Decimal(0), 200000, ceiling=40)
         job = {"user_id": 1, "prompt": "hi"}
         await jobs._provide_text(job, spec, q, {"reasoning": True, "length": "long", "quote": {"ceiling": 20}})
-        self.assertEqual(seen, {"reasoning": True, "length": "long", "budget": 20})
+        self.assertEqual(seen, {"reasoning": "low", "length": "long", "budget": 20})
         await jobs._provide_text(job, spec, q, {"quote": {"ceiling": 20}})
         self.assertEqual((seen["reasoning"], seen["length"]), (False, None))  # off by default
 
@@ -129,7 +129,7 @@ class FrontendWiringTests(unittest.TestCase):
         for caption in ("Для быстрых ответов и справок (1–2 абзаца)", "Стандартный ответ (списки на 5–10 пунктов, письма, код)",
                         "Большие статьи, таблицы и списки на 20–30 пунктов"):
             self.assertIn(caption, self.html)
-        self.assertRegex(self.html, r"\.pp2\.plen \.mppanel\{border-radius:22px!important;background:rgba\(14,16,22,\.88\)")
+        self.assertRegex(self.html, r"\.pp2\.plen \.mppanel,\.pp2\.thinkpp \.mppanel\{z-index:9999!important;background:rgba\(12,14,20,\.96\)")
 
     def test_thinking_control_and_live_price_are_wired(self):
         for needle in ("🧠 Размышления", "🧠 Всегда думает", "Стоимость ответа: ", "лимит до", "fd.append('reasoning'"):

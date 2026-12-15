@@ -311,8 +311,8 @@ def _ref_data_uri(data, mime):
 def kling_request(prompt: str, duration: int, first_frame=None):
     """-> (endpoint, body). With a start frame: image-to-video (image_url as a data URI); otherwise text-to-video."""
     import base64
-    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
-        raise AIError("Описание должно содержать от 1 до 1000 символов.")
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
+        raise AIError("Описание должно содержать от 1 до 4000 символов.")
     if duration not in (5, 10):
         raise AIError("Длительность видео: 5 или 10 секунд.")
     body = {"prompt": prompt.strip(), "duration": str(duration)}
@@ -350,8 +350,8 @@ class FalImage:
 def flux_request(prompt: str, ratio: str = "1:1", refs=None):
     """-> (endpoint, body). With a reference photo: image-to-image (the first photo, as a data URI); otherwise text-to-image."""
     import base64
-    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
-        raise AIError("Описание должно содержать от 1 до 1000 символов.")
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
+        raise AIError("Описание должно содержать от 1 до 4000 символов.")
     body = {"prompt": prompt.strip(), "num_images": 1, "output_format": "png", "enable_safety_checker": True}
     if refs:
         data, mime = refs[0]

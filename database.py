@@ -1776,6 +1776,15 @@ class Database:
                 ORDER BY created_at LIMIT :n""", m=older_than_minutes, n=limit)).mappings().all()
         return [dict(r) for r in rows]
 
+    async def admin_review_jobs(self, limit=50):
+        """Generations parked for a manual decision (waited past the 30-minute window): reserved coins stay held until an admin resolves them."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT id, user_id, action, model_slot, LEFT(prompt, 160) AS prompt, reserved_paid + reserved_bonus AS credits, created_at
+                FROM generation_jobs WHERE status='reconciliation' AND error='needs_review'
+                ORDER BY created_at LIMIT :n""", n=max(1, min(int(limit), 200)))).mappings().all()
+        return [dict(r) for r in rows]
+
     async def admin_settlement_errors(self, limit=20):
         """Jobs whose capture / refund did not finish (reconciliation with a settlement or refund problem)."""
         async with self.engine.connect() as conn:
