@@ -86,9 +86,9 @@ class EnhanceRefundTests(EnhanceCase):
         self.assertEqual(r.status, 429)
         self.assertEqual(self.db.calls, [])
 
-    async def test_enhance_input_limit_is_1500(self):
+    async def test_enhance_input_limit_is_4000(self):
         await self.login()
-        self.assertEqual((await self.post({**self.GOOD, "prompt": "x" * 1501})).status, 400)
+        self.assertEqual((await self.post({**self.GOOD, "prompt": "x" * 4001})).status, 400)
 
 
 class GuardedJobCase(JobCase):
@@ -192,19 +192,41 @@ class InputLimitTests(GuardedJobCase):
     def base(self, **over):
         return {"request_id": "req-12345678", **over}
 
-    def test_text_limit_4000(self):
-        ok = self.check(self.base(action="text_request", model="primary", prompt="я" * 4000))
-        self.assertEqual(len(ok["prompt"]), 4000)
+    def test_text_limit_follows_the_answer_length(self):
+        text = lambda n, **extra: self.base(action="text_request", model="primary", prompt="я" * n, **extra)
+        for length, limit in (("short", 2000), ("medium", 6000), ("long", 12000)):
+            self.assertEqual(len(self.check(text(limit, length=length))["prompt"]), limit)
+            self.assertEqual(self.check(text(limit, length=length))["length"], length)
+            with self.assertRaises(mini_app.FormError):
+                self.check(text(limit + 1, length=length))
+        self.assertEqual(len(self.check(text(2000))["prompt"]), 2000)  # no length field = Короткий
         with self.assertRaises(mini_app.FormError):
-            self.check(self.base(action="text_request", model="primary", prompt="я" * 4001))
+            self.check(text(2001))
+        with self.assertRaises(mini_app.FormError):
+            self.check(text(10, length="huge"))
+        with self.assertRaises(mini_app.FormError):  # the Telegram Mini App has no answer length
+            self.check(text(10, length="long"), browser=False)
+        self.assertEqual(len(self.check(text(4000), browser=False)["prompt"]), 4000)
 
-    def test_media_limit_1500_for_image_video_and_photo(self):
-        self.assertEqual(len(self.check(self.base(action="generate", model="flux", prompt="a" * 1500))["prompt"]), 1500)
-        for fields, images in ((self.base(action="generate", model="flux", prompt="a" * 1501), ()),
-                               (self.base(action="generate", model="wan", prompt="a" * 1501), ()),
-                               (self.base(action="photo_edit", edit_tier="speed", edit_preset="hd", prompt="a" * 1501), [REAL_PNG])):
+    def test_hint_to_switch_the_length_when_the_text_is_long(self):
+        with self.assertRaises(mini_app.FormError) as caught:
+            self.check(self.base(action="text_request", model="primary", prompt="я" * 3000, length="short"))
+        self.assertIn("Средний", str(caught.exception))
+
+    def test_length_is_for_text_requests_only(self):
+        with self.assertRaises(mini_app.FormError):
+            self.check(self.base(action="generate", model="flux", prompt="sea", length="long"))
+
+    def test_media_limit_4000_for_image_video_and_photo(self):
+        self.assertEqual(len(self.check(self.base(action="generate", model="flux", prompt="a" * 4000))["prompt"]), 4000)
+        self.assertEqual(len(self.check(self.base(action="photo_edit", edit_tier="speed", edit_preset="hd", prompt="a" * 4000), [REAL_PNG])["prompt"]), 4000)
+        for fields, images in ((self.base(action="generate", model="flux", prompt="a" * 4001), ()),
+                               (self.base(action="generate", model="wan", prompt="a" * 4001), ()),
+                               (self.base(action="photo_edit", edit_tier="speed", edit_preset="hd", prompt="a" * 4001), [REAL_PNG])):
             with self.assertRaises(mini_app.FormError):
                 self.check(fields, images)
+        self.assertEqual(aa.prompt_limit("generate"), 4000)
+        self.assertEqual([aa.prompt_limit("text_request", x) for x in ("short", "medium", "long", None)], [2000, 6000, 12000, 2000])
 
     def test_video_start_frame_rules(self):
         video = self.base(action="generate", model="wan", prompt="sea")
@@ -242,7 +264,12 @@ class InputLimitTests(GuardedJobCase):
             await mini_app.read_form(Reader())
 
     async def test_submit_rechecks_length(self):
-        r = await self.jobs.submit(7, {"action": "generate", "model": "flux", "prompt": "a" * 1501, "request_id": "req-12345678"})
+        r = await self.jobs.submit(7, {"action": "generate", "model": "flux", "prompt": "a" * 4001, "request_id": "req-12345678"})
+        self.assertEqual(r[0], 400)
+        r = await self.jobs.submit(7, {"action": "text_request", "model": "primary", "prompt": "a" * 2001, "length": "short", "request_id": "req-12345679"})
+        self.assertEqual(r[0], 400)
+        self.assertIn("Средний", r[1]["error"])
+        r = await self.jobs.submit(7, {"action": "text_request", "model": "primary", "prompt": "a", "length": "huge", "request_id": "req-1234567a"})
         self.assertEqual(r[0], 400)
 
 

@@ -12,7 +12,12 @@ log = logging.getLogger(__name__)
 
 # ------------------------------------------------------------------ input limits
 MAX_TEXT_PROMPT = 4000          # characters, chat / text models
-MAX_MEDIA_PROMPT = 1500         # characters, image / video / photo editor / prompt enhancer
+MAX_MEDIA_PROMPT = 1500         # characters, Telegram Mini App image / video / photo editor
+WEB_MEDIA_PROMPT = 4000         # characters, browser image / video / photo editor / prompt enhancer (one fixed-price generation)
+# Browser text answers: the longer the allowed answer, the longer the input may be (cheap huge pastes are not a free ride).
+TEXT_LENGTH_LIMITS = {"short": 2000, "medium": 6000, "long": 12000}   # characters of prompt + attached text
+TEXT_LENGTH_FACTORS = {"short": 1, "medium": 5, "long": 20}           # price ceiling = start price x factor (capped by the model ceiling)
+DEFAULT_TEXT_LENGTH = "short"
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
 MAX_PHOTO_SIDE = 2048           # longer side is downscaled before the provider call
 MAX_PHOTO_PIXELS = 80_000_000   # refuse decompression bombs before decoding
@@ -41,8 +46,11 @@ def sniff_image(data):
     return None
 
 
-def prompt_limit(action):
-    return MAX_TEXT_PROMPT if action == "text_request" else MAX_MEDIA_PROMPT
+def prompt_limit(action, length=None):
+    """Hard character limit of a browser request; text answers depend on the chosen answer length."""
+    if action == "text_request":
+        return TEXT_LENGTH_LIMITS.get(length or DEFAULT_TEXT_LENGTH, TEXT_LENGTH_LIMITS[DEFAULT_TEXT_LENGTH])
+    return WEB_MEDIA_PROMPT
 
 
 def shrink_image(data, max_side=MAX_PHOTO_SIDE):

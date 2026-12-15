@@ -617,6 +617,17 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.db.merge_empty_web_account(rich, 111), "conflict")
         self.assertEqual((await self.wallet(rich))["bonus_credits"], 5)
 
+    async def test_web_registration_stores_a_valid_referrer_once(self):
+        await self.user(111, bonus=False)
+        web = await self.db.login_identity("email", "r1@example.com", referrer_id=111)
+        self.assertEqual(await self.db.referrer_of(web), 111)
+        self.assertEqual(await self.db.login_identity("email", "r1@example.com", referrer_id=999), web)  # an existing account keeps its referrer
+        self.assertEqual(await self.db.referrer_of(web), 111)
+        ghost = await self.db.login_identity("yandex", "ya-r2", "Ya", referrer_id=424242)  # an unknown author is ignored
+        self.assertIsNone(await self.db.referrer_of(ghost))
+        plain = await self.db.login_identity("email", "r3@example.com")
+        self.assertIsNone(await self.db.referrer_of(plain))
+
     async def test_telegram_id_linked_to_a_web_account_gets_no_second_welcome_bonus(self):
         web = await self.db.login_identity("email", "c@example.com")
         self.assertEqual(await self.db.link_telegram(web, 222), "linked")

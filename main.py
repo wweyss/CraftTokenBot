@@ -1845,7 +1845,7 @@ class WebBackend:
             tokens_in = cc.SYSTEM_TOKENS + cc.history_tokens(plan.base) + cc.estimate_tokens(full_prompt) + 2000 * len(images or ())
             max_tokens = mc.completion_token_cap(q, cbr, int(budget), tokens_in) if q.rates else TEXT_MAX_TOKENS
             if max_tokens < 1:
-                raise AIError("Недостаточно монеток для ответа на такой запрос.")
+                raise AIError("Недостаточно монеток для ответа выбранной длины на такой запрос. Выберите длину «Средний» или «Длинный».")
         result = await generate_with_usage(ai_config, q.model, mode, plan.base, full_prompt, model_name=spec.title,
                                            max_tokens=max_tokens, reasoning=True, images=images)
         api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
