@@ -315,6 +315,33 @@ class GenerateTests(JobCase):
         shown = (await (await self.client.get(f"/api/miniapp/history/{gid}")).json())["item"]
         self.assertNotIn("secret-detail", str(shown))
 
+    async def test_provider_error_shows_human_reason_and_complaint_carries_the_raw_one(self):
+        sent = []
+
+        async def notify(text):
+            sent.append(text)
+        self.platform.support_notify = notify
+        err = AIError("Не удалось выполнить генерацию.")
+        err.raw = "fal FAILED: content_policy_violation secret-detail"
+        self.backend.error = err
+        gid = (await (await self.post(self.form(prompt="кот в шляпе"))).json())["generation_id"]
+        await self.settle()
+        shown = (await (await self.client.get(f"/api/miniapp/history/{gid}")).json())["item"]
+        self.assertIn("фильтром безопасности", shown["error"])
+        self.assertIn("монетки", shown["error"])
+        self.assertNotIn("Кредит", shown["error"])
+        self.assertNotIn("secret-detail", str(shown))
+        url = "/api/web/support"
+        self.assertEqual((await self.client.post(url, headers=ORIGIN, json={"kind": "job_error", "job_id": "nope"})).status, 400)
+        self.assertEqual((await self.client.post(url, headers=ORIGIN, json={"kind": "job_error", "job_id": "0" * 8 + "-0000-0000-0000-" + "0" * 12})).status, 404)
+        self.assertEqual((await self.client.post(url, headers=ORIGIN, json={"kind": "job_error", "job_id": gid})).status, 200)
+        self.assertIn(gid, sent[0])
+        self.assertIn("secret-detail", sent[0])
+        self.assertIn("кот в шляпе", sent[0])
+        await self.client.post("/api/auth/logout", headers={**ORIGIN, "X-CSRF-Token": self.csrf_value}, json={})
+        await self.login("b@example.com")  # somebody else's job is invisible
+        self.assertEqual((await self.client.post(url, headers=ORIGIN, json={"kind": "job_error", "job_id": gid})).status, 404)
+
     async def test_capture_failure_goes_to_reconciliation_and_recovers_without_provider_call(self):
         self.db.fail_capture = True
         gid = (await (await self.post(self.form())).json())["generation_id"]

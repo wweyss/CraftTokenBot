@@ -26,6 +26,7 @@ from database import BudgetExceeded
 import moderation
 import web_auth as wa
 from ai_provider import AIError
+from web_jobs import SAFE_ERROR, split_error
 
 log = logging.getLogger(__name__)
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
@@ -186,13 +187,19 @@ try{{sessionStorage.setItem('gs.hero',JSON.stringify({{mode:D.mode,model:D.model
 location.href='/app?from=hero#'+D.section}}}})();</script></body></html>"""
 
 
+def _public_error(stored):
+    """Only the human reason is exposed; the raw provider text (after the separator) stays server-side for complaints."""
+    user = split_error(stored)[0].strip()
+    return user if user and "Кредиты" not in user and len(user) <= 200 else SAFE_ERROR
+
+
 def public_job(row):
     """Never exposes storage keys, provider ids or internal ledger data."""
     result = row.get("result") if isinstance(row.get("result"), dict) else {}
     files = [{"index": i, "mime": f.get("mime", ""), "name": f.get("name", "")} for i, f in enumerate(result.get("files") or [])
              if isinstance(f, dict)]
     ready = row["status"] == "succeeded"
-    return {"id": str(row["id"]), "action": row["action"], "model": row["model_slot"], "prompt": row["prompt"][:3000],
+    return {"id": str(row["id"]), "action": row["action"], "model": row["model_slot"], "model_name": model_title(row["model_slot"]), "prompt": row["prompt"][:3000],
             "status": row["status"], "credits": row["charged_credits"], "refunded": bool(row["refunded"]),
             "created_at": row["created_at"].isoformat(), "files": files if ready else [],
             "text": result.get("text") if ready else None,
@@ -200,7 +207,7 @@ def public_job(row):
             "truncated": bool(ready and result.get("truncated")),
             "stop_reason": (result.get("stop_reason") if result.get("stop_reason") in STOP_REASONS
                             else "budget_cap" if result.get("truncated") else "completed") if ready and row["action"] == "text_request" else None,
-            "error": "Не удалось выполнить запрос." if row["status"] == "failed" else None}
+            "error": _public_error(row.get("error")) if row["status"] == "failed" else None}
 
 
 def public_dialog(row):
@@ -684,18 +691,32 @@ class WebPlatform:
             body = None
         text = body.get("text") if isinstance(body, dict) else None
         report = isinstance(body, dict) and body.get("kind") == "report"
+        job_error = isinstance(body, dict) and body.get("kind") == "job_error"
+        job_id = str(body.get("job_id") or "") if job_error else ""
         message_id = str(body.get("message_id") or "") if report else ""
         if report:  # «⚑ Пожаловаться» on an answer: signed-in users only, bound to a message id of their own dialog
             if not re.fullmatch(r"[0-9A-Za-z_-]{1,40}", message_id) or not (text is None or isinstance(text, str) and len(text) <= 200):
                 return reply(400, {"ok": False, "error": "Не удалось отправить жалобу."})
             text = (text or "").strip() or "жалоба на ответ"
+        elif job_error:  # «⚑ Пожаловаться на ошибку»: the facts are read on the server from the user's own failed job
+            if not re.fullmatch(r"[0-9a-fA-F-]{36}", job_id):
+                return reply(400, {"ok": False, "error": "Не удалось отправить жалобу."})
+            text = ""
         elif not isinstance(text, str) or not 2 <= len(text.strip()) <= 200 or body.get("kind") not in ("model_request", "term_request"):
             return reply(400, {"ok": False, "error": "Напишите название нейросети или слово (до 200 символов)."})
         if self.support_notify is None:
             return reply(503, {"ok": False, "error": "Сервис временно недоступен."})
         uid, _ = await self.session(request)
-        if report and uid is None:
+        if (report or job_error) and uid is None:
             return reply(401, {"ok": False, "error": "Войдите, чтобы отправить жалобу."})
+        job_note = ""
+        if job_error:
+            row = await self.db.get_generation(uid, job_id)
+            if row is None or row["status"] != "failed":
+                return reply(404, {"ok": False, "error": "Не найдено."})
+            raw = split_error(row.get("error"))[1].strip() or "(техническая причина не сохранена)"
+            job_note = (f"задача {job_id} · модель {model_title(row['model_slot'])} ({row['model_slot']})\n"
+                        f"причина провайдера: {raw}\nпромпт: {' '.join((row['prompt'] or '').split())[:500]}")
         who = f"u{uid}" if uid is not None else "ip:" + wa.ip_hash(client_ip(request), self.config.session_secret)
         now, (limit, window) = asyncio.get_running_loop().time(), self.SUPPORT_LIMIT
         recent = [t for t in self._support_log.get(who, []) if now - t < window]
@@ -707,9 +728,9 @@ class WebPlatform:
         clean = " ".join(text.split())
         try:
             who_note = f" (аккаунт {uid})" if uid is not None else " (гость)"
-            head = (f"⚑ Жалоба на ответ (аккаунт {uid}, сообщение {message_id})" if report
+            head = (f"⚑ Жалоба на ошибку генерации (аккаунт {uid})" if job_error else f"⚑ Жалоба на ответ (аккаунт {uid}, сообщение {message_id})" if report
                     else ("📖 Предложение термина для словаря" if body.get("kind") == "term_request" else "💬 Заявка на нейросеть") + who_note)
-            await self.support_notify(head + ": " + clean)
+            await self.support_notify(head + ":\n" + job_note if job_error else head + ": " + clean)
         except Exception:
             log.warning("support note was not delivered")
             return reply(503, {"ok": False, "error": "Не удалось отправить. Попробуйте позже."})

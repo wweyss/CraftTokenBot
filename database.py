@@ -1463,7 +1463,7 @@ class Database:
             await self._refund(conn, job["user_id"], self.job_reservation(job),
                                f"Возврат: ошибка · {label}")
             await query(conn, "UPDATE generation_jobs SET status='failed', refunded=TRUE, error=:e, updated_at=now() WHERE id=CAST(:id AS UUID)",
-                        e=error[:200], id=str(job["id"]))
+                        e=error[:800], id=str(job["id"]))
             return True
 
     async def mark_reconciliation(self, job_id, error="unknown provider outcome"):

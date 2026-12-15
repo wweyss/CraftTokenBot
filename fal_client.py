@@ -95,6 +95,17 @@ async def _submit(session, endpoint, body):
     return request_id, _queue_url(job.get("status_url")) or status_url, _queue_url(job.get("response_url")) or result_url
 
 
+def _tech(detail, limit=300):
+    """Bounded raw provider reason (diagnostics / complaint tickets only; never shown to users as-is)."""
+    return " ".join(str(detail).split())[:limit]
+
+
+def _raw_error(message, raw):
+    error = AIError(message)
+    error.raw = _tech(raw)
+    return error
+
+
 async def _wait(session, status_url, deadline, interval):
     errors, waited = 0, 0.0
     while True:
@@ -118,10 +129,10 @@ async def _wait(session, status_url, deadline, interval):
         state = str(status.get("status", "")).upper() if isinstance(status, dict) else ""
         if state == "COMPLETED":
             if isinstance(status, dict) and status.get("error"):
-                raise AIError("Не удалось выполнить генерацию. Попробуйте позже.")
+                raise _raw_error("Не удалось выполнить генерацию. Попробуйте позже.", f"fal COMPLETED with error: {status.get('error')} {status.get('detail') or ''}")
             return
         if state in ("FAILED", "ERROR", "CANCELLED", "CANCELED"):
-            raise AIError("Не удалось выполнить генерацию. Попробуйте позже.")
+            raise _raw_error("Не удалось выполнить генерацию. Попробуйте позже.", f"fal {state}: {status.get('error') or status.get('detail') or ''}")
         if waited >= deadline:
             raise AIError("Генерация не успела завершиться. Попробуйте позже.")
         await asyncio.sleep(interval)
@@ -134,7 +145,11 @@ async def _result(session, result_url):
             raise TransientError("Сервис генерации перегружен. Попробуйте позже.")
         if response.status != 200:
             log.warning("fal result HTTP %s", response.status)
-            raise AIError("Не удалось получить результат генерации.")
+            try:
+                body = (await response.text())[:300]
+            except Exception:
+                body = ""
+            raise _raw_error("Не удалось получить результат генерации.", f"fal result HTTP {response.status}: {body}")
         payload = await response.json()
     if not isinstance(payload, dict):
         raise AIError("Не удалось получить результат генерации.")

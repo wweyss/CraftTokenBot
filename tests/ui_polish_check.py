@@ -66,6 +66,7 @@ def main():
             tag = f"{w}x{h} "
             mobile = w < 900
             ctx = br.new_context(viewport={"width": w, "height": h}, has_touch=mobile, is_mobile=mobile)
+            ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}")  # the first-visit tour is not under test
             pg = ctx.new_page()
             errors, urls = [], []
             pg.on("pageerror", lambda e: errors.append(str(e)))
@@ -99,11 +100,11 @@ def main():
             check(tag + "enhancer off by default", tog.get_attribute("aria-pressed") == "false" and not pg.locator(".enhseg").is_visible())
             p0 = pg.inner_text("#st-price")
             tog.click()
-            check(tag + "enhancer on shows segment", pg.locator(".enhseg").is_visible() and "Мягко · 1" in pg.inner_text(".enhseg") and "Детально · 2" in pg.inner_text(".enhseg"), pg.inner_text(".enhseg"))
+            check(tag + "enhancer on shows segment", pg.locator(".enhseg").is_visible() and "Быстро · 1" in pg.inner_text(".enhseg") and "Креативно · 2" in pg.inner_text(".enhseg"), pg.inner_text(".enhseg"))
             base_price = int("".join(c for c in p0.split("(")[0] if c.isdigit()))
             on_price = int("".join(c for c in pg.inner_text("#st-price").split("(")[0] if c.isdigit()))
             check(tag + "price +1 for gentle", on_price == base_price + 1, f"{base_price}->{on_price}")
-            pg.click(".enhseg button:has-text('Детально')")
+            pg.click(".enhseg button:has-text('Креативно')")
             on2 = int("".join(c for c in pg.inner_text("#st-price").split("(")[0] if c.isdigit()))
             check(tag + "price +2 for detailed", on2 == base_price + 2, f"{on2}")
             pg.wait_for_timeout(450)
@@ -170,6 +171,7 @@ def main():
             ctx.close()
             # ---- landing
             ctx = br.new_context(viewport={"width": w, "height": h}, has_touch=mobile, is_mobile=mobile)
+            ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}")  # the first-visit tour is not under test
             pg = ctx.new_page()
             errors = []
             pg.on("pageerror", lambda e: errors.append(str(e)))
