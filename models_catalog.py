@@ -41,6 +41,7 @@ class ModelSpec:
     web_only: bool = False        # sold in the browser studio only (not offered in the Telegram bot / Mini App)
     ref_image: bool = False       # image: accepts 1-4 reference photos (image-to-image / multimodal input) in the browser studio
     bot_only: bool = False        # offered in the Telegram bot only (the browser studio has a unified equivalent)
+    vision: bool = False          # text: accepts photos as multimodal input (browser studio attachments)
 
     @property
     def paid_only(self):
@@ -57,19 +58,19 @@ TEXT = (
               bonus_ok=True, reserves=("deepseek/deepseek-chat-v3.1", "deepseek/deepseek-v3.2"), fallback_rates=("0.30", "1.20")),
     ModelSpec("haiku", "text", "anthropic/claude-haiku-5.5", "Claude Haiku 5.5", "mass_text",
               "Claude Haiku 5.5 — Быстрый и дешёвый Claude", "✳", brand="anthropic", hint="быстрый и дешёвый Claude",
-              bonus_ok=True, reserves=("anthropic/claude-haiku-4.5",), fallback_rates=("1", "5"), is_new=True),
+              bonus_ok=True, reserves=("anthropic/claude-haiku-4.5",), fallback_rates=("1", "5"), is_new=True, vision=True),
     ModelSpec("r1", "text", "deepseek/deepseek-r1", "DeepSeek R1 Логика", "mass_text",
               "DeepSeek R1 • Пошаговое рассуждение, математика и сложный код", "R", brand="deepseek", hint="логика и математика",
               bonus_ok=True, reserves=("deepseek/deepseek-r1-0528",), fallback_rates=("0.55", "2.19")),
     ModelSpec("gpt4o", "text", "openai/gpt-4o", "GPT-4o", "flagship_text",
               "OpenAI GPT-4o • Универсальный флагман для текстов и аналитики", "GPT", brand="openai", hint="универсальный флагман",
-              reserves=("openai/gpt-4o-2024-11-20",), fallback_rates=("2.50", "10")),
+              reserves=("openai/gpt-4o-2024-11-20",), fallback_rates=("2.50", "10"), vision=True),
     ModelSpec("claude", "text", "anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6", "flagship_text",
               "Anthropic Claude • Русский язык, код и редактура", "✳", brand="anthropic", hint="код и редактура",
-              reserves=("anthropic/claude-sonnet-4.5", "anthropic/claude-sonnet-4"), fallback_rates=("3", "15"), recommended=True),
+              reserves=("anthropic/claude-sonnet-4.5", "anthropic/claude-sonnet-4"), fallback_rates=("3", "15"), recommended=True, vision=True),
     ModelSpec("astra", "text", "openai/gpt-6.3-astra", "GPT Astra 6.3", "flagship_text",
               "OpenAI GPT Astra 6.3 • Новый флагман для сложных задач и аналитики", "GPT", brand="openai", hint="новый флагман OpenAI",
-              fallback_rates=("8", "40"), recommended=True, is_new=True),
+              fallback_rates=("8", "40"), recommended=True, is_new=True, vision=True),
     # Qwen (Alibaba Cloud). Fallback rates are conservative estimates for OpenRouter's list price; the live price always wins
     # and a slug missing from the live catalog makes the slot unavailable (never silently replaced).
     ModelSpec("qwen3", "text", "qwen/qwen3-235b-a22b", "Qwen3 235B", "mass_text",
@@ -84,16 +85,16 @@ TEXT = (
               bonus_ok=True, fallback_rates=("0.15", "0.60"), is_new=True),
     ModelSpec("sonnet55", "text", "anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5", "flagship_text",
               "Claude Sonnet 5.5 — Новый Sonnet: код, тексты и рассуждения", "✳", brand="anthropic", hint="новый Sonnet",
-              fallback_rates=("2", "10"), is_new=True),
+              fallback_rates=("2", "10"), is_new=True, vision=True),
     ModelSpec("fable52", "text", "anthropic/claude-fable-5.2", "Claude Fable 5.2", "flagship_text",
               "Claude Fable 5.2 — Топовый Claude для сложных задач", "✳", brand="anthropic", hint="топовый Claude",
-              fallback_rates=("8", "40"), is_new=True),
+              fallback_rates=("8", "40"), is_new=True, vision=True),
     ModelSpec("sol62", "text", "openai/gpt-6.2-sol", "GPT Sol 6.2", "flagship_text",
               "OpenAI GPT Sol 6.2 — Мощный GPT по доступной цене", "GPT", brand="openai", hint="мощный GPT",
-              fallback_rates=("2", "10"), is_new=True),
+              fallback_rates=("2", "10"), is_new=True, vision=True),
     ModelSpec("gemini4", "text", "google/gemini-4-neon", "Gemini 4 Neon", "flagship_text",
               "Google Gemini 4 Neon — Мультимодальный флагман, контекст 1M", "G", brand="google", hint="флагман Google",
-              fallback_rates=("3", "15"), is_new=True),
+              fallback_rates=("3", "15"), is_new=True, vision=True),
     ModelSpec("qwen4_max", "text", "qwen/qwen4-max", "Qwen4 Max", "flagship_text",
               "Qwen4 Max — Новый флагман Alibaba для кода и логики", "Q", brand="qwen", hint="флагман Alibaba",
               fallback_rates=("1.425", "4.275"), is_new=True),
@@ -123,6 +124,17 @@ IMAGE = (
               "Nano Banana Pro — Премиум-генерация и редактура с высокой детализацией", "G", brand="google",
               hint="премиум-детализация", reserves=("google/gemini-3-pro-image",), reserve_usd=Decimal("0.134"),
               fallback_usd=Decimal("0.134"), is_new=True, ref_image=True),
+)
+
+# fal.ai image models (FAL_KEY): browser studio only. FLUX.1 [dev]: fal-ai/flux/dev (text-to-image) and
+# fal-ai/flux/dev/image-to-image when a photo reference is attached. fal list price ~$0.025 per megapixel (a 1024x1024 image),
+# image-to-image about the same: an estimate that must be re-checked against real invoices; the credit price includes the image margin.
+FLUX_DEV_MODEL = "fal-ai/flux/dev"
+IMAGE_WEB = (
+    ModelSpec("flux_dev", "image", FLUX_DEV_MODEL, "FLUX.1 Dev", "image",
+              "FLUX.1 Dev — Открытая модель Black Forest Labs: детальные кадры, стили и img2img по референсу", "F", brand="flux",
+              hint="детальные кадры и референс", fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True,
+              ref_image=True),
 )
 
 VIDEO = (
@@ -234,7 +246,7 @@ EDIT_ACTIONS = {
 }
 MAX_EDIT_IMAGES = 2
 
-CATALOG = (*TEXT, *IMAGE, *VIDEO, *VIDEO_WEB, *VIDEO_LONG, *MUSIC, *MUSIC_WEB, *EDIT)
+CATALOG = (*TEXT, *IMAGE, *IMAGE_WEB, *VIDEO, *VIDEO_WEB, *VIDEO_LONG, *MUSIC, *MUSIC_WEB, *EDIT)
 ALL = {spec.key: spec for spec in CATALOG}
 TEXT_BY_KEY = {spec.key: spec for spec in TEXT}
 TEXT_BY_MODEL = {spec.model: spec for spec in TEXT}
@@ -278,6 +290,29 @@ class Quote:
         if self.model == self.spec.model:
             return self.spec.title
         return f"{self.spec.title} ({self.model.split('/')[-1]})"
+
+
+MAX_TOKENS_MARGIN = Decimal("0.85")   # the completion allowance keeps a 15% reserve below the price ceiling
+MIN_ANSWER_TOKENS = 64                # a budget that cannot even pay for this much of an answer is refused up front
+
+
+def completion_token_cap(q, cbr, cap_credits, input_tokens, *, hard_max=TEXT_CEILING_COMPLETION_TOKENS):
+    """Largest max_tokens such that input + completion at the quote's worst-case rates (+ flat fees) never cost more than
+    `cap_credits` once priced, with a 15% safety margin on the completion allowance. 0 = the budget cannot pay for a useful answer."""
+    if not q.rates or cap_credits < 1:
+        return 0
+    inp, out = Decimal(str(q.rates[0])), Decimal(str(q.rates[1]))
+    if out <= 0:
+        return min(hard_max, TEXT_CEILING_COMPLETION_TOKENS)
+    lo, hi = 0, int(hard_max)
+    while lo < hi:   # price is monotonic in tokens: binary search the largest completion that still fits the cap
+        mid = (lo + hi + 1) // 2
+        if text_price(inp * int(input_tokens) + out * mid + q.extra_usd, cbr, q.spec.category) <= cap_credits:
+            lo = mid
+        else:
+            hi = mid - 1
+    tokens = int(lo * MAX_TOKENS_MARGIN)
+    return tokens if tokens >= MIN_ANSWER_TOKENS else 0
 
 
 def effective_usd(api_usd, fallback_usd):
@@ -366,6 +401,8 @@ async def storefront() -> list[dict]:
                 "recommended": spec.recommended, "is_new": spec.is_new}
         if spec.kind == "text" and q.ceiling and q.ceiling > q.credits:
             item["ceil"] = q.ceiling
+        if spec.vision:
+            item["vision"] = True
         if spec.group:
             item["group"], item["seconds"] = spec.group, spec.duration
         if spec.bot_only:

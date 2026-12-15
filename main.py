@@ -24,7 +24,8 @@ import fal_client
 import music_provider
 import openrouter_monitor
 import request_store
-from ai_provider import (AIConfig, AIError, VideoUnsupported, edit_image, generate_image, generate_video,
+import attachments
+from ai_provider import (AIConfig, AIError, VideoUnsupported, close_markdown, edit_image, generate_image, generate_video,
                          generate_with_usage)
 from cbr_rate import get_usd_rub
 from enhance_pricing import EnhancePricing
@@ -1756,6 +1757,8 @@ class WebBackend:
         return await mc.quote(spec)
 
     async def image(self, model, prompt, ratio, refs=None):
+        if mc.is_fal_model(model):  # FLUX.1 Dev (fal.ai): text-to-image, or image-to-image when a reference photo is attached
+            return await fal_client.generate_flux(prompt, ratio, refs)
         return await generate_image(ai_config, model, prompt, ratio, refs)
 
     async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False):
@@ -1767,8 +1770,10 @@ class WebBackend:
     async def edit(self, model, system, photos):
         return await edit_image(ai_config, model, system, photos)
 
-    async def text(self, uid, spec, q, prompt, continue_last=False):
-        """-> (answer, api_usd, estimated, final credits). Uses the account's shared dialog; over-long history -> ask for a new dialog."""
+    async def text(self, uid, spec, q, prompt, continue_last=False, budget=None, by_balance=None, images=None, docs=None):
+        """-> (answer, api_usd, estimated, final credits, meta). Uses the account's shared dialog; over-long history -> ask for a new dialog.
+        `budget` is the confirmed price ceiling Y in credits: it is converted into a hard max_tokens (15% margin) before the request,
+        so the generation stops before Y is exceeded. meta['stop_reason']: completed | budget_cap | insufficient_balance."""
         mode = await db.mode(uid)
         rows = await db.ai_history(uid, model_slot=spec.key)  # context is isolated per model
         if rows and cc.is_idle(rows[-1]["created_at"], datetime.now(timezone.utc), spec.category):
@@ -1784,10 +1789,22 @@ class WebBackend:
         if plan.over_base:
             await db.new_dialog(uid)  # browser has no confirmation step for extended context: start fresh instead of paying more
             plan = cc.plan([], spec.category, extension_priceable=q.live_rates, window=q.window, prompt=prompt)
-        result = await generate_with_usage(ai_config, q.model, mode, plan.base, prompt, model_name=spec.title, max_tokens=TEXT_MAX_TOKENS, reasoning=True)
+        full_prompt = prompt + ("\n\n" + attachments.context_block(docs) if docs else "")
+        cbr = await get_usd_rub()
+        max_tokens = TEXT_MAX_TOKENS
+        if budget:
+            tokens_in = cc.SYSTEM_TOKENS + cc.history_tokens(plan.base) + cc.estimate_tokens(full_prompt) + 2000 * len(images or ())
+            max_tokens = mc.completion_token_cap(q, cbr, int(budget), tokens_in) if q.rates else TEXT_MAX_TOKENS
+            if max_tokens < 1:
+                raise AIError("Недостаточно монеток для ответа на такой запрос.")
+        result = await generate_with_usage(ai_config, q.model, mode, plan.base, full_prompt, model_name=spec.title,
+                                           max_tokens=max_tokens, reasoning=True, images=images)
         api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
-        meta = {"reasoning": result.reasoning, "truncated": result.finish_reason == "length"}
-        return result.text, api_usd, estimated, text_price(api_usd, await get_usd_rub(), spec.category), meta
+        cut = result.finish_reason == "length"
+        text = close_markdown(result.text) if cut else result.text
+        stop = "completed" if not cut else ("insufficient_balance" if by_balance else "budget_cap")
+        meta = {"reasoning": result.reasoning, "truncated": cut, "stop_reason": stop}
+        return text, api_usd, estimated, text_price(api_usd, cbr, spec.category), meta
 
 
 def start_balance_monitor(bot):

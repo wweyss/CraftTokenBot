@@ -75,7 +75,25 @@ def supports_reasoning(model: str) -> bool:
     return bool(REASONING_MODELS.match(model_id(model)))
 
 
-def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False):
+def user_content(prompt: str, images=None):
+    """The last user turn: plain text, or text + photos (OpenRouter multimodal parts) for vision models."""
+    if not images:
+        return prompt
+    parts = [{"type": "text", "text": prompt}]
+    for data, mime in images:
+        if not data or len(data) > MAX_IMAGE or mime not in ("image/jpeg", "image/png", "image/webp"):
+            raise AIError("Фото слишком большое или в неподдерживаемом формате.")
+        parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64," + base64.b64encode(data).decode()}})
+    return parts
+
+
+def close_markdown(text: str) -> str:
+    """Close a code block that a cut-off answer left open, so the rest of the page is not swallowed by an unfinished fence."""
+    fences = len(re.findall(r"^[ \t]*```", text, re.M))
+    return text + ("\n```" if fences % 2 else "")
+
+
+def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None):
     own = (f"Сейчас ты отвечаешь как модель «{model_name}». Если спросят, какая ты модель, назови это название. " if model_name else "")
     identity = (
         "Ты универсальный текстовый AI-ассистент в Telegram-сервисе GPT Studio. "
@@ -94,7 +112,7 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
     model = model_id(model)
     body = {
         "model": model,
-        "messages": [{"role": "system", "content": system or instruction}, *context, {"role": "user", "content": prompt}],
+        "messages": [{"role": "system", "content": system or instruction}, *context, {"role": "user", "content": user_content(prompt, images)}],
         "max_tokens": max(1, min(int(max_tokens), MAX_TOKENS_CEILING)),  # hard ceiling: never ask for more than this
         "stream": False,
         "usage": {"include": True},  # ask OpenRouter for the real usage.cost

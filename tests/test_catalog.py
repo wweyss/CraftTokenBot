@@ -93,7 +93,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.067")])
         self.assertEqual([s.model for s in mc.EDIT], ["google/gemini-3.1-flash-lite-image", "google/gemini-3-pro-image"])
         self.assertEqual(len(mc.TEXT) + len(mc.IMAGE) + len(mc.VIDEO), 25 + 0)
-        self.assertEqual(len(mc.ALL), 25 + 2 + 2 + 4 + 2)  # 16 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (ACE-Step, Kling) + 2 ten-second long-video slots
+        self.assertEqual(len(mc.ALL), 25 + 2 + 2 + 4 + 2 + 1)  # +1 FLUX.1 Dev (fal.ai); 16 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (ACE-Step, Kling) + 2 ten-second long-video slots
         for removed in ("gemini", "gemini_pro", "qwen", "o3mini", "grok", "sonar", "flux_pro", "recraft", "kling"):
             self.assertNotIn(removed, mc.ALL)
         for s in (*mc.IMAGE, *mc.VIDEO, *mc.MUSIC, *mc.EDIT):
