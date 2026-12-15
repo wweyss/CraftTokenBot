@@ -58,7 +58,7 @@ def build_otp_message(config, to, code):
         f'<div style="font-size:38px;letter-spacing:10px;font-weight:700;padding:16px 0;text-align:center;background:#1d1d24;border-radius:12px;color:#fff">{code}</div>'
         f'<p style="margin:18px 0 0;font-size:13px;color:#a9a9b3">Код действует {OTP_TTL_MINUTES} минут. Никому его не сообщайте. '
         "Если вы не запрашивали код, просто проигнорируйте это письмо.</p>"
-        '<p style="margin:18px 0 0;font-size:13px"><a href="https://gptstudioai.ru" style="color:#ffb87f;text-decoration:none">gptstudioai.ru</a></p>'
+        '<p style="margin:18px 0 0;font-size:13px"><a href="https://gptstudioai.ru" style="color:#ffb87f;text-decoration:none">gptstudioai.ru</a> · support@gptstudioai.ru</p>'
         '</div></div>', subtype="html")
     return msg
 
