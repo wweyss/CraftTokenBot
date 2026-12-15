@@ -685,6 +685,47 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 .stylep .sty{overflow:visible;min-width:0;padding:8px 10px!important}.stylep .sty span:not(.pvt){flex:1;min-width:0;font-size:14px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
 .lbox .lmedia img,.lbox .lmedia video{touch-action:pinch-zoom pan-x pan-y}
 
+/* === onboarding tour, wide chat, doc hint, paperclip, quick link, hover, library header, glass model popover, no-select === */
+.tour{position:fixed;inset:0;z-index:3000;touch-action:none}
+.tour-ring{position:fixed;border-radius:20px;pointer-events:none;box-shadow:0 0 0 9999px rgba(5,6,10,.74),0 0 0 2px rgba(251,191,36,.85),0 0 28px rgba(245,158,11,.4);transition:all .35s cubic-bezier(.22,1,.36,1);opacity:0}
+.tour.on .tour-ring{opacity:1}
+.tour-card{position:fixed;padding:16px 18px 16px;border-radius:22px;background:rgba(14,16,22,.9);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);border:1px solid rgba(255,255,255,.14);box-shadow:0 24px 64px rgba(0,0,0,.65);transition:all .35s cubic-bezier(.22,1,.36,1);color:var(--text)}
+.tour-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.tour-n{font-size:12.5px;font-weight:700;letter-spacing:.04em;color:var(--copper2)}
+.tour-t{display:block;font-size:17px;margin-bottom:6px}.tour-p{margin:0 0 14px;font-size:14px;line-height:1.5;color:#d8d0c6}
+.tour-f{display:flex;justify-content:flex-end}
+.tour-skip{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.08);color:var(--text);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;min-height:32px}.tour-skip:hover{background:rgba(255,255,255,.16)}
+.tour-next{border:0;border-radius:999px;padding:10px 20px;font-weight:700;font-size:14px;color:#1a0f05;background:linear-gradient(135deg,#FBBF24,#EA580C);min-height:40px}.tour-next:hover{filter:brightness(1.08)}
+.tour-hl{position:relative;z-index:3001;box-shadow:0 0 0 2px rgba(251,191,36,.9),0 0 22px rgba(245,158,11,.5)!important;border-radius:999px}
+@media (prefers-reduced-motion:reduce){.tour-ring,.tour-card{transition:none}}
+@media (min-width:960px){
+ .chatgrid .cmain .cwrap,.ustage .cwrap{width:100%;max-width:1480px;padding:0 40px;margin:0 auto;box-sizing:border-box}
+ .cwrap .msg.user{max-width:72%}.cwrap .msg.ai,.cwrap .msg:not(.user){max-width:92%}
+}
+.stopplate{background:rgba(12,14,20,.78);-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);border-radius:18px}.stopplate .sp-t{flex:1 1 260px;line-height:1.5}
+.dochint{display:flex;align-items:center;gap:10px;margin:0 auto 8px;max-width:760px;padding:8px 8px 8px 14px;border-radius:18px;background:rgba(12,14,20,.82);-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);border:1px solid rgba(255,255,255,.12);box-shadow:0 12px 32px rgba(0,0,0,.45);font-size:13px;line-height:1.45;color:#d8d0c6;animation:popin .22s var(--pop-ease,ease)}
+.dochint[hidden]{display:none}.dochint .dh-t{flex:1;min-width:0}.dochint .dh-x{flex:none;width:30px;height:30px;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:var(--muted);font-size:18px;line-height:1;padding:0}.dochint .dh-x:hover{background:rgba(255,255,255,.16);color:var(--text)}
+.uplus .pl.clip{display:inline-flex}.uplus:hover:not(:disabled) .pl.clip,.uplus:focus-visible .pl.clip{transform:rotate(-12deg)}
+.pm-linkrow{display:flex;align-items:center;gap:6px;width:100%}.pm-linkrow>.pm-item{flex:1 1 auto;min-width:0;width:auto}
+.pm-linkrow .pm-item{gap:8px;padding:10px 2px 10px 10px;font-size:13px;white-space:nowrap}.pm-linkrow .pm-item span:last-child{overflow:hidden;text-overflow:ellipsis}
+.ppop{width:min(356px,94vw)}
+.pm-quick{display:inline-flex;gap:3px;flex:none;padding-right:4px}
+.pm-q{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--text);border-radius:999px;padding:2px 6px;font-size:10.5px;font-weight:600;white-space:nowrap;min-height:26px;transition:all .18s cubic-bezier(.22,1,.36,1)}.pm-q:hover,.pm-q:focus-visible{background:rgba(245,158,11,.2);border-color:rgba(245,158,11,.5);color:var(--copper2)}
+.pm-allok{flex:none;margin-right:6px;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:700;color:#7ee2a8;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.35);white-space:nowrap}
+.sidechats .ditem{border:1px solid transparent;transition:all .18s cubic-bezier(.22,1,.36,1)}
+.sidechats .ditem:hover{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12);transform:translateX(2px)}.sidechats .ditem.cur{border-color:rgba(255,255,255,.1)}
+@media (prefers-reduced-motion:reduce){.sidechats .ditem:hover{transform:none}}
+.lib .lbar{margin:8px 0 10px}.lib>.lfil{margin:0 0 14px}
+.ltab:focus,.ltab:active{outline:0;box-shadow:none}.ltab:focus-visible{outline:2px solid var(--copper2);outline-offset:2px;border-radius:8px}
+@media (max-width:640px){.lib>.lfil{order:0}}
+.mppanel.famp,.famsub{border-radius:24px!important;background:rgba(14,16,22,.86)!important;-webkit-backdrop-filter:blur(28px) saturate(160%)!important;backdrop-filter:blur(28px) saturate(160%)!important;border:1px solid rgba(255,255,255,.12)!important;box-shadow:0 24px 64px rgba(0,0,0,.65)!important}
+.famp .fsearch{border-radius:999px;padding-left:38px;background-position:14px center}
+.famp .ftabs{border-radius:999px}.famp .ftabs button,.famp .ftabs button:focus,.famp .ftabs button:focus-visible{border-radius:999px;outline:0;box-shadow:none}.famp .ftabs button:focus-visible{background:rgba(255,255,255,.1)}
+.famp .fwish{border-radius:999px}
+.famp .frow,.famsub .fsub{border-radius:14px}
+/* Shift+click must not paint the interface blue; chat messages, inputs and term descriptions stay selectable */
+.top,.top *,aside,aside *,h1,h2,h3,h4,.card,.mcard,.pm-card,.pm-item,.pm-sec,.umodes,.umodes *,.ucomp-bar,.ucomp-bar *,.ltabs *,.lfil *,.lcell,.sortbar *,.fam-tabs *,.ptabs *,.ftabs *,.pmodes *,.ditem,.ditem *,.tour,.tour *{-webkit-user-select:none;user-select:none}
+input,textarea,[contenteditable],.msg .mbody,.msg .mbody *,.mdesc,.gterm,.gterm *,.ltxt,.lp,.enhres,.enhres *{-webkit-user-select:text;user-select:text}
+.msg .mbody button,.msg .mbody [role=button]{-webkit-user-select:none;user-select:none}
 </style>
 </head>
 <body data-mode="browser">
@@ -1078,18 +1119,20 @@ function stylePill(d){const p=popPill((panel,close)=>{panel.classList.add('style
 // «Улучшить запрос»: the button is always released (finally) and the request is cut after 25 s
 // «Текст» / «Чат»: up to 4 attachments (photos for vision models + documents); chips above the input row, quote chip with ×
 const DOC_RE=/\.(txt|md|csv|json|py|js|html|pdf|docx)$/i,ATT_MAX=4;
+const CLIP_SVG='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5 12.3 20.2a5.5 5.5 0 0 1-7.8-7.8l9.2-9.2a3.7 3.7 0 0 1 5.2 5.2l-9.2 9.2a1.8 1.8 0 0 1-2.6-2.6l8.5-8.5"/></svg>';
 function chatAttach(d,say,ctx,comp){const fi=el('input',{type:'file',multiple:true,hidden:true,accept:'image/jpeg,image/png,image/webp,.txt,.md,.csv,.json,.py,.js,.html,.pdf,.docx','aria-label':'Файлы'}),row=el('div',{className:'achips','aria-label':'Вложения'});
- const plus=el('button',{type:'button',className:'uplus',title:'Прикрепить фото или файл (до 4)','aria-label':'Прикрепить файл'},el('span',{className:'pl',textContent:'+'}));plus.onclick=()=>fi.click();
+ const plus=el('button',{type:'button',className:'uplus',title:'Прикрепить фото или файл (до 4)','aria-label':'Прикрепить файл'},el('span',{className:'pl clip',innerHTML:CLIP_SVG}));plus.onclick=()=>fi.click();
+ const hint=el('div',{className:'dochint',role:'status',hidden:true},el('span',{className:'dh-t',textContent:'Вы прикрепили документ. Для подробного анализа текста выберите модель с большим лимитом ответа; если ответ оборвётся, нажмите «Продолжить с этого места».'}),el('button',{type:'button',className:'dh-x','aria-label':'Закрыть подсказку',textContent:'×'}));let hintOff=false;hint.querySelector('.dh-x').onclick=()=>{hintOff=true;hint.hidden=true};
  const isImg=f=>/^image\/(jpeg|png|webp)$/.test(f.type);
  const draw=()=>{row.textContent='';row.append(fi);row.hidden=!(d.files.length||d.quote);
   if(d.quote){const q=el('div',{className:'achip quote'},el('span',{className:'qm',textContent:'❝'}),el('span',{className:'an',textContent:d.quote.length>140?d.quote.slice(0,140)+'…':d.quote}),el('button',{type:'button','aria-label':'Убрать цитату',textContent:'×',onclick:()=>{d.quote='';draw()}}));row.append(q)}
   d.files.forEach((f,i)=>{const c=el('div',{className:'achip'});if(isImg(f)){const u=URL.createObjectURL(f),im=el('img',{src:u,alt:''});im.onload=()=>URL.revokeObjectURL(u);c.append(im)}else c.append(el('span',{className:'adoc',innerHTML:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg>'}));
    c.append(el('span',{className:'an',textContent:f.name,title:f.name}),el('button',{type:'button','aria-label':'Убрать файл',textContent:'×',onclick:()=>{d.files.splice(i,1);draw()}}));row.append(c)});
-  plus.classList.toggle('on',d.files.length>0);if(ctx.sync)ctx.sync()};
+  plus.classList.toggle('on',d.files.length>0);const hasDoc=d.files.some(f=>!isImg(f));if(!hasDoc)hintOff=false;hint.hidden=!hasDoc||hintOff;if(ctx.sync)ctx.sync()};
  const add=list=>{for(const f of list){if(d.files.length>=ATT_MAX){say('Можно прикрепить не больше '+ATT_MAX+' файлов.');break}
-   if(isImg(f)){if(f.size>10485760){say('Фото — до 10 МБ.');continue}}else if(DOC_RE.test(f.name)){if(f.size>5242880){say('Документ — до 5 МБ.');continue}}else{say('Поддерживаются фото JPG, PNG, WEBP и файлы .txt, .md, .csv, .json, .py, .js, .html, .pdf, .docx.');continue}say('');d.files.push(f)}draw()};
+   if(isImg(f)){if(f.size>10485760){say('Фото — до 10 МБ.');continue}}else if(DOC_RE.test(f.name)){if(f.size>5242880){say('Документ — до 5 МБ.');continue}}else{say('Поддерживаются фото JPG, PNG, WEBP и файлы .txt, .md, .csv, .json, .py, .js, .html, .pdf, .docx.');continue}say('');d.files.push(f);if(!isImg(f))hintOff=false}draw()};
  fi.onchange=()=>{add(fi.files);fi.value=''};comp.ondragover=e=>e.preventDefault();comp.ondrop=e=>{e.preventDefault();add(e.dataTransfer.files)};
- row.append(fi);ctx.drawAtt=draw;draw();return{plus,row}}
+ row.append(fi);ctx.drawAtt=draw;draw();return{plus,row,hint}}
 function voiceBtn(ta){const mic=el('button',{type:'button',className:'umic','aria-label':'Голосовой ввод',title:'Голосовой ввод'});
  mic.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,base='';
@@ -1158,7 +1201,7 @@ function studioView(v,k,lib){const run=++chatRun,d=draftOf(k),mode=KIND[k],model
  const tools=el('div',{className:'utools'});
  const noTpl=k==='music';const tplBtn=el('button',{type:'button',className:'ibtn',title:'Вставить из «Моих шаблонов»','aria-label':'Мои шаблоны',onclick:()=>openPromptPicker(SECTION_PCAT[k])});tplBtn.append(ico('tpl'));
  const saveB=el('button',{type:'button',className:'ibtn',title:'Сохранить запрос в «Мои шаблоны»','aria-label':'Сохранить как шаблон',onclick:()=>savePrompt(ta.value,SECTION_PCAT[k])});saveB.append(ico('save'));
- const head=[];let plusB=null,chipsRow=null;
+ const head=[];let plusB=null,chipsRow=null,docHint=null;
  if(k==='editor'){
   const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',multiple:true,hidden:true,'aria-label':'Выбор фото'});const th=el('div',{className:'uthumbs'});
   const up=el('div',{className:'uup uwide'});const hint=el('div',{className:'uhint',textContent:'Выберите 1–2 фото (JPG, PNG, WEBP до 10 МБ)'});
@@ -1212,12 +1255,12 @@ function studioView(v,k,lib){const run=++chatRun,d=draftOf(k),mode=KIND[k],model
    head.push(lw);pills.append(durP,lb)}
   if(k==='images'||k==='video'){pills.append(enhanceBtn(k,ta,d,say,upd))}
  }
- if(k==='chat'){const a=chatAttach(d,say,ctx,comp);plusB=a.plus;head.push(a.row)}
+ if(k==='chat'){const a=chatAttach(d,say,ctx,comp);plusB=a.plus;head.push(a.row);docHint=a.hint}
  const mic=voiceBtn(ta);
  const mp=k==='editor'?modelPicker({id:'st-model',pill:true,up:true,...pickOpts}):familyPicker({id:'st-model',k,...pickOpts});
  const price=el('div',{className:'uprow'},pl,pv);
  ucomp.append(...head,el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,pills,el('div',{className:'uright'},mp,mic,go)),note);
- comp.append(tabs,ucomp,price);
+ comp.append(tabs,...(docHint?[docHint]:[]),ucomp,price);
  ctx.syncPrice=upd;upd();const syncSend=()=>{ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote))};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend()};grow();syncSend();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
  ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();comp.requestSubmit()}};
  comp.onsubmit=e=>{e.preventDefault();send(k,false)};
@@ -1451,7 +1494,7 @@ function libraryView(v){let tab='lib',q='',kind='',order='new';const root=el('di
  bulkOff.onclick=()=>{selected.forEach(e=>e.c.classList.remove('lsel'));selected.clear();selUi()};
  bulkHide.onclick=async()=>{bulkHide.disabled=true;let bad=0;for(const e of [...selected]){const r=await api('/api/history/'+e.j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){e.c.remove();const n=items.indexOf(e);if(n>=0)items.splice(n,1);selected.delete(e)}else bad++}bulkHide.disabled=false;selUi();toast(bad?'Не все работы удалось переместить.':'Перенесено в корзину')};
  selBar.append(selTxt,bulkHide,bulkOff);
- root.append(el('div',{className:'lbar'},tabs,filt,el('span',{className:'csp'}),search,sbtn),msg,grid,more,selBar,cap);v.append(root);reload()}
+ root.append(el('div',{className:'lbar'},tabs,el('span',{className:'csp'}),search,sbtn),filt,msg,grid,more,selBar,cap);v.append(root);reload()}
 // «Изменить / Оживить»: the photo becomes the reference of the library's studio capsule (images mode, a model that accepts references)
 async function libEditPhoto(j,i,mount){try{const r=await fetch(dlUrl(j,0,i),{credentials:'same-origin'});if(!r.ok)throw new Error('x');const b=await r.blob();
   const type=/^image\/(png|jpeg|webp)$/.test(b.type)?b.type:'image/png';const d=draftOf('images');d.files=[new File([b],'ref.'+type.split('/')[1],{type})];if(!d.prompt)d.prompt=j.prompt||'';
@@ -1521,6 +1564,9 @@ function supportView(v){const box=el('div',{className:'sup'});const go=el('a',{c
  box.append(el('section',{className:'scard'},el('h2',{textContent:'Мы на связи'}),el('p',{textContent:'Вопрос по оплате, генерации или аккаунту? Напишите нам в Telegram и приложите, если можно, время и название нейросети.'}),go));
  const faq=el('section',{className:'scard'},el('h2',{textContent:'Частые вопросы'}));FAQ.forEach(([q,a])=>faq.append(el('details',{},el('summary',{textContent:q}),el('p',{textContent:a}))));box.append(faq);v.append(box)}
 function closeProfileMenu(){const m=$('ppop');if(!m||m.hidden)return;m.hidden=true;$('pchip').setAttribute('aria-expanded','false')}
+function quickLink(p){closeProfileMenu();if(p==='yandex'){location.href='/api/auth/link/yandex/start';return}state.linkIntent=p;goProfile('general')}
+function runLinkIntent(){const p=state.linkIntent;state.linkIntent='';if(!p)return;const box=$('link-msg');if(box)box.scrollIntoView({block:'center'});
+ if(p==='telegram')linkTelegram();else if(p==='email'){const row=document.querySelectorAll('.links .lrow')[1];if(row&&row.querySelector('button')){linkEmailForm(row);const i=row.querySelector('input');if(i)i.focus()}}}
 function goProfile(tab){if(tab)state.profileTab=tab;closeProfileMenu();if(location.hash==='#profile')route();else location.hash='#profile'}
 const FONTS=[['roboto','Roboto'],['onest','Onest'],['manrope','Manrope'],['golos','Golos Text'],['ptsans','PT Sans'],['nunito','Nunito Sans'],['montserrat','Montserrat'],['opensans','Open Sans'],['plex','IBM Plex Sans'],['fira','Fira Sans']];
 function dysOn(){return document.documentElement.getAttribute('data-dys')==='on'}
@@ -1555,8 +1601,13 @@ async function openProfileMenu(){const m=$('ppop'),u=state.user;if(!u)return;
  const top=el('button',{type:'button',className:'btn main pm-top',textContent:'Пополнить баланс',onclick:()=>{closeProfileMenu();openTopup()}});
  const item=(ic,t,fn)=>el('button',{type:'button',className:'pm-item',role:'menuitem',onclick:fn},el('span',{className:'pm-ic',innerHTML:ic}),el('span',{textContent:t}));
  const IC={link:'<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5M12 17h.01"/></svg>',out:'<svg viewBox="0 0 24 24"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></svg>'};
- m.append(card,el('div',{className:'pm-sec'},'Счёт списания'),bal,top,item(IC.link,'Привязать аккаунт',()=>goProfile('general')));
- const help=item(IC.help,'Сообщить о проблеме',()=>{closeProfileMenu();contacts().then(c=>{const url=supportUrl(c);if(url)window.open(url,'_blank','noopener');else toast('Контакт поддержки пока недоступен')})});m.append(fontSwitch());m.append(item(IC.help,'Словарь ИИ-терминов',()=>{closeProfileMenu();openGlossary()}),help,item(IC.out,'Выйти',()=>{closeProfileMenu();$('login-btn').click()}));
+ const linkRow=el('div',{className:'pm-linkrow'},item(IC.link,'Привязать аккаунт',()=>goProfile('general')));
+ {const has=p=>(u.providers||[]).includes(p)||(p==='telegram'&&u.telegram_linked),free=[['telegram','Telegram'],['yandex','Яндекс'],['email','Почта']].filter(([p])=>!has(p));
+  if(!free.length)linkRow.append(el('span',{className:'pm-allok',textContent:'✓ Все привязаны'}));
+  else{const q=el('span',{className:'pm-quick',role:'group','aria-label':'Быстрая привязка'});free.filter(([p])=>state.methods[p]).forEach(([p,t])=>q.append(el('button',{type:'button',className:'pm-q',textContent:t,title:'Привязать: '+t,onclick:e=>{e.stopPropagation();quickLink(p)}})));if(q.children.length)linkRow.append(q)}}
+ m.append(card,el('div',{className:'pm-sec'},'Счёт списания'),bal,top,linkRow);
+ const guide=el('button',{type:'button',className:'pm-item',role:'menuitem',title:'Короткий интерактивный обзор интерфейса за 15 секунд',onclick:()=>{closeProfileMenu();startTour()}},el('span',{className:'pm-ic',textContent:'🧭'}),el('span',{textContent:'Гид по студии'}));
+ const help=item(IC.help,'Сообщить о проблеме',()=>{closeProfileMenu();contacts().then(c=>{const url=supportUrl(c);if(url)window.open(url,'_blank','noopener');else toast('Контакт поддержки пока недоступен')})});m.append(fontSwitch());m.append(item(IC.help,'Словарь ИИ-терминов',()=>{closeProfileMenu();openGlossary()}),guide,help,item(IC.out,'Выйти',()=>{closeProfileMenu();$('login-btn').click()}));
  m.hidden=false;$('pchip').setAttribute('aria-expanded','true')}
 $('pchip').addEventListener('click',e=>{e.preventDefault();openProfileMenu()});
 document.addEventListener('click',e=>{if(!e.target.closest('#ppop,#pchip'))closeProfileMenu()});
@@ -1669,7 +1720,7 @@ function thinkPlate(text){const box=el('div',{className:'think'}),hd=el('button'
 function bubble(role,text,err,mk,opt){const ai=role!=='user',b=el('div',{className:'mbody'});opt=opt||{};const stop=ai&&!err&&opt.stop&&opt.stop!=='completed'?opt.stop:'';if(stop)text=closeMd(text);
  if(ai&&!err&&typeof opt.reasoning==='string'&&opt.reasoning.trim())b.append(thinkPlate(opt.reasoning));
  mdParts(text).forEach(p=>{if(p.code!==undefined)b.append(el('div',{className:'code'},el('div',{className:'ch'},el('span',{className:'cl',textContent:p.lang||'код'}),copyBtn(()=>p.code)),el('pre',{},el('code',{textContent:p.code}))));else if(p.t.trim()){if(ai&&!err)b.append(...mdBlocks(p.t.trim()));else b.append(el('div',{className:'mtxt',textContent:p.t.trim()}))}});
- if(stop){const ins=stop==='insufficient_balance',pl=el('div',{className:'stopplate',role:'status'},el('span',{className:'sp-t',textContent:ins?'Ответ остановлен: на балансе не хватило монеток. Он не будет списан сверх остатка.':'Ответ остановлен: достигнут лимит стоимости одного ответа.'}));
+ if(stop){const ins=stop==='insufficient_balance',pl=el('div',{className:'stopplate',role:'status'},el('span',{className:'sp-t',textContent:ins?'Ответ остановлен: на балансе не хватило монеток. Он не будет списан сверх остатка.':'Ответ не поместился в лимит длины одного ответа. Вы можете дописать остаток по частям — нажмите «Продолжить с этого места».'}));
   const c=el('button',{type:'button',className:'mcont',textContent:ins?'Пополнить баланс':'Продолжить с этого места →'});
   c.onclick=async()=>{if(ins){openTopup();return}if(c.disabled||typeof opt.onContinue!=='function')return;c.disabled=true;let ok=false;try{ok=await opt.onContinue()}catch(e){}if(ok)pl.remove();else c.disabled=false};pl.append(c);b.append(pl)}
  const h=chatHooks,acts=el('div',{className:'macts'});
@@ -1689,11 +1740,11 @@ async function route(){libEmbed=false;chatHooks=null;hideSel();{const sc=$('side
  $('side').querySelectorAll('a').forEach(a=>{a.classList.toggle('active',a.dataset.k===sec[0]);a.setAttribute('aria-current',a.dataset.k===sec[0]?'page':'false')});
  document.body.classList.toggle('studiomode',!!KIND[k]);document.body.classList.toggle('libmode',k==='library');
  if(KIND[k]){if(k==='editor'&&qs.get('preset'))draftOf(k).preset=qs.get('preset');studioView(v,k)}
- else{v.append(el('h1',{textContent:sec[2]}));
+ else{if(k!=='library')v.append(el('h1',{textContent:sec[2]}));
   if(k==='prompts')v.append(promptLibrary({}));
   else if(k==='models')v.append(modelCards(['text','image','video','music','edit']));
   else if(k==='library')libraryView(v);
-  else if(k==='profile')profileView(v);
+  else if(k==='profile'){profileView(v);runLinkIntent()}
   else if(k==='support')supportView(v);
   else v.append(el('div',{className:'note',textContent:'Раздел не найден.'}))}
  if(wallet)openTopup();if(bonus)openBonusInfo();
@@ -1735,7 +1786,48 @@ function paramHandoff(){try{const key=new URLSearchParams(location.search).get('
 async function launch(h,auto=true){const k=h&&HERO_SECTION[h.mode];if(!k||typeof h.prompt!=='string')return false;
  const ms=studioModels(k);state.drafts[k]={prompt:h.prompt.slice(0,k==='chat'?4000:1500),model:(ms.find(m=>m.key===h.model)||ms[0]||{}).key||'',preset:'',files:[]};
  location.hash='#'+k;await route();if(auto&&k!=='editor'&&h.prompt.trim())await send(k,false);return true}
-Promise.all([refresh(),loadCatalog(),api('/api/auth/methods').then(d=>{state.methods=d.methods||{}})]).then(async()=>{if(!state.user){const g=paramHandoff();if(g)try{sessionStorage.setItem('gs.hero',JSON.stringify(g))}catch(e){}route();gate();return}if(!(await heroHandoff()))route()}).finally(()=>{$('login-btn').hidden=!!state.user});
+Promise.all([refresh(),loadCatalog(),api('/api/auth/methods').then(d=>{state.methods=d.methods||{}})]).then(async()=>{if(!state.user){const g=paramHandoff();if(g)try{sessionStorage.setItem('gs.hero',JSON.stringify(g))}catch(e){}route();gate();return}if(!(await heroHandoff()))route();maybeAutoTour()}).finally(()=>{$('login-btn').hidden=!!state.user});
+// ---- product tour: 4 steps with a spotlight ring that glides between targets; auto-starts once (flag below), restart from the profile menu
+const TOUR_KEY='gptstudio_onboarding_done';
+const TOUR_STEPS=[
+ {sel:'.umodes',title:'Капсула и режимы',text:'Выберите, что хотите создать — текст, картинку, видео, музыку или обработку фото — в одном окне.'},
+ {sel:'#st-model',title:'Выбор нейросети',text:'Переключайтесь между топовыми нейросетями в один клик и выбирайте подходящую под вашу задачу.'},
+ {sel:'.ucomp-bar',title:'Улучшить промпт и параметры',text:'Настраивайте формат, загружайте референсы и включайте ✨ «Улучшить промпт», если хотите превратить короткую идею в детальный запрос.'},
+ {sel:'#side a[data-k=library]',alt:'#balance-chip',extra:'#balance-chip',drawer:true,title:'Баланс монеток и Библиотека',text:'Единый баланс монеток без сгорания всегда под рукой, а все готовые работы сохраняются в «Библиотеке».'}
+];
+let tourOn=false;
+function tourDone(){try{localStorage.setItem(TOUR_KEY,'1')}catch(e){}}
+function tourSeen(){try{return localStorage.getItem(TOUR_KEY)==='1'}catch(e){return true}}
+async function startTour(){if(tourOn)return;tourOn=true;
+ const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
+ const needStudio=()=>!document.querySelector('.umodes')||!document.querySelector('#st-model')||!document.querySelector('.enhtog,.ucomp-bar');
+ if(needStudio()){const h=location.hash.slice(1).split('?')[0];if(h!=='images'&&h!=='video'){state.lastKey='images';location.hash='#images'}}
+ for(let i=0;i<30&&needStudio();i++)await wait(100);
+ if(needStudio()){tourOn=false;return}
+ const root=el('div',{className:'tour',role:'dialog','aria-modal':'true','aria-label':'Гид по студии'}),ring=el('div',{className:'tour-ring'}),card=el('div',{className:'tour-card'});
+ const cnt=el('span',{className:'tour-n'}),ttl=el('b',{className:'tour-t'}),txt=el('p',{className:'tour-p'}),skip=el('button',{type:'button',className:'tour-skip',textContent:'Пропустить'}),next=el('button',{type:'button',className:'tour-next'});
+ card.append(el('div',{className:'tour-h'},cnt,skip),ttl,txt,el('div',{className:'tour-f'},next));root.append(ring,card);document.body.append(root);
+ let i=0,extra=null,drawerOpen=false;const prevFocus=document.activeElement;
+ const visible=e=>e&&e.getClientRects().length&&e.offsetWidth>0;
+ const place=()=>{const st=TOUR_STEPS[i];let t=document.querySelector(st.sel);if(!visible(t)&&st.alt)t=document.querySelector(st.alt);if(!visible(t))return;
+  const r=t.getBoundingClientRect(),pad=8,vw=innerWidth,vh=innerHeight;
+  ring.style.cssText='left:'+(r.left-pad)+'px;top:'+(r.top-pad)+'px;width:'+(r.width+pad*2)+'px;height:'+(r.height+pad*2)+'px';
+  const cw=Math.min(340,vw-24),ch=card.offsetHeight||190;card.style.width=cw+'px';
+  const below=r.bottom+pad+14+ch<=vh-8,above=r.top-pad-14-ch>=8;let top,left=Math.min(Math.max(12,r.left+r.width/2-cw/2),vw-cw-12);
+  if(below&&(r.top<vh/2||!above))top=r.bottom+pad+14;else if(above)top=r.top-pad-14-ch;else{top=Math.max(12,vh-ch-12);left=Math.min(Math.max(12,r.right+pad+14),vw-cw-12);if(left+cw>vw-12||r.right+pad+14+cw>vw)left=Math.max(12,r.left-pad-14-cw)}
+  card.style.top=Math.max(8,top)+'px';card.style.left=left+'px'};
+ const show=async()=>{const st=TOUR_STEPS[i];
+  if(extra){extra.classList.remove('tour-hl');extra=null}
+  const wantDrawer=!!st.drawer&&mq.matches;if(wantDrawer&&!drawerOpen){document.body.classList.add('drawer');drawerOpen=true;await wait(380)}else if(!wantDrawer&&drawerOpen){closeDrawer();drawerOpen=false;await wait(380)}
+  const t=document.querySelector(st.sel);if(visible(t))t.scrollIntoView({block:'nearest',inline:'nearest'});
+  if(st.extra){const x=document.querySelector(st.extra);if(visible(x)&&x!==t){x.classList.add('tour-hl');extra=x}}
+  cnt.textContent=(i+1)+' / '+TOUR_STEPS.length;ttl.textContent=st.title;txt.textContent=st.text;next.textContent=i===TOUR_STEPS.length-1?'Начать работу':'Далее →';
+  root.dataset.step=String(i+1);place();requestAnimationFrame(()=>{place();root.classList.add('on')});next.focus({preventScroll:true})};
+ const end=()=>{tourDone();document.removeEventListener('keydown',key,true);removeEventListener('resize',place);removeEventListener('scroll',place,true);if(extra)extra.classList.remove('tour-hl');if(drawerOpen)closeDrawer();root.remove();tourOn=false;try{if(prevFocus&&prevFocus.focus)prevFocus.focus({preventScroll:true})}catch(e){}};
+ const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();end()}else if(e.key==='Tab'){const b=[skip,next];const k=b.indexOf(document.activeElement);e.preventDefault();b[(k+(e.shiftKey?b.length-1:1))%b.length].focus()}};
+ document.addEventListener('keydown',key,true);addEventListener('resize',place);addEventListener('scroll',place,true);
+ skip.onclick=end;next.onclick=()=>{if(i>=TOUR_STEPS.length-1){end();return}i++;show()};show()}
+function maybeAutoTour(){if(tourSeen()||!state.user)return;setTimeout(()=>{if(!tourSeen()&&!document.querySelector('dialog[open]'))startTour()},700)}
 // === NEW YEAR THEME START ===
 (function(){
  if(typeof matchMedia!=='function'||!document.body||!document.createElement)return;

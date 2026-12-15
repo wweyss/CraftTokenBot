@@ -381,6 +381,11 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 @media(max-width:700px){.hbg .fc{animation:none;opacity:.18}.hbg .fc:nth-child(n+5){display:none}}
 @media(prefers-reduced-motion:reduce){.hbg .fc{animation:none}}
 
+/* trend cards: a soft amber border glow instead of a dark halo */
+.tc:hover,.tc:focus-visible,.tflow .tc:hover{border-color:rgba(245,158,11,.38);box-shadow:0 12px 32px rgba(245,158,11,.12)}
+/* Shift+click must not paint the interface blue; form fields and long descriptions stay selectable */
+header,header *,nav,nav *,footer,h1,h2,h3,h4,.card,.mtile,.tc,.pmodes *,.pill,.chip,.badge,.tab,.tabs *,.ddb,.dd *{-webkit-user-select:none;user-select:none}
+input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
 </style>
 </head>
 <body>
@@ -689,7 +694,7 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
    w.append(aft,bef,bar,l,r,inp);b.append(w)}
   else{b.append(poster(t));const bd=document.createElement('span');bd.className='tmb';bd.textContent=t.label;b.append(bd)}
   const g=document.createElement('button');g.type='button';g.className='tgo';g.textContent='Повторить запрос →';g.setAttribute('aria-label','Повторить запрос: '+t.title);if(clone)g.tabIndex=-1;
-  g.onclick=e=>{e.stopPropagation();go(t)};g.onpointermove=g.onmousemove=g.ontouchmove=e=>e.stopPropagation();b.append(g);
+  g.onclick=e=>{e.stopPropagation();go(t)};b.append(g);
   if(!(t.sz&&t.sz.includes('cmp'))){b.style.cursor='pointer';b.onclick=()=>go(t)}return b}
 
  const FLOW_ORDER=['restore','poster','interior','product','cinema','logo','copy','bgremove','anim'];
