@@ -335,9 +335,13 @@ class GenerateTests(JobCase):
         self.assertEqual((await self.client.post(url, headers=ORIGIN, json={"kind": "job_error", "job_id": "nope"})).status, 400)
         self.assertEqual((await self.client.post(url, headers=ORIGIN, json={"kind": "job_error", "job_id": "0" * 8 + "-0000-0000-0000-" + "0" * 12})).status, 404)
         self.assertEqual((await self.client.post(url, headers=ORIGIN, json={"kind": "job_error", "job_id": gid})).status, 200)
-        self.assertIn(gid, sent[0])
-        self.assertIn("secret-detail", sent[0])
-        self.assertIn("кот в шляпе", sent[0])
+        self.assertEqual(sent, [])  # complaints no longer go to Telegram: they are stored for the admin panel
+        report = self.db.reports[0]
+        self.assertEqual(report["job_id"], gid)
+        self.assertIn("secret-detail", report["raw_error"])
+        self.assertIn("кот в шляпе", report["prompt"])
+        self.assertEqual((await self.client.post(url, headers=ORIGIN, json={"kind": "job_error", "job_id": gid})).status, 200)
+        self.assertEqual(len(self.db.reports), 1)  # a repeat click is idempotent
         await self.client.post("/api/auth/logout", headers={**ORIGIN, "X-CSRF-Token": self.csrf_value}, json={})
         await self.login("b@example.com")  # somebody else's job is invisible
         self.assertEqual((await self.client.post(url, headers=ORIGIN, json={"kind": "job_error", "job_id": gid})).status, 404)

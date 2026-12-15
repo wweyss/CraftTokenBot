@@ -798,7 +798,7 @@ class WebPlatform:
             text = ""
         elif not isinstance(text, str) or not 2 <= len(text.strip()) <= 200 or body.get("kind") not in ("model_request", "term_request"):
             return reply(400, {"ok": False, "error": "Напишите название нейросети или слово (до 200 символов)."})
-        if self.support_notify is None:
+        if self.support_notify is None and not (job_error and not job_review):
             return reply(503, {"ok": False, "error": "Сервис временно недоступен."})
         uid, _ = await self.session(request)
         if (report or job_error) and uid is None:
@@ -813,10 +813,10 @@ class WebPlatform:
                 job_note = (f"задача {job_id} · модель {model_title(row['model_slot'])} ({row['model_slot']}) · провайдер {public_job(row)['provider']}\n"
                             f"создана {row['created_at'].isoformat()} · ожидание дольше 30 минут, монетки зарезервированы\n"
                             f"промпт: {' '.join((row['prompt'] or '').split())[:500]}")
-            else:
+            else:  # a complaint goes to the admin panel (error_reports), not to Telegram; facts come from the user's own failed job
                 raw = split_error(row.get("error"))[1].strip() or "(техническая причина не сохранена)"
-                job_note = (f"задача {job_id} · модель {model_title(row['model_slot'])} ({row['model_slot']})\n"
-                            f"причина провайдера: {raw}\nпромпт: {' '.join((row['prompt'] or '').split())[:500]}")
+                await self.db.add_error_report(uid, job_id, row["model_slot"], raw, " ".join((row["prompt"] or "").split())[:1000])
+                return reply(200, {"ok": True})
         who = f"u{uid}" if uid is not None else "ip:" + wa.ip_hash(client_ip(request), self.config.session_secret)
         now, (limit, window) = asyncio.get_running_loop().time(), self.SUPPORT_LIMIT
         recent = [t for t in self._support_log.get(who, []) if now - t < window]
@@ -828,7 +828,7 @@ class WebPlatform:
         clean = " ".join(text.split())
         try:
             who_note = f" (аккаунт {uid})" if uid is not None else " (гость)"
-            head = (f"🛡 Ручная проверка зависшей генерации (аккаунт {uid})" if job_review else f"⚑ Жалоба на ошибку генерации (аккаунт {uid})" if job_error else f"⚑ Жалоба на ответ (аккаунт {uid}, сообщение {message_id})" if report
+            head = (f"🛡 Ручная проверка зависшей генерации (аккаунт {uid})" if job_review else f"⚑ Жалоба на ответ (аккаунт {uid}, сообщение {message_id})" if report
                     else ("📖 Предложение термина для словаря" if body.get("kind") == "term_request" else "💬 Заявка на нейросеть") + who_note)
             await self.support_notify(head + ":\n" + job_note if job_error else head + ": " + clean)
         except Exception:
@@ -1191,7 +1191,7 @@ class WebPlatform:
                 "label": model_title(row["model"]) if spec else (row["badge"] or ""), "official": bool(row["official"]),
                 "mime": row["media_mime"], "media_url": f"/api/public/site-trends/{row['id']}/media?v={stamp}",
                 "sort_order": row["sort_order"], "in_trends": self.in_place(row, "trend"), "in_hero": self.in_place(row, "hero"),
-                "refs": int(row.get("reference_count") or 0), "ref_id": row.get("ref_id") or ""}
+                "refs": int(row.get("reference_count") or 0), "ref_id": row.get("ref_id") or "", "stars": int(row.get("uses") or 0)}
         if row.get("before_key"):
             item["before_url"] = f"/api/public/site-trends/{row['id']}/media?part=before&v={stamp}"
         if admin:
@@ -1541,6 +1541,37 @@ class WebPlatform:
         await self.db.audit(uid, "trend_submission_" + decision, request.match_info["gid"], {})
         return reply(200, {"ok": True, "status": "approved" if decision == "approve" else "rejected"})
 
+    async def site_trend_use(self, request):
+        """The signed-in user took a published card as a base: +1 to its «⭐» counter (once per user and card)."""
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        tid = request.match_info["tid"]
+        if not tid.isdigit() or len(tid) > 18:
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        return reply(200, {"ok": True, "counted": await self.db.use_site_trend(uid, tid)})
+
+    async def admin_error_reports(self, request):
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        rows, total = await self.db.list_error_reports()
+        return reply(200, {"ok": True, "unresolved": total, "items": [
+            {"id": int(r["id"]), "user_id": int(r["user_id"]), "account": r.get("username") or f"аккаунт {r['user_id']}", "job_id": str(r["job_id"]),
+             "model": model_title(r["model_slot"]), "error": r["raw_error"], "prompt": r["prompt"], "created_at": r["created_at"].isoformat()} for r in rows]})
+
+    async def admin_error_report_resolve(self, request):
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        rid = request.match_info["rid"]
+        if not rid.isdigit() or len(rid) > 18 or not await self.db.resolve_error_report(uid, rid):
+            return reply(404, {"ok": False, "error": "Жалоба не найдена или уже разобрана."})
+        await self.db.audit(uid, "error_report_resolved", rid, {})
+        return reply(200, {"ok": True})
+
     async def admin_review_list(self, request):
         uid, denied = await self.admin_gate(request, False)
         if denied:
@@ -1717,6 +1748,9 @@ class WebPlatform:
         add("GET", "/api/web/admin/trend-submissions", self.admin_submissions)
         add("GET", "/api/web/admin/trend-submissions/{gid}/media", self.admin_submission_media)
         add("POST", "/api/web/admin/trend-submissions/{gid}", self.admin_submission_decide)
+        add("POST", "/api/web/site-trends/{tid}/use", self.site_trend_use)
+        add("GET", "/api/web/admin/error-reports", self.admin_error_reports)
+        add("POST", "/api/web/admin/error-reports/{rid}/resolve", self.admin_error_report_resolve)
         add("GET", "/api/web/admin/review-jobs", self.admin_review_list)
         add("POST", "/api/web/admin/review-jobs/{jid}/refund", self.admin_review_refund)
         add("GET", "/s/{token}", self.share_page)
