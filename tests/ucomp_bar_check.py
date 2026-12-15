@@ -27,13 +27,17 @@ def main():
         for w, h in ((1920, 1080), (1366, 768), (1280, 800), (390, 844)):
             for holiday in (False, True):
                 pg = br.new_page(viewport={"width": w, "height": h})
+                pg.add_init_script(u.SKIP_TOUR)
                 pg.goto(base + "/app#chat")
-                pg.wait_for_selector(".ucomposer .ucomp-bar")
+                pg.wait_for_selector(".ucomposer .ucomp-bar", state="attached")
                 if holiday:
                     pg.evaluate("document.body.dataset.holiday='new-year'; document.body.classList.add('snow')")
                 for key, _ in u.MODES:
                     pg.evaluate("k => { location.hash = '#' + k }", key)
-                    pg.wait_for_selector(".ucomposer .ucomp-bar #st-go")
+                    if key == "chat":  # the capsule is hidden on the chat welcome screen until «Начать общение»
+                        pg.wait_for_selector(".wstart")
+                        pg.click(".wstart")
+                    pg.wait_for_selector(".ucomposer .ucomp-bar" if key == "chat" else ".ucomposer .ucomp-bar #st-go")  # chat: the send button shows once text is typed
                     pg.wait_for_timeout(350)
                     r = pg.evaluate(JS)
                     n += 1

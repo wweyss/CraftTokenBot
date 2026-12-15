@@ -37,6 +37,8 @@ class WebConfig:
         self.smtp_ssl = get("EMAIL_SMTP_SSL").lower() in ("1", "true", "yes") or self.smtp_port == 465
         self.smtp_user, self.smtp_password = get("EMAIL_SMTP_USER"), get("EMAIL_SMTP_PASSWORD")
         self.yandex_id, self.yandex_secret, self.yandex_redirect = get("YANDEX_CLIENT_ID"), get("YANDEX_CLIENT_SECRET"), get("YANDEX_REDIRECT_URI")
+        self.google_id, self.google_secret = get("GOOGLE_CLIENT_ID"), get("GOOGLE_CLIENT_SECRET")
+        self.google_redirect = get("GOOGLE_REDIRECT_URI") or (self.base_url + "/api/auth/google/callback" if self.base_url else "")
         self.storage_path = get("GENERATION_STORAGE_PATH")
         self.bot_username = get("BOT_USERNAME").lstrip("@")
         channel = get("TELEGRAM_CHANNEL_URL")
@@ -69,12 +71,15 @@ class WebConfig:
                 out.append("Email login disabled: need EMAIL_OTP_SECRET (>=32), EMAIL_SMTP_HOST and EMAIL_FROM")
             if not self.methods()["yandex"]:
                 out.append("Yandex ID login disabled: need YANDEX_CLIENT_ID, YANDEX_CLIENT_SECRET, YANDEX_REDIRECT_URI")
+            if not self.methods()["google"]:
+                out.append("Google login disabled: need GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (and WEB_BASE_URL or GOOGLE_REDIRECT_URI)")
         return out
 
     def methods(self):
         on = self.auth_enabled and self.secrets_ok
         return {"email": on and len(self.otp_secret) >= 32 and bool(self.smtp_host and self.email_from),
                 "yandex": on and bool(self.yandex_id and self.yandex_secret and self.yandex_redirect),
+                "google": on and bool(self.google_id and self.google_secret and self.google_redirect),
                 "telegram": self.enabled and self.secrets_ok and re.fullmatch(r"[A-Za-z0-9_]{4,32}", self.bot_username) is not None}
 
 

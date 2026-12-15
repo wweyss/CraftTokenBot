@@ -258,9 +258,9 @@ class AuthTests(PlatformCase):
 
     async def test_methods_reflect_configuration(self):
         data = await (await self.client.get("/api/auth/methods")).json()
-        self.assertEqual(data["methods"], {"email": True, "yandex": True, "telegram": False})
+        self.assertEqual(data["methods"], {"email": True, "yandex": True, "google": False, "telegram": False})
         off = wa.WebConfig({"WEB_PLATFORM_ENABLED": "1"}).methods()
-        self.assertEqual(off, {"email": False, "yandex": False, "telegram": False})
+        self.assertEqual(off, {"email": False, "yandex": False, "google": False, "telegram": False})
 
     async def test_no_secret_in_responses(self):
         await self.login()
@@ -360,9 +360,9 @@ class MailBuildTests(unittest.TestCase):
 
     def test_unconfigured_smtp_and_yandex_warn_and_disable(self):
         cfg = wa.WebConfig({"WEB_PLATFORM_ENABLED": "1", "WEB_AUTH_ENABLED": "1", "WEB_SESSION_SECRET": "s" * 40})
-        self.assertEqual(len(cfg.warnings()), 2)
+        self.assertEqual(len(cfg.warnings()), 3)
         self.assertFalse(cfg.methods()["email"])
-        self.assertEqual(wa.WebConfig(ENV).warnings(), [])
+        self.assertEqual(wa.WebConfig(dict(ENV, GOOGLE_CLIENT_ID="g", GOOGLE_CLIENT_SECRET="s")).warnings(), [])
 
 
 class AvatarTests(PlatformCase):

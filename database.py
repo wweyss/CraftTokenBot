@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0024_site_trends"
+SCHEMA_REVISION = "0025_google_identity"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -898,7 +898,7 @@ class Database:
     async def login_identity(self, provider, subject, display_name=None, referrer_id=None):
         """Account id for a verified (provider, subject); creates account + identity atomically on first sight.
         Never merges by e-mail: a different provider means a different account until an explicit, two-sided link."""
-        if provider not in ("email", "yandex") or not subject:
+        if provider not in ("email", "yandex", "google") or not subject:
             raise ValueError("Unsupported identity provider")
         async with self.engine.begin() as conn:
             found = (await query(conn, "SELECT user_id FROM auth_identities WHERE provider=:p AND provider_subject=:s",
@@ -916,10 +916,35 @@ class Database:
                         uid=uid, p=provider, s=subject)
             return uid
 
+    async def login_google(self, subject, email=None, display_name=None, referrer_id=None):
+        """Google sign-in. Known Google id -> its account. Otherwise, with a *verified* Google e-mail (caller checks email_verified)
+        that already belongs to an e-mail identity, the Google identity joins that account (merge by confirmed e-mail);
+        else a new account is created. Never merges on an unverified address."""
+        if not subject:
+            raise ValueError("Unsupported identity provider")
+        email = (email or "").strip().lower() or None
+        async with self.engine.begin() as conn:
+            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))",
+                        ns=AI_USER_LOCK_NS + 1, key=f"google:{subject}")
+            found = (await query(conn, "SELECT user_id FROM auth_identities WHERE provider='google' AND provider_subject=:s", s=subject)).scalar_one_or_none()
+            if found is not None:
+                return found
+            owner = None
+            if email:
+                owner = (await query(conn, "SELECT user_id FROM auth_identities WHERE provider='email' AND provider_subject=:e", e=email)).scalar_one_or_none()
+            if owner is not None:
+                has = (await query(conn, "SELECT COUNT(*) FROM auth_identities WHERE user_id=:u AND provider='google'", u=owner)).scalar_one()
+                if not has:
+                    await query(conn, "INSERT INTO auth_identities(user_id, provider, provider_subject) VALUES (:u, 'google', :s)", u=owner, s=subject)
+                    return owner
+            uid = await self._new_web_account(conn, display_name, referrer_id)
+            await query(conn, "INSERT INTO auth_identities(user_id, provider, provider_subject) VALUES (:uid, 'google', :s)", uid=uid, s=subject)
+            return uid
+
     async def link_identity(self, user_id, provider, subject):
         """Attach a verified email/yandex identity to an existing account (shared wallet).
         'linked' | 'already' | 'taken' (belongs to another account) | 'has_provider' (account already has another one)."""
-        if provider not in ("email", "yandex") or not subject:
+        if provider not in ("email", "yandex", "google") or not subject:
             raise ValueError("Unsupported identity provider")
         async with self.engine.begin() as conn:
             await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))",

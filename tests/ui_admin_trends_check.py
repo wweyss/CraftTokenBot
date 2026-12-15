@@ -238,9 +238,9 @@ def run(args):
                 page.screenshot(path=os.path.join(shots, f"{tag}-admin-trends.png"))
             # the trends section shows the visible cards only (the hidden pair is not listed)
             page.goto(base + "/app#trends")
-            page.wait_for_selector(".tgrid")
+            page.wait_for_selector(".tmas")
             page.wait_for_timeout(300)
-            if page.locator(".tcard:has-text('Пара')").count():
+            if page.locator(".tmc:has-text('Пара')").count():
                 failures.append(f"{tag}: a hidden trend card is shown in «Тренды»")
             if shots:
                 page.screenshot(path=os.path.join(shots, f"{tag}-trends.png"))

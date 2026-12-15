@@ -500,7 +500,7 @@ class TelegramLinkTests(JobCase):
 
     async def test_telegram_login_works_without_email_and_yandex(self):
         cfg = wa.WebConfig({"WEB_PLATFORM_ENABLED": "1", "WEB_SESSION_SECRET": "s" * 40, "BOT_USERNAME": "@gptstudio_bot"})
-        self.assertEqual(cfg.methods(), {"email": False, "yandex": False, "telegram": True})
+        self.assertEqual(cfg.methods(), {"email": False, "yandex": False, "google": False, "telegram": True})
         self.assertFalse(wa.WebConfig({"WEB_PLATFORM_ENABLED": "1", "BOT_USERNAME": "gptstudio_bot"}).methods()["telegram"])
 
 
