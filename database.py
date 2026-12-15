@@ -1129,15 +1129,19 @@ class Database:
         params["q"] = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         return " AND prompt ILIKE :q ESCAPE '\\'"
 
-    async def list_generations(self, user_id, limit=20, cursor=None, kind=None, q=None):
+    async def list_generations(self, user_id, limit=20, cursor=None, kind=None, q=None, oldest=False):
         """Newest first, only this account. cursor = (created_at ISO, id) of the last row of the previous page.
         kind (text | image | video | edit | music) narrows the section; an unknown kind is rejected by the caller."""
         limit = max(1, min(int(limit), 50))
         where, params = "user_id=:uid AND hidden_at IS NULL AND created_at > now() - make_interval(secs => :secs)", {"uid": user_id, "lim": limit + 1}
         if kind:
-            if kind not in self.HISTORY_KINDS:
+            if kind not in self.HISTORY_KINDS and kind != "photo":
                 raise ValueError("unknown history kind")
-            if kind == "text":
+            if kind == "photo":  # generated photos and photo edits
+                import models_catalog as mc
+                where += " AND (action = 'photo_edit' OR (action = 'generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))))"
+                params["slots"] = [k for k, spec in mc.ALL.items() if spec.kind == "image"]
+            elif kind == "text":
                 where += " AND action = 'text_request'"
             elif kind == "edit":
                 where += " AND action = 'photo_edit'"
@@ -1147,12 +1151,13 @@ class Database:
                 params["slots"] = [k for k, spec in mc.ALL.items() if spec.kind == kind]
         where += self._search_clause(q, params)
         if cursor:
-            where += " AND (created_at, id) < (CAST(:c AS TIMESTAMPTZ), CAST(:i AS UUID))"
+            where += f" AND (created_at, id) {'>' if oldest else '<'} (CAST(:c AS TIMESTAMPTZ), CAST(:i AS UUID))"
             params.update(c=cursor[0], i=cursor[1])
+        direction = "ASC" if oldest else "DESC"
         async with self.engine.connect() as conn:
             params["secs"] = await self._retention_secs(conn, user_id)
             rows = (await query(conn, f"SELECT {self.HISTORY_COLUMNS} FROM generation_jobs WHERE {where} "
-                                      "ORDER BY created_at DESC, id DESC LIMIT :lim", **params)).mappings().all()
+                                      f"ORDER BY created_at {direction}, id {direction} LIMIT :lim", **params)).mappings().all()
         return [dict(r) for r in rows[:limit]], len(rows) > limit
 
     async def list_trash(self, user_id, limit=20, cursor=None, q=None):

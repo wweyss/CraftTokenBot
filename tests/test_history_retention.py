@@ -27,8 +27,9 @@ class RetentionDB(FakeDB):
         self.cleared.append(uid)
         return 0, 0
 
-    async def list_generations(self, uid, limit=20, cursor=None, kind=None, q=None):
+    async def list_generations(self, uid, limit=20, cursor=None, kind=None, q=None, oldest=False):
         self.trash_calls.append(("lib", uid, q))
+        self.last_list = (kind, oldest)
         return [], False
 
     async def list_trash(self, uid, limit=20, cursor=None, q=None):
@@ -80,6 +81,15 @@ class RetentionApi(PlatformCase):
 
     async def post(self, path, body):
         return await self.client.post(path, json=body, headers={**ORIGIN, "X-CSRF-Token": await self.csrf()})
+
+    async def test_history_filter_and_order_are_validated(self):
+        await self.login()
+        self.assertEqual((await self.client.get("/api/miniapp/history?kind=photo&order=old")).status, 200)
+        self.assertEqual(self.db.last_list, ("photo", True))
+        self.assertEqual((await self.client.get("/api/miniapp/history")).status, 200)
+        self.assertEqual(self.db.last_list, (None, False))
+        self.assertEqual((await self.client.get("/api/miniapp/history?order=sideways")).status, 400)
+        self.assertEqual((await self.client.get("/api/miniapp/history?kind=bogus")).status, 400)
 
     async def test_requires_login(self):
         self.assertEqual((await self.client.get("/api/history/settings")).status, 401)
