@@ -59,7 +59,9 @@ def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel=args.channel or None)
         for label, size in (("1920", (1920, 1080)), ("1366", (1366, 768)), ("390", (390, 844))):
-            page = browser.new_page(viewport={"width": size[0], "height": size[1]})
+            ctx = browser.new_context(viewport={"width": size[0], "height": size[1]})
+            ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}")  # the first-visit tour is not under test
+            page = ctx.new_page()
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(url + "/app#chat")
@@ -134,9 +136,9 @@ def main():
             shot("models")
             # images mode: enhance pill, styles
             page.evaluate("location.hash = '#images'")
-            page.wait_for_selector(".penh")
+            page.wait_for_selector(".enhtog")
             page.wait_for_timeout(300)
-            check("·" not in page.inner_text(".penh > .ibtn"), f"{label}: stray dot in enhance pill")
+            check("·" not in page.inner_text(".enhtog .enhpill"), f"{label}: stray dot in enhance pill")
             shot("images")
             check(not errors, f"{label}: page errors {errors}")
             page.close()

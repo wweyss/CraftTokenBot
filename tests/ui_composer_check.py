@@ -57,6 +57,7 @@ def api(path):
     return {"ok": True}
 
 
+SKIP_TOUR = "try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}"  # the first-visit tour is not under test
 BODIES = []  # multipart bodies the mocked server received
 
 
@@ -80,7 +81,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         BODIES.append(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("latin-1"))
-        body = json.dumps({"ok": True, "generation_id": "x", "status": "queued"}).encode()
+        body = json.dumps({"ok": True, "generation_id": "00000000-0000-0000-0000-000000000001", "status": "queued"}).encode()
         self.send_response(202 if self.path.startswith("/api/miniapp/generate") else 200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -108,7 +109,9 @@ def pick(page, pill_title, option):
 
 
 def functional(browser, base, failures):
-    page = browser.new_page(viewport={"width": 1366, "height": 768})
+    ctx = browser.new_context(viewport={"width": 1366, "height": 768})
+    ctx.add_init_script(SKIP_TOUR)
+    page = ctx.new_page()
     posts = BODIES
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -131,17 +134,20 @@ def functional(browser, base, failures):
     page.wait_for_timeout(400)
     if not any('name="count"\r\n\r\n2' in p for p in posts):
         failures.append("images: the request does not carry count=2")
-    # feed + library batch grid with per-photo buttons
-    page.wait_for_selector("#st-feed .bgrid", timeout=3000)
-    cells = page.locator("#st-feed .bgrid .bcell")
-    if cells.count() != 4 or page.locator("#st-feed .bgrid .bcell").first.locator(".lov").locator("button, a").count() != 3:
-        failures.append("feed: a batch must render 4 cells with 3 buttons each")
-    # animate -> video start frame
+    # result canvas: the finished batch fills the studio area; every photo has glass micro-buttons on hover
+    page.wait_for_selector("#st-feed.cv .cvgrid .cvframe", timeout=3000)
+    cells = page.locator("#st-feed .cvgrid .cvframe")
+    if cells.count() != 4 or cells.first.locator(".cvbar button").count() != 4:
+        failures.append("canvas: a batch must render 4 frames with 4 glass buttons each")
     cells.first.hover()
-    cells.first.locator('button[title="Оживить в видео"]').click()
-    page.wait_for_selector(".uframe .uthumbs img", timeout=3000)
-    if not page.evaluate("location.hash") == "#video":
-        failures.append("animate: did not switch to the video mode")
+    page.wait_for_timeout(300)
+    if page.locator("#st-feed .cvclose").count() != 1:
+        failures.append("canvas: the close button is missing")
+    # «Взять за основу»: the photo becomes the reference of the images capsule
+    cells.first.locator("button", has_text="Взять за основу").click()
+    page.wait_for_selector(".uthumbs img", timeout=3000)
+    if page.locator("#st-feed.cv").count():
+        failures.append("canvas: it must be dismissed after taking the photo as a reference")
     # editor batch
     page.evaluate("location.hash = '#editor'")
     page.wait_for_selector('.pp2[title="Количество фото"]')
@@ -187,7 +193,9 @@ def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel=args.channel or None)
         for label, size in (("desktop", {"width": 1366, "height": 768}), ("mobile", {"width": 390, "height": 760})):
-            page = browser.new_page(viewport=size)
+            ctx = browser.new_context(viewport=size)
+            ctx.add_init_script(SKIP_TOUR)
+            page = ctx.new_page()
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(base + "/app#images")
@@ -195,6 +203,7 @@ def main():
             for key, title in MODES:
                 page.evaluate("k => { location.hash = '#' + k }", key)
                 page.wait_for_selector(".ucomposer .ucomp-bar #st-go")
+                page.fill("#st-prompt", "тест")  # the send button replaces the mic only once there is text
                 page.wait_for_timeout(450)
                 box = page.evaluate(RECT, ".ucomposer")
                 checks = {"ucomposer": box, "ubar": page.evaluate(RECT, ".ucomposer .ucomp-bar"), "send": page.evaluate(RECT, "#st-go"),

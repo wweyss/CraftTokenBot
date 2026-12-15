@@ -13,6 +13,7 @@ import inspect
 import json
 import logging
 import os
+import re
 import uuid
 from decimal import Decimal
 
@@ -25,7 +26,7 @@ import chat_context as cc
 import fal_client
 import models_catalog as mc
 import moderation
-from ai_provider import AIError, UnknownOutcome
+from ai_provider import AIError, TransientError, UnknownOutcome
 
 log = logging.getLogger(__name__)
 # PostgreSQL is the queue (generation_jobs.status='queued'); the asyncio queues are unbounded wake-up hints, so nothing can fail
@@ -36,7 +37,40 @@ POLL_SECONDS = 5.0        # DB poll when no wake-up hint arrived (missed hint, r
 RECONCILE_EVERY = 300.0
 RECONCILE_MAX_AGE = 2 * 3600   # an unknown outcome unresolved for this long is settled (finished video parts) or refunded
 MIN_SEGMENT_SECONDS = 1.0
-SAFE_ERROR = "Не удалось выполнить запрос. Кредиты возвращены."
+SAFE_ERROR = "Временный сбой на стороне нейросети — монетки автоматически возвращены на баланс"
+ERROR_SAFETY = "Запрос отклонён фильтром безопасности нейросети — монетки возвращены на баланс"
+ERROR_REFERENCE = "Нейросеть не смогла обработать прикреплённое фото (попробуйте другой формат или размер) — монетки возвращены на баланс"
+ERROR_OVERLOAD = "Нейросеть перегружена и не успела ответить вовремя — монетки возвращены на баланс"
+RAW_SEP = "\n§ "   # jobs.error = "<user text>§ <raw provider reason>"; only the first part is ever shown to the user
+_SAFETY_RE = re.compile(r"safety|nsfw|content[_ ]?policy|policy[_ ]violation|moderat|flagged|sensitive|prohibited|filter|безопасн|фильтр|модерац", re.I)
+_REFERENCE_RE = re.compile(r"image[_ ]?(url|size|format|dimension)|unsupported|invalid image|file[_ ]?(size|format)|too large|aspect|reference|фото|формат|размер|изображени", re.I)
+_OVERLOAD_RE = re.compile(r"timeout|timed out|overload|rate limit|too many|\b(429|503|504)\b|перегруж|не отвечает|не успела|занят", re.I)
+
+
+def classify_error(exc):
+    """(user text in Russian, raw technical reason) for a failed generation. The raw text is for diagnostics / complaints only."""
+    raw = " ".join(str(getattr(exc, "raw", "") or "").split())
+    text = " ".join(str(exc).split())
+    tech = (f"{type(exc).__name__}: {text}" + (f" | {raw}" if raw else ""))[:500]
+    haystack = f"{text} {raw}"
+    if isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or isinstance(exc, TransientError):
+        return ERROR_OVERLOAD, tech
+    if _SAFETY_RE.search(haystack):
+        return ERROR_SAFETY, tech
+    if _OVERLOAD_RE.search(haystack):
+        return ERROR_OVERLOAD, tech
+    if _REFERENCE_RE.search(haystack):
+        return ERROR_REFERENCE, tech
+    return SAFE_ERROR, tech
+
+
+def pack_error(user_text, raw=""):
+    return user_text + (RAW_SEP + raw if raw else "")
+
+
+def split_error(stored):
+    user, _, raw = (stored or "").partition(RAW_SEP)
+    return user, raw
 # Hard ceilings per provider call (slightly above the provider's own timeouts): a hung call is cancelled and the reservation refunded.
 JOB_TIMEOUTS = {"text": 90, "image": 150, "edit": 150, "video": 600, "music": 360, "voice": 360}
 MAX_PROVIDER_CALLS = max(1, int(os.getenv("MAX_PROVIDER_CALLS", "6") or 6)) if os.getenv("MAX_PROVIDER_CALLS", "6").strip().isdigit() else 6
@@ -389,7 +423,7 @@ class WebJobs:
         except (UnknownOutcome, StitchPending, asyncio.TimeoutError) as caught:
             if isinstance(caught, asyncio.TimeoutError) and not unknown_kind:
                 log.warning("web job provider timeout")
-                await self.db.finalize_job_failure(job, SAFE_ERROR, label)  # Release: the reservation goes back to the user
+                await self.db.finalize_job_failure(job, pack_error(ERROR_OVERLOAD, "asyncio.TimeoutError: provider call exceeded the job ceiling"), label)  # Release: the reservation goes back to the user
                 self._cleanup_inputs(params)
                 return
             # the provider may have accepted (and may still finish) the request: never re-send, never refund blindly
@@ -397,15 +431,15 @@ class WebJobs:
             await self.db.mark_reconciliation(job["id"], "stitch pending" if isinstance(caught, StitchPending) else "unknown provider outcome")
             return
         except AIError as error:
-            log.warning("web job provider error: %s", type(error).__name__)
-            await self.db.finalize_job_failure(job, SAFE_ERROR, label)
+            log.warning("web job provider error: %s", error)
+            await self.db.finalize_job_failure(job, pack_error(*classify_error(error)), label)
             self._cleanup_inputs(params)
             return
         except asyncio.CancelledError:
             raise  # shutdown mid-call: outcome unknown -> resumed / reconciled on restart
         except Exception:
             log.exception("web job failed before a result existed")
-            await self.db.finalize_job_failure(job, SAFE_ERROR, label)
+            await self.db.finalize_job_failure(job, pack_error(SAFE_ERROR, "unexpected failure before a result existed"), label)
             self._cleanup_inputs(params)
             return
         self._cleanup_inputs(params)
