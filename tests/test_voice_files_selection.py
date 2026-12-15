@@ -162,19 +162,20 @@ class BudgetTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_ceiling_is_cut_to_the_balance(self):
         full = await self.budget(1000)
-        self.assertEqual(full, {"credits": 40, "by_balance": False})
+        self.assertEqual(full, {"credits": 35, "by_balance": False})
         low = await self.budget(15)
         self.assertEqual(low, {"credits": 15, "by_balance": True})
 
     async def test_answer_length_sets_the_price_ceiling(self):
-        # start price 2: Короткий = 2, Средний ~5x = 10, Длинный ~20x = 40 (never above the model ceiling 40)
-        for length, credits in (("short", 2), ("medium", 10), ("long", 40)):
+        # live rates (2.5 / 10 USD per 1M tokens): input of this request + ~400 / ~1800 / ~4500 answer tokens, never above the model ceiling 40
+        for length, credits in (("short", 6), ("medium", 16), ("long", 35)):
             got = await self.budget(1000, length=length)
             if got is not None:  # the short budget may be too small for a useful answer on this model: refused up front
                 self.assertEqual(got, {"credits": credits, "by_balance": False})
         import web_jobs
         spec = mc.ALL["gpt4o"]
         q = mc.Quote(spec, spec.model, Decimal("0.001"), 2, None, True, True, Decimal(0), 128000, ceiling=40)
+        # without live rates the legacy start price x factor fallback applies
         self.assertEqual([web_jobs.WebJobs.length_ceiling(q, x) for x in ("short", "medium", "long")], [2, 10, 40])
         import dataclasses
         q = dataclasses.replace(q, ceiling=15)  # the model's own ceiling still caps the long answer

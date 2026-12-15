@@ -25,6 +25,7 @@ import attachments
 import chat_context as cc
 import fal_client
 import models_catalog as mc
+from pricing import length_price
 import moderation
 from ai_provider import AIError, TransientError, UnknownOutcome
 
@@ -88,7 +89,7 @@ def fingerprint(form, image_hashes=(), doc_hashes=()):
         body["ratio"] = form["ratio"]
     if form.get("voice"):
         body["voice"] = form["voice"]
-    for extra in ("count", "duration", "continue", "length"):
+    for extra in ("count", "duration", "continue", "length", "reasoning"):
         if form.get(extra):
             body[extra] = form[extra]
     body["images"] = list(image_hashes)
@@ -302,7 +303,7 @@ class WebJobs:
                     " Выберите длину ответа «Средний» или «Длинный»." if length != "long" else " Сократите текст.")}
             if doc_blocks and not await moderation.is_allowed("\n".join(d["text"][:3000] for d in doc_blocks)):
                 return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
-            text_budget = await self._text_budget(uid, spec, q, prompt, doc_blocks, len(form.get("images") or []), paid_only, length or aa.DEFAULT_TEXT_LENGTH)
+            text_budget = await self._text_budget(uid, spec, q, prompt, doc_blocks, len(form.get("images") or []), paid_only, length or aa.DEFAULT_TEXT_LENGTH, thinking=mc.thinking_on(spec, form.get("reasoning")))
             if text_budget is None:
                 return 402, {"ok": False, "error": "Не хватает 🪙 на ответ выбранной длины для такого запроса. Выберите длину «Средний» или «Длинный», пополните баланс или сократите запрос."}
         if self.guard is not None and await self.guard.user_over_limit(uid, total):
@@ -324,7 +325,7 @@ class WebJobs:
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
                "params": {"inputs": keys, "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"),
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
-                          "continue": bool(form.get("continue")) or None, "length": length,
+                          "continue": bool(form.get("continue")) or None, "length": length, "reasoning": bool(form.get("reasoning")) or None,
                           "docs": doc_blocks or None,
                           # the price and model the user was shown are frozen with the job: execution never charges above them
                           "quote": {"model": q.model, "credits": q.credits, "units": units,
@@ -354,16 +355,27 @@ class WebJobs:
         return 202, {"ok": True, "generation_id": str(row["id"]), "status": row["status"]}
 
     @staticmethod
-    def length_ceiling(q, length):
-        """Price ceiling of an answer length: Короткий = the start price, Средний ~5x, Длинный ~20x (never above the model's own ceiling)."""
+    def length_ceiling(q, length, tokens_in=None, thinking=False, cbr=None):
+        """Price ceiling of an answer length at the model's live rates: the input tokens of this very request plus the worst-case answer
+        (Короткий ~400, Средний ~1800, Длинный ~4500 tokens, chain of thought added for a thinking model), never below the start price
+        and never above the model's own ceiling. Without live rates it falls back to start price x a fixed factor."""
         top = max(int(getattr(q, "ceiling", None) or 0), q.credits)
-        return max(q.credits, min(top, q.credits * aa.TEXT_LENGTH_FACTORS.get(length, 1)))
+        rates = getattr(q, "rates", None)
+        if not rates or tokens_in is None or cbr is None:
+            return max(q.credits, min(top, q.credits * aa.TEXT_LENGTH_FACTORS.get(length, 1)))
+        price = length_price(rates, getattr(q, "extra_usd", 0), cbr, q.spec.category, tokens_in, length, thinking)
+        return max(q.credits, min(top, price))
 
-    async def _text_budget(self, uid, spec, q, prompt, docs, photos, paid_only, length=aa.DEFAULT_TEXT_LENGTH):
+    async def _text_budget(self, uid, spec, q, prompt, docs, photos, paid_only, length=aa.DEFAULT_TEXT_LENGTH, thinking=False):
         """The most this text answer may cost: the ceiling of the chosen length, cut to what the account can pay (paid balance for
         paid-only models). max_tokens is derived from it minus the input. None = the budget cannot pay for a useful answer
         of this length. -> {'credits': Y, 'by_balance': bool}."""
-        ceiling = self.length_ceiling(q, length)
+        tokens_in = cc.SYSTEM_TOKENS + cc.estimate_tokens(prompt) + sum(cc.estimate_tokens(d["text"]) for d in docs) + 2000 * photos
+        try:
+            cbr = await mc.get_usd_rub()
+        except Exception:
+            cbr = None
+        ceiling = self.length_ceiling(q, length, tokens_in, thinking, cbr)
         available = None
         balances = getattr(self.db, "balances", None)
         if balances is not None:
@@ -373,9 +385,8 @@ class WebJobs:
         limit = ceiling if available is None else max(min(ceiling, available), 0)
         if limit < q.credits:
             return {"credits": q.credits, "by_balance": True}  # create_job answers 'funds' for a balance below the start price
-        tokens_in = cc.SYSTEM_TOKENS + cc.estimate_tokens(prompt) + sum(cc.estimate_tokens(d["text"]) for d in docs) + 2000 * photos
         try:
-            capable = getattr(q, "rates", None) and mc.completion_token_cap(q, await mc.get_usd_rub(), limit, tokens_in)
+            capable = getattr(q, "rates", None) and mc.completion_token_cap(q, cbr if cbr is not None else await mc.get_usd_rub(), limit, tokens_in)
         except Exception:
             capable = None
         if getattr(q, "rates", None) and not capable:
@@ -583,7 +594,8 @@ class WebJobs:
         extra = {"continue_last": True} if params.get("continue") else {}  # only a real continuation passes the flag
         pinned = params.get("quote") or {}
         wanted = {"budget": int(pinned.get("ceiling") or 0) or None, "by_balance": bool(pinned.get("by_balance")) or None,
-                  "docs": params.get("docs") or None}
+                  "docs": params.get("docs") or None,
+                  "reasoning": bool(params.get("reasoning")) or None, "length": params.get("length") or None}
         photos = self._read_inputs(params, "Фото недоступно.") if getattr(spec, "vision", False) else []
         wanted["images"] = photos or None
         parameters = inspect.signature(self.backend.text).parameters

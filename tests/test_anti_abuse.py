@@ -199,9 +199,9 @@ class InputLimitTests(GuardedJobCase):
             self.assertEqual(self.check(text(limit, length=length))["length"], length)
             with self.assertRaises(mini_app.FormError):
                 self.check(text(limit + 1, length=length))
-        self.assertEqual(len(self.check(text(2000))["prompt"]), 2000)  # no length field = Короткий
+        self.assertEqual(len(self.check(text(6000))["prompt"]), 6000)  # no length field = Средний (the default)
         with self.assertRaises(mini_app.FormError):
-            self.check(text(2001))
+            self.check(text(6001))
         with self.assertRaises(mini_app.FormError):
             self.check(text(10, length="huge"))
         with self.assertRaises(mini_app.FormError):  # the Telegram Mini App has no answer length
@@ -226,7 +226,7 @@ class InputLimitTests(GuardedJobCase):
             with self.assertRaises(mini_app.FormError):
                 self.check(fields, images)
         self.assertEqual(aa.prompt_limit("generate"), 4000)
-        self.assertEqual([aa.prompt_limit("text_request", x) for x in ("short", "medium", "long", None)], [2000, 6000, 12000, 2000])
+        self.assertEqual([aa.prompt_limit("text_request", x) for x in ("short", "medium", "long", None)], [2000, 6000, 12000, 6000])
 
     def test_video_start_frame_rules(self):
         video = self.base(action="generate", model="wan", prompt="sea")

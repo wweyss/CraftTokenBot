@@ -14,6 +14,8 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
+from pricing import LENGTH_STYLE
+
 URL = "https://openrouter.ai/api/v1/chat/completions"
 VIDEO_URL = "https://openrouter.ai/api/v1/videos"
 HTTP_REFERER = "https://gptstudio.local/"
@@ -94,7 +96,7 @@ def close_markdown(text: str) -> str:
     return text + ("\n```" if fences % 2 else "")
 
 
-def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None):
+def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None, reasoning_mode: str | None = None, length: str | None = None):
     own = (f"Сейчас ты отвечаешь как модель «{model_name}». Если спросят, какая ты модель, назови это название. " if model_name else "")
     identity = (
         "Ты универсальный текстовый AI-ассистент в Telegram-сервисе GPT Studio. "
@@ -110,15 +112,23 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
         if mode == "fast" else
         identity + "Предлагай оригинальные идеи и варианты, когда это полезно."
     )
+    style = LENGTH_STYLE.get(length or "")
+    if style:
+        instruction += " " + style  # soft length hint; «Средний» does not touch the model's own style
     model = model_id(model)
     body = {
         "model": model,
-        "messages": [{"role": "system", "content": system or instruction}, *context, {"role": "user", "content": user_content(prompt, images)}],
+        "messages": [{"role": "system", "content": (system or instruction) + (" " + style if system and style else "")}, *context, {"role": "user", "content": user_content(prompt, images)}],
         "max_tokens": max(1, min(int(max_tokens), MAX_TOKENS_CEILING)),  # hard ceiling: never ask for more than this
         "stream": False,
         "usage": {"include": True},  # ask OpenRouter for the real usage.cost
     }
-    if reasoning and supports_reasoning(model):
+    if reasoning_mode is not None:
+        # Catalog-driven (OpenRouter `reasoning`): toggleable models think only when the user asked (effort "none" = off, so no hidden
+        # thinking tokens are paid for); always_on models cannot be configured; "none" models are never sent the parameter.
+        if reasoning_mode == "toggleable":
+            body["reasoning"] = {"effort": "low"} if reasoning else {"effort": "none"}
+    elif reasoning and supports_reasoning(model):
         body["reasoning"] = {"effort": "low"}  # visible chain of thought; its tokens count inside max_tokens and the real usage.cost
     if config.providers:
         body["provider"] = {"only": list(config.providers), "allow_fallbacks": False}

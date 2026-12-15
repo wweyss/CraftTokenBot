@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import openrouter_pricing
 from cbr_rate import get_usd_rub
-from pricing import PAID_ONLY_CATEGORIES, fixed_price, start_cost_usd, text_price, tokens_cost_usd, voice_cost_usd, voice_price
+from pricing import PAID_ONLY_CATEGORIES, credit_coefficient, fixed_price, start_cost_usd, text_price, tokens_cost_usd, voice_cost_usd, voice_price
 
 TEXT_CEILING_PROMPT_TOKENS = 8000      # context assumed for the price ceiling shown / enforced for one browser text answer
 TEXT_CEILING_COMPLETION_TOKENS = 10000  # = anti_abuse.TEXT_MAX_TOKENS (explicit completion cap)
@@ -48,6 +48,7 @@ class ModelSpec:
     supports_portrait_refs: bool = True   # False: the provider is known to reject / block reference photos with people's faces
     audio: bool = False           # video: native audio is requested from the provider and priced (generate_audio=true)
     web_search: bool = False      # text: the answer is grounded in a live internet search (Perplexity Sonar)
+    reasoning: str = "none"       # text: none = no chain of thought | toggleable = hybrid, can be switched off (off by default) | always_on = cannot be disabled
 
     @property
     def paid_only(self):
@@ -64,16 +65,16 @@ TEXT = (
               bonus_ok=True, reserves=("deepseek/deepseek-chat-v3.1", "deepseek/deepseek-v3.2"), fallback_rates=("0.30", "1.20")),
     ModelSpec("haiku", "text", "anthropic/claude-haiku-5.5", "Claude Haiku 5.5", "mass_text",
               "Claude Haiku 5.5 — Быстрый и дешёвый Claude", "✳", brand="anthropic", hint="быстрый и дешёвый Claude",
-              bonus_ok=True, reserves=("anthropic/claude-haiku-4.5",), fallback_rates=("1", "5"), is_new=True, vision=True),
+              bonus_ok=True, reserves=("anthropic/claude-haiku-4.5",), fallback_rates=("1", "5"), is_new=True, vision=True, reasoning="toggleable"),
     ModelSpec("r1", "text", "deepseek/deepseek-r1", "DeepSeek R1 Логика", "mass_text",
               "DeepSeek R1 • Пошаговое рассуждение, математика и сложный код", "R", brand="deepseek", hint="логика и математика",
-              bonus_ok=True, reserves=("deepseek/deepseek-r1-0528",), fallback_rates=("0.55", "2.19")),
+              bonus_ok=True, reserves=("deepseek/deepseek-r1-0528",), fallback_rates=("0.55", "2.19"), reasoning="always_on"),
     ModelSpec("gpt4o", "text", "openai/gpt-4o", "GPT-4o", "flagship_text",
               "OpenAI GPT-4o • Универсальный флагман для текстов и аналитики", "GPT", brand="openai", hint="универсальный флагман",
               reserves=("openai/gpt-4o-2024-11-20",), fallback_rates=("2.50", "10"), vision=True),
     ModelSpec("astra", "text", "openai/gpt-6.3-astra", "GPT Astra 6.3", "flagship_text",
               "OpenAI GPT Astra 6.3 • Новый флагман для сложных задач и аналитики", "GPT", brand="openai", hint="новый флагман OpenAI",
-              fallback_rates=("8", "40"), recommended=True, is_new=True, vision=True),
+              fallback_rates=("8", "40"), recommended=True, is_new=True, vision=True, reasoning="toggleable"),
     # Qwen (Alibaba Cloud). Fallback rates are conservative estimates for OpenRouter's list price; the live price always wins
     # and a slug missing from the live catalog makes the slot unavailable (never silently replaced).
     ModelSpec("qwen3", "text", "qwen/qwen3-235b-a22b", "Qwen3 235B", "mass_text",
@@ -85,25 +86,27 @@ TEXT = (
     # Added 2026-12-14 from the live OpenRouter list (rates are USD per 1M tokens; the live price always wins at sale time).
     ModelSpec("deepseek_flash", "text", "deepseek/deepseek-v4.1-flash-1214", "DeepSeek V4.1 Flash", "mass_text",
               "DeepSeek V4.1 Flash — Очень быстрые и дешёвые ответы, контекст 1M", "D", brand="deepseek", hint="быстро и дёшево",
-              bonus_ok=True, fallback_rates=("0.15", "0.60"), is_new=True),
+              bonus_ok=True, fallback_rates=("0.15", "0.60"), is_new=True, reasoning="toggleable"),
     ModelSpec("sonnet55", "text", "anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5", "flagship_text",
               "Claude Sonnet 5.5 — Актуальный Sonnet: русский язык, код, тексты и рассуждения", "✳", brand="anthropic", hint="код, тексты, редактура",
-              fallback_rates=("2", "10"), is_new=True, recommended=True, vision=True),  # replaces Claude Sonnet 4.6 (one Sonnet in the catalog)
+              fallback_rates=("2", "10"), is_new=True, recommended=True, vision=True, reasoning="toggleable"),  # replaces Claude Sonnet 4.6 (one Sonnet in the catalog)
     ModelSpec("fable52", "text", "anthropic/claude-fable-5.2", "Claude Fable 5.2", "flagship_text",
               "Claude Fable 5.2 — Топовый Claude для сложных задач", "✳", brand="anthropic", hint="топовый Claude",
-              fallback_rates=("8", "40"), is_new=True, vision=True),
+              fallback_rates=("8", "40"), is_new=True, vision=True, reasoning="toggleable"),
     ModelSpec("sol62", "text", "openai/gpt-6.2-sol", "GPT Sol 6.2", "flagship_text",
               "OpenAI GPT Sol 6.2 — Мощный GPT по доступной цене", "GPT", brand="openai", hint="мощный GPT",
-              fallback_rates=("2", "10"), is_new=True, vision=True),
+              fallback_rates=("2", "10"), is_new=True, vision=True, reasoning="toggleable"),
     ModelSpec("gemini4", "text", "google/gemini-4-neon", "Gemini 4 Neon", "flagship_text",
               "Google Gemini 4 Neon — Мультимодальный флагман, контекст 1M", "G", brand="google", hint="флагман Google",
-              fallback_rates=("3", "15"), is_new=True, vision=True),
+              fallback_rates=("3", "15"), is_new=True, vision=True, reasoning="toggleable"),
     ModelSpec("qwen4_max", "text", "qwen/qwen4-max", "Qwen4 Max", "flagship_text",
               "Qwen4 Max — Новый флагман Alibaba для кода и логики", "Q", brand="qwen", hint="флагман Alibaba",
-              fallback_rates=("1.425", "4.275"), is_new=True),
+              fallback_rates=("1.425", "4.275"), is_new=True, reasoning="toggleable"),
     ModelSpec("qwen4_fast", "text", "qwen/qwen4-35b-a3b", "Qwen4 35B", "mass_text",
               "Qwen4 35B — Сверхдешёвая модель для повседневных задач", "Q", brand="qwen", hint="сверхдёшево",
-              bonus_ok=True, fallback_rates=("0.03", "0.15"), is_new=True),
+              bonus_ok=True, fallback_rates=("0.03", "0.15"), is_new=True, reasoning="toggleable"),
+    # Reasoning modes were checked against the live OpenRouter list on 2026-12-15 (supported_parameters has `reasoning` / `include_reasoning`
+    # for every model marked toggleable; deepseek-chat, gpt-4o, qwen-max and Perplexity Sonar do not list it). DeepSeek R1 always thinks.
     # Added 2026-12-15 from the live OpenRouter list (USD per 1M tokens; web_search $0.005 per request on the list, the conservative
     # high-context Perplexity tier is added to every request: $12 / $14 per 1000). The live price always wins at sale time.
     ModelSpec("sonar_web", "text", "perplexity/sonar", "Perplexity Sonar", "mass_text",
@@ -404,6 +407,12 @@ def is_fal_model(model: str) -> bool:
     return isinstance(model, str) and model.startswith("fal-ai/")
 
 
+def thinking_on(spec, requested=False) -> bool:
+    """Does this request make the model think? always_on models always do; toggleable ones only when the user switched it on."""
+    mode = getattr(spec, "reasoning", "none")
+    return mode == "always_on" or (mode == "toggleable" and bool(requested))
+
+
 def text_spec(slot):
     """Spec of a stored slot; a slot removed from the catalog (or unknown) safely falls back to primary (DeepSeek V4)."""
     return TEXT_BY_KEY.get(LEGACY_SLOTS.get(slot, slot)) or TEXT_BY_KEY["primary"]
@@ -546,6 +555,11 @@ async def storefront() -> list[dict]:
                 "recommended": spec.recommended, "is_new": spec.is_new}
         if spec.kind == "text" and q.ceiling and q.ceiling > q.credits:
             item["ceil"] = q.ceiling
+        if spec.kind == "text":
+            item["reasoning"] = spec.reasoning
+            if q.rates:  # credits per token / per request before rounding up: the browser re-prices the answer live with these
+                item["k"] = [credit_coefficient(q.rates[0], cbr, spec.category), credit_coefficient(q.rates[1], cbr, spec.category),
+                             credit_coefficient(q.extra_usd, cbr, spec.category)]
         if spec.vision:
             item["vision"] = True
         if spec.web_search:
