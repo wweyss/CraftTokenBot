@@ -27,6 +27,7 @@ import moderation
 import web_auth as wa
 from ai_provider import AIError
 from web_jobs import SAFE_ERROR, split_error
+from web_storage import ResultStorage
 
 log = logging.getLogger(__name__)
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
@@ -200,7 +201,8 @@ def public_job(row):
              if isinstance(f, dict)]
     ready = row["status"] == "succeeded"
     return {"id": str(row["id"]), "action": row["action"], "model": row["model_slot"], "model_name": model_title(row["model_slot"]), "prompt": row["prompt"][:3000],
-            "status": row["status"], "credits": row["charged_credits"], "refunded": bool(row["refunded"]),
+            "status": "needs_review" if row["status"] == "reconciliation" and row.get("error") == "needs_review" else row["status"],
+            "provider": "fal.ai" if getattr(mc.ALL.get(row["model_slot"]), "provider", "") == "fal" or getattr(mc.ALL.get(row["model_slot"]), "kind", "") in ("music", "voice") else "OpenRouter", "credits": row["charged_credits"], "refunded": bool(row["refunded"]),
             "created_at": row["created_at"].isoformat(), "files": files if ready else [],
             "text": result.get("text") if ready else None,
             "reasoning": result.get("reasoning") if ready and isinstance(result.get("reasoning"), str) else None,
@@ -307,6 +309,8 @@ class WebPlatform:
         if uid is None:
             return reply(200, {"ok": True, "user": None, "enhance_prices": self.enhance_price_map()})
         profile = await self.db.account_profile(uid)
+        if isinstance(profile, dict):
+            profile = {**profile, "is_admin": await self.is_admin(uid)}  # display only: every admin endpoint re-checks on the server
         return reply(200, {"ok": True, "user": profile, "enhance_prices": self.enhance_price_map(), "csrf": wa.csrf_token(token, self.config.session_secret)})
 
     AVATAR_TTL = 3600
@@ -691,7 +695,8 @@ class WebPlatform:
             body = None
         text = body.get("text") if isinstance(body, dict) else None
         report = isinstance(body, dict) and body.get("kind") == "report"
-        job_error = isinstance(body, dict) and body.get("kind") == "job_error"
+        job_review = isinstance(body, dict) and body.get("kind") == "job_review"  # «🛡 Проверить через поддержку» on a long-running job
+        job_error = isinstance(body, dict) and (body.get("kind") == "job_error" or job_review)
         job_id = str(body.get("job_id") or "") if job_error else ""
         message_id = str(body.get("message_id") or "") if report else ""
         if report:  # «⚑ Пожаловаться» on an answer: signed-in users only, bound to a message id of their own dialog
@@ -712,11 +717,17 @@ class WebPlatform:
         job_note = ""
         if job_error:
             row = await self.db.get_generation(uid, job_id)
-            if row is None or row["status"] != "failed":
+            wanted = "reconciliation" if job_review else "failed"
+            if row is None or row["status"] != wanted or (job_review and row.get("error") != "needs_review"):
                 return reply(404, {"ok": False, "error": "Не найдено."})
-            raw = split_error(row.get("error"))[1].strip() or "(техническая причина не сохранена)"
-            job_note = (f"задача {job_id} · модель {model_title(row['model_slot'])} ({row['model_slot']})\n"
-                        f"причина провайдера: {raw}\nпромпт: {' '.join((row['prompt'] or '').split())[:500]}")
+            if job_review:  # facts come from the server's own job row, never from the browser
+                job_note = (f"задача {job_id} · модель {model_title(row['model_slot'])} ({row['model_slot']}) · провайдер {public_job(row)['provider']}\n"
+                            f"создана {row['created_at'].isoformat()} · ожидание дольше 30 минут, монетки зарезервированы\n"
+                            f"промпт: {' '.join((row['prompt'] or '').split())[:500]}")
+            else:
+                raw = split_error(row.get("error"))[1].strip() or "(техническая причина не сохранена)"
+                job_note = (f"задача {job_id} · модель {model_title(row['model_slot'])} ({row['model_slot']})\n"
+                            f"причина провайдера: {raw}\nпромпт: {' '.join((row['prompt'] or '').split())[:500]}")
         who = f"u{uid}" if uid is not None else "ip:" + wa.ip_hash(client_ip(request), self.config.session_secret)
         now, (limit, window) = asyncio.get_running_loop().time(), self.SUPPORT_LIMIT
         recent = [t for t in self._support_log.get(who, []) if now - t < window]
@@ -728,7 +739,7 @@ class WebPlatform:
         clean = " ".join(text.split())
         try:
             who_note = f" (аккаунт {uid})" if uid is not None else " (гость)"
-            head = (f"⚑ Жалоба на ошибку генерации (аккаунт {uid})" if job_error else f"⚑ Жалоба на ответ (аккаунт {uid}, сообщение {message_id})" if report
+            head = (f"🛡 Ручная проверка зависшей генерации (аккаунт {uid})" if job_review else f"⚑ Жалоба на ошибку генерации (аккаунт {uid})" if job_error else f"⚑ Жалоба на ответ (аккаунт {uid}, сообщение {message_id})" if report
                     else ("📖 Предложение термина для словаря" if body.get("kind") == "term_request" else "💬 Заявка на нейросеть") + who_note)
             await self.support_notify(head + ":\n" + job_note if job_error else head + ": " + clean)
         except Exception:
@@ -1045,6 +1056,224 @@ class WebPlatform:
     async def public_trend_media(self, request):
         return self.media_response(await self.db.get_trend(request.match_info["gid"]) or {}, "public, max-age=300")
 
+    # ----------------------------------------------------------------- admin-managed trend cards (hero «летающие карточки» + «Тренды»)
+    SITE_IMAGE_MAX, SITE_VIDEO_MAX, SITE_TEXT_MAX = 8 * 1024 * 1024, 20 * 1024 * 1024, 4000
+    SITE_LIMITS = {"title": 80, "badge": 30, "category": 40, "description": 400, "prompt": 1500, "model": 60}
+
+    def site_storage(self):
+        root = self.config.storage_path
+        return ResultStorage(os.path.join(root, "site")) if root else None
+
+    @staticmethod
+    def sniff_media(data):
+        """Real file signature (never the client's Content-Type): JPEG / PNG / WEBP images and MP4 video."""
+        if data[:3] == b"\xff\xd8\xff":
+            return "image/jpeg"
+        if data[:8] == b"\x89PNG\r\n\x1a\n":
+            return "image/png"
+        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            return "image/webp"
+        if data[4:8] == b"ftyp":
+            return "video/mp4"
+        return None
+
+    async def admin_gate(self, request, write):
+        """(uid, None) for a signed-in administrator, else (None, error response): 401 anonymous, 403 not an admin / bad CSRF."""
+        uid, token = await self.session(request)
+        if uid is None:
+            return None, reply(401, {"ok": False, "error": "Войдите в аккаунт."})
+        if not await self.is_admin(uid) or (write and not self.writes_ok(request, token)):
+            return None, reply(403, {"ok": False, "error": "Недостаточно прав."})
+        return uid, None
+
+    def site_item(self, row, admin=False):
+        spec = mc.ALL.get(row["model"])
+        mode = spec.kind if spec and spec.kind in ("image", "video", "music") else ("video" if row["kind"] == "video" else "image")
+        item = {"id": row["id"], "placement": row["placement"], "kind": row["kind"], "title": row["title"], "badge": row["badge"],
+                "category": row["category"], "description": row["description"], "prompt": row["prompt"], "model": row["model"], "mode": mode,
+                "label": model_title(row["model"]) if spec else (row["badge"] or ""), "official": bool(row["official"]),
+                "mime": row["media_mime"], "media_url": f"/api/public/site-trends/{row['id']}/media?v={int(row['updated_at'].timestamp())}",
+                "sort_order": row["sort_order"]}
+        if row.get("before_key"):
+            item["before_url"] = f"/api/public/site-trends/{row['id']}/media?part=before&v={int(row['updated_at'].timestamp())}"
+        if admin:
+            item["enabled"] = bool(row["enabled"])
+        return item
+
+    async def public_site_trends(self, request):
+        placement = request.query.get("placement")
+        if placement not in ("hero", "trend"):
+            return reply(400, {"ok": False, "error": "Некорректный запрос."})
+        try:
+            rows = await self.db.list_site_trends(placement, enabled_only=True)
+        except Exception:
+            log.warning("site trends are unavailable", exc_info=True)
+            rows = []  # the pages fall back to their built-in cards
+        return reply(200, {"ok": True, "items": [self.site_item(r) for r in rows]}, headers={"Cache-Control": "public, max-age=60"})
+
+    async def public_site_trend_media(self, request):
+        try:
+            row = await self.db.get_site_trend(int(request.match_info["tid"]))
+        except (ValueError, OverflowError):
+            row = None
+        part = request.query.get("part")
+        key, mime = (row["before_key"], row["before_mime"]) if row and part == "before" else (row["media_key"], row["media_mime"]) if row else (None, None)
+        storage = self.site_storage()
+        path = storage.path(key) if storage and row and row["enabled"] and key else None
+        if not path or not os.path.isfile(path):
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        return web.FileResponse(path, headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff", "Content-Type": mime,
+                                               "Content-Disposition": "inline", "Referrer-Policy": "no-referrer"})
+
+    async def admin_site_trends(self, request):
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        placement = request.query.get("placement")
+        rows = await self.db.list_site_trends(placement if placement in ("hero", "trend") else None)
+        return reply(200, {"ok": True, "items": [self.site_item(r, True) for r in rows],
+                           "models": [{"key": s.key, "name": s.title, "kind": s.kind} for s in mc.CATALOG if s.kind in ("image", "video", "music")]})
+
+    async def read_site_form(self, request):
+        """({field: text}, {media|before: bytes}) of a multipart body; every size is enforced while streaming."""
+        fields, files = {}, {}
+        reader = await request.multipart()
+        while True:
+            part = await reader.next()
+            if part is None:
+                break
+            limit = self.SITE_VIDEO_MAX if part.name in ("media", "before") else self.SITE_TEXT_MAX
+            buf = bytearray()
+            while True:
+                chunk = await part.read_chunk(65536)
+                if not chunk:
+                    break
+                buf.extend(chunk)
+                if len(buf) > limit:
+                    raise ValueError("size")
+            if part.name in ("media", "before"):
+                if buf:
+                    files[part.name] = bytes(buf)
+            elif part.name in (*self.SITE_LIMITS, "placement", "kind", "sort_order", "enabled", "official"):
+                fields[part.name] = bytes(buf).decode("utf-8", "replace").strip()
+        return fields, files
+
+    def clean_site(self, fields, files, row):
+        """-> (changes, error). `row` = the existing card (None on create). Server decides every value; the client only suggests."""
+        data = {}
+        for name, limit in self.SITE_LIMITS.items():
+            if name in fields:
+                value = " ".join(fields[name].split()) if name != "prompt" else fields[name].replace("\r", "").strip()
+                if len(value) > limit:
+                    return None, f"Слишком длинное поле «{name}» (до {limit})."
+                data[name] = value
+        if row is None:
+            data["placement"] = fields.get("placement")
+            if data["placement"] not in ("hero", "trend"):
+                return None, "Выберите блок: hero или trend."
+        place = row["placement"] if row else data["placement"]
+        if "title" in data and not 2 <= len(data["title"]) or row is None and not data.get("title"):
+            return None, "Укажите название (2–80 символов)."
+        if data.get("model") and data["model"] not in mc.ALL:
+            return None, "Неизвестная модель каталога."
+        for name in ("enabled", "official"):
+            if name in fields:
+                data[name] = fields[name].lower() in ("1", "true", "on", "yes")
+        if "sort_order" in fields:
+            try:
+                data["sort_order"] = max(-9999, min(9999, int(fields["sort_order"])))
+            except ValueError:
+                return None, "Порядок — целое число."
+        kind = fields.get("kind", row["kind"] if row else None)
+        if kind not in ("image", "video", "before_after") or place == "hero" and kind == "before_after":
+            return None, "Тип карточки: фото, видео или «До / После» (только для Трендов)."
+        data["kind"] = kind
+        for name, mime_col, key_col in (("media", "media_mime", "media_key"), ("before", "before_mime", "before_key")):
+            if name in files:
+                mime = self.sniff_media(files[name])
+                size_ok = mime and len(files[name]) <= (self.SITE_VIDEO_MAX if mime == "video/mp4" else self.SITE_IMAGE_MAX)
+                if not size_ok or (name == "before" and mime == "video/mp4"):
+                    return None, "Нужен файл JPG, PNG, WEBP (до 8 МБ) или MP4 (до 20 МБ)."
+                data[mime_col] = mime
+        mime = data.get("media_mime", row["media_mime"] if row else None)
+        has_before = "before" in files or bool(row and row["before_key"])
+        if mime is None:
+            return None, "Загрузите фото или видео."
+        if kind == "video" and mime != "video/mp4" or kind != "video" and mime == "video/mp4":
+            return None, "Тип карточки не совпадает с загруженным файлом."
+        if kind == "before_after" and not has_before:
+            return None, "Для «До / После» загрузите оба фото."
+        return data, None
+
+    async def admin_site_save(self, request):
+        """POST (create) / PUT (update) of one card: multipart fields + optional files `media` (the photo / video / «После») and `before`."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        storage = self.site_storage()
+        if storage is None:
+            return reply(503, {"ok": False, "error": "Хранилище не настроено."})
+        creating = request.method == "POST"
+        row = None
+        if not creating:
+            try:
+                row = await self.db.get_site_trend(int(request.match_info["tid"]))
+            except (ValueError, OverflowError):
+                row = None
+            if row is None:
+                return reply(404, {"ok": False, "error": "Не найдено."})
+        if not request.content_type.startswith("multipart/"):
+            return reply(400, {"ok": False, "error": "Некорректный запрос."})
+        try:
+            fields, files = await self.read_site_form(request)
+        except ValueError:
+            return reply(413, {"ok": False, "error": "Файл слишком большой."})
+        data, error = self.clean_site(fields, files, row)
+        if error:
+            return reply(400, {"ok": False, "error": error})
+        new_keys = []
+        try:
+            for name, key_col in (("media", "media_key"), ("before", "before_key")):
+                if name in files:
+                    data[key_col] = storage.save(files[name], data["media_mime" if name == "media" else "before_mime"])
+                    new_keys.append(data[key_col])
+            if row is not None and data["kind"] != "before_after" and row["before_key"]:
+                data["before_key"], data["before_mime"] = None, None  # the pair is no longer a pair
+            if creating:
+                data.setdefault("badge", ""), data.setdefault("category", ""), data.setdefault("description", ""), data.setdefault("prompt", "")
+                data.setdefault("model", "")
+                data.setdefault("official", False), data.setdefault("enabled", True), data.setdefault("sort_order", 0)
+                data.setdefault("before_key", None), data.setdefault("before_mime", None)
+                saved = await self.db.create_site_trend(uid, data)
+            else:
+                saved = await self.db.update_site_trend(uid, row["id"], data)
+        except Exception:
+            for key in new_keys:
+                storage.delete(key)
+            log.exception("site trend was not saved")
+            return reply(500, {"ok": False, "error": "Не удалось сохранить карточку."})
+        if row is not None:  # replaced files are no longer referenced
+            for col in ("media_key", "before_key"):
+                if row.get(col) and saved and saved.get(col) != row[col]:
+                    storage.delete(row[col])
+        return reply(200 if row else 201, {"ok": True, "item": self.site_item(saved, True)})
+
+    async def admin_site_delete(self, request):
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        try:
+            row = await self.db.delete_site_trend(uid, int(request.match_info["tid"]))
+        except (ValueError, OverflowError):
+            row = None
+        if row is None:
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        storage = self.site_storage()
+        for key in (row["media_key"], row.get("before_key")):
+            if key and storage:
+                storage.delete(key)
+        return reply(200, {"ok": True})
+
     async def share_create(self, request):
         uid, token = await self.session(request)
         if uid is None:
@@ -1182,6 +1411,12 @@ class WebPlatform:
         add("POST", "/api/history/{gid}/share", self.share_create)
         add("GET", "/api/public/trends", self.public_trends)
         add("GET", "/api/public/trends/{gid}/media", self.public_trend_media)
+        add("GET", "/api/public/site-trends", self.public_site_trends)
+        add("GET", "/api/public/site-trends/{tid}/media", self.public_site_trend_media)
+        add("GET", "/api/web/admin/site-trends", self.admin_site_trends)
+        add("POST", "/api/web/admin/site-trends", self.admin_site_save)
+        add("PUT", "/api/web/admin/site-trends/{tid}", self.admin_site_save)
+        add("DELETE", "/api/web/admin/site-trends/{tid}", self.admin_site_delete)
         add("GET", "/s/{token}", self.share_page)
         add("GET", "/s/{token}/media", self.share_media)
         add("POST", "/api/web/support", self.support)

@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import openrouter_pricing
 from cbr_rate import get_usd_rub
-from pricing import PAID_ONLY_CATEGORIES, credit_coefficient, fixed_price, start_cost_usd, text_price, tokens_cost_usd, voice_cost_usd, voice_price
+from pricing import PAID_ONLY_CATEGORIES, credit_coefficient, fixed_price, ref_surcharge_usd, start_cost_usd, text_price, tokens_cost_usd, voice_cost_usd, voice_price
 
 TEXT_CEILING_PROMPT_TOKENS = 8000      # context assumed for the price ceiling shown / enforced for one browser text answer
 TEXT_CEILING_COMPLETION_TOKENS = 10000  # = anti_abuse.TEXT_MAX_TOKENS (explicit completion cap)
@@ -44,6 +44,7 @@ class ModelSpec:
     vision: bool = False          # text: accepts photos as multimodal input (browser studio attachments)
     usd_per_1k: Decimal | None = None     # voice: provider tariff, USD per 1000 input characters (fal.ai)
     max_chars: int = 0            # voice: the most characters one request may hold (provider / product limit)
+    ref_input_usd: Decimal = Decimal(0)   # image: provider fee per attached reference photo (USD, billed with every output) — added to the price
     max_refs: int = 0             # input photos the model takes in one request (0 = derive from the kind, see ref_limit); the product cap is MAX_IMAGE_COUNT
     supports_portrait_refs: bool = True   # False: the provider is known to reject / block reference photos with people's faces
     audio: bool = False           # video: native audio is requested from the provider and priced (generate_audio=true)
@@ -165,7 +166,10 @@ IMAGE_WEB = (
               fallback_usd=Decimal("0.015"), provider="fal", web_only=True, is_new=True, ref_image=True, max_refs=4),
     ModelSpec("seedream55", "image", "bytedance/seedream/v5.5/text-to-image", "Seedream 5.5", "image",
               "Seedream 5.5 — ByteDance: яркие иллюстрации, стили и тексты на картинке", "S", brand="bytedance", hint="иллюстрации и стили",
-              fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True),  # no references: the edit call adds a per-input fee, a flat price would be wrong
+              fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True,
+              # fal.ai docs (bytedance/seedream/v5.5/edit, 2026-12): up to 10 input images (the product sends at most 4); $0.03 per output at 1K/1.5K
+              # plus $0.012 per input image for every output: the surcharge is priced transparently through the image margin formula
+              ref_image=True, max_refs=4, ref_input_usd=Decimal("0.012")),
     ModelSpec("kling_image", "image", "fal-ai/kling-image/o3/text-to-image", "Kling Image O3", "image",
               "Kling Image O3 — Карточки товаров и рекламные кадры, редактирование по фото", "K", brand="kling", hint="карточки товаров",
               fallback_usd=Decimal("0.028"), provider="fal", web_only=True, is_new=True, ref_image=True, max_refs=4),
@@ -491,7 +495,7 @@ def media_state(spec: ModelSpec, media, model=None) -> tuple[bool, Decimal]:
     return True, Decimal(usd5) if usd5 else Decimal(0)
 
 
-async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None) -> Quote:
+async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None, refs=0) -> Quote:
     """Resolve the model against the live OpenRouter catalogs and price it dynamically."""
     if catalog is None:
         catalog = await openrouter_pricing.get_catalog()
@@ -505,7 +509,7 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None)
         return Quote(spec, spec.model, usd, voice_price(count, spec.usd_per_1k, cbr), available=fal_enabled())
     if spec.kind == "music" or spec.provider == "fal":
         # fal.ai models: flat USD per generation; sellable only while FAL_KEY is configured (never swapped for another model)
-        usd = effective_usd(None, spec.fallback_usd)
+        usd = effective_usd(None, spec.fallback_usd) + ref_surcharge_usd(spec.ref_input_usd, refs)
         return Quote(spec, spec.model, usd, fixed_price(usd, cbr, spec.category), available=fal_enabled())
     if spec.kind == "text":
         # Text may fall back to a same-family reserve (shown to the user by name); media models are never swapped.
@@ -537,6 +541,7 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None)
     usd = max(effective_usd(api_usd, spec.fallback_usd), floor)
     if reserve_used and spec.reserve_usd:
         usd = max(usd, spec.reserve_usd)  # the reserve may cost more than the preferred model
+    usd += ref_surcharge_usd(spec.ref_input_usd, refs)
     return Quote(spec, model, usd, fixed_price(usd, cbr, spec.category), available=sellable)
 
 
@@ -553,6 +558,8 @@ async def storefront() -> list[dict]:
                 "price": q.credits, "paid_only": spec.paid_only, "bonus_ok": spec.bonus_ok and not spec.paid_only,
                 "from": spec.kind == "text", "brand": spec.brand, "hint": spec.hint,
                 "recommended": spec.recommended, "is_new": spec.is_new}
+        if spec.ref_input_usd > 0:  # exact prices for 0..N attached photos: the live calculator under the capsule shows the surcharge, never an estimate
+            item["refprices"] = [fixed_price(q.api_usd + ref_surcharge_usd(spec.ref_input_usd, n), cbr, spec.category) for n in range(ref_limit(spec) + 1)]
         if spec.kind == "text" and q.ceiling and q.ceiling > q.credits:
             item["ceil"] = q.ceiling
         if spec.kind == "text":

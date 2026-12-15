@@ -37,8 +37,11 @@ class ReferenceMatrixTests(unittest.TestCase):
         for key in ("kling_5", "seedance_flash", "wan3", "runway45", "banana_pro", "seedream", "gpt_image26", "edit_speed", "edit_quality"):
             self.assertTrue(mc.ALL[key].supports_portrait_refs, key)
         self.assertEqual(mc.ref_limit(mc.ALL["flux_dev"]), 1)       # FLUX.1 Dev image-to-image takes ONE source image
-        for key in ("flux", "gemini_image", "seedream55"):
+        for key in ("flux", "gemini_image"):
             self.assertEqual(mc.ref_limit(mc.ALL[key]), 0, key)
+        self.assertGreaterEqual(mc.ref_limit(mc.ALL["seedream55"]), 3)   # fal.ai edit endpoint: up to 10 inputs, the product sends 4
+        self.assertGreaterEqual(mc.ref_limit(mc.ALL["seedream"]), 3)
+        self.assertTrue(mc.ALL["seedream55"].supports_portrait_refs)
 
     def test_suggested_alternative_really_fits(self):
         for spec in mc.CATALOG:

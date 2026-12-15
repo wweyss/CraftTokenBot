@@ -100,7 +100,8 @@ class ModelStackTests(unittest.TestCase):
             self.assertIn(endpoint, fal_endpoints())
             self.assertTrue(mc.needs_fal(spec) and spec.paid_only)
         self.assertLess(mc.ALL["flux31_fast"].fallback_usd, mc.ALL["flux31"].fallback_usd)
-        self.assertFalse(mc.ALL["seedream55"].ref_image)   # an edit call adds a per-input fee: the flat price would be wrong
+        self.assertTrue(mc.ALL["seedream55"].ref_image)   # the edit call adds a per-input fee: it is priced explicitly (ref_input_usd)
+        self.assertEqual(mc.ALL["seedream55"].ref_input_usd, Decimal("0.012"))
 
     def test_new_video_models_use_live_openrouter_skus(self):
         videos = {"data": [

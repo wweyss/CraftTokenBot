@@ -377,6 +377,11 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 .hbg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;-webkit-mask-image:radial-gradient(ellipse 46% 62% at 50% 50%,transparent 55%,#000 100%);mask-image:radial-gradient(ellipse 46% 62% at 50% 50%,transparent 55%,#000 100%)}
 .hbg .fc{position:absolute;width:150px;height:200px;border-radius:18px;opacity:.3;filter:saturate(.6);overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.5),0 0 34px rgba(245,158,11,.22);border:1px solid rgba(255,214,150,.22);will-change:transform;animation:flo var(--d,16s) cubic-bezier(.45,.05,.55,.95) var(--dl,0s) infinite alternate}
 .hbg.paused .fc{animation-play-state:paused}
+.hbg .fc{pointer-events:auto;cursor:pointer;transition:opacity .4s cubic-bezier(.22,1,.36,1),filter .4s cubic-bezier(.22,1,.36,1)}
+.hbg .fc:hover{opacity:.92;filter:none;animation-play-state:paused;z-index:2}
+.hbg .fc .fl{position:absolute;inset:0;opacity:0;transform:scale(1.07) translate3d(0,8px,0);transition:opacity .8s cubic-bezier(.22,1,.36,1),transform .8s cubic-bezier(.22,1,.36,1);will-change:opacity,transform}
+.hbg .fc .fl.in{opacity:1;transform:none}.hbg .fc .fl.out{opacity:0;transform:scale(.94) translate3d(0,-6px,0)}
+@media(prefers-reduced-motion:reduce){.hbg .fc .fl{transition:none}}
 @keyframes flo{0%{transform:translate3d(0,0,0) rotate(var(--r,0deg)) scale(1)}50%{transform:translate3d(calc(var(--dx,10px)*.4),calc(var(--dy,-22px)*1.1),0) rotate(calc(var(--r,0deg) + 2.5deg)) scale(1.03)}100%{transform:translate3d(var(--dx,10px),var(--dy,-22px),0) rotate(calc(var(--r,0deg) - 1.5deg)) scale(1)}}
 @media(max-width:700px){.hbg .fc{animation:none;opacity:.18}.hbg .fc:nth-child(n+5){display:none}}
 @media(prefers-reduced-motion:reduce){.hbg .fc{animation:none}}
@@ -677,11 +682,12 @@ const HERO_AND_TRENDS_SHOWCASE=[
 ];
 for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[HERO_AND_TRENDS_SHOWCASE[i],HERO_AND_TRENDS_SHOWCASE[j]]=[HERO_AND_TRENDS_SHOWCASE[j],HERO_AND_TRENDS_SHOWCASE[i]]}
 (()=>{const SEC={text:'chat',image:'images',video:'video',music:'music'},rm=matchMedia('(prefers-reduced-motion: reduce)');
- function poster(t){const d=document.createElement('div');d.className='tp';d.style.setProperty('--g',t.g);
+ function poster(t,before){const d=document.createElement('div');d.className='tp';d.style.setProperty('--g',t.g);
   if(t.media&&t.media.webp){const im=document.createElement('img');im.loading='lazy';im.alt='';im.src=t.media.webp;d.append(im)}
-  if(t.srv){const u=t.srv.url;
-   if(t.srv.kind==='image'){const im=document.createElement('img');im.loading='lazy';im.alt='';im.src=u;d.append(im)}
-   else if(t.srv.kind==='video'){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.dataset.src=u;d.append(v)}
+  const sv=before&&t.srvBefore?{kind:'image',url:t.srvBefore}:t.srv;
+  if(sv){const u=sv.url;
+   if(sv.kind==='image'){const im=document.createElement('img');im.loading='lazy';im.alt='';im.src=u;d.append(im)}
+   else if(sv.kind==='video'){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.dataset.src=u;d.append(v)}
    else{d.classList.add('mus');const n=document.createElement('div');n.className='tnote';n.textContent='♪';d.append(n);
     const a=document.createElement('audio');a.controls=true;a.preload='none';a.className='tau';a.dataset.src=u;a.addEventListener('play',()=>{if(!a.src)a.src=u});
     ['pointerdown','pointermove','mousedown','touchstart','touchmove','click'].forEach(ev=>a.addEventListener(ev,e=>e.stopPropagation()));a.src=u;d.append(a)}}
@@ -692,7 +698,7 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   const to='/app?from=hero#'+SEC[t.mode];if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(to);return}location.href=to}
  function card(t,clone){const b=document.createElement('div');b.className='tc '+(t.sz||'');
   if(t.sz&&t.sz.includes('cmp')){const w=document.createElement('div');w.className='ba';
-   const aft=poster(t),bef=poster(t);bef.classList.add('bef');const bar=document.createElement('span');bar.className='bar';
+   const aft=poster(t),bef=poster(t,true);bef.classList.add('bef');const bar=document.createElement('span');bar.className='bar';
    const inp=document.createElement('input');inp.type='range';inp.min=0;inp.max=100;inp.value=50;inp.setAttribute('aria-label','Сравнить: до и после — '+t.title);
    const setP=x=>{const q=b.getBoundingClientRect();if(!q.width)return;const G=Math.min(8,q.width/4),v=Math.max(0,Math.min(100,(x-q.left-G)/(q.width-2*G)*100));inp.value=v;w.style.setProperty('--p',v+'%')};
    inp.oninput=()=>w.style.setProperty('--p',inp.value+'%');
@@ -729,12 +735,24 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   // approved user works from the server go first; any error is ignored and the base showcase stays
   fetch('/api/public/trends',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{
    if(!d||!d.ok||!Array.isArray(d.items))return;
+   userWorks(d)}).catch(()=>{});
+  const userWorks=d=>{
    const GR=['linear-gradient(145deg,#312e81,#7c3aed 60%,#f0abfc)','linear-gradient(150deg,#7c2d12,#ea580c 60%,#fbbf24)','linear-gradient(150deg,#134e4a,#0f766e 60%,#99f6e4)'];
    const sv=d.items.slice(0,24).map((it,i)=>{const kind=['image','video','music'].includes(it.kind)?it.kind:'image',mode=['image','video','music','text'].includes(it.mode)?it.mode:kind,prompt=String(it.prompt||''),url=String(it.media_url||'');
     if(!url.startsWith('/api/public/trends/'))return null;
     return{id:'srv'+String(it.id),sz:kind==='video'?'w2':(i%3===1?'h2':''),title:String(it.title||'').trim()||prompt.slice(0,40),model:String(it.model||''),mode,label:String(it.label||it.model||''),g:GR[i%3],prompt,media:null,srv:{kind,url}}}).filter(Boolean);
-   if(!sv.length)return;order=[...sv,...order];track.replaceChildren(mkTfl(0));x=0;target=null;measure();paint();
-  }).catch(()=>{});
+   if(!sv.length)return;base0=order;userCards=sv;rebuild()};
+  // cards of the admin catalog («🛡 Админка» → Тренды) replace the built-in ones; an empty / unreachable catalog keeps the built-in set
+  let base0=order,userCards=[],adminCards=[];
+  const rebuild=()=>{order=[...userCards,...(adminCards.length?adminCards:base0)];track.replaceChildren(mkTfl(0));x=0;target=null;measure();paint()};
+  fetch('/api/public/site-trends?placement=trend',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{
+   if(!d||!d.ok||!Array.isArray(d.items)||!d.items.length)return;
+   const GR=['linear-gradient(145deg,#312e81,#7c3aed 60%,#f0abfc)','linear-gradient(150deg,#7c2d12,#ea580c 60%,#fbbf24)','linear-gradient(150deg,#134e4a,#0f766e 60%,#99f6e4)'];
+   adminCards=d.items.slice(0,40).map((it,i)=>{const ba=it.kind==='before_after'&&it.before_url,url=String(it.media_url||'');if(!url.startsWith('/api/public/site-trends/'))return null;
+    const mode=['image','video','music'].includes(it.mode)?it.mode:'image';
+    return{id:'adm'+it.id,sz:ba?'w2 cmp':it.kind==='video'?'w2':(i%3===1?'h2':''),title:String(it.title||''),model:String(it.model||''),mode,label:String(it.badge||it.label||''),g:GR[i%3],prompt:String(it.prompt||''),media:null,
+     srv:{kind:it.kind==='video'?'video':'image',url},srvBefore:ba?String(it.before_url):null}}).filter(Boolean);
+   if(adminCards.length)rebuild()}).catch(()=>{});
   new ResizeObserver(()=>{const w=flow.clientWidth;if(w!==W){measure();paint()}}).observe(flow);
   if('IntersectionObserver' in window)new IntersectionObserver(es=>{vis=es[0].isIntersecting}).observe(flow);
   flow.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')hold=true});flow.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hold=false});
@@ -751,14 +769,37 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   flow.setAttribute('tabindex','0');flow.addEventListener('keydown',e=>{if(e.target!==flow)return;if(e.key==='ArrowLeft'){e.preventDefault();step(1)}else if(e.key==='ArrowRight'){e.preventDefault();step(-1)}})}
  // levitating backdrop: GPU transforms only, paused when tab hidden, static on reduced motion
  const bg=document.getElementById('hbg');if(bg){
- const POS=[[2,6,-6],[10,52,5],[84,6,6],[88,48,-5],[20,26,3],[74,28,-3],[-1,60,4],[91,60,-4]];
- HERO_AND_TRENDS_SHOWCASE.filter(t=>t.float).slice(0,POS.length).forEach((t,i)=>{const f=document.createElement('div');f.className='fc';
-  const p=POS[i];f.style.cssText='left:'+p[0]+'%;top:'+p[1]+'%;--r:'+p[2]+'deg;--d:'+(9+i*1.3)+'s;--dl:-'+(i*2)+'s;--dx:'+((i%2?-1:1)*(18+i*3))+'px;--dy:'+(-26-i*3)+'px';
-  f.append(poster(t));bg.append(f)});
+ // floating cards: every slot cross-fades to the next example (opacity + transform, ~0.8 s); paused on hover / hidden tab, a click repeats the request in the Studio
+ const POS=[[2,6,-6],[10,52,5],[84,6,6],[88,48,-5],[20,26,3],[74,28,-3]],slots=[];
+ let pool=HERO_AND_TRENDS_SHOWCASE.slice().sort((a,b)=>(b.float?1:0)-(a.float?1:0)),ptr=0,hover=false,vis=true,rot=0,turn=0;
+ const small=matchMedia('(max-width:700px)');
+ const swap=(f,t,first)=>{const L=document.createElement('div');L.className='fl';L.append(poster(t));f.append(L);
+  const old=f.layer;f.cur=t;f.setAttribute('aria-label','Повторить запрос: '+t.title);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{L.classList.add('in');if(old){old.classList.add('out');old.classList.remove('in')}}));
+  if(old)setTimeout(()=>old.remove(),1000);f.layer=L;
+  if(!small.matches&&!rm.matches)L.querySelectorAll('video[data-src]').forEach(v=>{v.src=v.dataset.src;v.play().catch(()=>{})});
+  if(first)L.classList.add('in')};
+ const shown=()=>new Set(slots.map(f=>f.cur&&f.cur.id));
+ const nextItem=()=>{const used=shown();for(let n=0;n<pool.length;n++){const t=pool[(ptr+n)%pool.length];if(!used.has(t.id)){ptr=(ptr+n+1)%pool.length;return t}}return null};
+ POS.slice(0,Math.min(POS.length,pool.length)).forEach((p,i)=>{const f=document.createElement('div');f.className='fc';f.setAttribute('role','button');f.tabIndex=-1;
+  f.style.cssText='left:'+p[0]+'%;top:'+p[1]+'%;--r:'+p[2]+'deg;--d:'+(9+i*1.3)+'s;--dl:-'+(i*2)+'s;--dx:'+((i%2?-1:1)*(18+i*3))+'px;--dy:'+(-26-i*3)+'px';
+  f.onclick=()=>{if(f.cur)go(f.cur)};f.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')hover=true});f.addEventListener('pointerleave',()=>{hover=false});
+  bg.append(f);slots.push(f);swap(f,pool[i],true);ptr=i+1});
+ const step=()=>{if(hover||!vis||document.hidden||rm.matches||!slots.length)return;const f=slots[turn++%slots.length],t=nextItem();if(t&&f.cur!==t)swap(f,t)};
+ const start=()=>{clearInterval(rot);if(!rm.matches&&pool.length>slots.length)rot=setInterval(step,small.matches?5200:3600)};
+ start();
+ // photos / videos managed by the admins («🛡 Админка» → Летающие карточки); an empty / unreachable list keeps the built-in cards
+ fetch('/api/public/site-trends?placement=hero',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{
+  if(!d||!d.ok||!Array.isArray(d.items)||!d.items.length)return;
+  const GR=['linear-gradient(145deg,#312e81,#7c3aed 60%,#f0abfc)','linear-gradient(150deg,#7c2d12,#ea580c 60%,#fbbf24)','linear-gradient(150deg,#134e4a,#0f766e 60%,#99f6e4)'];
+  const items=d.items.slice(0,40).map((it,i)=>{const url=String(it.media_url||'');if(!url.startsWith('/api/public/site-trends/'))return null;const mode=['image','video','music'].includes(it.mode)?it.mode:'image';
+   return{id:'hero'+it.id,title:String(it.title||''),model:String(it.model||''),mode,label:String(it.badge||it.label||''),g:GR[i%3],prompt:String(it.prompt||''),media:null,srv:{kind:it.kind==='video'?'video':'image',url}}}).filter(Boolean);
+  if(!items.length)return;pool=items;ptr=0;slots.forEach((f,i)=>setTimeout(()=>{const t=nextItem()||pool[i%pool.length];if(t)swap(f,t)},i*260));start()}).catch(()=>{});
+ if('IntersectionObserver' in window)new IntersectionObserver(es=>{vis=es[0].isIntersecting}).observe(bg);
  if(rm.matches)bg.classList.add('paused');
  document.addEventListener('visibilitychange',()=>bg.classList.toggle('paused',document.hidden||rm.matches));
  // lazy-load optional looping clips after first paint (desktop only)
- if(!matchMedia('(max-width:700px)').matches&&!rm.matches)setTimeout(()=>bg.querySelectorAll('video[data-src]').forEach(v=>{v.src=v.dataset.src;v.play().catch(()=>{})}),1500)}
+ if(!small.matches&&!rm.matches)setTimeout(()=>bg.querySelectorAll('video[data-src]').forEach(v=>{v.src=v.dataset.src;v.play().catch(()=>{})}),1500)}
 })();
 // hero model tiles: same hand-off as the prompt box, with the chosen model
 (()=>{const MODE={text:'text',image:'image',video:'video'},SEC={text:'chat',image:'images',video:'video'};

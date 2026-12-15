@@ -134,7 +134,7 @@ class JobDB(FakeDB):
     async def mark_reconciliation(self, jid, error=""):
         row = self.by_id[str(jid)]
         if row["status"] in ("queued", "running"):
-            row["status"] = "reconciliation"
+            row["status"], row["error"] = "reconciliation", error
 
     async def unfinished_jobs(self):
         return [j for j in self.by_id.values() if j["status"] in ("queued", "running", "reconciliation")]

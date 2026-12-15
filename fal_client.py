@@ -23,9 +23,9 @@ from ai_provider import AIError, TransientError, UnknownOutcome, compress_refere
 QUEUE_URL = "https://queue.fal.run"
 QUEUE_HOST = "queue.fal.run"
 MAX_FILE = 49 * 1024 * 1024
-DEADLINE = 290.0        # seconds for the whole queue job (music / video)
+DEADLINE = 1800.0       # seconds a live queue job is awaited (no earlier give-up, no time-based refund)
 POLL_INTERVAL = 3.0
-MAX_POLL_ERRORS = 5     # consecutive transient status failures tolerated
+MAX_POLL_ERRORS = 15    # consecutive transient status failures tolerated
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 UNAVAILABLE = "Модели fal.ai временно недоступны. Попробуйте позже."
 ENDPOINT = re.compile(r"[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*){1,5}")
@@ -133,7 +133,7 @@ async def _wait(session, status_url, deadline, interval):
         except (TransientError, aiohttp.ClientError, TimeoutError):
             errors += 1
             if errors >= MAX_POLL_ERRORS:
-                raise AIError("Сервис генерации не отвечает. Попробуйте позже.") from None
+                raise UnknownOutcome("Сервис генерации не отвечает.") from None  # the paid job may still be running
             status = {}
         state = str(status.get("status", "")).upper() if isinstance(status, dict) else ""
         if state == "COMPLETED":
@@ -143,7 +143,8 @@ async def _wait(session, status_url, deadline, interval):
         if state in ("FAILED", "ERROR", "CANCELLED", "CANCELED"):
             raise _raw_error("Не удалось выполнить генерацию. Попробуйте позже.", f"fal {state}: {status.get('error') or status.get('detail') or ''}")
         if waited >= deadline:
-            raise AIError("Генерация не успела завершиться. Попробуйте позже.")
+            # the job was accepted and may still finish and be billed: never a blind refund -> manual review
+            raise UnknownOutcome("Генерация занимает больше обычного.")
         await asyncio.sleep(interval)
         waited += interval
 

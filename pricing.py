@@ -44,6 +44,13 @@ def fixed_price(api_usd, cbr_usd, category) -> int:
     return max(MIN_CHARGE, calc_credits(api_usd, cbr_usd, MARGINS[category]))
 
 
+def ref_surcharge_usd(per_ref_usd, refs) -> Decimal:
+    """Provider fee for reference photos (billed per input image with every output): added to the base USD cost BEFORE the margin
+    formula, so the credit price of a request with photos is exactly fixed_price(base + surcharge) — no hidden difference."""
+    refs = max(0, int(refs or 0))
+    return Decimal(str(per_ref_usd or 0)) * refs
+
+
 def voice_cost_usd(chars, usd_per_1k) -> Decimal:
     """Provider cost of speech: fal.ai bills text-to-speech per 1000 input characters (pro rata, no rounding up)."""
     chars = int(chars)

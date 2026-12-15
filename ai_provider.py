@@ -150,9 +150,12 @@ async def with_retry(call, *, attempts=3, base_delay=1.0, max_delay=8.0):
             await asyncio.sleep(delay + random.uniform(0, delay / 2))
 
 
+LIVE_WAIT = 1800  # a live paid request is awaited this long (seconds); no earlier give-up, never re-sent
+
+
 def client_session(total):
     # trust_env=False: no implicit env proxies; the Xray proxy is passed explicitly per request.
-    return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=total, connect=10), trust_env=False)
+    return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=max(total, LIVE_WAIT), connect=10, sock_read=LIVE_WAIT), trust_env=False)
 
 
 def headers(config: AIConfig):
@@ -219,8 +222,10 @@ async def _generate_once(config: AIConfig, model: str, mode: str, context: list[
                 usage = data.get("usage")
                 return TextResult(result.strip(), usage if isinstance(usage, dict) else {}, extract_reasoning(message),
                                   str(choice.get("finish_reason") or ""))
+    except aiohttp.ClientConnectorError:
+        raise TransientError("Не удалось получить ответ от AI. Попробуй позже.") from None  # never connected: nothing was sent
     except (aiohttp.ClientError, TimeoutError):
-        raise TransientError("Не удалось получить ответ от AI. Попробуй позже.") from None
+        raise UnknownOutcome("Не удалось получить ответ от AI.") from None  # the paid request may still be processed: no re-send
     except (ValueError, KeyError, IndexError, TypeError):
         raise AIError("Не удалось получить ответ от AI. Попробуй позже.") from None
 
@@ -485,8 +490,10 @@ async def _image_once(config: AIConfig, body) -> ImageResult:
                 if ref.startswith("https://"):
                     return await _download_image(session, ref)
                 return _image_from_data_url(ref)
-    except (aiohttp.ClientError, TimeoutError):
+    except aiohttp.ClientConnectorError:
         raise TransientError("Не удалось создать изображение. Попробуй позже.") from None
+    except (aiohttp.ClientError, TimeoutError):
+        raise UnknownOutcome("Не удалось создать изображение.") from None  # the paid request may still be processed: no re-send
     except (ValueError, TypeError):
         raise AIError("GPTStudio не смог создать изображение. Попробуй позже.") from None
 
@@ -593,7 +600,7 @@ def _usd(payload) -> Decimal | None:
 
 
 async def generate_video(config: AIConfig, prompt: str, model: str, duration: int = 5, resolution: str = "", first_frame=None, *,
-                         poll_interval: float = 5.0, max_wait: float = 420.0, on_request=None, resume=None, audio: bool = False) -> VideoResult:
+                         poll_interval: float = 5.0, max_wait: float = 1800.0, on_request=None, resume=None, audio: bool = False) -> VideoResult:
     """POST /api/v1/videos, poll until completed, download the MP4.
     on_request(job_id) is awaited as soon as the provider accepted the job (persist it); resume=<job_id> skips the POST and keeps
     polling that job. After a POST whose outcome is unknown (network break, timeout, 502/504) the request is NEVER re-sent: UnknownOutcome."""
@@ -648,7 +655,7 @@ async def generate_video(config: AIConfig, prompt: str, model: str, duration: in
                     exc.raw = _tech_raw(f"video job {state}: {status.get('error') or status.get('message') or ''}")  # moderation text -> refund notice
                     raise exc
                 if waited >= max_wait:
-                    raise AIError("Видео не успело создаться. Попробуй позже.")
+                    raise UnknownOutcome("Видео занимает больше обычного.")  # accepted by the provider: manual review, no blind refund
                 await asyncio.sleep(poll_interval)
                 waited += poll_interval
                 async with session.get(poll_url, proxy=proxy_url(), headers=headers(config), allow_redirects=False) as r:
@@ -674,6 +681,6 @@ async def generate_video(config: AIConfig, prompt: str, model: str, duration: in
                 raise AIError("Сервис вернул пустое видео.")
             return VideoResult(bytes(data), _usd(status))
     except (aiohttp.ClientError, TimeoutError):
-        raise TransientError("Не удалось создать видео. Попробуй позже.") from None
+        raise UnknownOutcome("Не удалось создать видео.") from None  # accepted job may still finish: no blind refund
     except (ValueError, TypeError, AttributeError):
         raise AIError("GPTStudio не смог создать видео. Попробуй позже.") from None

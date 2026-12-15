@@ -73,9 +73,12 @@ def split_error(stored):
     user, _, raw = (stored or "").partition(RAW_SEP)
     return user, raw
 # Hard ceilings per provider call (slightly above the provider's own timeouts): a hung call is cancelled and the reservation refunded.
-JOB_TIMEOUTS = {"text": 90, "image": 150, "edit": 150, "video": 600, "music": 360, "voice": 360}
+# Live generations are awaited up to 30 minutes (provider may still finish and bill); past it the job goes to manual review, never an automatic refund.
+LIVE_WAIT = 1800
+JOB_TIMEOUTS = {"text": LIVE_WAIT, "image": LIVE_WAIT, "edit": LIVE_WAIT, "video": LIVE_WAIT, "music": LIVE_WAIT, "voice": LIVE_WAIT}
+NEEDS_REVIEW = "needs_review"
 MAX_PROVIDER_CALLS = max(1, int(os.getenv("MAX_PROVIDER_CALLS", "6") or 6)) if os.getenv("MAX_PROVIDER_CALLS", "6").strip().isdigit() else 6
-BATCH_TIMEOUT = 150   # a photo batch waits this long for its images; the finished ones are kept and charged, the rest are not
+BATCH_TIMEOUT = LIVE_WAIT   # a photo batch waits this long for its images; the finished ones are kept and charged, the rest are not
 REFUND_RETRIES, REFUND_RETRY_DELAY = 3, 0.2  # a failed-job refund that hits a database error is retried before it falls back to reconciliation
 STITCH_TIMEOUT = 300  # extra time for ffmpeg frame extraction / concatenation of a long video
 
@@ -208,7 +211,7 @@ class WebJobs:
                 if await self.db.resume_job(job["id"]):
                     self._enqueue({**job, "status": "queued", "_degrade": True, "progress": job["progress"]})  # deliver what is finished
                     touched += 1
-            elif old:
+            elif old and job.get("error") != NEEDS_REVIEW:  # a job waiting for a manual check is never refunded by the clock
                 params = job["params"] if isinstance(job["params"], dict) else {}
                 spec = mc.ALL.get(job["model_slot"]) or mc.TEXT_BY_KEY.get(job["model_slot"]) or mc.EDIT_TIERS.get(job["model_slot"])
                 await self.db.finalize_job_failure(job, SAFE_ERROR, self.label(spec, {"action": job["action"], **params}) if spec else "AI")
@@ -287,7 +290,8 @@ class WebJobs:
         if units > 1 and getattr(spec, "kind", None) == "video" and not video_stitch.available():
             return 503, {"ok": False, "error": "Длинное видео временно недоступно."}
         voice = getattr(spec, "kind", None) == "voice"
-        q = await (self.backend.quote(spec, chars=len(prompt.strip())) if voice else self.backend.quote(spec))  # voice: priced per character
+        paid_refs = len(form.get("images") or []) if getattr(spec, "ref_input_usd", 0) else 0  # per-photo provider fee (Seedream 5.5)
+        q = await (self.backend.quote(spec, chars=len(prompt.strip())) if voice else self.backend.quote(spec, refs=paid_refs) if paid_refs else self.backend.quote(spec))  # voice: priced per character
         if not q.available:
             return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
         total = q.credits * units
@@ -445,22 +449,18 @@ class WebJobs:
         label = self.label(spec, form) if spec else "AI"
         unknown_kind = getattr(spec, "kind", None) in ("video", "music", "voice")
         try:
+            paid_refs = len(params.get("inputs") or []) if getattr(spec, "ref_input_usd", 0) else 0
             q = await (self.backend.quote(spec, chars=len((job.get("prompt") or "").strip())) if getattr(spec, "kind", None) == "voice"
-                       else self.backend.quote(spec))
+                       else self.backend.quote(spec, refs=paid_refs) if paid_refs else self.backend.quote(spec))
             pinned = params.get("quote") or {}
             keep = self._resumable(job) or await self._has_subjobs(job)
             if not keep and (not q.available or (pinned.get("model") and q.model != pinned["model"])):
                 raise AIError("model changed since the quote")  # never a silent substitution: the reservation goes back
             result = await asyncio.wait_for(self._provide(job, spec, q, params), self._timeout(job, spec))
         except (UnknownOutcome, StitchPending, asyncio.TimeoutError) as caught:
-            if isinstance(caught, asyncio.TimeoutError) and not unknown_kind:
-                log.warning("web job provider timeout")
-                await self._fail(job, pack_error(ERROR_OVERLOAD, "asyncio.TimeoutError: provider call exceeded the job ceiling"), label)  # Release: the reservation goes back to the user
-                self._cleanup_inputs(params)
-                return
             # the provider may have accepted (and may still finish) the request: never re-send, never refund blindly
-            log.warning("web job outcome unknown (%s): reconciliation", type(caught).__name__)
-            await self.db.mark_reconciliation(job["id"], "stitch pending" if isinstance(caught, StitchPending) else "unknown provider outcome")
+            log.warning("web job outcome unknown (%s): needs review", type(caught).__name__)
+            await self.db.mark_reconciliation(job["id"], "stitch pending" if isinstance(caught, StitchPending) else NEEDS_REVIEW)
             return
         except AIError as error:
             log.warning("web job provider error: %s", error)

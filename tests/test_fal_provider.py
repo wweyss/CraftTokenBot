@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 import fal_client
 import models_catalog as mc
 import music_provider
-from ai_provider import AIError
+from ai_provider import AIError, UnknownOutcome
 from test_sprint6_jobs import JobCase, MP4, Backend
 
 KEY = "test-fal-key"
@@ -161,9 +161,8 @@ class QueueClientTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_poll_deadline_raises_instead_of_hanging(self):
         with patched(FakeSession(job_routes(statuses=("IN_PROGRESS",)))):
-            with self.assertRaises(AIError) as cm:
+            with self.assertRaises(UnknownOutcome):  # a live job past the deadline is never refunded blindly: manual review
                 await fal_client.run("fal-ai/ace-step", {}, "audio", "аудио", deadline=0.0, interval=0)
-        self.assertIn("не успела", str(cm.exception))
 
     async def test_overloaded_submit_is_retried_then_succeeds(self):
         routes = job_routes()
