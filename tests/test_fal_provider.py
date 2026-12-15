@@ -211,7 +211,7 @@ class RequestBodyTests(unittest.TestCase):
         ep, body = fal_client.kling_request("волна", 10, (b"\x89PNG", "image/png"))
         self.assertEqual(ep, "fal-ai/kling-video/v2.1/standard/image-to-video")
         self.assertTrue(body["image_url"].startswith("data:image/png;base64,"))
-        for bad in (("", 5), ("x", 7), ("x" * 1001, 5)):
+        for bad in (("", 5), ("x", 7), ("x" * 4001, 5)):
             with self.assertRaises(AIError):
                 fal_client.kling_request(*bad)
 

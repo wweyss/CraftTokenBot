@@ -120,10 +120,13 @@ LENGTH_STYLE = {   # soft system hint; «Средний» leaves the model's own
 }
 
 
+THINK_FACTOR = {"low": 1, "medium": 2, "high": 3}  # chain-of-thought depth: multiples of the light-level thinking allowance
+
+
 def length_out_tokens(length, thinking=False) -> int:
     """Worst-case completion tokens of an answer length, chain-of-thought included when the model is thinking."""
     answer, think = LENGTH_TOKENS.get(length, LENGTH_TOKENS["medium"])
-    return answer + (think if thinking else 0)
+    return answer + (think * THINK_FACTOR.get(thinking, 1) if thinking else 0)
 
 
 def length_price(rates, extra_usd, cbr_usd, category, tokens_in, length, thinking=False, share=1) -> int:

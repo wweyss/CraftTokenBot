@@ -414,7 +414,11 @@ def is_fal_model(model: str) -> bool:
 def thinking_on(spec, requested=False) -> bool:
     """Does this request make the model think? always_on models always do; toggleable ones only when the user switched it on."""
     mode = getattr(spec, "reasoning", "none")
-    return mode == "always_on" or (mode == "toggleable" and bool(requested))
+    if mode == "always_on":
+        return True
+    if mode == "toggleable" and requested:
+        return requested if requested in ("low", "medium", "high") else "low"  # the depth level; True / "1" = the light level
+    return False
 
 
 def text_spec(slot):

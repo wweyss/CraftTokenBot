@@ -605,7 +605,7 @@ async def choose_video_model(callback: types.CallbackQuery):
     await navigate(uid, "studio")
     video_choice[uid] = spec.key
     await callback.answer(f"Выбрано: {spec.title}")
-    await callback.message.answer(f"🎬 {mc.hint_line(spec, (await price_map())[spec.key])}\nОпиши видео одним сообщением (до 1000 символов).")
+    await callback.message.answer(f"🎬 {mc.hint_line(spec, (await price_map())[spec.key])}\nОпиши видео одним сообщением (до 4000 символов).")
 
 
 @router.callback_query(F.data.startswith("musm:"))
@@ -672,8 +672,8 @@ async def preview_text(message: types.Message, prompt: str):
     await register(message.from_user)
     await navigate(uid, "studio")
     prompt = prompt.strip()
-    if not 1 <= len(prompt) <= 1000:
-        await message.answer("Напиши /image и описание из 1–1000 символов одним сообщением.")
+    if not 1 <= len(prompt) <= 4000:
+        await message.answer("Напиши /image и описание из 1–4000 символов одним сообщением.")
         return
     if not ai_config:
         await message.answer("Генерация изображений временно недоступна.", reply_markup=menu())
@@ -1304,8 +1304,8 @@ async def chat_message(message: types.Message):
             await run_edit(message, user_id, draft["action"], draft["photo"], message.text.strip()[:500], draft.get("tier", mc.DEFAULT_EDIT_TIER))
         elif user_id in video_choice:
             prompt = message.text.strip()
-            if not 1 <= len(prompt) <= 1000:
-                await message.answer("Описание должно содержать от 1 до 1000 символов.")
+            if not 1 <= len(prompt) <= 4000:
+                await message.answer("Описание должно содержать от 1 до 4000 символов.")
                 return
             await run_video(message, user_id, video_choice.pop(user_id), prompt)
         elif user_id in music_choice:
@@ -1841,7 +1841,7 @@ class WebBackend:
         `budget` is the confirmed price ceiling Y in credits: it is converted into a hard max_tokens (15% margin) before the request,
         so the generation stops before Y is exceeded. meta['stop_reason']: completed | budget_cap | insufficient_balance."""
         mode = await db.mode(uid)
-        rows = await db.ai_history(uid, model_slot=spec.key)  # context is isolated per model
+        rows = await db.ai_history(uid)  # one shared dialog: a model switched mid-chat sees the whole history
         if rows and cc.is_idle(rows[-1]["created_at"], datetime.now(timezone.utc), spec.category):
             await db.new_dialog(uid)
             rows = []
@@ -1865,7 +1865,7 @@ class WebBackend:
             if max_tokens < 1:
                 raise AIError("Недостаточно монеток для ответа выбранной длины на такой запрос. Выберите длину «Средний» или «Длинный».")
         result = await generate_with_usage(ai_config, q.model, mode, plan.base, full_prompt, model_name=spec.title,
-                                           max_tokens=max_tokens, reasoning=thinking, images=images,
+                                           max_tokens=max_tokens, reasoning=bool(thinking), reasoning_effort=thinking if isinstance(thinking, str) else None, images=images,
                                            reasoning_mode=spec.reasoning, length=length)
         api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
         cut = result.finish_reason == "length"
