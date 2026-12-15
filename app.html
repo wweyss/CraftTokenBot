@@ -796,7 +796,7 @@ dialog.mdlg .cbtn:focus:not(:focus-visible){outline:none;box-shadow:none}
 <aside id="side" aria-label="Разделы кабинета"></aside>
 <div class="backdrop" id="backdrop"></div>
 <main id="view" tabindex="-1"></main>
-<footer class="legal" id="legal-footer" style="margin-left:var(--side);padding:16px 28px"><a href="#models">Тарифы</a></footer>
+<footer class="legal" id="legal-footer" style="margin-left:var(--side);padding:16px 28px"><a href="#models">Тарифы</a> · <a href="mailto:support@gptstudioai.ru">support@gptstudioai.ru</a> · <a href="mailto:info@gptstudioai.ru">info@gptstudioai.ru</a></footer>
 <dialog id="auth" aria-modal="true" aria-labelledby="auth-title">
  <button id="auth-x" type="button" aria-label="Закрыть">✕</button>
  <h2 id="auth-title">Вход в GPT Studio</h2>
@@ -1158,8 +1158,8 @@ function optList(panel,close,rows,cur,pick,icon){const l=el('div',{className:'mp
   icon?el('span',{className:'oi'},ico(icon)):null,el('span',{className:'ot',textContent:title}),typeof sub==='number'?el('small',{className:'op'},sub+' ',coin()):(sub?el('small',{className:'op',textContent:sub}):null),el('span',{className:'rad','aria-hidden':'true'}));
   b.dataset.v=String(val);b.onclick=()=>{pick(val);close()};l.append(b)});panel.append(l)}
 function ratioPill(d,mode){const rt=v=>v==='auto'?'Авто':v;
- const p=popPill((panel,close)=>optList(panel,close,mode==='video'?[['','Авто','Определяет нейросеть',false],...RATIOS.filter(x=>x[0]!=='auto').map(([r,t])=>[r,r+(t?' ('+t+')':''),'скоро',true])]:RATIOS.map(([r,t])=>[r,t&&r!=='auto'?r+' ('+t+')':(r==='auto'?'Авто':r),r==='auto'?'Решает нейросеть':'',false]),mode==='video'?'':(d.ratio||'1:1'),v=>{d.ratio=v;lab()},'ratio'));
- const lab=()=>p.setLabel(ico('ratio'),mode==='video'?'Авто':rt(d.ratio||'1:1'));lab();p.title='Формат';p.heading='Соотношение сторон';return p}
+ const p=popPill((panel,close)=>optList(panel,close,mode==='video'?[['','Авто','Определяет нейросеть',false],...RATIOS.filter(x=>x[0]!=='auto').map(([r,t])=>[r,r+(t?' ('+t+')':''),'скоро',true])]:RATIOS.map(([r,t])=>[r,t&&r!=='auto'?r+' ('+t+')':(r==='auto'?'Авто':r),r==='auto'?'Решает нейросеть':'',false]),mode==='video'?'':(d.ratio||'auto'),v=>{d.ratio=v;lab()},'ratio'));
+ const lab=()=>p.setLabel(ico('ratio'),mode==='video'?'Авто':rt(d.ratio||'auto'));lab();p.title='Формат';p.heading='Соотношение сторон';return p}
 function durationPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),sib=siblings(m);
   if(k==='video'&&!sib.length){optList(panel,close,[['5','5 сек','',false],...[10,20,30,60].map(n=>[String(n),n+' сек','Kling, Seedance, HappyWan',true])],'5',()=>{});return}
   if(k==='video'){const ten=sib.find(x=>x.seconds===10),cur=d.long||(m&&m.seconds)||5;
@@ -1383,7 +1383,7 @@ async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();con
  if(text.length>MEDIA_MAX){notice('Запрос со стилем слишком длинный (до '+MEDIA_MAX+' знаков) — сократите текст.');return}
  d.rid=d.rid||rid();const fd=new FormData();fd.append('action',ACTION[k]);fd.append('request_id',d.rid);fd.append('prompt',text);
  if(k==='editor'){fd.append('edit_tier',['speed','quality'][Math.max(0,studioModels(k).indexOf(m))]||'speed');fd.append('edit_preset',d.preset);d.files.forEach(f=>fd.append('images[]',f))}else fd.append('model',m.key);
- if(k==='images')fd.append('ratio',d.ratio||'1:1');
+ if(k==='images')fd.append('ratio',d.ratio||'auto');
  if(k==='images'&&m.ref)d.files.forEach(f=>fd.append('images[]',f));
  if(k==='images'||k==='editor')fd.append('count',String([1,2,4].includes(d.count)?d.count:1));
  if(k==='video'&&d.long&&m.seconds===10)fd.append('duration',String(d.long));
@@ -1711,7 +1711,7 @@ const FAQ=[['Как начисляются и списываются бонус�
  ['Где найти мои работы?','В разделе «Библиотека»: там можно открыть, скачать, повторить запрос или оживить фото в видео. Срок хранения настраивается в библиотеке.']];
 function supportView(v){const box=el('div',{className:'sup'});const go=el('a',{className:'btn main',target:'_blank',rel:'noopener',textContent:'Написать в поддержку в Telegram',href:'https://t.me/CraftToken_bot'});
  contacts().then(c=>{go.href=supportUrl(c)});
- box.append(el('section',{className:'scard'},el('h2',{textContent:'Мы на связи'}),el('p',{textContent:'Вопрос по оплате, генерации или аккаунту? Напишите нам в Telegram и приложите, если можно, время и название нейросети.'}),go));
+ box.append(el('section',{className:'scard'},el('h2',{textContent:'Мы на связи'}),el('p',{textContent:'Вопрос по оплате, генерации или аккаунту? Напишите нам в Telegram и приложите, если можно, время и название нейросети.'}),go,el('p',{},'Почта поддержки: ',el('a',{href:'mailto:support@gptstudioai.ru',textContent:'support@gptstudioai.ru'}),'. Общие вопросы: ',el('a',{href:'mailto:info@gptstudioai.ru',textContent:'info@gptstudioai.ru'}),'.')));
  const faq=el('section',{className:'scard'},el('h2',{textContent:'Частые вопросы'}));FAQ.forEach(([q,a])=>faq.append(el('details',{},el('summary',{textContent:q}),el('p',{textContent:a}))));box.append(faq);v.append(box)}
 function closeProfileMenu(){const m=$('ppop');if(!m||m.hidden)return;m.hidden=true;$('pchip').setAttribute('aria-expanded','false')}
 function quickLink(p){closeProfileMenu();if(p==='yandex'){location.href='/api/auth/link/yandex/start';return}state.linkIntent=p;goProfile('general')}

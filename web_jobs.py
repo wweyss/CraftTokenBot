@@ -483,85 +483,91 @@ class WebJobs:
             kw["to_disk"] = True  # browser jobs: big provider files stream straight to disk
         return await fn(*args, **kw)
 
+    def _read_inputs(self, params, missing, limit=None):
+        """[(bytes, mime)] of the job's stored input files; a vanished file fails the job with `missing`."""
+        out = []
+        for item in (params.get("inputs") or [])[:limit]:
+            data = self.storage.read(item["key"])
+            if data is None:
+                raise AIError(missing)
+            out.append((data, item["mime"]))
+        return out
+
     async def _provide(self, job, spec, q, params):
+        """Route one job to the provider call of its mode; every mode reads only its own parameters."""
         q = self._pin(q, params)
-        prompt = job["prompt"]
-        remember = lambda rid: self.db.set_provider_task(job["id"], rid)
-        resume = job.get("provider_task_id") or None
+        action = job["action"]
+        if action == "generate":
+            handler = {"image": self._provide_image, "voice": self._provide_voice,
+                       "music": self._provide_music}.get(spec.kind, self._provide_video)
+        elif action == "photo_edit":
+            handler = self._provide_photo_edit
+        else:
+            handler = self._provide_text
+        return await handler(job, spec, q, params)
+
+    async def _provide_image(self, job, spec, q, params):
+        refs = self._read_inputs(params, "Фото-референс недоступно.")
+        extra = {"refs": refs} if refs else {}  # text-to-image backends are called exactly as before
+        ratio = params.get("ratio") or "auto"   # auto: the model keeps the reference's proportions
+        prompt, count = job["prompt"], params.get("count") or 1
+        if count > 1:
+            return await self._batch(job, q, count, lambda: self.backend.image(q.model, prompt, ratio, **extra))
+        async with self._api_slots:
+            out = await self.backend.image(q.model, prompt, ratio, **extra)
+        return self._media(out.data, "image/png", out.filename, q, getattr(out, "api_usd", None), q.credits)
+
+    async def _provide_photo_edit(self, job, spec, q, params):
+        label, system, _ = mc.EDIT_ACTIONS[params["edit_preset"]]
+        if job["prompt"]:
+            system += "\n\nUser instruction: " + job["prompt"]
+        photos = self._read_inputs(params, "Исходное фото недоступно.")
+        if len(photos) > 1:
+            system += "\n\nTwo images are provided: the first is the main one; use the second as the user's instruction requires."
         count = params.get("count") or 1
-        if job["action"] == "generate" and spec.kind == "image":
-            refs = []
-            for item in params.get("inputs", []):
-                data = self.storage.read(item["key"])
-                if data is None:
-                    raise AIError("Фото-референс недоступно.")
-                refs.append((data, item["mime"]))
-            extra = {"refs": refs} if refs else {}  # text-to-image backends are called exactly as before
-            ratio = params.get("ratio") or "1:1"
-            if count > 1:
-                return await self._batch(job, q, count, lambda: self.backend.image(q.model, prompt, ratio, **extra))
-            async with self._api_slots:
-                out = await self.backend.image(q.model, prompt, ratio, **extra)
-            return self._media(out.data, "image/png", out.filename, q, getattr(out, "api_usd", None), q.credits)
-        if job["action"] == "generate" and spec.kind == "voice":
-            sample = None
-            for item in params.get("inputs", [])[:1]:
-                data = self.storage.read(item["key"])
-                if data is None:
-                    raise AIError("Образец голоса недоступен.")
-                sample = (data, item["mime"])
-            mode = "clone" if spec.key == "voice_clone" else "tts"
-            out = await self._call(self.backend.voice, mode, prompt.strip(), params.get("voice") or "", sample, on_request=remember, resume=resume)
-            return self._media(out.data, "audio/mpeg", out.filename, q, getattr(out, "api_usd", None), q.credits)
-        if job["action"] == "generate" and spec.kind == "music":
-            out = await self._call(self.backend.music, prompt, params.get("lyrics") or "", spec.duration, on_request=remember, resume=resume)
-            return self._media(out.data, "audio/mpeg", out.filename, q, getattr(out, "api_usd", None), q.credits)
-        if job["action"] == "generate":
-            frames = []
-            for item in params.get("inputs", [])[:1]:
-                data = self.storage.read(item["key"])
-                if data is None:
-                    raise AIError("Стартовый кадр недоступен.")
-                frames.append((data, item["mime"]))
-            extra = {"first_frame": frames[0]} if frames else {}
-            units = mc.video_units(spec, params.get("duration")) or 1
-            if units > 1:
-                return await self._long_video(job, spec, q, prompt, extra, units)
-            out = await self._call(self.backend.video, q.model, prompt, spec.duration, spec.resolution, on_request=remember, resume=resume, **extra)
-            return self._media(out.data, "video/mp4", out.filename, q, getattr(out, "api_usd", None), q.credits)
-        if job["action"] == "photo_edit":
-            label, system, _ = mc.EDIT_ACTIONS[params["edit_preset"]]
-            if prompt:
-                system += "\n\nUser instruction: " + prompt
-            photos = []
-            for item in params.get("inputs", []):
-                data = self.storage.read(item["key"])
-                if data is None:
-                    raise AIError("Исходное фото недоступно.")
-                photos.append((data, item["mime"]))
-            if len(photos) > 1:
-                system += "\n\nTwo images are provided: the first is the main one; use the second as the user's instruction requires."
-            if count > 1:
-                return await self._batch(job, q, count, lambda: self.backend.edit(q.model, system, photos))
-            async with self._api_slots:
-                out = await self.backend.edit(q.model, system, photos)
-            return self._media(out.data, "image/png", out.filename, q, None, q.credits)
+        if count > 1:
+            return await self._batch(job, q, count, lambda: self.backend.edit(q.model, system, photos))
+        async with self._api_slots:
+            out = await self.backend.edit(q.model, system, photos)
+        return self._media(out.data, "image/png", out.filename, q, None, q.credits)
+
+    async def _provide_voice(self, job, spec, q, params):
+        samples = self._read_inputs(params, "Образец голоса недоступен.", 1)
+        sample = samples[0] if samples else None
+        mode = "clone" if spec.key == "voice_clone" else "tts"
+        out = await self._call(self.backend.voice, mode, job["prompt"].strip(), params.get("voice") or "", sample,
+                               on_request=self._remember(job), resume=job.get("provider_task_id") or None)
+        return self._media(out.data, "audio/mpeg", out.filename, q, getattr(out, "api_usd", None), q.credits)
+
+    async def _provide_music(self, job, spec, q, params):
+        out = await self._call(self.backend.music, job["prompt"], params.get("lyrics") or "", spec.duration,
+                               on_request=self._remember(job), resume=job.get("provider_task_id") or None)
+        return self._media(out.data, "audio/mpeg", out.filename, q, getattr(out, "api_usd", None), q.credits)
+
+    async def _provide_video(self, job, spec, q, params):
+        frames = self._read_inputs(params, "Стартовый кадр недоступен.", 1)
+        extra = {"first_frame": frames[0]} if frames else {}
+        units = mc.video_units(spec, params.get("duration")) or 1
+        if units > 1:
+            return await self._long_video(job, spec, q, job["prompt"], extra, units)
+        out = await self._call(self.backend.video, q.model, job["prompt"], spec.duration, spec.resolution,
+                               on_request=self._remember(job), resume=job.get("provider_task_id") or None, **extra)
+        return self._media(out.data, "video/mp4", out.filename, q, getattr(out, "api_usd", None), q.credits)
+
+    def _remember(self, job):
+        return lambda rid: self.db.set_provider_task(job["id"], rid)
+
+    async def _provide_text(self, job, spec, q, params):
         extra = {"continue_last": True} if params.get("continue") else {}  # only a real continuation passes the flag
         pinned = params.get("quote") or {}
         wanted = {"budget": int(pinned.get("ceiling") or 0) or None, "by_balance": bool(pinned.get("by_balance")) or None,
                   "docs": params.get("docs") or None}
-        photos = []
-        if getattr(spec, "vision", False):
-            for item in params.get("inputs", []):
-                data = self.storage.read(item["key"])
-                if data is None:
-                    raise AIError("Фото недоступно.")
-                photos.append((data, item["mime"]))
+        photos = self._read_inputs(params, "Фото недоступно.") if getattr(spec, "vision", False) else []
         wanted["images"] = photos or None
         parameters = inspect.signature(self.backend.text).parameters
         wide = any(p.kind is p.VAR_KEYWORD for p in parameters.values())
         extra.update({k: v for k, v in wanted.items() if v is not None and (wide or k in parameters)})
-        text, usd, estimated, final, *rest = await self.backend.text(job["user_id"], spec, q, prompt, **extra)
+        text, usd, estimated, final, *rest = await self.backend.text(job["user_id"], spec, q, job["prompt"], **extra)
         meta = rest[0] if rest and isinstance(rest[0], dict) else {}
         ceiling = int((params.get("quote") or {}).get("ceiling") or 0)
         if ceiling:

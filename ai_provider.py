@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import binascii
+import io
 import json
 import logging
 import os
@@ -217,6 +218,29 @@ class ImageResult:
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
 
 
+REF_MAX_SIDE = 1536
+REF_QUALITY = 88
+
+
+def compress_reference(data: bytes, mime: str):
+    """Reference photo -> (bytes, mime) normalized for the request: EXIF orientation applied, long side <= 1536 px,
+    JPEG q88 (WEBP q88 when the picture has transparency). Three heavy photos then stay far below the request size limit."""
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(data)) as source:
+            image = ImageOps.exif_transpose(source)
+            image.load()
+        image.thumbnail((REF_MAX_SIDE, REF_MAX_SIDE), Image.LANCZOS)
+        out = io.BytesIO()
+        if image.mode in ("RGBA", "LA") or (image.mode == "P" and "transparency" in image.info):
+            image.convert("RGBA").save(out, "WEBP", quality=REF_QUALITY)
+            return out.getvalue(), "image/webp"
+        image.convert("RGB").save(out, "JPEG", quality=REF_QUALITY, optimize=True)
+        return out.getvalue(), "image/jpeg"
+    except Exception:
+        return data, mime  # undecodable here: sent as is, the provider decides (the type was already checked by magic bytes)
+
+
 def image_request_body(model: str, prompt: str, ratio: str = "1:1", refs=None):
     """Text-to-image; with `refs` ([(bytes, mime), ...], 1..4) the photos are sent as reference images (image-to-image).
     ratio "auto" sends no aspect_ratio: the model decides (or follows the reference)."""
@@ -235,10 +259,12 @@ def image_request_body(model: str, prompt: str, ratio: str = "1:1", refs=None):
                 raise AIError("Фото слишком большое или пустое (до 10 МБ).")
             if kind not in ("image/jpeg", "image/png", "image/webp"):
                 raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
+            image, kind = compress_reference(image, kind)
             content.append({"type": "image_url", "image_url": {"url": f"data:{kind};base64," + base64.b64encode(image).decode()}})
     body = {
         "model": model_id(model),
         "messages": [{"role": "user", "content": content}],
+        # image-only models (FLUX, Sourceful) reject a text modality; the rest always get image+text
         "modalities": ["image"] if image_only else ["image", "text"],
         "stream": False,
     }
@@ -247,23 +273,38 @@ def image_request_body(model: str, prompt: str, ratio: str = "1:1", refs=None):
     return body
 
 
-def parse_image(payload) -> ImageResult:
-    fail = "Сервис не вернул изображение. Попробуй позже."
+def _provider_error(payload) -> AIError:
+    """The provider's own reason (error.message + metadata) goes to `raw` for the classifier and admin logs."""
+    error = payload.get("error")
+    parts = []
+    if isinstance(error, dict):
+        parts.append(str(error.get("message") or ""))
+        meta = error.get("metadata")
+        if isinstance(meta, dict):
+            parts.append(str(meta.get("raw") or meta.get("reason") or ""))
+    elif isinstance(error, str):
+        parts.append(error)
+    raw = " | ".join(p for p in parts if p)[:400] or "provider error"
+    exc = AIError("Сервис не вернул изображение. Попробуй позже.")
+    exc.raw = raw
+    return exc
+
+
+def _image_ref(payload):
+    """The image reference from an OpenRouter reply: a data URL or an https URL."""
+    fail = AIError("Сервис не вернул изображение. Попробуй позже.")
     try:
         if payload.get("error"):
-            raise AIError(fail)
+            raise _provider_error(payload)
         url = payload["choices"][0]["message"]["images"][0]["image_url"]["url"]
     except (AttributeError, KeyError, IndexError, TypeError):
-        raise AIError(fail) from None
-    if not isinstance(url, str) or not url.startswith("data:image/") or ";base64," not in url:
-        raise AIError(fail)
-    raw = url.split(";base64,", 1)[1]
-    if len(raw) > MAX_IMAGE * 4 // 3 + 8:
-        raise AIError("Изображение слишком большое.")
-    try:
-        data = base64.b64decode(raw, validate=True)
-    except (ValueError, binascii.Error):
-        raise AIError("Некорректный формат изображения.") from None
+        raise fail from None
+    if not isinstance(url, str):
+        raise fail
+    return url
+
+
+def _image_from_bytes(data: bytes) -> ImageResult:
     if not data or len(data) > MAX_IMAGE:
         raise AIError("Некорректный размер изображения.")
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -273,6 +314,38 @@ def parse_image(payload) -> ImageResult:
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return ImageResult(data, "gpt-studio.webp")
     raise AIError("Сервис вернул неподдерживаемый формат изображения.")
+
+
+def _image_from_data_url(url: str) -> ImageResult:
+    if not url.startswith("data:image/") or ";base64," not in url:
+        raise AIError("Сервис не вернул изображение. Попробуй позже.")
+    raw = url.split(";base64,", 1)[1]
+    if len(raw) > MAX_IMAGE * 4 // 3 + 8:
+        raise AIError("Изображение слишком большое.")
+    try:
+        data = base64.b64decode(raw, validate=True)
+    except (ValueError, binascii.Error):
+        raise AIError("Некорректный формат изображения.") from None
+    return _image_from_bytes(data)
+
+
+def parse_image(payload) -> ImageResult:
+    """Inline (data URL) images only; an https reply is fetched by _image_once."""
+    return _image_from_data_url(_image_ref(payload))
+
+
+async def _download_image(session, url: str) -> ImageResult:
+    if not url.startswith("https://"):
+        raise AIError("Сервис не вернул изображение. Попробуй позже.")
+    async with session.get(url, proxy=proxy_url(), allow_redirects=False) as r:
+        if r.status != 200:
+            raise AIError("Сервис не вернул изображение. Попробуй позже.")
+        data = bytearray()
+        async for chunk in r.content.iter_chunked(65536):
+            data.extend(chunk)
+            if len(data) > MAX_IMAGE:
+                raise AIError("Изображение слишком большое.")
+    return _image_from_bytes(bytes(data))
 
 
 async def generate_image(config: AIConfig, model: str, prompt: str, ratio: str = "1:1", refs=None) -> ImageResult:
@@ -296,7 +369,10 @@ async def _image_once(config: AIConfig, body) -> ImageResult:
                     content.extend(chunk)
                     if len(content) > MAX_JSON:
                         raise AIError("Ответ сервиса слишком большой.")
-                return parse_image(json.loads(content))
+                ref = _image_ref(json.loads(content))
+                if ref.startswith("https://"):
+                    return await _download_image(session, ref)
+                return _image_from_data_url(ref)
     except (aiohttp.ClientError, TimeoutError):
         raise TransientError("Не удалось создать изображение. Попробуй позже.") from None
     except (ValueError, TypeError):
