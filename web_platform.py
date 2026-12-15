@@ -35,6 +35,9 @@ NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "R
 YANDEX_AUTHORIZE = "https://oauth.yandex.ru/authorize"
 YANDEX_TOKEN = "https://oauth.yandex.ru/token"
 YANDEX_INFO = "https://login.yandex.ru/info?format=json"
+GOOGLE_AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
+GOOGLE_INFO = "https://openidconnect.googleapis.com/v1/userinfo"
 GENERIC_CODE_ERROR = "Неверный или просроченный код."
 STOP_REASONS = ("completed", "budget_cap", "insufficient_balance")  # why a text answer ended (see WebBackend.text)
 
@@ -104,6 +107,30 @@ async def yandex_exchange(config, code, verifier):
     if not isinstance(subject, str) or not subject:
         raise ValueError("subject")
     return {"id": subject, "name": info.get("display_name") or info.get("real_name") or ""}
+
+
+async def google_exchange(config, code, verifier):
+    """Code -> access token -> userinfo. Returns {'id', 'name', 'email', 'email_verified'}; raises on failure (never logs tokens)."""
+    import aiohttp
+    timeout = aiohttp.ClientTimeout(total=15, connect=8)
+    async with aiohttp.ClientSession(timeout=timeout, trust_env=False) as session:
+        async with session.post(GOOGLE_TOKEN, data={
+                "grant_type": "authorization_code", "code": code, "client_id": config.google_id, "client_secret": config.google_secret,
+                "redirect_uri": config.google_redirect, "code_verifier": verifier}, allow_redirects=False) as r:
+            if r.status != 200:
+                raise ValueError("token")
+            token = (await r.json()).get("access_token")
+        if not isinstance(token, str) or not token:
+            raise ValueError("token")
+        async with session.get(GOOGLE_INFO, headers={"Authorization": f"Bearer {token}"}, allow_redirects=False) as r:
+            if r.status != 200:
+                raise ValueError("info")
+            info = await r.json()
+    subject = info.get("sub")
+    if not isinstance(subject, str) or not subject:
+        raise ValueError("subject")
+    return {"id": subject, "name": info.get("name") or "", "email": info.get("email") if isinstance(info.get("email"), str) else "",
+            "email_verified": info.get("email_verified") is True}
 
 
 def _sign(config, value):
@@ -242,7 +269,7 @@ def public_operation(o) -> dict:
 
 
 class WebPlatform:
-    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None, guard=None, support_notify=None, trend_notify=None):
+    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None, guard=None, support_notify=None, trend_notify=None, google_exchange_fn=None):
         self.trend_notify = trend_notify  # async (info dict) -> None: preview + «Одобрить / Отклонить» buttons for the admins (main.py)
         self.support_notify = support_notify  # async (text) -> None, delivers a user note to the admins (main.py)
         self._support_log = {}
@@ -255,6 +282,7 @@ class WebPlatform:
         self._avatars = {}
         self.mailer = mailer or (lambda to, code: send_email(config, to, code))
         self.exchange = exchange or (lambda code, verifier: yandex_exchange(config, code, verifier))
+        self.google_exchange = google_exchange_fn or (lambda code, verifier: google_exchange(config, code, verifier))
 
     # ----------------------------------------------------------------- session helpers
     async def session(self, request):
@@ -498,6 +526,65 @@ class WebPlatform:
             return fail
         response = web.HTTPFound("/app", headers=NO_STORE)
         response.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/yandex")  # state is single-use
+        await self.start_session(uid, response)
+        return response
+
+    async def google_start(self, request, link=False):
+        blocked = self.gate()
+        if blocked:
+            return blocked
+        if not self.config.methods()["google"]:
+            return reply(503, {"ok": False, "error": "Вход через Google пока не настроен."})
+        uid = None
+        if link:
+            uid, _ = await self.session(request)
+            if uid is None:
+                return web.HTTPFound("/app?auth=failed", headers=NO_STORE)
+        state, (verifier, challenge) = wa.new_token(), wa.pkce_pair()
+        blob = base64.urlsafe_b64encode(json.dumps({"s": state, "v": verifier, "l": uid}).encode()).decode()
+        url = GOOGLE_AUTHORIZE + "?" + urlencode({
+            "response_type": "code", "client_id": self.config.google_id, "redirect_uri": self.config.google_redirect,
+            "scope": "openid email profile", "state": state, "code_challenge": challenge, "code_challenge_method": "S256",
+            "prompt": "select_account"})
+        response = web.HTTPFound(url, headers=NO_STORE)
+        response.set_cookie(wa.OAUTH_COOKIE, f"{blob}.{_sign(self.config, blob)}", max_age=600, secure=True,
+                            httponly=True, samesite="Lax", path="/api/auth/google")
+        return response
+
+    async def google_link_start(self, request):
+        return await self.google_start(request, link=True)
+
+    async def google_callback(self, request):
+        blocked = self.gate()
+        if blocked:
+            return blocked
+        raw = request.cookies.get(wa.OAUTH_COOKIE, "")
+        blob, _, sig = raw.partition(".")
+        fail = web.HTTPFound("/app?auth=failed", headers=NO_STORE)
+        fail.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/google")
+        try:
+            if not self.config.methods()["google"] or not hmac.compare_digest(_sign(self.config, blob), sig):
+                return fail
+            saved = json.loads(base64.urlsafe_b64decode(blob))
+            code, state = request.query.get("code", ""), request.query.get("state", "")
+            if not code or len(code) > 512 or not hmac.compare_digest(str(saved["s"]), state):
+                return fail
+            profile = await self.google_exchange(code, saved["v"])
+            if saved.get("l") is not None:
+                cur, _ = await self.session(request)
+                if cur is None or cur != saved["l"]:
+                    return fail
+                result = await self.db.link_identity(cur, "google", str(profile["id"]))
+                done = web.HTTPFound("/app?link=" + ("ok" if result in ("linked", "already") else result), headers=NO_STORE)
+                done.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/google")
+                return done
+            email = profile.get("email") if profile.get("email_verified") is True else None  # merge only on a confirmed address
+            uid = await self.db.login_google(str(profile["id"]), email, profile.get("name") or None, referrer_id=self.ref_cookie(request))
+        except Exception:
+            log.warning("google login failed")
+            return fail
+        response = web.HTTPFound("/app", headers=NO_STORE)
+        response.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/google")
         await self.start_session(uid, response)
         return response
 
@@ -1422,6 +1509,9 @@ class WebPlatform:
         add("GET", "/api/auth/link/yandex/start", self.yandex_link_start)
         add("GET", "/api/auth/yandex/start", self.yandex_start)
         add("GET", "/api/auth/yandex/callback", self.yandex_callback)
+        add("GET", "/api/auth/link/google/start", self.google_link_start)
+        add("GET", "/api/auth/google/start", self.google_start)
+        add("GET", "/api/auth/google/callback", self.google_callback)
         add("GET", "/api/miniapp/history", self.history)
         add("GET", "/api/miniapp/history/{gid}", self.history_item)
         add("GET", "/api/miniapp/history/{gid}/download", self.download)
