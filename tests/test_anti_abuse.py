@@ -331,7 +331,7 @@ class SubmitPhotoTests(GuardedJobCase):
 
 
 class TimeoutRefundTests(GuardedJobCase):
-    async def test_provider_timeout_refunds_the_reservation(self):
+    async def test_provider_timeout_goes_to_manual_review_without_a_refund(self):
         async def hang(*a):
             await asyncio.sleep(30)
         self.backend.image = hang
@@ -339,7 +339,9 @@ class TimeoutRefundTests(GuardedJobCase):
             gid = (await (await self.post(self.form())).json())["generation_id"]
             await self.settle()
         row = self.db.by_id[gid]
-        self.assertEqual((row["status"], row["refunded"], self.db.wallet["paid"]), ("failed", True, 100))
+        # the provider may still finish and bill: no automatic refund, the job waits for a manual check
+        self.assertEqual((row["status"], row["error"], row["refunded"]), ("reconciliation", "needs_review", False))
+        self.assertEqual(web_jobs_timeouts()["image"], 1800)
 
 
 def web_jobs_timeouts():

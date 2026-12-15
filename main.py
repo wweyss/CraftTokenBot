@@ -1811,7 +1811,9 @@ class WebBackend:
     def available(self):
         return bool(ai_config)
 
-    async def quote(self, spec, chars=None):
+    async def quote(self, spec, chars=None, refs=0):
+        if refs:
+            return await mc.quote(spec, refs=refs)  # reference photos are billed per input image by some providers (Seedream 5.5)
         return await (mc.quote(spec, chars=chars) if chars is not None else mc.quote(spec))
 
     async def image(self, model, prompt, ratio, refs=None):

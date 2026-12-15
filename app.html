@@ -274,6 +274,17 @@ body.studiomode .ucomposer:not(.libdock){position:relative;z-index:8}
   .cvgrid .cvbar{right:12px;padding:8px}.cvgrid .cvpill{padding:6px 10px;font-size:11.5px;min-height:28px}
 .cverr{position:relative;max-width:min(480px,100%);padding:30px 26px 24px;border-radius:20px;background:rgba(16,16,20,.78);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.14);box-shadow:0 0 60px rgba(255,90,60,.12),0 24px 60px rgba(0,0,0,.5);display:grid;gap:10px;text-align:center;justify-items:center}
 .cverr-t{font-size:18px;font-weight:700}.cverr-m{color:var(--text);line-height:1.45}.cverr-s{color:var(--muted);font-size:13px}.cvrep{margin-top:6px;padding:10px 16px;font-size:13px}.cverr .cvclose{top:10px;right:10px}
+.cvreview{flex-wrap:wrap;justify-content:center;max-width:min(520px,calc(100% - 24px));border-radius:20px;text-align:center;padding:14px 18px;line-height:1.45}.cvrev{margin-top:2px}.cvrev-t{flex:1 1 100%}
+.st.needs_review{color:var(--copper2)}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:12px}.tchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tcard{border:1px solid var(--line);border-radius:18px;background:var(--panel);overflow:hidden;display:flex;flex-direction:column;transition:transform .28s cubic-bezier(.22,1,.36,1),box-shadow .28s}.tcard:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(0,0,0,.4)}
+.tmedia{position:relative;aspect-ratio:4/5;overflow:hidden;background:#17171c}.tmedia img,.tmedia video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tmedia.ba .bef{clip-path:inset(0 calc(100% - var(--p,50%)) 0 0)}.tmedia.ba input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0}.tmedia .lb{position:absolute;top:10px;padding:2px 9px;border-radius:999px;background:rgba(0,0,0,.5);font-size:11px}.tmedia .lb.l{left:10px}.tmedia .lb.r{right:10px}
+.tinfo{padding:12px 14px 14px;display:flex;flex-direction:column;gap:6px}.tinfo p{margin:0;font-size:13px;color:var(--muted)}.trow{display:flex;gap:8px;align-items:center;justify-content:space-between}.tbadge.off{font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,.18);color:var(--copper2);white-space:nowrap}
+.admbody{display:flex;flex-direction:column;gap:14px;margin-top:6px}.admlist{display:flex;flex-direction:column;gap:8px}.admrow{display:flex;align-items:center;gap:12px;padding:8px;border:1px solid var(--line);border-radius:14px;background:var(--panel);flex-wrap:wrap}.admrow.off{opacity:.55}
+.admth{width:64px;height:80px;flex:none;border-radius:10px;aspect-ratio:auto}.admtx{flex:1 1 160px;min-width:0}.admact{display:flex;gap:6px;flex-wrap:wrap}
+.admform{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.admform h3,.admform .pact{grid-column:1/-1;margin:0}.admf{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}.admf.chk{flex-direction:row;align-items:center;gap:8px}.admf textarea,.admf input[type=text],.admf input[type=number],.admf select{width:100%}
+.vseg{flex-wrap:wrap;border-radius:18px}
 .cvwait{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:10px 16px;border-radius:999px;background:rgba(18,18,22,.6);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.14);font-size:13px;z-index:3;max-width:calc(100% - 24px)}
 .ufeed:has(.cvwait){position:relative;max-width:none;min-height:0;display:block}.cvspin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:var(--copper);animation:cvsp .8s linear infinite;flex:none}@keyframes cvsp{to{transform:rotate(1turn)}}
 @media (max-width:520px){.cvx2{display:none}.cvbar{right:52px;padding:10px}.cvgrid.g3,.cvgrid.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -345,6 +356,12 @@ a.btn:not(.main){display:inline-flex;align-items:center;color:var(--text);text-d
 .ucomp>.ucomp-bar{flex:none;display:flex!important;min-height:40px}
 .ubody textarea{max-height:min(200px,22vh)}
 .ucomp-bar{min-height:40px;animation:ucompbarin .28s cubic-bezier(.22,1,.36,1)}
+@keyframes upanelin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.ucomp{transition:height .28s cubic-bezier(.22,1,.36,1)}
+.ucomp.swap>*{animation:upanelin .28s cubic-bezier(.22,1,.36,1) both}
+.umodes button,.vseg-b{transition:all .28s cubic-bezier(.22,1,.36,1)}
+.vseg{position:relative;isolation:isolate}.vseg-b{position:relative;z-index:1}.vseg:has(.vind) .vseg-b.on{background:transparent!important}
+.vind{position:absolute;z-index:0;left:0;top:4px;bottom:4px;width:0;border-radius:999px;background:linear-gradient(135deg,var(--copper),var(--copper2));box-shadow:0 4px 14px rgba(255,146,63,.28);transition:transform .28s cubic-bezier(.22,1,.36,1),width .28s cubic-bezier(.22,1,.36,1);will-change:transform,width}
 @keyframes ucompbarin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .umodes{position:relative;isolation:isolate}
 .umodes button{position:relative;z-index:1;background:transparent!important;transition:color .2s}
@@ -354,7 +371,7 @@ a.btn:not(.main){display:inline-flex;align-items:center;color:var(--text);text-d
 .uframe .uthumbs img{width:56px;height:56px}.uframe{padding:8px}
 .uchips{display:flex;gap:6px;overflow-x:auto;margin:8px 0 0;scrollbar-width:none;-ms-overflow-style:none}.uchips::-webkit-scrollbar{display:none}
 .uchip{flex:none;border:0;background:rgba(255,255,255,.07);color:#d9d4cd;border-radius:999px;padding:5px 12px;font-size:12.5px;cursor:pointer;white-space:nowrap}.uchip:hover{background:rgba(255,255,255,.12)}.uchip.on{background:rgba(255,146,63,.18);color:var(--copper2)}
-@media (prefers-reduced-motion:reduce){.uind,.ucomp-bar{transition:none;animation:none}}
+@media (prefers-reduced-motion:reduce){.uind,.vind,.ucomp,.ucomp.swap>*,.ucomp-bar{transition:none;animation:none}}
 /* aurora borealis */
 .aur{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
 .aur i{position:absolute;display:block;border-radius:50%;mix-blend-mode:screen;filter:blur(55px);will-change:transform}
@@ -838,6 +855,8 @@ dialog.mdlg .cbtn:focus:not(:focus-visible){outline:none;box-shadow:none}
 // ---- icon dictionaries: change an icon here only; markup always reads TOOL_ICONS[key] / PROVIDER_ICONS[key]
 const SVG_ATTR='viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"';
 const TOOL_ICONS={
+fire:'<path d="M12 3c1 3-2 4.5-2 8a4 4 0 0 0 8 0c0-2-1-3-2-4 0 2-1 3-2 3 1-3 0-5-2-7z"/><path d="M8 14a4 4 0 0 0 8 0"/>',
+shield:'<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
 bookmark:'<path d="M6 4h12v17l-6-4-6 4z"/>',
  home:'<path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/><path d="M10 19v-5h4v5"/>',
  chat:'<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10h8M8 13h5"/>',
@@ -895,7 +914,7 @@ function fillChip(chip,u){chip.textContent='';chip.hidden=!u;if(!u)return;const 
  const pv=document.createElement('span');pv.className='pp';pv.innerHTML=PROVIDER_ICONS[loginProvider(u)];chip.title='Личный кабинет';chip.append(avatarEl(u),nm,pv)}
 
 const SECTIONS=[['studio','home','Студия'],['chat','chat','Чат'],['library','history','Библиотека'],['models','models','Нейросети'],['prompts','bookmark','Мои шаблоны'],['music','music','Музыка'],['voice','voice','Голос']];
-const BOTTOM=[['wallet','wallet','Пополнить']];const EXTRA_SEC=[['profile','profile','Профиль'],['support','support','Поддержка']];
+const BOTTOM=[['wallet','wallet','Пополнить']];const EXTRA_SEC=[['profile','profile','Профиль'],['support','support','Поддержка'],['trends','fire','Тренды 🔥 NEW'],['admin','shield','🛡 Админка']];
 const $=id=>document.getElementById(id);
 let state={sent:{},enhancePrices:{},user:null,csrf:'',methods:{},catalog:[],presets:[],pending:null,drafts:{}};
 const mq=matchMedia('(max-width:899px)');
@@ -908,7 +927,7 @@ function closeDrawer(){document.body.classList.remove('drawer');$('side-toggle')
 $('side-toggle').onclick=toggleSide;$('backdrop').onclick=()=>{closeDrawer();$('side-toggle').focus()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('drawer')){closeDrawer();$('side-toggle').focus()}});
 try{localStorage.removeItem('gs.sidebar');localStorage.removeItem('gs.sidebar.v2')}catch(e){}
-function buildSide(){const s=$('side');s.textContent='';const add=l=>l.forEach(([k,i,t])=>{const a=el('a',{href:'#'+k,title:t},el('span',{className:'ic',innerHTML:toolIcon(i)}),el('span',{className:'lb',textContent:t}));a.dataset.k=k;a.onclick=()=>{if(mq.matches)closeDrawer()};s.append(a)});add(SECTIONS);s.append(el('div',{className:'gap'}));add(BOTTOM);}
+function buildSide(){const s=$('side');s.textContent='';const add=l=>l.forEach(([k,i,t])=>{const a=el('a',{href:'#'+k,title:t},el('span',{className:'ic',innerHTML:toolIcon(i)}),el('span',{className:'lb',textContent:t}));a.dataset.k=k;a.onclick=()=>{if(mq.matches)closeDrawer()};s.append(a)});add([...SECTIONS,['trends','fire','Тренды 🔥 NEW'],...(state.user&&state.user.is_admin?[['admin','shield','🛡 Админка']]:[])]);s.append(el('div',{className:'gap'}));add(BOTTOM);}
 // ---- api
 async function api(path,opts={}){const h={...(opts.headers||{})};if(opts.method==='POST'){h['Content-Type']='application/json';if(state.csrf)h['X-CSRF-Token']=state.csrf}
  let r;try{r=await fetch(path,{credentials:'same-origin',...opts,headers:h})}catch(e){if(e&&e.name==='AbortError')throw e;return {status:0,ok:false,network:true,error:'Нет связи с сервисом. Проверьте сеть и повторите.'}}
@@ -920,7 +939,7 @@ function paintBalanceExtra(u){const box=$('bp-extra');if(!box)return;box.textCon
  if(u&&u.reconciling>0)rows.push('На сверке: '+u.reconciling+' опер.');
  rows.forEach(t=>box.append(el('div',{textContent:t})));box.hidden=!rows.length}
 async function refresh(){const d=await api('/api/auth/me');if(d.status===0||d.status>=500)return; // network / server failure: keep the last known balance, never reset it to 0
- state.user=d.user||null;state.csrf=d.csrf||'';if(d.enhance_prices)state.enhancePrices={...state.enhancePrices,...d.enhance_prices};
+ const wasAdmin=!!(state.user&&state.user.is_admin);state.user=d.user||null;state.csrf=d.csrf||'';if(wasAdmin!==!!(state.user&&state.user.is_admin)&&$('side').firstChild){buildSide();const a=$('side').querySelector('a[data-k="'+((location.hash.slice(1).split('?')[0])||'')+'"]');if(a)a.classList.add('active')}if(d.enhance_prices)state.enhancePrices={...state.enhancePrices,...d.enhance_prices};
  $('acct').hidden=!state.user;$('balance').textContent=state.user?String(state.user.paid??0):'—';$('bp-paid').textContent=state.user?String(state.user.paid??0):'0';$('bp-bonus').textContent=state.user?String(state.user.bonus??0):'0';paintBalanceExtra(state.user);
  $('login-btn').textContent='Войти';$('login-btn').hidden=!!state.user;fillChip($('pchip'),state.user)}
 $('bonus-info').onclick=e=>{e.preventDefault();openBonusInfo()};
@@ -1244,6 +1263,19 @@ function enhanceBtn(k,ta,d,note,upd){d.enhMode=d.enhMode==='creative'?'creative'
  tg.onclick=()=>{d.enhOn=!d.enhOn;sync();upd()};
  draw();sync();wrap.append(tg,seg);return wrap}
 // priced units of one request: photos in the batch or 10 s video segments
+// price of ONE image: the base tariff plus the provider's per-photo fee (server table m.refprices = exact credits for 0..N photos)
+// sliding pill under the active tab: starts from the previous geometry (kept in state[key]) and glides to the new one
+function slideInd(box,ind,sel,key){const go=()=>{const a=box.querySelector(sel);if(!a||!a.offsetWidth)return;const pv=state[key];state[key]=null;
+  const set=(l,w)=>{ind.style.width=w+'px';ind.style.transform='translate3d('+l+'px,0,0)'};
+  if(pv){ind.style.transition='none';set(pv.l,pv.w);void ind.offsetWidth;ind.style.transition='';requestAnimationFrame(()=>set(a.offsetLeft,a.offsetWidth))}else{ind.style.transition='none';set(a.offsetLeft,a.offsetWidth);void ind.offsetWidth;ind.style.transition=''}};
+ requestAnimationFrame(go);window.addEventListener('resize',()=>{if(box.isConnected){state[key]=null;go()}})}
+// the capsule height glides from the previous mode to the new one and its panels fade / slide in (no jump when the parameters change)
+function smoothCapsule(ucomp){const h0=state.compH;state.compH=null;if(!h0||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ requestAnimationFrame(()=>{if(!ucomp.isConnected)return;const h1=ucomp.offsetHeight;if(Math.abs(h1-h0)<2)return;
+  ucomp.classList.add('swap');ucomp.style.overflow='hidden';ucomp.style.height=h0+'px';void ucomp.offsetHeight;ucomp.style.height=h1+'px';
+  const done=()=>{ucomp.style.height='';ucomp.style.overflow='';ucomp.classList.remove('swap')};let fin=false;const end=()=>{if(fin)return;fin=true;done()};
+  ucomp.addEventListener('transitionend',e=>{if(e.target===ucomp&&e.propertyName==='height')end()});setTimeout(end,420)})}
+function unitPrice(k,d,m){if(!m)return 0;const t=m.refprices;if(k==='images'&&t&&t.length){const n=Math.min((d.files||[]).length,t.length-1);return t[n]}return m.price}
 function unitsOf(k,d,m){if(k==='images'||k==='editor')return [1,2,4].includes(d.count)?d.count:1;if(k==='video'&&d.long&&m&&m.seconds===10)return d.long/10;return 1}
 const SCEN_ORDER=['erase','rmbg','hd','anime','clothes','face','bg'];
 const REF_MAX=4,REF_TOTAL=24*1048576,LOCK_SVG='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -1279,7 +1311,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const ucomp=el('div',{className:'ucomp'});
  const tabs=el('div',{className:'umodes',role:'tablist','aria-label':'Режим'});
  const ind=el('span',{className:'uind','aria-hidden':'true'});tabs.append(ind);
- MODES.forEach(([m,t,key])=>{const b=el('button',{type:'button',role:'tab',textContent:t,'aria-selected':String(m===mode)});b.onclick=()=>{if(m===mode)return;const a=tabs.querySelector('[aria-selected=true]');if(a)state.indPrev={l:a.offsetLeft,w:a.offsetWidth};if(lib&&key!=='chat'){comp.remove();studioView(v,key,true);return}history.replaceState(null,'','#'+key);route()};tabs.append(b)});
+ MODES.forEach(([m,t,key])=>{const b=el('button',{type:'button',role:'tab',textContent:t,'aria-selected':String(m===mode)});b.onclick=()=>{if(m===mode)return;const a=tabs.querySelector('[aria-selected=true]');if(a)state.indPrev={l:a.offsetLeft,w:a.offsetWidth};state.compH=ucomp.offsetHeight;if(lib&&key!=='chat'){comp.remove();studioView(v,key,true);return}history.replaceState(null,'','#'+key);route()};tabs.append(b)});
  const placeInd=anim=>{const a=tabs.querySelector('[aria-selected=true]');if(!a||!a.offsetWidth)return;const pv=state.indPrev;state.indPrev=null;
   const set=(l,w)=>{ind.style.width=w+'px';ind.style.transform='translate3d('+l+'px,0,0)'};
   if(anim&&pv){ind.style.transition='none';set(pv.l,pv.w);void ind.offsetWidth;ind.style.transition='';requestAnimationFrame(()=>set(a.offsetLeft,a.offsetWidth))}else{ind.style.transition='none';set(a.offsetLeft,a.offsetWidth);void ind.offsetWidth;ind.style.transition=''}};
@@ -1302,7 +1334,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
   if(!n){pv.append('— ',el('small',{className:'uenh',textContent:'введите текст · до '+(m.max_chars||0)+' симв.'}));return}
   pv.append('… ');const my=++vqSeq;clearTimeout(vqT);vqT=setTimeout(async()=>{let r=null;try{r=await fetch('/api/voice/quote?model='+encodeURIComponent(m.key)+'&chars='+n).then(x=>x.json())}catch(e){}
    if(my!==vqSeq||!pv.isConnected)return;pv.textContent='';if(r&&r.ok)pv.append(r.credits+' ',coin(),el('small',{className:'uenh',textContent:' · '+n+' симв. из '+r.max_chars}));else pv.append((r&&r.error)||'Не удалось рассчитать цену')},200);return}
-  pl.textContent='Стоимость: ';const ep=(k==='images'||k==='video')?enhPrice(d):0;pv.append(m.price*unitsOf(k,d,m)+ep+' ',coin());if(ep)pv.append(el('small',{className:'uenh',textContent:' (в т.ч. улучшение +'+ep+')'}))};
+  pl.textContent='Стоимость: ';const ep=(k==='images'||k==='video')?enhPrice(d):0;pv.append(unitPrice(k,d,m)*unitsOf(k,d,m)+ep+' ',coin());if(m.refprices&&k==='images'&&d.files.length)pv.append(el('small',{className:'uenh',textContent:' (в т.ч. фото-референсы +'+(unitPrice(k,d,m)-m.price)*unitsOf(k,d,m)+')'}));if(ep)pv.append(el('small',{className:'uenh',textContent:' (в т.ч. улучшение +'+ep+')'}))};
  let durP=null;
  const pickOpts={items:()=>pickList(k),get:()=>{const m=currentModel(k);return m&&m.group&&siblings(m).length?siblings(m)[0].key:(m||{}).key},set:x=>{const cur=currentModel(k),t=studioModels(k).find(i=>i.key===x)||cur,sib=siblings(t);const ten=k==='video'&&d.long?sib.find(z=>z.seconds===10):null;if(k==='video'&&d.long&&!ten)d.long=0;d.model=(ten||sib.find(z=>cur&&z.seconds===cur.seconds)||t).key;upd();if(durP)durP.refresh();if(ctx.onModel)ctx.onModel(x)}};
  const pills=el('div',{className:'upills'});
@@ -1326,15 +1358,15 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
   const slab=()=>{const p=scen.find(x=>x.key===d.preset);sp.setLabel(ico('palette'),(p?scenName(p):'Сценарий')+' ▾');sp.classList.toggle('picked',!!p)};slab();sp.classList.add('presetpill','scenpp');sp.sync=slab;sp.title='Сценарий';sp.heading='Быстрые сценарии';
   const qp=popPill((panel,close)=>optList(panel,close,models.map((m,i)=>[m.key,i===0?'Скорость':'Качество',tagline(m),false]),d.model,v=>{d.model=v;upd();qlab()}));
   const qlab=()=>{const i=Math.max(0,models.findIndex(m=>m.key===d.model));qp.setLabel(ico('spark'),i===0?'Скорость':'Качество')};qlab();qp.title='Скорость / Качество';
-  const cp=countPill(d,upd,()=>currentModel(k).price);pills.append(cp,sp,qp);
+  const cp=countPill(d,upd,()=>unitPrice(k,d,currentModel(k)));pills.append(cp,sp,qp);
  }else{
-  if(k==='images'){pills.append(countPill(d,upd,()=>currentModel(k).price),ratioPill(d,'image'),stylePill(d));
+  if(k==='images'){pills.append(countPill(d,upd,()=>unitPrice(k,d,currentModel(k))),ratioPill(d,'image'),stylePill(d));
    const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',multiple:true,hidden:true,'aria-label':'Фото-референс'});
    const up=el('div',{className:'uup uframe',hidden:true});const th=el('div',{className:'uthumbs'});
    const fb=el('button',{type:'button',className:'uplus','aria-label':'Фото-референс','aria-expanded':'false'},el('span',{className:'pl',textContent:'+'}));plusB=fb;
    const addB=el('button',{type:'button',className:'uadd',onclick:()=>fi.click()},el('span',{textContent:'+'}),el('small',{textContent:'Фото'}));const cnt=el('span',{className:'ucnt','aria-live':'polite'});
    const draw=()=>{th.textContent='';d.files.forEach((f,i)=>{const u=URL.createObjectURL(f);const x=el('button',{type:'button',textContent:'×','aria-label':'Убрать фото'});x.onclick=()=>{d.files.splice(i,1);draw()};const im=el('img',{src:u,alt:'Референс '+(i+1)});im.onload=()=>URL.revokeObjectURL(u);th.append(el('div',{},im,x))});
-    addB.hidden=d.files.length>=REF_MAX;cnt.textContent=d.files.length+' / '+REF_MAX;fb.classList.toggle('on',d.files.length>0);if(d.files.length)up.hidden=false;ctx.warn()};
+    addB.hidden=d.files.length>=REF_MAX;cnt.textContent=d.files.length+' / '+REF_MAX;fb.classList.toggle('on',d.files.length>0);if(d.files.length)up.hidden=false;ctx.warn();if(ctx.syncPrice)ctx.syncPrice()};
    fi.onchange=()=>{for(const f of fi.files){if(d.files.length>=REF_MAX){say('Можно не больше '+REF_MAX+' фото.');break}if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>10485760){say('Только JPG, PNG, WEBP до 10 МБ.');continue}if(d.files.reduce((n,x)=>n+x.size,f.size)>REF_TOTAL){say('Общий размер фото — не больше 24 МБ.');continue}say('');d.files.push(f)}fi.value='';draw()};
    fb.onclick=()=>{if(fb.classList.contains('locked')){fb.classList.add('tip');clearTimeout(fb._t);fb._t=setTimeout(()=>fb.classList.remove('tip'),2200);return}up.hidden=!up.hidden;fb.setAttribute('aria-expanded',String(!up.hidden))};
    // a model without reference photos: a delicate white lock instead of «+» (plain cursor, glass hint on hover / tap), never struck through
@@ -1363,7 +1395,8 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    const m0=currentModel(k),clone=m0.key==='voice_clone';
    const seg=el('div',{className:'vseg',role:'radiogroup','aria-label':'Режим озвучки'});
    [['voice_tts','Диктор'],['voice_clone','Клонирование']].forEach(([key,t])=>{if(!models.some(x=>x.key===key))return;const on=m0.key===key,b=el('button',{type:'button',role:'radio','aria-checked':String(on),className:'vseg-b'+(on?' on':''),textContent:t});b.dataset.k=key;
-    b.onclick=()=>{if(m0.key===key)return;d.model=key;d.rid=null;route()};seg.append(b)});
+    b.onclick=()=>{if(m0.key===key)return;const a=seg.querySelector('.on');if(a)state.vindPrev={l:a.offsetLeft,w:a.offsetWidth};state.compH=ucomp.offsetHeight;d.model=key;d.rid=null;route()};seg.append(b)});
+   const vind=el('span',{className:'vind','aria-hidden':'true'});seg.prepend(vind);slideInd(seg,vind,'.vseg-b.on','vindPrev');
    head.push(seg);
    if(!clone){
     const voices=m0.voices||[];if(!voices.some(v=>v.id===d.voice))d.voice=(voices[0]||{}).id||'';
@@ -1400,6 +1433,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const price=el('div',{className:'uprow'},pl,pv);
  ucomp.append(...head,el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,pills,el('div',{className:'uright'},mp,mic,go)),...(lh?[lh]:[]),note);
  comp.append(tabs,...(docHint?[docHint]:[]),warn,ucomp,price);
+ smoothCapsule(ucomp);
  ctx.syncPrice=upd;upd();ctx.warn();const syncSend=()=>{ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote));if(k==='chat')upd()};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend();if(chk)chk();if(k==='chat')upd()};grow();syncSend();if(chk)chk();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
  ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();comp.requestSubmit()}};
  comp.onsubmit=e=>{e.preventDefault();send(k,false)};
@@ -1710,6 +1744,11 @@ function cvFrame(j,i,f,close){const url=dlUrl(j,1,i),isImg=f.mime.startsWith('im
  fr.addEventListener('focusin',()=>fr.classList.add('on'));fr.addEventListener('focusout',()=>fr.classList.remove('on'));
  if(matchMedia('(hover:none)').matches){fr.classList.add('on');setTimeout(()=>fr.classList.remove('on'),3500)}
  return fr}
+// A generation that the provider has not finished within 30 minutes: never refunded blindly, the user can send it to manual review.
+function reviewPlate(j){const b=el('button',{type:'button',className:'cvpill cvrev',textContent:'🛡 Проверить через поддержку'});
+ b.onclick=async()=>{b.disabled=true;const r=await api('/api/web/support',{method:'POST',body:JSON.stringify({kind:'job_review',job_id:String(j.id)})});
+  if(r.ok){toast('Отправлено на проверку. Мы вернём монетки или прикрепим готовый файл.');b.textContent='✓ Отправлено на проверку'}else{b.disabled=false;toast(r.error||'Не удалось отправить. Попробуйте позже.')}};
+ return el('div',{className:'cvwait cvreview',role:'status'},el('span',{className:'cvspin','aria-hidden':'true'}),el('span',{className:'cvrev-t',textContent:'Генерация занимает больше обычного. Если результат так и не появился, отправьте задачу на ручную проверку — мы проверим статус у провайдера и вернём монетки или прикрепим готовый файл'}),b)}
 async function reportJob(j,btn){if(btn)btn.disabled=true;const r=await api('/api/web/support',{method:'POST',body:JSON.stringify({kind:'job_error',job_id:String(j.id)})});
  if(r.ok){toast('Жалоба отправлена. Спасибо!');if(btn)btn.textContent='✓ Жалоба отправлена'}else{if(btn)btn.disabled=false;toast(r.error||'Не удалось отправить жалобу.')}}
 function altFor(k,m,n){const ok=x=>x&&m&&x.key!==m.key&&!x.unavailable&&!x.soon&&(x.maxrefs||0)>=Math.max(1,n)&&x.portrait!==false&&(k!=='images'||x.ref);
@@ -1747,15 +1786,80 @@ function stopFeed(){clearTimeout(feedT);feedT=0;feedEl=null;if(cvRO){cvRO.discon
 async function loadFeed(){clearTimeout(feedT);if(!feedEl)return;const box=feedEl;
  if(!state.user){box.textContent='';box.hidden=true;box.classList.remove('cv');return}
  const d=await api('/api/miniapp/history?limit=20'+(feedKind?'&kind='+feedKind:''));if(box!==feedEl)return;let active=false,changed=false;const items=d.items||[];
- items.forEach(j=>{if(['queued','running','reconciliation'].includes(j.status)){active=true;cvTrack.add(j.id)}if(seen[j.id]&&seen[j.id]!==j.status)changed=true;seen[j.id]=j.status});
+ items.forEach(j=>{if(['queued','running','reconciliation','needs_review'].includes(j.status)){active=true;cvTrack.add(j.id)}if(seen[j.id]&&seen[j.id]!==j.status)changed=true;seen[j.id]=j.status});
  const j=items.find(x=>cvTrack.has(x.id)&&!cvClosed.has(x.id)&&(x.status==='succeeded'||x.status==='failed'));
  const waiting=!j&&items.some(x=>['queued','running','reconciliation'].includes(x.status)&&!cvClosed.has(x.id));
- const key=j?j.id+':'+j.status:waiting?'wait':'';
+ const rev=!j&&items.find(x=>x.status==='needs_review'&&!cvClosed.has(x.id));
+ const key=j?j.id+':'+j.status:rev?'rev:'+rev.id:waiting?'wait':'';
  if(box.dataset.k!==key){box.dataset.k=key;box.textContent='';
   if(j){box.classList.add('cv');box.hidden=false;box.append(canvas(j));fitCanvas(box)}
+  else if(rev){box.classList.remove('cv');box.hidden=false;box.append(reviewPlate(rev))}
   else{box.classList.remove('cv');box.hidden=!waiting;if(waiting)box.append(el('div',{className:'cvwait',role:'status'},el('span',{className:'cvspin','aria-hidden':'true'}),el('span',{textContent:'Создаём вашу работу… Она появится здесь, как только будет готова.'})))}}
  if(changed)refresh();if(active&&!document.hidden)feedT=setTimeout(loadFeed,d.ok?3500:10000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&feedEl)loadFeed()});
+// ---- «Тренды 🔥 NEW»: cards from the admin catalog (/api/public/site-trends); a built-in set is shown when the catalog is empty or unreachable
+const TREND_FALLBACK=[
+ {id:'f1',kind:'image',title:'Постер «Лето в городе»',category:'Дизайн',badge:'Nano Banana 3',model:'banana3',mode:'image',prompt:'Афиша городского фестиваля «Лето в городе»: яркие цвета, крупный заголовок, вечерний свет.',g:'linear-gradient(160deg,#be123c,#f97316 60%,#fbbf24)'},
+ {id:'f2',kind:'image',title:'Реставрация старого фото',category:'Фото',badge:'Nano Banana 3',model:'banana3',mode:'image',prompt:'Восстанови старое чёрно-белое фото: убери царапины, добавь естественный цвет и чёткость.',g:'linear-gradient(145deg,#78350f,#d97706 55%,#fde68a)'},
+ {id:'f3',kind:'video',title:'Кинематографичный пролёт',category:'Видео',badge:'Veo 3.1 Lite',model:'veo',mode:'video',prompt:'Медленный пролёт камеры над ночным городом, неон, лёгкий дождь, кинематографичный свет.',g:'linear-gradient(120deg,#0c0a09,#7c2d12 60%,#f59e0b)'},
+ {id:'f4',kind:'image',title:'Скандинавский интерьер',category:'Интерьер',badge:'Nano Banana 3',model:'banana3',mode:'image',prompt:'Светлая гостиная в скандинавском стиле, дерево, мягкий дневной свет, уютный текстиль.',g:'linear-gradient(150deg,#134e4a,#0f766e 50%,#d6d3d1)'}];
+function trendMedia(t){const box=el('div',{className:'tmedia'});if(t.g)box.style.background=t.g;
+ if(t.kind==='before_after'&&t.media_url&&t.before_url){box.classList.add('ba');const a=el('img',{src:t.media_url,alt:'После',loading:'lazy'}),b=el('img',{src:t.before_url,alt:'До',loading:'lazy',className:'bef'});
+  const r=el('input',{type:'range',min:0,max:100,value:50,'aria-label':'Сравнить: до и после — '+t.title});r.oninput=()=>box.style.setProperty('--p',r.value+'%');box.append(a,b,el('span',{className:'lb l',textContent:'До'}),el('span',{className:'lb r',textContent:'После'}),r)}
+ else if(t.kind==='video'&&t.media_url){const v=el('video',{src:t.media_url,muted:true,loop:true,playsInline:true,preload:'none'});v.muted=true;box.append(v);box.onmouseenter=()=>v.play().catch(()=>{});box.onmouseleave=()=>v.pause()}
+ else if(t.media_url)box.append(el('img',{src:t.media_url,alt:t.title,loading:'lazy'}));
+ return box}
+function repeatTrend(t){const k=t.mode==='video'?'video':t.mode==='music'?'music':'images';const d=state.drafts[k]||(state.drafts[k]={prompt:'',model:'',preset:'',files:[]});d.prompt=t.prompt||'';if(t.model&&studioModels(k).some(m=>m.key===t.model))d.model=t.model;location.hash='#'+k}
+async function trendsView(v){const head=el('p',{className:'muted',textContent:'Готовые идеи: откройте карточку и повторите запрос в студии.'});const grid=el('div',{className:'tgrid',role:'list'});const chips=el('div',{className:'tchips'});v.append(head,chips,grid);
+ let items=[];try{const r=await fetch('/api/public/site-trends?placement=trend',{credentials:'same-origin'});const d=r.ok?await r.json():null;if(d&&d.ok&&Array.isArray(d.items))items=d.items}catch(e){}
+ if(!items.length)items=TREND_FALLBACK;let cat='';
+ const draw=()=>{grid.textContent='';items.filter(t=>!cat||t.category===cat).forEach(t=>{const c=el('article',{className:'tcard',role:'listitem'},trendMedia(t),
+   el('div',{className:'tinfo'},el('div',{className:'trow'},el('b',{textContent:t.title}),...(t.official?[el('span',{className:'tbadge off',textContent:'Официальный'})]:[])),
+    el('div',{className:'muted',textContent:[t.category,t.badge||t.label].filter(Boolean).join(' · ')}),...(t.description?[el('p',{textContent:t.description})]:[]),
+    el('button',{type:'button',className:'btn sm main',textContent:'Повторить запрос →',onclick:()=>repeatTrend(t)})));grid.append(c)})};
+ const cats=[...new Set(items.map(t=>t.category).filter(Boolean))];
+ if(cats.length>1)['',...cats].forEach(c=>{const b=el('button',{type:'button',className:'uchip'+(c===cat?' on':''),textContent:c||'Все'});b.onclick=()=>{cat=c;chips.querySelectorAll('.uchip').forEach(x=>x.classList.toggle('on',x===b));draw()};chips.append(b)});
+ draw()}
+// ---- «🛡 Админка»: the section is only built for administrators; the server re-checks every request (401 / 403)
+async function adminCall(path,method,body){const h={};if(state.csrf)h['X-CSRF-Token']=state.csrf;let r;try{r=await fetch(path,{method,credentials:'same-origin',headers:h,body})}catch(e){return{ok:false,error:'Нет связи с сервисом.'}}
+ let d={};try{d=await r.json()}catch(e){}return{status:r.status,...d}}
+function adminView(v){if(!state.user||!state.user.is_admin){v.append(el('div',{className:'note',textContent:'Раздел не найден.'}));return}
+ const tabs=el('div',{className:'vseg',role:'tablist','aria-label':'Блоки админки'}),body=el('div',{className:'admbody'});
+ const blocks=[['hero','Летающие карточки на главном экране (Hero)'],['trend','Каталог Тренды 🔥 NEW и карточки До / После']];
+ blocks.forEach(([pl,t],i)=>{const b=el('button',{type:'button',role:'tab',className:'vseg-b'+(i?'':' on'),textContent:t});b.onclick=()=>{tabs.querySelectorAll('.vseg-b').forEach(x=>x.classList.toggle('on',x===b));body.textContent='';adminBlock(body,pl)};tabs.append(b)});
+ v.append(tabs,body);adminBlock(body,'hero')}
+async function adminBlock(box,pl){const hero=pl==='hero';let models=[],items=[],edit=null;
+ const list=el('div',{className:'admlist'}),form=el('form',{className:'admform card'}),msg=el('div',{className:'muted',role:'status'});
+ box.append(el('p',{className:'muted',textContent:hero?'Фото и видео, которые плавно сменяют друг друга на первом экране главной страницы. Клик по карточке повторяет запрос в Студии.':'Карточки каталога «Тренды»: обложка, видео или пара «До / После».'}),list,form,msg);
+ const load=async()=>{const d=await adminCall('/api/web/admin/site-trends?placement='+pl,'GET');if(!d.ok){list.textContent='';msg.textContent=d.error||'Не удалось загрузить.';return}items=d.items;models=d.models||[];drawList()};
+ const F=(label,node)=>el('label',{className:'admf'},el('span',{textContent:label}),node);
+ const kind=el('select',{name:'kind'},...[['image','Фото'],['video','Видео'],...(hero?[]:[['before_after','Пара «До / После»']])].map(([k,t])=>el('option',{value:k,textContent:t})));
+ const media=el('input',{type:'file',name:'media',accept:'image/jpeg,image/png,image/webp,video/mp4'}),before=el('input',{type:'file',name:'before',accept:'image/jpeg,image/png,image/webp'});
+ const title=el('input',{type:'text',name:'title',maxLength:80,required:true,placeholder:'Заголовок'}),badge=el('input',{type:'text',name:'badge',maxLength:30,placeholder:hero?'Бейдж, например Nano Banana 3':'Бейдж'}),
+  category=el('input',{type:'text',name:'category',maxLength:40,placeholder:'Категория'}),descr=el('textarea',{name:'description',maxLength:400,rows:2,placeholder:'Описание'}),
+  prompt=el('textarea',{name:'prompt',maxLength:1500,rows:3,placeholder:'Промпт для повтора'}),order=el('input',{type:'number',name:'sort_order',value:'0',min:-9999,max:9999}),
+  model=el('select',{name:'model'},el('option',{value:'',textContent:'— без привязки —'})),enabled=el('input',{type:'checkbox',name:'enabled',checked:true}),official=el('input',{type:'checkbox',name:'official'});
+ const beforeRow=F('Фото «До»',before),submit=el('button',{type:'submit',className:'btn main',textContent:'Добавить'}),cancel=el('button',{type:'button',className:'btn',textContent:'Отмена',hidden:true});
+ const sync=()=>{beforeRow.hidden=kind.value!=='before_after';media.previousSibling.textContent=kind.value==='before_after'?'Фото «После»':kind.value==='video'?'Видео (MP4, до 20 МБ)':'Фото (JPG, PNG, WEBP до 8 МБ)'};kind.onchange=sync;
+ form.append(el('h3',{textContent:'Новая карточка'}),F('Тип',kind),F('Файл',media),beforeRow,F('Заголовок',title),F('Бейдж',badge),...(hero?[]:[F('Категория',category),F('Описание',descr)]),F('Промпт',prompt),F('Модель каталога',model),F('Порядок показа',order),
+  ...(hero?[]:[el('label',{className:'admf chk'},official,el('span',{textContent:'Официальный тренд'}))]),el('label',{className:'admf chk'},enabled,el('span',{textContent:'Показывать'})),el('div',{className:'pact'},submit,cancel));
+ const fillModels=()=>{const cur=model.value;model.textContent='';model.append(el('option',{value:'',textContent:'— без привязки —'}),...models.filter(m=>m.kind!=='music').map(m=>el('option',{value:m.key,textContent:m.name})));model.value=cur};
+ const reset=()=>{edit=null;form.reset();form.querySelector('h3').textContent='Новая карточка';submit.textContent='Добавить';cancel.hidden=true;sync()};
+ cancel.onclick=reset;
+ const startEdit=t=>{edit=t;form.querySelector('h3').textContent='Редактирование: '+t.title;submit.textContent='Сохранить';cancel.hidden=false;kind.value=t.kind;title.value=t.title;badge.value=t.badge||'';category.value=t.category||'';descr.value=t.description||'';prompt.value=t.prompt||'';order.value=t.sort_order;fillModels();model.value=t.model||'';enabled.checked=!!t.enabled;official.checked=!!t.official;media.value='';before.value='';sync();form.scrollIntoView({block:'nearest',behavior:'smooth'})};
+ form.onsubmit=async e=>{e.preventDefault();msg.textContent='';const fd=new FormData();fd.append('placement',pl);fd.append('kind',kind.value);['title','badge','category','description','prompt','model','sort_order'].forEach(n=>{const f=form.elements[n];if(f)fd.append(n,f.value)});
+  fd.append('enabled',enabled.checked?'1':'0');fd.append('official',official.checked?'1':'0');if(media.files[0])fd.append('media',media.files[0]);if(kind.value==='before_after'&&before.files[0])fd.append('before',before.files[0]);
+  submit.disabled=true;const d=await adminCall(edit?'/api/web/admin/site-trends/'+edit.id:'/api/web/admin/site-trends',edit?'PUT':'POST',fd);submit.disabled=false;
+  if(d.ok){msg.textContent=edit?'Сохранено.':'Карточка добавлена.';reset();await load()}else msg.textContent=d.error||'Не удалось сохранить.'};
+ const patch=async(t,fields)=>{const fd=new FormData();Object.entries(fields).forEach(([k,x])=>fd.append(k,String(x)));const d=await adminCall('/api/web/admin/site-trends/'+t.id,'PUT',fd);if(!d.ok)msg.textContent=d.error||'Не удалось сохранить.';return d.ok};
+ const move=async(i,dir)=>{const j=i+dir;if(j<0||j>=items.length)return;const arr=items.slice();[arr[i],arr[j]]=[arr[j],arr[i]];for(let n=0;n<arr.length;n++)if(arr[n].sort_order!==n*10)await patch(arr[n],{sort_order:n*10});await load()};
+ const drawList=()=>{fillModels();list.textContent='';if(!items.length){list.append(el('div',{className:'note',textContent:'Карточек пока нет — на сайте показываются встроенные.'}));return}
+  items.forEach((t,i)=>{const th=trendMedia({...t,g:''});th.classList.add('admth');
+   const row=el('div',{className:'admrow'+(t.enabled?'':' off')},th,el('div',{className:'admtx'},el('b',{textContent:t.title}),el('div',{className:'muted',textContent:[t.kind==='before_after'?'До / После':t.kind==='video'?'Видео':'Фото',t.badge,t.category,t.official?'Официальный':'',t.enabled?'':'скрыта'].filter(Boolean).join(' · ')})),
+    el('div',{className:'admact'},el('button',{type:'button',className:'btn sm',textContent:'↑','aria-label':'Выше',disabled:!i,onclick:()=>move(i,-1)}),el('button',{type:'button',className:'btn sm',textContent:'↓','aria-label':'Ниже',disabled:i===items.length-1,onclick:()=>move(i,1)}),
+     el('button',{type:'button',className:'btn sm',textContent:t.enabled?'Скрыть':'Показать',onclick:async()=>{if(await patch(t,{enabled:t.enabled?0:1}))load()}}),el('button',{type:'button',className:'btn sm',textContent:'Изменить',onclick:()=>startEdit(t)}),
+     el('button',{type:'button',className:'btn sm',textContent:'Удалить',onclick:async()=>{if(!confirm('Удалить карточку «'+t.title+'»?'))return;const d=await adminCall('/api/web/admin/site-trends/'+t.id,'DELETE');if(d.ok){if(edit&&edit.id===t.id)reset();load()}else msg.textContent=d.error||'Не удалось удалить.'}})));list.append(row)})};
+ sync();await load()}
 // ---- header profile popover and the full «Профиль» page
 let contactsP=null;function contacts(){return contactsP||(contactsP=fetch('/api/web/topup').then(r=>r.json()).then(t=>({bot:t.bot||'',channel:t.channel||'',support:t.support||''})).catch(()=>({bot:'',channel:'',support:''})))}
 function supportUrl(c){return c.support||(c.bot?'https://t.me/'+c.bot:'')||'https://t.me/CraftToken_bot'}
@@ -1958,6 +2062,8 @@ async function route(){libEmbed=false;chatHooks=null;hideSel();{const sc=$('side
   else if(k==='library')libraryView(v);
   else if(k==='profile'){profileView(v);runLinkIntent()}
   else if(k==='support')supportView(v);
+  else if(k==='trends')trendsView(v);
+  else if(k==='admin')adminView(v);
   else v.append(el('div',{className:'note',textContent:'Раздел не найден.'}))}
  if(wallet)openTopup();if(bonus)openBonusInfo();
  v.focus({preventScroll:true})}

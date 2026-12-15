@@ -87,7 +87,9 @@ class ResultStorage:
             return 0
         now = time.time() if now is None else now
         removed = 0
-        for folder, _, files in os.walk(self.root):
+        for folder, dirs, files in os.walk(self.root):
+            if os.path.realpath(folder) == os.path.realpath(self.root):
+                dirs[:] = [d for d in dirs if d != "site"]  # admin-managed trend media (<root>/site) is permanent, never swept
             for name in files:
                 path = os.path.join(folder, name)
                 limit = 3600 if name.endswith(".tmp") else self.retention * 86400
