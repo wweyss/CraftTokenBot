@@ -554,13 +554,16 @@ class WebPlatform:
         except ValueError:
             return reply(400, {"ok": False, "error": "Некорректный лимит."})
         kind = request.query.get("kind")
-        if kind and kind not in ("text", "image", "video", "edit", "music"):
+        if kind and kind not in ("text", "image", "video", "edit", "music", "photo"):
             return reply(400, {"ok": False, "error": "Некорректный раздел."})
         search = request.query.get("q", "")[:100]
+        order = request.query.get("order", "new")
+        if order not in ("new", "old"):
+            return reply(400, {"ok": False, "error": "Некорректный порядок."})
         if request.query.get("trash") == "1":
             rows, more = await self.db.list_trash(uid, limit, cursor, q=search)
         else:
-            extra = {k: v for k, v in (("kind", kind), ("q", search)) if v}
+            extra = {k: v for k, v in (("kind", kind), ("q", search), ("oldest", order == "old")) if v}
             rows, more = await self.db.list_generations(uid, limit, cursor, **extra)
         return reply(200, {"ok": True, "items": [public_job(r) for r in rows], "next": encode_cursor(rows[-1]) if more and rows else None})
 
