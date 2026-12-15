@@ -780,6 +780,16 @@ dialog.mdlg .cbtn:focus:not(:focus-visible){outline:none;box-shadow:none}
 .ucomp{border-radius:26px!important;background:rgba(18,20,28,.78)!important;-webkit-backdrop-filter:blur(28px) saturate(160%)!important;backdrop-filter:blur(28px) saturate(160%)!important;border:1px solid rgba(255,255,255,.11)!important;box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)!important;transition:border-color .25s,box-shadow .25s}
 .ucomp-bar{border-radius:26px!important}
 .ucomp:focus-within{border-color:rgba(251,191,36,.45)!important;box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08),0 0 0 3px rgba(251,191,36,.14),0 0 28px rgba(245,158,11,.18)!important}
+
+/* scenario popover and the pre-launch reference plate */
+.pp2.scenpp .mppanel{border-radius:24px!important;background:rgba(14,16,22,.88)!important;-webkit-backdrop-filter:blur(28px) saturate(160%)!important;backdrop-filter:blur(28px) saturate(160%)!important;border:1px solid rgba(255,255,255,.12)!important;box-shadow:0 24px 64px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06)!important;width:min(300px,calc(100vw - 32px));padding:6px 0 8px}
+@media (max-width:640px){.pp2.scenpp{position:static}.pp2.scenpp .mppanel{position:absolute;left:0;right:0;width:auto!important;max-width:none;bottom:calc(100% + 8px)}}
+.pp2.scenpp .opt[data-v=""]{margin-top:4px;border-top:1px solid rgba(255,255,255,.08);border-radius:0 0 14px 14px;color:var(--muted)}
+.pp2.scenpp .ibtn.picked,.pp2.scenpp.picked>.ibtn{color:var(--copper2)}
+.refwarn{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;max-width:100%;margin:0 0 8px;padding:9px 14px;border-radius:20px;background:rgba(14,16,22,.7);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);border:1px solid rgba(255,255,255,.12);color:var(--text);font-size:13px;line-height:1.4}
+.refwarn[hidden]{display:none}.refwarn .rw-i{color:var(--copper2);font-size:15px}.refwarn .rw-t{flex:1 1 220px;min-width:0}
+.rw-b{flex:none;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:7px 13px;font:600 12.5px/1 var(--font,inherit);cursor:pointer;transition:background .15s}.rw-b:hover{background:rgba(255,255,255,.16)}
+.cvretry{margin-top:6px;padding:10px 16px;font-size:13px;background:rgba(255,146,63,.2)!important;border-color:rgba(255,146,63,.5)!important}
 </style>
 </head>
 <body data-mode="browser">
@@ -879,7 +889,7 @@ function fillChip(chip,u){chip.textContent='';chip.hidden=!u;if(!u)return;const 
 const SECTIONS=[['studio','home','Студия'],['chat','chat','Чат'],['library','history','Библиотека'],['models','models','Нейросети'],['prompts','bookmark','Мои шаблоны'],['music','music','Музыка'],['voice','voice','Голос']];
 const BOTTOM=[['wallet','wallet','Пополнить']];const EXTRA_SEC=[['profile','profile','Профиль'],['support','support','Поддержка']];
 const $=id=>document.getElementById(id);
-let state={enhancePrices:{},user:null,csrf:'',methods:{},catalog:[],presets:[],pending:null,drafts:{}};
+let state={sent:{},enhancePrices:{},user:null,csrf:'',methods:{},catalog:[],presets:[],pending:null,drafts:{}};
 const mq=matchMedia('(max-width:899px)');
 function el(tag,props,...kids){const e=document.createElement(tag);for(const k in props||{}){if(k.startsWith('aria-')||k==='role')e.setAttribute(k,props[k]);else e[k]=props[k]}e.append(...kids.filter(k=>k!=null));return e}
 function coin(){const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS('http://www.w3.org/2000/svg','use');s.setAttribute('class','coin');u.setAttribute('href','#i-gcoin');s.append(u);return s}
@@ -1227,6 +1237,7 @@ function enhanceBtn(k,ta,d,note,upd){d.enhMode=d.enhMode==='creative'?'creative'
  draw();sync();wrap.append(tg,seg);return wrap}
 // priced units of one request: photos in the batch or 10 s video segments
 function unitsOf(k,d,m){if(k==='images'||k==='editor')return [1,2,4].includes(d.count)?d.count:1;if(k==='video'&&d.long&&m&&m.seconds===10)return d.long/10;return 1}
+const SCEN_ORDER=['erase','rmbg','hd','anime','clothes','face','bg'];
 const REF_MAX=4,REF_TOTAL=24*1048576,LOCK_SVG='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 // text answers: «от X до Y»; Y is cut to what the account can pay (the server enforces the same cap as a hard max_tokens)
 // answer length of «Текст»: the length sets the input limit (chars) and the price ceiling (start price x factor, never above the model ceiling)
@@ -1257,6 +1268,11 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const note=el('div',{className:'err unote',id:'st-note',role:'status'});const say=t=>{note.textContent=t};
  const pv=el('span',{className:'uprice',id:'st-price'}),pl=el('span',{id:'st-price-l',textContent:'Стоимость: '});const go=el('button',{className:'usend',id:'st-go',type:'submit','aria-label':k==='chat'?'Отправить':'Запустить',});go.innerHTML='<svg class="arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12h15M13.5 6l6 6-6 6"/></svg>';
  const ctx={onModel:null};
+ const warn=el('div',{className:'refwarn',role:'status',hidden:true});
+ ctx.warn=()=>{warn.textContent='';const m=currentModel(k),n=(k==='images'||k==='video')?d.files.length:0,t=refIssue(k,m,n);if(!t){warn.hidden=true;return}
+  warn.append(el('span',{className:'rw-i','aria-hidden':'true',textContent:'ⓘ'}),el('span',{className:'rw-t',textContent:t}));
+  const alt=altFor(k,m,n);if(alt){const b=el('button',{type:'button',className:'rw-b',textContent:'Переключить на подходящую модель →',title:alt.name});b.onclick=()=>{d.model=alt.key;d.rid=null;d.long=0;route()};warn.append(b)}
+  warn.hidden=false};
  const upd=()=>{const m=currentModel(k);pv.textContent='';
   if(k==='chat'){const b=textBudget(m,lenOf(d));if(b.byBal){pl.textContent='Максимум на этот ответ: ';pv.append(b.max+' ',coin(),' (по остатку баланса)')}else{pl.textContent='Стоимость ответа: ';pv.append('до '+b.std+' ',coin())}return}
   if(k==='voice'){const n=ta.value.trim().length;pl.textContent='Стоимость: ';
@@ -1281,15 +1297,13 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
   plusB=el('button',{type:'button',className:'uplus',title:'Прикрепить фото','aria-label':'Прикрепить фото','aria-expanded':'true'},el('span',{className:'pl',textContent:'+'}));
   plusB.onclick=()=>{up.hidden=!up.hidden;plusB.setAttribute('aria-expanded',String(!up.hidden))};
   comp.ondragover=e=>{e.preventDefault()};comp.ondrop=e=>{e.preventDefault();up.hidden=false;add(e.dataTransfer.files)};
-  const sp=popPill((panel,close)=>optList(panel,close,state.presets.map(p=>[p.key,p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim(),'',false]),d.preset,v=>{d.preset=v;slab()}));
-  const keys=state.presets.map(p=>p.key);if(!keys.includes(d.preset))d.preset=keys[0]||'';
-  const slab=()=>{const p=state.presets.find(x=>x.key===d.preset);sp.setLabel(ico('palette'),p?p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim():'Сценарий')};slab();sp.classList.add('presetpill');sp.sync=slab;sp.title='Сценарий';
+  const scen=state.presets.filter(p=>p.key!=='custom').sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)),scenName=p=>p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim();
+  const sp=popPill((panel,close)=>optList(panel,close,[...scen.map(p=>[p.key,scenName(p),'',false]),['','Без сценария (свой запрос)','',false]],d.preset,v=>{d.preset=v;slab()}));
+  if(d.preset&&!scen.some(p=>p.key===d.preset))d.preset='';  // by default NO scenario is chosen: a free-form request
+  const slab=()=>{const p=scen.find(x=>x.key===d.preset);sp.setLabel(ico('palette'),(p?scenName(p):'Сценарий')+' ▾');sp.classList.toggle('picked',!!p)};slab();sp.classList.add('presetpill','scenpp');sp.sync=slab;sp.title='Сценарий';sp.heading='Быстрые сценарии';
   const qp=popPill((panel,close)=>optList(panel,close,models.map((m,i)=>[m.key,i===0?'Скорость':'Качество',tagline(m),false]),d.model,v=>{d.model=v;upd();qlab()}));
   const qlab=()=>{const i=Math.max(0,models.findIndex(m=>m.key===d.model));qp.setLabel(ico('spark'),i===0?'Скорость':'Качество')};qlab();qp.title='Скорость / Качество';
   const cp=countPill(d,upd,()=>currentModel(k).price);pills.append(cp,sp,qp);
-  const chips=el('div',{className:'uchips',role:'radiogroup','aria-label':'Быстрые сценарии'});
-  const drawChips=()=>{chips.textContent='';state.presets.forEach(p=>{const l=p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim();const c=el('button',{type:'button',className:'uchip'+(p.key===d.preset?' on':''),role:'radio','aria-checked':String(p.key===d.preset),textContent:l});c.onclick=()=>{d.preset=p.key;slab();drawChips()};chips.append(c)})};
-  sp.sync=()=>{slab();drawChips()};drawChips();chipsRow=chips;
  }else{
   if(k==='images'){pills.append(countPill(d,upd,()=>currentModel(k).price),ratioPill(d,'image'),stylePill(d));
    const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',multiple:true,hidden:true,'aria-label':'Фото-референс'});
@@ -1297,22 +1311,22 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    const fb=el('button',{type:'button',className:'uplus','aria-label':'Фото-референс','aria-expanded':'false'},el('span',{className:'pl',textContent:'+'}));plusB=fb;
    const addB=el('button',{type:'button',className:'uadd',onclick:()=>fi.click()},el('span',{textContent:'+'}),el('small',{textContent:'Фото'}));const cnt=el('span',{className:'ucnt','aria-live':'polite'});
    const draw=()=>{th.textContent='';d.files.forEach((f,i)=>{const u=URL.createObjectURL(f);const x=el('button',{type:'button',textContent:'×','aria-label':'Убрать фото'});x.onclick=()=>{d.files.splice(i,1);draw()};const im=el('img',{src:u,alt:'Референс '+(i+1)});im.onload=()=>URL.revokeObjectURL(u);th.append(el('div',{},im,x))});
-    addB.hidden=d.files.length>=REF_MAX;cnt.textContent=d.files.length+' / '+REF_MAX;fb.classList.toggle('on',d.files.length>0);if(d.files.length)up.hidden=false};
+    addB.hidden=d.files.length>=REF_MAX;cnt.textContent=d.files.length+' / '+REF_MAX;fb.classList.toggle('on',d.files.length>0);if(d.files.length)up.hidden=false;ctx.warn()};
    fi.onchange=()=>{for(const f of fi.files){if(d.files.length>=REF_MAX){say('Можно не больше '+REF_MAX+' фото.');break}if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>10485760){say('Только JPG, PNG, WEBP до 10 МБ.');continue}if(d.files.reduce((n,x)=>n+x.size,f.size)>REF_TOTAL){say('Общий размер фото — не больше 24 МБ.');continue}say('');d.files.push(f)}fi.value='';draw()};
    fb.onclick=()=>{if(fb.classList.contains('locked')){fb.classList.add('tip');clearTimeout(fb._t);fb._t=setTimeout(()=>fb.classList.remove('tip'),2200);return}up.hidden=!up.hidden;fb.setAttribute('aria-expanded',String(!up.hidden))};
    // a model without reference photos: a delicate white lock instead of «+» (plain cursor, glass hint on hover / tap), never struck through
    const sync=()=>{const ok=!!(currentModel(k)||{}).ref;fb.classList.toggle('locked',!ok);fb.setAttribute('aria-disabled',String(!ok));fb.dataset.tip=ok?'':'Недоступно для выбранной модели';fb.title='';fb.setAttribute('aria-label',ok?'Фото-референс':'Недоступно для выбранной модели');const pl=fb.querySelector('.pl');pl.textContent='';if(ok)pl.textContent='+';else pl.innerHTML=LOCK_SVG;if(!ok){up.hidden=true;fb.setAttribute('aria-expanded','false')}else if(d.files.length)up.hidden=false};
-   up.append(el('div',{className:'urow'},th,addB,cnt),el('div',{className:'uhint',textContent:'Необязательно: до '+REF_MAX+' фото. Нейросеть возьмёт их за основу (JPG, PNG, WEBP до 10 МБ).'}),fi);head.push(up);ctx.onModel=sync;draw();sync()}
+   up.append(el('div',{className:'urow'},th,addB,cnt),el('div',{className:'uhint',textContent:'Необязательно: до '+REF_MAX+' фото. Нейросеть возьмёт их за основу (JPG, PNG, WEBP до 10 МБ).'}),fi);head.push(up);ctx.onModel=()=>{sync();ctx.warn()};draw();sync()}
   if(k==='video'){
    const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',hidden:true,'aria-label':'Стартовый кадр'});
    const up=el('div',{className:'uup uframe',hidden:true});const th=el('div',{className:'uthumbs'});
    const fb=el('button',{type:'button',className:'uplus',title:'Стартовый кадр (JPG, PNG, WEBP до 10 МБ)','aria-label':'Стартовый кадр','aria-expanded':'false'},el('span',{className:'pl',textContent:'+'}));plusB=fb;
    const addB=el('button',{type:'button',className:'uadd',onclick:()=>fi.click()},el('span',{textContent:'+'}),el('small',{textContent:'Кадр'}));
    const draw=()=>{th.textContent='';const f=d.files[0];if(f){const u=URL.createObjectURL(f);const x=el('button',{type:'button',textContent:'×','aria-label':'Убрать стартовый кадр'});x.onclick=()=>{d.files=[];draw()};const im=el('img',{src:u,alt:'Стартовый кадр'});im.onload=()=>URL.revokeObjectURL(u);th.append(el('div',{},im,x))}
-    addB.hidden=!!f;fb.classList.toggle('on',!!f);if(f)up.hidden=false};
+    addB.hidden=!!f;fb.classList.toggle('on',!!f);if(f)up.hidden=false;ctx.warn()};
    fi.onchange=()=>{const f=fi.files[0];fi.value='';if(!f)return;if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>10485760){say('Только JPG, PNG, WEBP до 10 МБ.');return}say('');d.files=[f];draw()};
    fb.onclick=()=>{up.hidden=!up.hidden;fb.setAttribute('aria-expanded',String(!up.hidden))};
-   up.append(el('div',{className:'urow'},th,addB),el('div',{className:'uhint',textContent:'Необязательно: видео начнётся с этого кадра. Без кадра — по тексту.'}),fi);head.push(up);draw();
+   up.append(el('div',{className:'urow'},th,addB),el('div',{className:'uhint',textContent:'Необязательно: видео начнётся с этого кадра. Без кадра — по тексту.'}),fi);head.push(up);ctx.onModel=ctx.warn;draw();
    durP=durationPill(d,k,()=>{upd();durP.refresh();mp.refresh()});pills.append(ratioPill(d,'video'),durP);}
   if(k==='music'){
    durP=durationPill(d,k,()=>{upd();durP.refresh();mp.refresh()});
@@ -1361,8 +1375,8 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const mp=k==='voice'?Object.assign(el('span',{className:'vmp'}),{refresh(){}}):k==='editor'?modelPicker({id:'st-model',pill:true,up:true,...pickOpts}):familyPicker({id:'st-model',k,...pickOpts});
  const price=el('div',{className:'uprow'},pl,pv);
  ucomp.append(...head,el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,pills,el('div',{className:'uright'},mp,mic,go)),...(lh?[lh]:[]),note);
- comp.append(tabs,...(docHint?[docHint]:[]),ucomp,price);
- ctx.syncPrice=upd;upd();const syncSend=()=>{ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote))};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend();if(chk)chk()};grow();syncSend();if(chk)chk();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
+ comp.append(tabs,...(docHint?[docHint]:[]),warn,ucomp,price);
+ ctx.syncPrice=upd;upd();ctx.warn();const syncSend=()=>{ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote))};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend();if(chk)chk()};grow();syncSend();if(chk)chk();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
  ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();comp.requestSubmit()}};
  comp.onsubmit=e=>{e.preventDefault();send(k,false)};
  if(k==='chat')textStage(stage,{run,ta,d,say,go,ctx,grow,comp});
@@ -1374,7 +1388,7 @@ async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();con
  if(!state.user){state.pending={k,model:m.key,price:m.price};openAuth();return}
  d.prompt=($('st-prompt')||{}).value??d.prompt;let text=d.prompt.trim();
  const pr=(state.presets||[]).find(p=>p.key===d.preset);
- if(k==='editor'){if(!d.files.length){notice('Добавьте 1–2 фото.');return}if(pr&&pr.needs_text&&!text){notice('Опишите, что изменить.');return}}
+ if(k==='editor'){if(!d.files.length){notice('Добавьте 1–2 фото.');return}if((!pr||pr.needs_text)&&!text){notice(pr?'Опишите, что изменить.':'Опишите, что сделать с фото, или выберите сценарий.');return}}
  else if(!text){notice('Введите запрос.');return}
  if((k==='images'||k==='video')&&d.enhOn&&text!==d.enhDone){const orig0=text;const g=$('st-go');if(g)g.disabled=true;let r=null;try{r=await enhancePrompt(k,d,text,notice)}finally{if(g)g.disabled=false}if(!r)return;text=r.trim()||text;d.enhDone=text;d.prompt=text;const t0=$('st-prompt');if(t0){t0.value=text;t0.dispatchEvent(new Event('input'));showEnhanced(t0,orig0,text,d.enhMode)}try{await refresh()}catch(e){}}
  if(k==='images'&&d.style)text+='. Стиль: '+d.style;
@@ -1382,7 +1396,7 @@ async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();con
  if(k==='voice'){if(text.length>(m.max_chars||0)){notice('Текст озвучки — до '+m.max_chars+' символов.');return}if(m.key==='voice_clone'&&!d.sample){notice('Загрузите образец голоса (10–15 секунд, MP3 или WAV).');return}if(m.key==='voice_tts'&&!d.voice){notice('Выберите голос.');return}}
  if(text.length>MEDIA_MAX){notice('Запрос со стилем слишком длинный (до '+MEDIA_MAX+' знаков) — сократите текст.');return}
  d.rid=d.rid||rid();const fd=new FormData();fd.append('action',ACTION[k]);fd.append('request_id',d.rid);fd.append('prompt',text);
- if(k==='editor'){fd.append('edit_tier',['speed','quality'][Math.max(0,studioModels(k).indexOf(m))]||'speed');fd.append('edit_preset',d.preset);d.files.forEach(f=>fd.append('images[]',f))}else fd.append('model',m.key);
+ if(k==='editor'){fd.append('edit_tier',['speed','quality'][Math.max(0,studioModels(k).indexOf(m))]||'speed');fd.append('edit_preset',d.preset||'custom');d.files.forEach(f=>fd.append('images[]',f))}else fd.append('model',m.key);
  if(k==='images')fd.append('ratio',d.ratio||'auto');
  if(k==='images'&&m.ref)d.files.forEach(f=>fd.append('images[]',f));
  if(k==='images'||k==='editor')fd.append('count',String([1,2,4].includes(d.count)?d.count:1));
@@ -1392,7 +1406,7 @@ async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();con
  if(k==='voice'){if(m.key==='voice_clone')fd.append('sample',d.sample);else fd.append('voice',d.voice||'')}
  const b=$('st-go');if(b){b.disabled=true;b.classList.remove('retry')}
  try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}
-  if(r.status===202){if(j.generation_id)cvTrack.add(String(j.generation_id));d.rid=null;d.enhDone=null;d.prompt='';d.files=[];if(k==='music'){d.lyrics='';const ly=document.querySelector('.ulyrics');if(ly)ly.value=''}if(libEmbed){libEmbed=false;await refresh();location.hash='#'+k;return}if(k==='video')route();const ta=$('st-prompt');if(ta){ta.value='';ta.dispatchEvent(new Event('input'))}await refresh();await loadFeed();if(k==='editor')route()}
+  if(r.status===202){if(j.generation_id){cvTrack.add(String(j.generation_id));rememberSent(String(j.generation_id),{files:d.files.slice(),preset:d.preset,ratio:d.ratio,count:d.count})}d.rid=null;d.enhDone=null;d.prompt='';d.files=[];if(k==='music'){d.lyrics='';const ly=document.querySelector('.ulyrics');if(ly)ly.value=''}if(libEmbed){libEmbed=false;await refresh();location.hash='#'+k;return}if(k==='video')route();const ta=$('st-prompt');if(ta){ta.value='';ta.dispatchEvent(new Event('input'))}await refresh();await loadFeed();if(k==='editor')route()}
   else if(r.status===401){state.pending={k,model:m.key,price:m.price};openAuth()}
   else if(r.status===402){notice((j.error||'Недостаточно монеток.')+' Откройте баланс справа вверху и нажмите «Пополнить баланс».')}
   else notice(j.error||'Не удалось отправить запрос.')}
@@ -1674,12 +1688,28 @@ function cvFrame(j,i,f,close){const url=dlUrl(j,1,i),isImg=f.mime.startsWith('im
  return fr}
 async function reportJob(j,btn){if(btn)btn.disabled=true;const r=await api('/api/web/support',{method:'POST',body:JSON.stringify({kind:'job_error',job_id:String(j.id)})});
  if(r.ok){toast('Жалоба отправлена. Спасибо!');if(btn)btn.textContent='✓ Жалоба отправлена'}else{if(btn)btn.disabled=false;toast(r.error||'Не удалось отправить жалобу.')}}
+function altFor(k,m,n){const ok=x=>x&&m&&x.key!==m.key&&!x.unavailable&&!x.soon&&(x.maxrefs||0)>=Math.max(1,n)&&x.portrait!==false&&(k!=='images'||x.ref);
+ const pref=m&&state.catalog.find(i=>i.key===m.alt);if(ok(pref))return pref;
+ return studioModels(k).filter(ok).sort((a,b)=>(b.recommended?1:0)-(a.recommended?1:0))[0]||null}
+// the audited limits of the chosen model (models_catalog.ref_limit / supports_portrait_refs): the text of the pre-launch plate, or ''
+function refIssue(k,m,n){if(!m||!n)return '';
+ if(k==='images'&&!m.ref)return 'Эта модель не принимает фото-референсы — прикреплённые фото она проигнорирует.';
+ const mx=m.maxrefs;if(k==='images'&&mx&&n>mx)return 'Эта модель использует не больше '+mx+(mx===1?' фото':' фото')+' — остальные она проигнорирует.';
+ if(m.portrait===false)return k==='video'?'Эта модель часто отклоняет стартовые кадры с людьми — запрос может быть отклонён фильтром.':'Эта модель часто отклоняет фото с людьми и лицами — запрос может быть отклонён фильтром.';return ''}
+function rememberSent(id,v){state.sent[id]=v;const ids=Object.keys(state.sent);if(ids.length>30)delete state.sent[ids[0]]}
+// failed job -> one click to the recommended model with the same prompt and photos (the photos of this session are kept in state.sent)
+function retryOffer(j){const k=jobSection(j);if(!['images','video','editor'].includes(k))return null;const m=state.catalog.find(i=>i.key===j.model);if(!m)return null;
+ const sent=state.sent[j.id]||null,alt=altFor(k,m,sent?sent.files.length:0);return alt?{k,alt,sent}:null}
+function retryElsewhere(j,o){const d=draftOf(o.k);d.prompt=j.prompt||'';d.model=o.alt.key;d.rid=null;d.long=0;d.enhDone=null;d.files=o.sent?o.sent.files.slice():[];
+ if(o.sent){if(o.k==='editor')d.preset=o.sent.preset||'';if(o.sent.ratio)d.ratio=o.sent.ratio;if(o.sent.count)d.count=o.sent.count}
+ cvClosed.add(j.id);toast('Запрос перенесён в «'+o.alt.name+'»');if(location.hash==='#'+o.k)route();else location.hash='#'+o.k}
 function canvas(j){const close=()=>{cvClosed.add(j.id);if(feedEl)loadFeed()};
  const w=el('div',{className:'cvwrap'},el('div',{className:'cvglow','aria-hidden':'true'}));
  if(j.status==='failed'){
   w.append(el('div',{className:'cverr',role:'alert'},el('button',{type:'button',className:'cvpill cvclose',title:'Закрыть','aria-label':'Закрыть',textContent:'×',onclick:close}),
    el('div',{className:'cverr-t',textContent:'Не удалось создать работу'}),el('div',{className:'cverr-m',textContent:j.error||'Временный сбой на стороне нейросети'+(j.refunded?' — монетки автоматически возвращены на баланс':'')}),
    el('div',{className:'cverr-s',textContent:'Нейросеть: '+jobModel(j)}),
+   ...(()=>{const o=retryOffer(j);return o?[cvPill('Попробовать в другой модели →',()=>retryElsewhere(j,o),'cvretry')]:[]})(),
    cvPill('⚑ Пожаловаться на ошибку',b=>reportJob(j,b),'cvrep')));return w}
  const files=(j.files||[]).map((f,i)=>[f,i]).filter(([f])=>/^(image|video|audio)\//.test(f.mime));
  if(files.length>1){const g=el('div',{className:'cvgrid g'+Math.min(files.length,4)});files.forEach(([f,i],n)=>g.append(cvFrame(j,i,f,n?null:close)));w.append(g)}

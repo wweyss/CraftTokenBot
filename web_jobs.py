@@ -75,6 +75,7 @@ def split_error(stored):
 JOB_TIMEOUTS = {"text": 90, "image": 150, "edit": 150, "video": 600, "music": 360, "voice": 360}
 MAX_PROVIDER_CALLS = max(1, int(os.getenv("MAX_PROVIDER_CALLS", "6") or 6)) if os.getenv("MAX_PROVIDER_CALLS", "6").strip().isdigit() else 6
 BATCH_TIMEOUT = 150   # a photo batch waits this long for its images; the finished ones are kept and charged, the rest are not
+REFUND_RETRIES, REFUND_RETRY_DELAY = 3, 0.2  # a failed-job refund that hits a database error is retried before it falls back to reconciliation
 STITCH_TIMEOUT = 300  # extra time for ffmpeg frame extraction / concatenation of a long video
 
 
@@ -269,6 +270,9 @@ class WebJobs:
             return 400, {"ok": False, "error": f"Слишком длинный запрос (до {limit} символов)." + (
                 " Выберите длину ответа «Средний» или «Длинный»." if form["action"] == "text_request" and length != "long" else "")}
         spec, paid_only = self.resolve(form)
+        if form["action"] == "generate" and getattr(spec, "kind", None) in ("image", "video") and len(form.get("images") or []) > mc.ref_limit(spec):
+            limit_refs = mc.ref_limit(spec)  # the audited per-model limit (models_catalog.ref_limit): nothing is stored or billed
+            return 400, {"ok": False, "error": f"Эта модель принимает не больше {limit_refs} фото." if limit_refs else "Эта модель не принимает фото."}
         if mc.needs_fal(spec) and not fal_client.enabled():
             return 503, {"ok": False, "error": fal_client.UNAVAILABLE}
         heavy = form["action"] == "photo_edit" or getattr(spec, "kind", None) in (*aa.AbuseGuard.HEAVY_KINDS, "music", "voice")  # costs API budget
@@ -405,6 +409,23 @@ class WebJobs:
             self.storage.delete(item["key"])
 
     # ------------------------------------------------------------------ execution
+    async def _fail(self, job, stored, label):
+        """Refund the whole reservation and mark the job failed (one DB transaction that also writes the refund ledger row).
+        A provider refusal — moderation, a safety filter, a rejected reference — must never leave coins reserved: a transient database
+        error is retried; if it still fails the job goes to reconciliation, which refunds it (RECONCILE_MAX_AGE) instead of keeping the coins."""
+        last = None
+        for attempt in range(REFUND_RETRIES):
+            try:
+                return await self.db.finalize_job_failure(job, stored, label)
+            except asyncio.CancelledError:
+                raise
+            except Exception as caught:
+                last = caught
+                await asyncio.sleep(REFUND_RETRY_DELAY * (attempt + 1))
+        log.error("refund of a failed job did not commit (%s): reconciliation will refund it", type(last).__name__)
+        await self.db.mark_reconciliation(job["id"], "refund pending")
+        return False
+
     async def execute(self, job):
         spec = mc.ALL.get(job["model_slot"]) or mc.TEXT_BY_KEY.get(job["model_slot"]) or mc.EDIT_TIERS.get(job["model_slot"])
         params = job["params"] if isinstance(job["params"], dict) else {}
@@ -423,7 +444,7 @@ class WebJobs:
         except (UnknownOutcome, StitchPending, asyncio.TimeoutError) as caught:
             if isinstance(caught, asyncio.TimeoutError) and not unknown_kind:
                 log.warning("web job provider timeout")
-                await self.db.finalize_job_failure(job, pack_error(ERROR_OVERLOAD, "asyncio.TimeoutError: provider call exceeded the job ceiling"), label)  # Release: the reservation goes back to the user
+                await self._fail(job, pack_error(ERROR_OVERLOAD, "asyncio.TimeoutError: provider call exceeded the job ceiling"), label)  # Release: the reservation goes back to the user
                 self._cleanup_inputs(params)
                 return
             # the provider may have accepted (and may still finish) the request: never re-send, never refund blindly
@@ -432,14 +453,14 @@ class WebJobs:
             return
         except AIError as error:
             log.warning("web job provider error: %s", error)
-            await self.db.finalize_job_failure(job, pack_error(*classify_error(error)), label)
+            await self._fail(job, pack_error(*classify_error(error)), label)
             self._cleanup_inputs(params)
             return
         except asyncio.CancelledError:
             raise  # shutdown mid-call: outcome unknown -> resumed / reconciled on restart
         except Exception:
             log.exception("web job failed before a result existed")
-            await self.db.finalize_job_failure(job, pack_error(SAFE_ERROR, "unexpected failure before a result existed"), label)
+            await self._fail(job, pack_error(SAFE_ERROR, "unexpected failure before a result existed"), label)
             self._cleanup_inputs(params)
             return
         self._cleanup_inputs(params)
@@ -550,8 +571,9 @@ class WebJobs:
         units = mc.video_units(spec, params.get("duration")) or 1
         if units > 1:
             return await self._long_video(job, spec, q, job["prompt"], extra, units)
+        sound = {"audio": True} if spec.audio else {}  # priced with audio, so audio is requested (never an unpriced extra)
         out = await self._call(self.backend.video, q.model, job["prompt"], spec.duration, spec.resolution,
-                               on_request=self._remember(job), resume=job.get("provider_task_id") or None, **extra)
+                               on_request=self._remember(job), resume=job.get("provider_task_id") or None, **sound, **extra)
         return self._media(out.data, "video/mp4", out.filename, q, getattr(out, "api_usd", None), q.credits)
 
     def _remember(self, job):

@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 import aiohttp
 
 from spool import Spooled
-from ai_provider import AIError, TransientError, UnknownOutcome, proxy_url, with_retry
+from ai_provider import AIError, TransientError, UnknownOutcome, compress_reference, proxy_url, with_retry
 
 QUEUE_URL = "https://queue.fal.run"
 QUEUE_HOST = "queue.fal.run"
@@ -82,7 +82,8 @@ async def _submit(session, endpoint, body):
                 raise UnknownOutcome("Сервис генерации не подтвердил запуск.")
             if response.status not in (200, 201, 202):
                 log.warning("fal submit HTTP %s", response.status)
-                raise AIError("Не удалось запустить генерацию. Попробуйте позже.")
+                # 422 = validation / content_policy_violation: the provider's reason goes to `raw` (classifier -> refund notice)
+                raise _raw_error("Не удалось запустить генерацию. Попробуйте позже.", f"fal submit HTTP {response.status}: {await _body_text(response)}")
             job = await response.json()
     except aiohttp.ClientConnectorError:
         raise TransientError("Не удалось запустить генерацию. Попробуйте позже.") from None  # never connected: nothing was sent
@@ -98,6 +99,14 @@ async def _submit(session, endpoint, body):
 def _tech(detail, limit=300):
     """Bounded raw provider reason (diagnostics / complaint tickets only; never shown to users as-is)."""
     return " ".join(str(detail).split())[:limit]
+
+
+async def _body_text(response, limit=300) -> str:
+    """The error body of a fal reply (JSON {"detail": ...} / {"error": ...}) as bounded plain text; never raises."""
+    try:
+        return _tech(await response.text(), limit)
+    except Exception:
+        return ""
 
 
 def _raw_error(message, raw):
@@ -224,6 +233,18 @@ async def _download(session, url, label, *, to_disk=False):
                     pass
 
 
+# fal models name their output differently: the first key that holds a file wins
+OUTPUT_KEYS = {"images": ("images", "image"), "video": ("video", "videos"), "audio": ("audio", "audio_file", "audio_url")}
+
+
+def _check_nsfw(payload):
+    """fal's safety checker does not fail the job: it blanks the picture and sets has_nsfw_concepts. Such an image is a refusal, not a
+    result: the caller refunds instead of charging for a black square."""
+    flags = payload.get("has_nsfw_concepts") if isinstance(payload, dict) else None
+    if isinstance(flags, list) and flags and all(f is True for f in flags):
+        raise _raw_error("Не удалось выполнить генерацию. Попробуйте позже.", "fal safety checker: has_nsfw_concepts (content_policy_violation)")
+
+
 def file_url(payload, key):
     """URL of payload[key] ({'url': ...}); also accepts the first element of a list. None when absent."""
     item = payload.get(key) if isinstance(payload, dict) else None
@@ -257,7 +278,8 @@ async def run(endpoint: str, body: dict, output_key: str, label: str, *, deadlin
                     await on_request(request_id)
             await _wait(session, status_url, deadline, interval)
             payload = await with_retry(lambda: _result(session, result_url), attempts=3)
-            url = file_url(payload, output_key)
+            _check_nsfw(payload)
+            url = next(filter(None, (file_url(payload, key) for key in OUTPUT_KEYS.get(output_key, (output_key,)))), None)
             if not url:
                 raise AIError(f"Сервис не вернул {label}. Попробуйте позже.")
             return await with_retry(lambda: _download(session, url, label, to_disk=to_disk), attempts=2), payload
@@ -278,6 +300,13 @@ class FalVideo:
     filename: str = "gpt-studio.mp4"
 
 
+def _ref_data_uri(data, mime):
+    """data URI of a reference photo, compressed like every other reference upload (EXIF applied, long side <= 1536 px)."""
+    import base64
+    data, mime = compress_reference(data, mime)
+    return f"data:{mime};base64,{base64.b64encode(data).decode()}"
+
+
 def kling_request(prompt: str, duration: int, first_frame=None):
     """-> (endpoint, body). With a start frame: image-to-video (image_url as a data URI); otherwise text-to-video."""
     import base64
@@ -288,7 +317,9 @@ def kling_request(prompt: str, duration: int, first_frame=None):
     body = {"prompt": prompt.strip(), "duration": str(duration)}
     if first_frame:
         data, mime = first_frame
-        body["image_url"] = f"data:{mime};base64,{base64.b64encode(data).decode()}"
+        if mime not in IMAGE_MIMES or not data:
+            raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
+        body["image_url"] = _ref_data_uri(data, mime)
         return f"{KLING_BASE}/image-to-video", body
     body["aspect_ratio"] = "16:9"
     return f"{KLING_BASE}/text-to-video", body
@@ -325,7 +356,7 @@ def flux_request(prompt: str, ratio: str = "1:1", refs=None):
         data, mime = refs[0]
         if mime not in ("image/jpeg", "image/png", "image/webp") or not data:
             raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
-        body["image_url"] = f"data:{mime};base64,{base64.b64encode(data).decode()}"
+        body["image_url"] = _ref_data_uri(data, mime)
         body["strength"] = 0.85
         if ratio in FLUX_SIZES:
             body["image_size"] = FLUX_SIZES[ratio]
@@ -362,12 +393,11 @@ def is_image_endpoint(model) -> bool:
 
 
 def _data_uris(refs):
-    import base64
     uris = []
     for data, mime in list(refs or [])[:MAX_IMAGE_REFS]:
         if mime not in IMAGE_MIMES or not data:
             raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
-        uris.append(f"data:{mime};base64,{base64.b64encode(data).decode()}")
+        uris.append(_ref_data_uri(data, mime))
     return uris
 
 

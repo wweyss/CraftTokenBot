@@ -44,6 +44,10 @@ class ModelSpec:
     vision: bool = False          # text: accepts photos as multimodal input (browser studio attachments)
     usd_per_1k: Decimal | None = None     # voice: provider tariff, USD per 1000 input characters (fal.ai)
     max_chars: int = 0            # voice: the most characters one request may hold (provider / product limit)
+    max_refs: int = 0             # input photos the model takes in one request (0 = derive from the kind, see ref_limit); the product cap is MAX_IMAGE_COUNT
+    supports_portrait_refs: bool = True   # False: the provider is known to reject / block reference photos with people's faces
+    audio: bool = False           # video: native audio is requested from the provider and priced (generate_audio=true)
+    web_search: bool = False      # text: the answer is grounded in a live internet search (Perplexity Sonar)
 
     @property
     def paid_only(self):
@@ -100,6 +104,14 @@ TEXT = (
     ModelSpec("qwen4_fast", "text", "qwen/qwen4-35b-a3b", "Qwen4 35B", "mass_text",
               "Qwen4 35B — Сверхдешёвая модель для повседневных задач", "Q", brand="qwen", hint="сверхдёшево",
               bonus_ok=True, fallback_rates=("0.03", "0.15"), is_new=True),
+    # Added 2026-12-15 from the live OpenRouter list (USD per 1M tokens; web_search $0.005 per request on the list, the conservative
+    # high-context Perplexity tier is added to every request: $12 / $14 per 1000). The live price always wins at sale time.
+    ModelSpec("sonar_web", "text", "perplexity/sonar", "Perplexity Sonar", "mass_text",
+              "Perplexity Sonar — Поиск в интернете: свежие факты и новости со ссылками на источники", "P", brand="perplexity",
+              hint="поиск в интернете", bonus_ok=True, fallback_rates=("1", "1"), request_usd=Decimal("0.012"), is_new=True, web_search=True, web_only=True),
+    ModelSpec("sonar_pro_web", "text", "perplexity/sonar-pro", "Perplexity Sonar Pro", "flagship_text",
+              "Perplexity Sonar Pro — Поиск в интернете: глубокие ответы с источниками, контекст 200K", "P", brand="perplexity",
+              hint="поиск в интернете, глубже", fallback_rates=("3", "15"), request_usd=Decimal("0.014"), is_new=True, web_search=True, web_only=True),
 )
 
 # Photo/video: the specialised media APIs are not listed in the text catalog, so a missing slug never blocks
@@ -110,19 +122,19 @@ IMAGE = (
               "Nano Banana Lite — Быстрый арт", "G", brand="google", hint="быстрый арт", fallback_usd=Decimal("0.020"), legacy_media=True),
     ModelSpec("seedream", "image", "bytedance-seed/seedream-5-0-flash", "Seedream 5.0", "image",
               "Seedream 5.0 — Аниме и стилизация", "S", brand="bytedance", hint="аниме и стилизация", fallback_usd=Decimal("0.020"), recommended=True,
-              ref_image=True),
+              ref_image=True, max_refs=4),
     ModelSpec("gemini_image", "image", "google/gemini-2.5-flash-image", "Nano Banana 2", "image",
               "Nano Banana 2 — Фотореализм и текст", "G", brand="google", hint="фотореализм и текст", fallback_usd=Decimal("0.067"), legacy_media=True),
     ModelSpec("gpt_image", "image", "openai/gpt-image-2", "GPT Image 2", "image",
               "GPT Image 2 — Премиум-дизайн и точный текст", "P", brand="openai", hint="премиум-дизайн", fallback_usd=Decimal("0.100"),
-              legacy_media=True, ref_image=True),  # OpenRouter 2026-12-14: tokens $30/M output image (~$0.03-0.12 per 1024px image by quality)
+              legacy_media=True, ref_image=True, max_refs=4),  # OpenRouter 2026-12-14: tokens $30/M output image (~$0.03-0.12 per 1024px image by quality)
     ModelSpec("banana3", "image", "google/gemini-nano-banana-3", "Nano Banana 3", "image",
               "Nano Banana 3 — Новое поколение фотореализма", "G", brand="google", hint="новое поколение", fallback_usd=Decimal("0.100"),
-              recommended=True, is_new=True, ref_image=True),
+              recommended=True, is_new=True, ref_image=True, max_refs=4),
     ModelSpec("banana_pro", "image", "google/gemini-3-pro-image-preview", "Nano Banana Pro", "image",
               "Nano Banana Pro — Премиум-генерация и редактура с высокой детализацией", "G", brand="google",
               hint="премиум-детализация", reserves=("google/gemini-3-pro-image",), reserve_usd=Decimal("0.134"),
-              fallback_usd=Decimal("0.134"), is_new=True, ref_image=True),
+              fallback_usd=Decimal("0.134"), is_new=True, ref_image=True, max_refs=4),
 )
 
 # fal.ai image models (FAL_KEY): browser studio only. FLUX.1 [dev]: fal-ai/flux/dev (text-to-image) and
@@ -130,25 +142,30 @@ IMAGE = (
 # image-to-image about the same: an estimate that must be re-checked against real invoices; the credit price includes the image margin.
 FLUX_DEV_MODEL = "fal-ai/flux/dev"
 IMAGE_WEB = (
+    # Added 2026-12-15: OpenRouter /api/v1/images/models lists openai/gpt-image-2.6-flare (the newest, fast GPT Image; 16 references,
+    # tokens $30 per 1M output image tokens like GPT Image 2: ~$0.04 for a medium and ~$0.12 for a high-quality 1024px image).
+    ModelSpec("gpt_image26", "image", "openai/gpt-image-2.6-flare", "GPT Image 2.6 Flash", "image",
+              "GPT Image 2.6 — Новейший GPT Image: быстрые кадры, точный текст и правка по фото", "P", brand="openai",
+              hint="новейший GPT Image", fallback_usd=Decimal("0.100"), ref_image=True, max_refs=4, web_only=True, is_new=True),
     ModelSpec("flux_dev", "image", FLUX_DEV_MODEL, "FLUX.1 Dev", "image",
               "FLUX.1 Dev — Открытая модель Black Forest Labs: детальные кадры, стили и img2img по референсу", "F", brand="flux",
               hint="детальные кадры и референс", fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True,
-              ref_image=True),
+              ref_image=True, max_refs=1),  # fal-ai/flux/dev/image-to-image takes ONE source image (flux_request sends refs[0])
     # Added 2026-12-15. fal.ai list prices checked on the model pages / catalog (USD per output image, resolution 1K):
     # FLUX 3.1 $0.03 (fast $0.015; the price does not depend on the aspect ratio or the number of references),
     # Seedream 5.5 $0.03 for outputs up to 2 601 123 px (we always request ~1.5 MP), Kling Image O3 $0.028 at 1K/2K.
     ModelSpec("flux31", "image", "blackforestlabs/flux-3.1/text-to-image", "FLUX 3.1", "image",
               "FLUX 3.1 — Флагман Black Forest Labs: точные детали, свет и референсы", "F", brand="flux", hint="флагман FLUX",
-              fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True, recommended=True, ref_image=True),
+              fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True, recommended=True, ref_image=True, max_refs=4),
     ModelSpec("flux31_fast", "image", "blackforestlabs/flux-3.1/fast/text-to-image", "FLUX 3.1 Fast", "image",
               "FLUX 3.1 Fast — Лёгкая быстрая версия FLUX 3.1 для черновиков и серий", "F", brand="flux", hint="быстрый FLUX",
-              fallback_usd=Decimal("0.015"), provider="fal", web_only=True, is_new=True, ref_image=True),
+              fallback_usd=Decimal("0.015"), provider="fal", web_only=True, is_new=True, ref_image=True, max_refs=4),
     ModelSpec("seedream55", "image", "bytedance/seedream/v5.5/text-to-image", "Seedream 5.5", "image",
               "Seedream 5.5 — ByteDance: яркие иллюстрации, стили и тексты на картинке", "S", brand="bytedance", hint="иллюстрации и стили",
-              fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True),
+              fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True),  # no references: the edit call adds a per-input fee, a flat price would be wrong
     ModelSpec("kling_image", "image", "fal-ai/kling-image/o3/text-to-image", "Kling Image O3", "image",
               "Kling Image O3 — Карточки товаров и рекламные кадры, редактирование по фото", "K", brand="kling", hint="карточки товаров",
-              fallback_usd=Decimal("0.028"), provider="fal", web_only=True, is_new=True, ref_image=True),
+              fallback_usd=Decimal("0.028"), provider="fal", web_only=True, is_new=True, ref_image=True, max_refs=4),
 )
 
 VIDEO = (
@@ -163,7 +180,8 @@ VIDEO = (
               fallback_usd=Decimal("0.25"), legacy_media=True, resolution="480p"),
     ModelSpec("veo", "video", "google/veo-3.1-lite", "Veo 3.1 Lite", "video",
               "Veo 3.1 Lite — Кинокачество", "V", brand="google", hint="кинокачество 4 сек",
-              fallback_usd=Decimal("0.12"), legacy_media=True, duration=4, resolution="720p", recommended=True),
+              fallback_usd=Decimal("0.12"), legacy_media=True, duration=4, resolution="720p", recommended=True,
+              supports_portrait_refs=False),  # Google Veo blocks / refuses start frames with realistic people (personGeneration policy)
 )
 
 FAL_MODEL = "fal-ai/ace-step"
@@ -205,6 +223,22 @@ VIDEO_WEB = (*VIDEO_WEB,
               "Wan 3.0 — Alibaba: динамичное видео по тексту или кадру", "W", brand="qwen", hint="динамика и камера 5 сек",
               fallback_usd=Decimal("0.25"), resolution="480p", web_only=True, is_new=True),
 )
+# Added 2026-12-15, OpenRouter /api/v1/videos/models (USD per second): google/veo-3.1-fast with audio 720p $0.10, google/veo-3.1 with
+# audio $0.40 (4 s clips), runway/gen-4.5 720p $0.12 (5 s). Priced from the live SKU (audio included for Veo); the fallback is the same figure.
+# Sora 2 / Luma Ray are NOT sold: Sora 2 is deprecated on fal.ai and absent from OpenRouter, fal.ai prices need a FAL_KEY to verify.
+VIDEO_WEB = (*VIDEO_WEB,
+    ModelSpec("veo31_fast", "video", "google/veo-3.1-fast", "Veo 3.1 Fast", "video",
+              "Veo 3.1 Fast — Google: кинокачество и звук (речь, шумы, музыка) в одном ролике", "V", brand="google", hint="видео со звуком 4 сек",
+              fallback_usd=Decimal("0.40"), duration=4, resolution="720p", audio=True, web_only=True, is_new=True,
+              supports_portrait_refs=False),
+    ModelSpec("veo31", "video", "google/veo-3.1", "Veo 3.1", "video",
+              "Veo 3.1 — Флагман Google: максимальное качество картинки и звук", "V", brand="google", hint="флагман со звуком 4 сек",
+              fallback_usd=Decimal("1.60"), duration=4, resolution="720p", audio=True, web_only=True, is_new=True,
+              supports_portrait_refs=False),
+    ModelSpec("runway45", "video", "runway/gen-4.5", "Runway Gen-4.5", "video",
+              "Runway Gen-4.5 — Реалистичное движение и управляемая камера по тексту или кадру", "R", brand="runway", hint="движение и камера 5 сек",
+              fallback_usd=Decimal("0.60"), duration=5, resolution="720p", web_only=True, is_new=True),
+)
 # Groups whose 10 s slot can be chained into 20 / 30 / 60 s videos (Image-to-Video: the last frame starts the next segment).
 LONG_VIDEO_GROUPS = ("kling", "wan", "seedance")
 LONG_SEGMENT = 10
@@ -220,6 +254,51 @@ def video_units(spec, duration):
     if duration in (20, 30, 60) and spec.duration == LONG_SEGMENT and spec.group in LONG_VIDEO_GROUPS:
         return duration // LONG_SEGMENT
     return None
+
+
+def ref_limit(spec) -> int:
+    """How many input photos the model takes: an explicit max_refs wins; video = one start frame; the photo editor = MAX_EDIT_IMAGES;
+    other image models = MAX_IMAGE_COUNT when they accept references at all; everything else 0."""
+    if spec.max_refs:
+        return min(spec.max_refs, MAX_IMAGE_COUNT)
+    if spec.kind == "video":
+        return 1
+    if spec.kind == "edit":
+        return MAX_EDIT_IMAGES
+    return MAX_IMAGE_COUNT if spec.kind == "image" and spec.ref_image else 0
+
+
+# Preferred substitutes when a model cannot take the user's photos (first suitable one that is sellable wins).
+ALT_PREFERENCE = {"image": ("banana_pro", "seedream", "banana3", "gpt_image26", "gpt_image", "kling_image"),
+                  "video": ("seedance_flash", "kling_5", "runway45", "wan3", "seedance"),
+                  "edit": ("edit_quality", "edit_speed")}
+
+
+def suggest_alternative(spec, refs=1, *, available=None):
+    """Key of a model of the same mode that accepts `refs` photos (people's faces included) in place of `spec`; None when nothing fits.
+    `available` = optional set of sellable keys (the live storefront); the model itself is never suggested."""
+    for key in ALT_PREFERENCE.get(spec.kind, ()):
+        other = ALL.get(key)
+        if other is None or other.key == spec.key or other.kind != spec.kind or (available is not None and key not in available):
+            continue
+        if ref_limit(other) >= max(1, refs) and other.supports_portrait_refs and (other.kind != "image" or other.ref_image):
+            return key
+    return None
+
+
+def ref_caps(spec) -> dict:
+    """Storefront fields of the audited reference limits: the browser warns BEFORE the launch when the photos do not fit the model."""
+    if spec.kind not in ("image", "video", "edit"):
+        return {}
+    caps = {"maxrefs": ref_limit(spec), "portrait": spec.supports_portrait_refs}
+    if spec.audio:
+        caps["audio"] = True
+    return caps
+
+
+def ref_matrix() -> dict:
+    """{key: (max photos, portraits ok)} for every photo / video / editor model: the single audited source of the limits shown in the UI."""
+    return {s.key: (ref_limit(s), s.supports_portrait_refs) for s in CATALOG if s.kind in ("image", "video", "edit")}
 
 
 MUSIC_WEB = (
@@ -391,7 +470,7 @@ def media_state(spec: ModelSpec, media, model=None) -> tuple[bool, Decimal]:
         durs, res = row.get("durs"), row.get("res")
         if (durs is not None and spec.duration not in durs) or (res and spec.resolution and spec.resolution not in res):
             return False, Decimal(0)
-        got = openrouter_pricing.video_quote(row, spec.duration, spec.resolution, audio=False)
+        got = openrouter_pricing.video_quote(row, spec.duration, spec.resolution, audio=spec.audio)
         if got is None:
             return False, Decimal(0)
         return True, got[0]
@@ -469,6 +548,9 @@ async def storefront() -> list[dict]:
             item["ceil"] = q.ceiling
         if spec.vision:
             item["vision"] = True
+        if spec.web_search:
+            item["web"] = True
+        item.update(ref_caps(spec))
         if spec.group:
             item["group"], item["seconds"] = spec.group, spec.duration
         if spec.bot_only:
@@ -484,6 +566,12 @@ async def storefront() -> list[dict]:
         if q.model != spec.model:
             item["actual"] = q.model.split("/")[-1]
         items.append(item)
+    sellable = {i["key"] for i in items if not i.get("unavailable") and not i.get("soon")}
+    for item in items:  # one-click replacement when the model cannot take the user's photos (never an unavailable one)
+        if item["kind"] in ("image", "video", "edit"):
+            alt = suggest_alternative(ALL[item["key"]], 1, available=sellable)
+            if alt:
+                item["alt"] = alt
     return items
 
 

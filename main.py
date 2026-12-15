@@ -814,6 +814,7 @@ async def video_for(model, prompt, duration, resolution, first_frame=None, **pro
     provider: on_request / resume (persisted provider request id; see fal_client.run)."""
     to_disk = provider.pop("to_disk", False)  # only the fal client streams to disk; OpenRouter videos stay in memory
     if mc.is_fal_model(model):
+        provider.pop("audio", None)  # Kling on fal.ai is silent
         return await fal_client.generate_kling(prompt, duration, first_frame, to_disk=to_disk, **provider)
     return await generate_video(ai_config, prompt, model, duration, resolution, first_frame, **provider)
 
@@ -1823,8 +1824,9 @@ class WebBackend:
     async def voice(self, mode, text, voice="", sample=None, on_request=None, resume=None, to_disk=False):
         return await fal_client.generate_voice(mode, text, voice, sample, on_request=on_request, resume=resume, to_disk=to_disk)
 
-    async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False):
-        return await video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk)
+    async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False, audio=False):
+        sound = {"audio": True} if audio else {}
+        return await video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk, **sound)
 
     async def music(self, prompt, lyrics, duration, on_request=None, resume=None, to_disk=False):
         return await music_provider.generate_music("track", prompt, lyrics, duration, on_request=on_request, resume=resume, to_disk=to_disk)
