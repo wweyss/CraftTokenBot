@@ -91,7 +91,7 @@ def check_app(browser, base, label, size, failures, shots):
         return {cx: c.left + c.width / 2, px: p.left + p.width / 2, w: c.width, l: c.left, r: c.right, vw: innerWidth}; }""")
     if abs(r["cx"] - r["px"]) > 4 or r["w"] > 481 or r["l"] < 0 or r["r"] > r["vw"] + 1:
         failures.append(f"{tag}: empty library card is not centred / too wide {r}")
-    if page.locator(".lempty-card button").count() or "Здесь хранятся все ваши генерации" not in page.inner_text(".lempty-card"):
+    if page.locator(".lempty-card button").count() != 2 or "Здесь хранятся все ваши генерации" not in page.inner_text(".lempty-card"):
         failures.append(f"{tag}: empty library is not a bare glass folder icon with the caption")
     if page.locator(".libdock").count() and page.locator(".libdock").first.is_visible():
         failures.append(f"{tag}: capsule is visible in the library")

@@ -36,8 +36,20 @@ class ProGalleryTests(unittest.TestCase):
             self.assertIn(css, APP)
 
     def test_landing_showcase_is_twice_as_large(self):
-        self.assertIn("adminCards=mix(d.items).slice(0,80)", LANDING)
+        self.assertIn(".slice(0,200).map(", LANDING)
+        self.assertIn("seen.has(k)", LANDING)
+        self.assertIn("SITE_TRENDS_PUBLIC_CAP = 200", open(os.path.join(ROOT, "web_platform.py"), encoding="utf-8").read())
+        self.assertNotIn("pointermove", LANDING.split("const FLOW_ORDER")[1].split("levitating backdrop")[0].replace("flow.addEventListener('pointermove'", ""))
         self.assertIn("d.items.slice(0,48)", LANDING)
+
+    def test_clean_start_curtain_and_library_cloud(self):
+        self.assertNotIn("Все тренды →", APP)
+        self.assertIn("padding-top:12px", APP)
+        self.assertIn("function trendCompare(", APP)
+        self.assertIn("requestAnimationFrame(paint)", APP)
+        self.assertIn("trendCard(t,i,openTrend,true)", APP)
+        self.assertIn("translate3d(var(--dx,14px),var(--dy,-22px),0)", APP)
+        self.assertIn("Подхватить идею из Трендов →", APP)
 
     def test_complaints_do_not_go_to_telegram(self):
         src = open(os.path.join(ROOT, "web_platform.py"), encoding="utf-8").read()

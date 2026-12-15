@@ -202,7 +202,7 @@ def run(args):
             MODE["history"] = "empty"
             page.goto(base + f"/app?n={next(seq)}#library", wait_until="domcontentloaded")
             page.wait_for_selector(".lempty")
-            if "Здесь хранятся все ваши генерации — создайте первую генерацию, и она появится в библиотеке" not in page.inner_text(".lempty") or page.locator(".lempty .btn").count():
+            if "Здесь хранятся все ваши генерации — создайте первую генерацию, и она появится в библиотеке" not in page.inner_text(".lempty") or page.locator(".lempty .btn").count() != 2:
                 fail("library empty state")
             shot("library-empty")
 
@@ -238,10 +238,10 @@ def run(args):
 
             # 7. landing: the trends showcase takes up to 80 cards (was 40)
             page.goto(base + "/landing", wait_until="domcontentloaded")
-            page.wait_for_function("() => document.querySelectorAll('#trends-flow .tfl:first-child .tc').length > 40", timeout=8000)
+            page.wait_for_function("() => document.querySelectorAll('#trends-flow .tfl:first-child .tc').length > 20", timeout=8000)
             n = page.evaluate("() => document.querySelectorAll('#trends-flow .tfl:first-child .tc').length")
-            if n != 80:
-                fail(f"landing showcase shows {n} cards, expected 80")
+            if n != 100:
+                fail(f"landing showcase shows {n} cards, expected all 100")
             if page.locator("#faq details").count() != 8:
                 fail("landing FAQ does not have 8 items")
             if errors:

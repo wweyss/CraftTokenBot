@@ -161,6 +161,7 @@ def decode_cursor(raw):
         return None
 
 
+SITE_TRENDS_PUBLIC_CAP = 200  # safety cap of /api/public/site-trends; the whole catalog is shown below it
 TREND_PENDING_LIMIT = 10  # unmoderated submissions of one account
 MEDIA_MIMES = {"image/png": "image", "image/jpeg": "image", "image/webp": "image", "video/mp4": "video", "audio/mpeg": "music", "audio/wav": "music"}
 
@@ -1204,7 +1205,7 @@ class WebPlatform:
         if placement not in ("hero", "trend"):
             return reply(400, {"ok": False, "error": "Некорректный запрос."})
         try:
-            rows = [r for r in await self.db.list_site_trends(None, enabled_only=True) if self.in_place(r, placement)]
+            rows = [r for r in await self.db.list_site_trends(None, enabled_only=True) if self.in_place(r, placement)][:SITE_TRENDS_PUBLIC_CAP]
         except Exception:
             log.warning("site trends are unavailable", exc_info=True)
             rows = []  # the pages fall back to their built-in cards
