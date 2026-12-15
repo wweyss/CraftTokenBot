@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import openrouter_pricing
 from cbr_rate import get_usd_rub
-from pricing import PAID_ONLY_CATEGORIES, fixed_price, start_cost_usd, text_price, tokens_cost_usd
+from pricing import PAID_ONLY_CATEGORIES, fixed_price, start_cost_usd, text_price, tokens_cost_usd, voice_cost_usd, voice_price
 
 TEXT_CEILING_PROMPT_TOKENS = 8000      # context assumed for the price ceiling shown / enforced for one browser text answer
 TEXT_CEILING_COMPLETION_TOKENS = 10000  # = anti_abuse.TEXT_MAX_TOKENS (explicit completion cap)
@@ -42,6 +42,8 @@ class ModelSpec:
     ref_image: bool = False       # image: accepts 1-4 reference photos (image-to-image / multimodal input) in the browser studio
     bot_only: bool = False        # offered in the Telegram bot only (the browser studio has a unified equivalent)
     vision: bool = False          # text: accepts photos as multimodal input (browser studio attachments)
+    usd_per_1k: Decimal | None = None     # voice: provider tariff, USD per 1000 input characters (fal.ai)
+    max_chars: int = 0            # voice: the most characters one request may hold (provider / product limit)
 
     @property
     def paid_only(self):
@@ -65,9 +67,6 @@ TEXT = (
     ModelSpec("gpt4o", "text", "openai/gpt-4o", "GPT-4o", "flagship_text",
               "OpenAI GPT-4o • Универсальный флагман для текстов и аналитики", "GPT", brand="openai", hint="универсальный флагман",
               reserves=("openai/gpt-4o-2024-11-20",), fallback_rates=("2.50", "10"), vision=True),
-    ModelSpec("claude", "text", "anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6", "flagship_text",
-              "Anthropic Claude • Русский язык, код и редактура", "✳", brand="anthropic", hint="код и редактура",
-              reserves=("anthropic/claude-sonnet-4.5", "anthropic/claude-sonnet-4"), fallback_rates=("3", "15"), recommended=True, vision=True),
     ModelSpec("astra", "text", "openai/gpt-6.3-astra", "GPT Astra 6.3", "flagship_text",
               "OpenAI GPT Astra 6.3 • Новый флагман для сложных задач и аналитики", "GPT", brand="openai", hint="новый флагман OpenAI",
               fallback_rates=("8", "40"), recommended=True, is_new=True, vision=True),
@@ -84,8 +83,8 @@ TEXT = (
               "DeepSeek V4.1 Flash — Очень быстрые и дешёвые ответы, контекст 1M", "D", brand="deepseek", hint="быстро и дёшево",
               bonus_ok=True, fallback_rates=("0.15", "0.60"), is_new=True),
     ModelSpec("sonnet55", "text", "anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5", "flagship_text",
-              "Claude Sonnet 5.5 — Новый Sonnet: код, тексты и рассуждения", "✳", brand="anthropic", hint="новый Sonnet",
-              fallback_rates=("2", "10"), is_new=True, vision=True),
+              "Claude Sonnet 5.5 — Актуальный Sonnet: русский язык, код, тексты и рассуждения", "✳", brand="anthropic", hint="код, тексты, редактура",
+              fallback_rates=("2", "10"), is_new=True, recommended=True, vision=True),  # replaces Claude Sonnet 4.6 (one Sonnet in the catalog)
     ModelSpec("fable52", "text", "anthropic/claude-fable-5.2", "Claude Fable 5.2", "flagship_text",
               "Claude Fable 5.2 — Топовый Claude для сложных задач", "✳", brand="anthropic", hint="топовый Claude",
               fallback_rates=("8", "40"), is_new=True, vision=True),
@@ -135,6 +134,21 @@ IMAGE_WEB = (
               "FLUX.1 Dev — Открытая модель Black Forest Labs: детальные кадры, стили и img2img по референсу", "F", brand="flux",
               hint="детальные кадры и референс", fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True,
               ref_image=True),
+    # Added 2026-12-15. fal.ai list prices checked on the model pages / catalog (USD per output image, resolution 1K):
+    # FLUX 3.1 $0.03 (fast $0.015; the price does not depend on the aspect ratio or the number of references),
+    # Seedream 5.5 $0.03 for outputs up to 2 601 123 px (we always request ~1.5 MP), Kling Image O3 $0.028 at 1K/2K.
+    ModelSpec("flux31", "image", "blackforestlabs/flux-3.1/text-to-image", "FLUX 3.1", "image",
+              "FLUX 3.1 — Флагман Black Forest Labs: точные детали, свет и референсы", "F", brand="flux", hint="флагман FLUX",
+              fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True, recommended=True, ref_image=True),
+    ModelSpec("flux31_fast", "image", "blackforestlabs/flux-3.1/fast/text-to-image", "FLUX 3.1 Fast", "image",
+              "FLUX 3.1 Fast — Лёгкая быстрая версия FLUX 3.1 для черновиков и серий", "F", brand="flux", hint="быстрый FLUX",
+              fallback_usd=Decimal("0.015"), provider="fal", web_only=True, is_new=True, ref_image=True),
+    ModelSpec("seedream55", "image", "bytedance/seedream/v5.5/text-to-image", "Seedream 5.5", "image",
+              "Seedream 5.5 — ByteDance: яркие иллюстрации, стили и тексты на картинке", "S", brand="bytedance", hint="иллюстрации и стили",
+              fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True),
+    ModelSpec("kling_image", "image", "fal-ai/kling-image/o3/text-to-image", "Kling Image O3", "image",
+              "Kling Image O3 — Карточки товаров и рекламные кадры, редактирование по фото", "K", brand="kling", hint="карточки товаров",
+              fallback_usd=Decimal("0.028"), provider="fal", web_only=True, is_new=True, ref_image=True),
 )
 
 VIDEO = (
@@ -181,6 +195,16 @@ VIDEO_LONG = (
               brand="bytedance", hint="тренды и люди", fallback_usd=Decimal("1.04"), duration=10, resolution="480p", group="seedance",
               web_only=True, is_new=True),
 )
+# Added 2026-12-15, OpenRouter /api/v1/videos/models: seedance-2.5-flash $0.000007 per video token (480p 5 s ~ $0.34),
+# alibaba/wan-3.0 $0.05 per second at 480p. Browser studio only; the live per-second / per-token SKU always wins over the fallback.
+VIDEO_WEB = (*VIDEO_WEB,
+    ModelSpec("seedance_flash", "video", "bytedance/seedance-2.5-flash", "Seedance 2.5 Flash", "video",
+              "Seedance 2.5 Flash — Базовый Seedance: быстрые ролики по тексту или кадру", "Sd", brand="bytedance", hint="быстрый Seedance 5 сек",
+              fallback_usd=Decimal("0.34"), resolution="480p", web_only=True, is_new=True),
+    ModelSpec("wan3", "video", "alibaba/wan-3.0", "Wan 3.0", "video",
+              "Wan 3.0 — Alibaba: динамичное видео по тексту или кадру", "W", brand="qwen", hint="динамика и камера 5 сек",
+              fallback_usd=Decimal("0.25"), resolution="480p", web_only=True, is_new=True),
+)
 # Groups whose 10 s slot can be chained into 20 / 30 / 60 s videos (Image-to-Video: the last frame starts the next segment).
 LONG_VIDEO_GROUPS = ("kling", "wan", "seedance")
 LONG_SEGMENT = 10
@@ -206,6 +230,41 @@ MUSIC_WEB = (
               brand="music", hint="трек 60 сек, текст песни по желанию", fallback_usd=Decimal("0.012"), duration=60, provider="fal",
               group="ace", web_only=True, is_new=True),
 )
+# Voice section (fal.ai, browser studio only). Tariffs are the fal.ai list prices per 1000 input characters, checked on the model
+# pages on 2026-12-15: ElevenLabs Multilingual v2 $0.10 (text-to-speech, Russian included, preset voices);
+# Chatterbox Multilingual $0.025 (zero-shot voice cloning from a short reference sample, one request holds <= 300 characters).
+# The credit price is computed per request from the character count (pricing.voice_price), never from a flat number.
+VOICE_TTS_MODEL = "fal-ai/elevenlabs/tts/multilingual-v2"
+VOICE_CLONE_MODEL = "fal-ai/chatterbox/text-to-speech/multilingual"
+VOICE_WEB = (
+    ModelSpec("voice_tts", "voice", VOICE_TTS_MODEL, "Озвучка текста", "voice",
+              "Озвучка текста (Диктор) — Живая русская речь для Reels, Shorts, презентаций и рекламы", "🎙", brand="voice",
+              hint="диктор на выбор", provider="fal", web_only=True, is_new=True, usd_per_1k=Decimal("0.10"), max_chars=2000,
+              fallback_usd=Decimal("0.10")),
+    ModelSpec("voice_clone", "voice", VOICE_CLONE_MODEL, "Клонирование голоса", "voice",
+              "Клонирование голоса — Озвучка любого текста вашим голосом по образцу 10–15 сек", "🎙", brand="voice",
+              hint="по вашему образцу", provider="fal", web_only=True, is_new=True, usd_per_1k=Decimal("0.025"), max_chars=300,
+              fallback_usd=Decimal("0.025")),
+)
+# Preset speakers of ElevenLabs on fal.ai (the `voice` enum of the endpoint): key -> label. Server-side allowlist.
+VOICES = (
+    ("Aria", "Ария", "female", "выразительный женский"),
+    ("Sarah", "Сара", "female", "мягкий женский"),
+    ("Laura", "Лора", "female", "бодрый женский"),
+    ("Alice", "Алиса", "female", "чёткий женский, новости"),
+    ("Roger", "Роджер", "male", "уверенный мужской"),
+    ("George", "Джордж", "male", "тёплый мужской, рассказчик"),
+    ("Brian", "Брайан", "male", "глубокий мужской"),
+    ("Daniel", "Дэниел", "male", "официальный мужской"),
+)
+VOICE_KEYS = tuple(v[0] for v in VOICES)
+DEFAULT_VOICE = "Aria"
+
+
+def voice_public():
+    return [{"id": k, "name": n, "gender": g, "hint": h} for k, n, g, h in VOICES]
+
+
 # Photo editor: two quality tiers (priced as separate slots) and eight quick scenarios sharing one hidden-prompt scheme.
 EDIT = (
     ModelSpec("edit_speed", "edit", "google/gemini-3.1-flash-lite-image", "⚡ Скорость", "image",
@@ -246,11 +305,11 @@ EDIT_ACTIONS = {
 }
 MAX_EDIT_IMAGES = 2
 
-CATALOG = (*TEXT, *IMAGE, *IMAGE_WEB, *VIDEO, *VIDEO_WEB, *VIDEO_LONG, *MUSIC, *MUSIC_WEB, *EDIT)
+CATALOG = (*TEXT, *IMAGE, *IMAGE_WEB, *VIDEO, *VIDEO_WEB, *VIDEO_LONG, *MUSIC, *MUSIC_WEB, *VOICE_WEB, *EDIT)
 ALL = {spec.key: spec for spec in CATALOG}
 TEXT_BY_KEY = {spec.key: spec for spec in TEXT}
 TEXT_BY_MODEL = {spec.model: spec for spec in TEXT}
-LEGACY_SLOTS = {"gpt": "primary"}  # slots stored before the Sprint 3 catalog
+LEGACY_SLOTS = {"gpt": "primary", "claude": "sonnet55"}  # slots stored before the Sprint 3 catalog / removed Sonnet 4.6 -> the current Sonnet
 
 
 def fal_enabled() -> bool:
@@ -259,7 +318,7 @@ def fal_enabled() -> bool:
 
 def needs_fal(spec) -> bool:
     """True for models served through fal.ai (they need FAL_KEY)."""
-    return spec.kind == "music" or spec.provider == "fal"
+    return spec.kind in ("music", "voice") or spec.provider == "fal"
 
 
 def is_fal_model(model: str) -> bool:
@@ -344,11 +403,18 @@ def media_state(spec: ModelSpec, media, model=None) -> tuple[bool, Decimal]:
     return True, Decimal(usd5) if usd5 else Decimal(0)
 
 
-async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None) -> Quote:
+async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None) -> Quote:
     """Resolve the model against the live OpenRouter catalogs and price it dynamically."""
     if catalog is None:
         catalog = await openrouter_pricing.get_catalog()
     cbr = cbr if cbr is not None else await get_usd_rub()
+    if spec.kind == "voice":
+        # per-character tariff: `chars` = the exact length of the text being voiced (None -> the 1000-character reference price)
+        count = 1000 if chars is None else int(chars)
+        if count < 0 or (chars is not None and not 1 <= count <= spec.max_chars):
+            return Quote(spec, spec.model, Decimal(0), 0, available=False)
+        usd = voice_cost_usd(count, spec.usd_per_1k)
+        return Quote(spec, spec.model, usd, voice_price(count, spec.usd_per_1k, cbr), available=fal_enabled())
     if spec.kind == "music" or spec.provider == "fal":
         # fal.ai models: flat USD per generation; sellable only while FAL_KEY is configured (never swapped for another model)
         usd = effective_usd(None, spec.fallback_usd)
@@ -407,7 +473,11 @@ async def storefront() -> list[dict]:
             item["group"], item["seconds"] = spec.group, spec.duration
         if spec.bot_only:
             item["bot_only"] = True
-        if spec.kind == "music" and not music_on:
+        if spec.kind == "voice":
+            item.update(per1k=True, max_chars=spec.max_chars)  # price = reference price of 1000 characters; the exact one comes from /api/voice/quote
+            if spec.key == "voice_tts":
+                item["voices"] = voice_public()
+        if spec.kind in ("music", "voice") and not music_on:
             item["soon"] = True
         elif not q.available:
             item["unavailable"] = True

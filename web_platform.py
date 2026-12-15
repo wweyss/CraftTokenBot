@@ -149,7 +149,7 @@ def work_kind(row):
 
 
 def model_title(slot):
-    spec = mc.ALL.get(slot) or mc.EDIT_TIERS.get(slot)
+    spec = mc.ALL.get(slot) or mc.EDIT_TIERS.get(slot) or mc.TEXT_BY_KEY.get(mc.LEGACY_SLOTS.get(slot, ""))  # a removed slot shows its successor
     return spec.title if spec else "нейросеть GPT Studio"
 
 
@@ -622,7 +622,7 @@ class WebPlatform:
         except ValueError:
             return reply(400, {"ok": False, "error": "Некорректный лимит."})
         kind = request.query.get("kind")
-        if kind and kind not in ("text", "image", "video", "edit", "music", "photo"):
+        if kind and kind not in ("text", "image", "video", "edit", "music", "voice", "photo"):
             return reply(400, {"ok": False, "error": "Некорректный раздел."})
         search = request.query.get("q", "")[:100]
         order = request.query.get("order", "new")
@@ -1095,9 +1095,31 @@ class WebPlatform:
         mime = entry.get("mime") if entry.get("mime") in ("image/png", "image/jpeg", "image/webp", "video/mp4", "audio/mpeg", "audio/wav") else "application/octet-stream"
         disposition = "inline" if request.query.get("preview") == "1" and mime != "application/octet-stream" else "attachment"
         kind = {"image": "image", "video": "video", "music": "music"}.get(MEDIA_MIMES.get(mime), "file")
+        if getattr(mc.ALL.get(row["model_slot"]), "kind", None) == "voice":
+            kind = "voice"
         name = f"gptstudio_{kind}_{str(row['id'])[:8]}" + (f"-{index + 1}" if index else "") + os.path.splitext(path)[1]
         return web.FileResponse(path, headers={**NO_STORE, "Content-Type": mime,
                                                "Content-Disposition": f'{disposition}; filename="{name}"'})
+
+    # ----------------------------------------------------------------- «Голос»: exact price of a voice-over by its length
+    VOICE_QUOTE_MAX = 6  # characters of the `chars` query value
+
+    async def voice_quote(self, request):
+        """GET /api/voice/quote?model=voice_tts&chars=120 -> the price in credits for exactly that many characters. Display only:
+        the real price is computed again on the server when the job is accepted and reserved."""
+        spec = mc.ALL.get(request.query.get("model", ""))
+        raw = request.query.get("chars", "")
+        if getattr(spec, "kind", None) != "voice" or not (raw.isascii() and raw.isdigit() and len(raw) <= self.VOICE_QUOTE_MAX):
+            return reply(400, {"ok": False, "error": "Некорректный запрос стоимости."})
+        chars = int(raw)
+        if not 1 <= chars <= spec.max_chars:
+            return reply(400, {"ok": False, "error": f"Текст озвучки: от 1 до {spec.max_chars} символов.", "max_chars": spec.max_chars})
+        backend = getattr(self.jobs, "backend", None)
+        if backend is None:
+            return reply(503, {"ok": False, "error": "Озвучка временно недоступна."})
+        q = await backend.quote(spec, chars=chars)
+        return reply(200, {"ok": True, "model": spec.key, "chars": chars, "credits": int(q.credits), "available": bool(q.available),
+                           "max_chars": spec.max_chars})
 
     def install(self, app):
         app["web_config"] = self.config
@@ -1105,6 +1127,7 @@ class WebPlatform:
             log.warning(line)
         add = app.router.add_route
         add("GET", "/api/auth/methods", self.methods)
+        add("GET", "/api/voice/quote", self.voice_quote)
         add("GET", "/api/auth/me", self.me)
         add("GET", "/api/web/topup", self.topup)
         add("GET", "/api/user/avatar", self.user_avatar)

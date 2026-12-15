@@ -14,9 +14,10 @@ MARGINS = {
     "image": Decimal("0.68"),
     "video": Decimal("0.48"),
     "music": Decimal("0.60"),
+    "voice": Decimal("0.60"),
 }
 # Categories that may only be paid from paid_credits.
-PAID_ONLY_CATEGORIES = {"flagship_text", "image", "video", "music"}
+PAID_ONLY_CATEGORIES = {"flagship_text", "image", "video", "music", "voice"}
 # Any billable operation costs at least one credit (a rounding floor, not a price list).
 MIN_CHARGE = 1
 # Token volumes used to derive the "from X" start price of a text request.
@@ -41,6 +42,19 @@ def text_price(api_usd, cbr_usd, category) -> int:
 def fixed_price(api_usd, cbr_usd, category) -> int:
     """Exact credits for a per-generation operation (photo, edit, video, music)."""
     return max(MIN_CHARGE, calc_credits(api_usd, cbr_usd, MARGINS[category]))
+
+
+def voice_cost_usd(chars, usd_per_1k) -> Decimal:
+    """Provider cost of speech: fal.ai bills text-to-speech per 1000 input characters (pro rata, no rounding up)."""
+    chars = int(chars)
+    if chars < 0:
+        raise ValueError("chars must not be negative")
+    return Decimal(str(usd_per_1k)) * chars / 1000
+
+
+def voice_price(chars, usd_per_1k, cbr_usd) -> int:
+    """Exact credits for a voice-over of `chars` characters at the provider's per-1000-characters tariff (voice margin)."""
+    return fixed_price(voice_cost_usd(chars, usd_per_1k), cbr_usd, "voice")
 
 
 def tokens_cost_usd(rates, prompt_tokens, completion_tokens) -> Decimal:

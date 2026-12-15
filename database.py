@@ -474,7 +474,7 @@ class Database:
                 "reserved": int(reserved), "reconciling": int(reconciling)}
 
     async def usage_counts(self, user_id):
-        """Succeeded works of THIS account by kind: {'text': n, 'image': n, 'video': n, 'edit': n, 'music': n}."""
+        """Succeeded works of THIS account by kind: {'text': n, 'image': n, 'video': n, 'edit': n, 'music': n, 'voice': n}."""
         import models_catalog as mc
         async with self.engine.connect() as conn:
             rows = (await query(conn, "SELECT action, model_slot, COUNT(*) AS n FROM generation_jobs WHERE user_id=:uid AND status='succeeded' "
@@ -635,7 +635,8 @@ class Database:
             await query(conn, "DELETE FROM dialogs WHERE user_id=:uid", uid=user_id)
 
     async def select_model(self, user_id, slot):
-        from models_catalog import TEXT_BY_KEY
+        from models_catalog import LEGACY_SLOTS, TEXT_BY_KEY
+        slot = LEGACY_SLOTS.get(slot, slot)  # removed slots (claude = Sonnet 4.6) follow their successor
         if slot not in TEXT_BY_KEY:
             raise ValueError("Unknown model slot")
         async with self.engine.begin() as conn:
@@ -1121,7 +1122,7 @@ class Database:
 
     HISTORY_COLUMNS = "id, action, model_slot, actual_model, prompt, status, charged_credits, refunded, result, error, created_at"
 
-    HISTORY_KINDS = ("text", "image", "video", "edit", "music")
+    HISTORY_KINDS = ("text", "image", "video", "edit", "music", "voice")
 
     @staticmethod
     def _search_clause(q, params):
@@ -1134,7 +1135,7 @@ class Database:
 
     async def list_generations(self, user_id, limit=20, cursor=None, kind=None, q=None, oldest=False):
         """Newest first, only this account. cursor = (created_at ISO, id) of the last row of the previous page.
-        kind (text | image | video | edit | music) narrows the section; an unknown kind is rejected by the caller."""
+        kind (text | image | video | edit | music | voice) narrows the section; an unknown kind is rejected by the caller."""
         limit = max(1, min(int(limit), 50))
         where, params = "user_id=:uid AND hidden_at IS NULL AND created_at > now() - make_interval(secs => :secs)", {"uid": user_id, "lim": limit + 1}
         if kind:

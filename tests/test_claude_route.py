@@ -26,10 +26,13 @@ class OpenRouterTests(unittest.TestCase):
 
     def test_text_registry_rules(self):
         by = {s.key: s for s in mc.TEXT}
-        self.assertEqual(set(by), {"primary", "haiku", "r1", "gpt4o", "claude", "astra", "qwen3", "qwen_max",
+        self.assertEqual(set(by), {"primary", "haiku", "r1", "gpt4o", "astra", "qwen3", "qwen_max",
                           "deepseek_flash", "sonnet55", "fable52", "sol62", "gemini4", "qwen4_max", "qwen4_fast"})
-        self.assertEqual(by["claude"].model, "anthropic/claude-sonnet-4.6")
-        self.assertTrue(by["claude"].paid_only and by["gpt4o"].paid_only)
+        self.assertEqual(by["sonnet55"].model, "anthropic/claude-sonnet-5.5")
+        self.assertNotIn("claude", by)                       # Sonnet 4.6 is gone: one Sonnet in the catalog
+        self.assertEqual([s.key for s in mc.TEXT if "sonnet" in s.model], ["sonnet55"])
+        self.assertEqual(mc.text_spec("claude").key, "sonnet55")   # a stored legacy slot follows its successor
+        self.assertTrue(by["sonnet55"].paid_only and by["gpt4o"].paid_only)
         for key in ("primary", "haiku", "r1"):
             self.assertFalse(by[key].paid_only)
             self.assertEqual(by[key].category, "mass_text")
@@ -42,7 +45,7 @@ class OpenRouterTests(unittest.TestCase):
         self.assertEqual(body["messages"][-1], {"role": "user", "content": "hi"})
 
     def test_providers_restrict_routing(self):
-        body = request_body(self.config(OPENROUTER_PROVIDERS="anthropic"), mc.TEXT_BY_KEY["claude"].model, "fast", [], "hi")
+        body = request_body(self.config(OPENROUTER_PROVIDERS="anthropic"), mc.TEXT_BY_KEY["sonnet55"].model, "fast", [], "hi")
         self.assertEqual(body["provider"], {"only": ["anthropic"], "allow_fallbacks": False})
 
     def test_model_id_validation(self):

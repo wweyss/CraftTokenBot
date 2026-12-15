@@ -323,3 +323,113 @@ async def generate_flux(prompt: str, ratio: str = "1:1", refs=None, **kw) -> Fal
     endpoint, body = flux_request(prompt, ratio, refs)
     data, _ = await run(endpoint, body, "images", "изображение", **kw)
     return FalImage(data)
+
+
+# ------------------------------------------------------------------ FLUX 3.1 / Seedream 5.5 / Kling Image O3 (fal.ai, 2026-12)
+# One registry: text-to-image endpoint -> (edit endpoint used when reference photos are attached, request builder name).
+# Prices (USD per image) live in models_catalog (fallback_usd) and were checked against the fal.ai model pages.
+IMAGE_ENDPOINTS = {
+    "blackforestlabs/flux-3.1/text-to-image": ("blackforestlabs/flux-3.1/edit-image", "flux31"),
+    "blackforestlabs/flux-3.1/fast/text-to-image": ("blackforestlabs/flux-3.1/fast/edit-image", "flux31"),
+    "bytedance/seedream/v5.5/text-to-image": ("bytedance/seedream/v5.5/edit", "seedream"),
+    "fal-ai/kling-image/o3/text-to-image": ("fal-ai/kling-image/o3/image-to-image", "kling_image"),
+}
+IMAGE_MIMES = ("image/jpeg", "image/png", "image/webp")
+MAX_IMAGE_REFS = 4
+# Seedream: explicit ~1.5 MP sizes (<= 2 601 123 px is billed at the $0.03 tier; presets may be larger)
+SEEDREAM_SIZES = {"1:1": (1280, 1280), "4:3": (1472, 1104), "3:4": (1104, 1472), "16:9": (1664, 936), "9:16": (936, 1664),
+                  "4:5": (1152, 1440)}
+KLING_RATIOS = {"1:1": "1:1", "4:3": "4:3", "3:4": "3:4", "16:9": "16:9", "9:16": "9:16", "4:5": "3:4"}
+
+
+def is_image_endpoint(model) -> bool:
+    return model in IMAGE_ENDPOINTS
+
+
+def _data_uris(refs):
+    import base64
+    uris = []
+    for data, mime in list(refs or [])[:MAX_IMAGE_REFS]:
+        if mime not in IMAGE_MIMES or not data:
+            raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
+        uris.append(f"data:{mime};base64,{base64.b64encode(data).decode()}")
+    return uris
+
+
+def image_request(model: str, prompt: str, ratio: str = "1:1", refs=None):
+    """-> (endpoint, body) of a fal.ai image model: text-to-image, or the edit endpoint when reference photos are attached."""
+    if model not in IMAGE_ENDPOINTS:
+        raise AIError("Неизвестная модель.")
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
+        raise AIError("Описание должно содержать от 1 до 4000 символов.")
+    edit_endpoint, family = IMAGE_ENDPOINTS[model]
+    uris = _data_uris(refs)
+    body = {"prompt": prompt.strip()}
+    if family == "flux31":
+        body.update(resolution="1k", output_format="png", aspect_ratio=ratio if ratio in
+                    ("auto", "1:1", "4:3", "3:4", "16:9", "9:16", "4:5") else "auto")
+    elif family == "seedream":
+        width, height = SEEDREAM_SIZES.get(ratio, SEEDREAM_SIZES["1:1"])
+        body.update(num_images=1, output_format="png", enable_safety_checker=True, image_size={"width": width, "height": height})
+    else:
+        body.update(resolution="1K", output_format="png", num_images=1, enable_safety_checker=True)
+        body["aspect_ratio"] = KLING_RATIOS.get(ratio, "auto" if uris else "1:1")
+    if uris:
+        body["image_urls"] = uris
+        return edit_endpoint, body
+    return model, body
+
+
+async def generate_image(model: str, prompt: str, ratio: str = "1:1", refs=None, **kw) -> FalImage:
+    endpoint, body = image_request(model, prompt, ratio, refs)
+    data, _ = await run(endpoint, body, "images", "изображение", **kw)
+    return FalImage(data)
+
+
+# ------------------------------------------------------------------ voice: text-to-speech and voice cloning
+TTS_ENDPOINT = "fal-ai/elevenlabs/tts/multilingual-v2"            # $0.10 per 1000 characters
+CLONE_ENDPOINT = "fal-ai/chatterbox/text-to-speech/multilingual"  # $0.025 per 1000 characters, text <= 300 characters
+AUDIO_MIMES = ("audio/mpeg", "audio/wav")
+
+
+@dataclass(frozen=True)
+class FalAudio:
+    data: "bytes | Spooled"
+    api_usd: Decimal | None = None
+    filename: str = "gpt-studio-voice.mp3"
+
+
+def tts_request(text: str, voice: str, max_chars: int = 2000):
+    """-> (endpoint, body): ElevenLabs Multilingual v2 reads Russian text with a preset speaker (voice is allowlisted)."""
+    from models_catalog import VOICE_KEYS
+    if not isinstance(text, str) or not 1 <= len(text.strip()) <= max_chars:
+        raise AIError(f"Текст озвучки: от 1 до {max_chars} символов.")
+    if voice not in VOICE_KEYS:
+        raise AIError("Выберите голос из списка.")
+    return TTS_ENDPOINT, {"text": text.strip(), "voice": voice, "language_code": "ru", "stability": 0.5, "similarity_boost": 0.75,
+                          "speed": 1, "apply_text_normalization": "auto"}
+
+
+def clone_request(text: str, sample, max_chars: int = 300):
+    """-> (endpoint, body): Chatterbox Multilingual speaks `text` in the voice of the reference sample (a data URI, Russian)."""
+    import base64
+    if not isinstance(text, str) or not 1 <= len(text.strip()) <= max_chars:
+        raise AIError(f"Текст озвучки: от 1 до {max_chars} символов.")
+    data, mime = sample if sample else (b"", "")
+    if mime not in AUDIO_MIMES or not data:
+        raise AIError("Загрузите образец голоса в формате MP3 или WAV.")
+    uri = f"data:{mime};base64,{base64.b64encode(data).decode()}"
+    return CLONE_ENDPOINT, {"text": text.strip(), "voice": uri, "custom_audio_language": "russian", "exaggeration": 0.5,
+                            "temperature": 0.8, "cfg_scale": 0.5}
+
+
+async def generate_voice(mode: str, text: str, voice: str = "", sample=None, **kw) -> FalAudio:
+    """mode 'tts' (preset speaker) or 'clone' (reference sample). Extra kw: on_request / resume / to_disk (see run)."""
+    if mode == "clone":
+        endpoint, body = clone_request(text, sample)
+    elif mode == "tts":
+        endpoint, body = tts_request(text, voice)
+    else:
+        raise AIError("Неизвестный режим озвучки.")
+    data, _ = await run(endpoint, body, "audio", "аудио", **kw)
+    return FalAudio(data)
