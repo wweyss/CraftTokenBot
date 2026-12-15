@@ -320,6 +320,28 @@ class AdminTrendFlowTests(AdminTrendCase):
         self._env.stop()
         await super().asyncTearDown()
 
+    async def test_error_reports_admin_api_lists_and_resolves(self):
+        h = await self.hdr_csrf()
+        await self.db.add_error_report(self.uid, "11111111-1111-4111-8111-111111111111", "banana3", "HTTP 502: bad gateway", "кот")
+        data = await (await self.client.get("/api/web/admin/error-reports", headers=h)).json()
+        self.assertEqual(data["unresolved"], 1)
+        item = data["items"][0]
+        self.assertEqual((item["error"], item["prompt"], item["job_id"]), ("HTTP 502: bad gateway", "кот", "11111111-1111-4111-8111-111111111111"))
+        self.assertEqual((await self.client.post("/api/web/admin/error-reports/999/resolve", headers=h)).status, 404)
+        self.assertEqual((await self.client.post(f"/api/web/admin/error-reports/{item['id']}/resolve", headers=h)).status, 200)
+        self.assertEqual((await (await self.client.get("/api/web/admin/error-reports", headers=h)).json())["unresolved"], 0)
+
+    async def test_trend_use_counts_once_per_user_and_needs_csrf(self):
+        h = await self.hdr_csrf()
+        self.assertEqual((await self.client.post("/api/web/site-trends/5/use", headers=ORIGIN)).status, 403)
+        self.assertEqual((await (await self.client.post("/api/web/site-trends/5/use", headers=h)).json())["counted"], True)
+        self.assertEqual((await (await self.client.post("/api/web/site-trends/5/use", headers=h)).json())["counted"], False)
+        self.assertEqual((await self.client.post("/api/web/site-trends/abc/use", headers=h)).status, 404)
+
+    async def test_error_reports_closed_to_non_admins(self):
+        self.db.tg[self.uid] = 1
+        self.assertEqual((await self.client.get("/api/web/admin/error-reports")).status, 403)
+
     async def test_create_publish_hide_and_delete_a_hero_card(self):
         r = await self.create("hero")
         self.assertEqual(r.status, 201)

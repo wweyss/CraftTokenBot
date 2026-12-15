@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0026_unified_trends_catalog"
+SCHEMA_REVISION = "0027_error_reports"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -1318,7 +1318,7 @@ class Database:
     # ------------------------------------------------------------------ admin-managed trend cards (hero «летающие карточки» + «Тренды» catalog)
     SITE_TREND_COLUMNS = ("id, placement, kind, title, badge, category, description, prompt, model, official, media_key, media_mime, "
                           "before_key, before_mime, sort_order, enabled, created_by, created_at, updated_at, in_trends, in_hero, ref_id, "
-                          "source_hash, media_sha, manual_edit, demo_prompt, reference_count, disabled_reason")
+                          "source_hash, media_sha, manual_edit, demo_prompt, reference_count, disabled_reason, uses")
     SITE_TREND_INSERT = ("placement", "kind", "title", "badge", "category", "description", "prompt", "model", "official", "media_key", "media_mime",
                          "before_key", "before_mime", "sort_order", "enabled", "in_trends", "in_hero", "ref_id", "source_hash", "media_sha",
                          "manual_edit", "demo_prompt", "reference_count", "disabled_reason")
@@ -1845,6 +1845,41 @@ class Database:
                    OR status='queued' AND created_at < now() - make_interval(mins => :m)
                 ORDER BY created_at LIMIT :n""", m=older_than_minutes, n=limit)).mappings().all()
         return [dict(r) for r in rows]
+
+    async def use_site_trend(self, user_id, trend_id):
+        """«Взять за основу»: counts one use per user and card (idempotent). True when this user counted for the first time."""
+        async with self.engine.begin() as conn:
+            fresh = (await query(conn, """
+                INSERT INTO site_trend_uses(trend_id, user_id) SELECT id, :uid FROM site_trends WHERE id=:t AND enabled
+                ON CONFLICT DO NOTHING RETURNING trend_id""", uid=user_id, t=int(trend_id))).scalar_one_or_none()
+            if fresh is not None:
+                await query(conn, "UPDATE site_trends SET uses=uses+1 WHERE id=:t", t=int(trend_id))
+        return fresh is not None
+
+    async def add_error_report(self, user_id, job_id, model_slot, raw_error, prompt):
+        """«⚑ Пожаловаться на ошибку»: one complaint per job (a repeat click is a no-op). Returns True when a new row was written."""
+        async with self.engine.begin() as conn:
+            row = (await query(conn, """
+                INSERT INTO error_reports(user_id, job_id, model_slot, raw_error, prompt)
+                VALUES (:uid, CAST(:job AS UUID), :slot, :raw, :prompt) ON CONFLICT (job_id) DO NOTHING RETURNING id""",
+                               uid=user_id, job=str(job_id), slot=(model_slot or "")[:64], raw=(raw_error or "")[:4000], prompt=(prompt or "")[:4000])).scalar_one_or_none()
+        return row is not None
+
+    async def list_error_reports(self, limit=100):
+        """(open complaints newest first, count of unresolved)."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT r.id, r.user_id, COALESCE(u.username, '') AS username, r.job_id, r.model_slot, r.raw_error, r.prompt, r.created_at
+                FROM error_reports r LEFT JOIN users u ON u.user_id = r.user_id
+                WHERE r.resolved_at IS NULL ORDER BY r.created_at DESC LIMIT :n""", n=max(1, min(int(limit), 200)))).mappings().all()
+            total = (await query(conn, "SELECT count(*) FROM error_reports WHERE resolved_at IS NULL")).scalar_one()
+        return [dict(r) for r in rows], int(total)
+
+    async def resolve_error_report(self, admin_id, report_id):
+        async with self.engine.begin() as conn:
+            row = (await query(conn, "UPDATE error_reports SET resolved_at=now(), resolved_by=:a WHERE id=:id AND resolved_at IS NULL RETURNING id",
+                               a=admin_id, id=int(report_id))).scalar_one_or_none()
+        return row is not None
 
     async def admin_review_jobs(self, limit=50):
         """Generations parked for a manual decision (waited past the 30-minute window): reserved coins stay held until an admin resolves them."""

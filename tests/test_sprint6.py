@@ -45,6 +45,35 @@ class FakeDB:
         self.jobs, self.issue_state, self.next_id, self.new_accounts = [], "ok", 5_000_000_000_000_000, 0
         self.referrers = {}
 
+    async def add_error_report(self, user_id, job_id, model_slot, raw_error, prompt):
+        reports = self.__dict__.setdefault("reports", [])
+        if any(r["job_id"] == job_id for r in reports):
+            return False
+        reports.append({"id": len(reports) + 1, "user_id": user_id, "username": "", "job_id": job_id, "model_slot": model_slot, "raw_error": raw_error,
+                        "prompt": prompt, "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc), "open": True})
+        return True
+
+    async def use_site_trend(self, user_id, trend_id):
+        seen = self.__dict__.setdefault("trend_uses", set())
+        if (user_id, int(trend_id)) in seen:
+            return False
+        seen.add((user_id, int(trend_id)))
+        return True
+
+    async def audit(self, *args, **kw):
+        self.__dict__.setdefault("audits", []).append(args)
+
+    async def list_error_reports(self, limit=100):
+        rows = [r for r in self.__dict__.get("reports", []) if r["open"]]
+        return rows, len(rows)
+
+    async def resolve_error_report(self, admin_id, report_id):
+        for r in self.__dict__.get("reports", []):
+            if r["id"] == int(report_id) and r["open"]:
+                r["open"] = False
+                return True
+        return False
+
     async def session_user(self, h):
         return None if h in self.revoked else self.sessions.get(h)
 

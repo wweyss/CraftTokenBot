@@ -155,22 +155,17 @@ def run(args):
 
             # 1. Studio start screen: the old emoji stubs are gone, the live pool is there and rotates
             page.goto(base + "/app#images")
-            page.wait_for_selector(".lshow .lsc .lsl.in img", timeout=8000)
+            page.wait_for_selector(".lshow .tmas .tmc img", timeout=8000)
             page.wait_for_timeout(900)
             text = page.inner_text("body")
             for stub in ("Золотой дракон", "Акварельная кофейня", "Ретро-постер", "Идеи и тренды", "Кот-космонавт"):
                 if stub in text:
                     fail(f"old stub still on the start screen: {stub}")
-            n = page.locator(".lshow .lsc").count()
-            if n != (4 if mobile else 6):
-                fail(f"live pool shows {n} cards")
-            if not page.evaluate("() => [...document.querySelectorAll('.lshow img')].every(i => i.complete && i.naturalWidth > 0)"):
+            n = page.locator(".lshow .tmas .tmc").count()
+            if n != min(60, len(CARDS)):
+                fail(f"start-screen masonry shows {n} cards")
+            if not page.evaluate("() => [...document.querySelectorAll('.lshow img')].filter(i => i.getBoundingClientRect().top < innerHeight).every(i => i.complete && i.naturalWidth > 0)"):
                 fail("a pool image did not load")
-            ids1 = page.evaluate("() => [...document.querySelectorAll('.lshow .lsc')].map(c => c.getAttribute('aria-label'))")
-            page.wait_for_timeout(7500)
-            ids2 = page.evaluate("() => [...document.querySelectorAll('.lshow .lsc')].map(c => c.getAttribute('aria-label'))")
-            if ids1 == ids2:
-                fail("the start-screen pool did not rotate")
             if page.evaluate("() => document.documentElement.scrollWidth > innerWidth + 1"):
                 fail("horizontal overflow on the start screen")
             shot("studio-start")

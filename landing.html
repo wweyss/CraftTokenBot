@@ -516,11 +516,14 @@ body.lv-out{opacity:0;transition:opacity .28s ease}
 </div></section>
 
 <section id="faq"><div class="wrap"><h2 class="reveal">FAQ</h2>
- <details><summary>Как рассчитывается цена?</summary><p>Цена каждой операции зависит от нейросети и показывается заранее. Итог проверяется сервером, не браузером.</p></details>
- <details><summary>Как пополнить баланс?</summary><p>Через Telegram Stars после привязки Telegram. Другие способы оплаты пока не подключены.</p></details>
- <details><summary>Как привязать Telegram?</summary><p>В кабинете откройте «Личный кабинет» → «Привязать Telegram». Баланс станет общим.</p></details>
- <details><summary>Где хранятся результаты?</summary><p>Приватно, доступны только вам, скачиваются из ленты. Срок хранения ограничен.</p></details>
- <details><summary>Бывают ли возвраты?</summary><p>Если генерация не удалась, зарезервированные монетки возвращаются автоматически после подтверждения в базе.</p></details>
+ <details><summary>Что такое монетки 🪙 и сгорают ли они?</summary><p>Монетки — внутренняя валюта GPT Studio: ими оплачиваются все генерации. Купленные монетки не имеют срока сгорания и остаются на балансе, пока вы их не потратите. Отдельные акционные бонусы могут действовать ограниченное время — срок указан в «Бонусном балансе». Пополнить баланс можно, нажав на счётчик монеток 🪙 в шапке.</p></details>
+ <details><summary>От чего зависит цена?</summary><p>От выбранной нейросети и режима, формата, длительности и разрешения, количества фото-референсов и глубины «Размышлений». Цена показывается под строкой запроса до запуска, а итоговая сумма проверяется на сервере — браузер её изменить не может.</p></details>
+ <details><summary>Что будет, если генерация не удалась?</summary><p>Монетки резервируются при запуске, а при сбое возвращаются на баланс автоматически. Если вы купили монетки и не израсходовали их, вы вправе потребовать возврат рублей на карту за неиспользованный остаток — по ст. 32 Закона «О защите прав потребителей». Напишите на support@gptstudioai.ru: монетки, уже потраченные на выполненные генерации, не возвращаются.</p></details>
+ <details><summary>Какие ограничения у фото-референсов?</summary><p>Количество зависит от модели: обычно от 1 до 4 фото (для GPT Image — до 3). Поддерживаются JPG, PNG и WEBP до 10 МБ — перед отправкой фото автоматически сжимается. Загружайте только то, на что у вас есть права: у моделей есть собственные ограничения на изображения людей и чувствительный контент.</p></details>
+ <details><summary>Как управлять «Размышлениями»?</summary><p>В чате у моделей с «Размышлениями» рядом с полем ввода можно выбрать глубину. Без размышлений ответ быстрее и дешевле; глубокие размышления точнее на сложных задачах, но расходуют больше токенов и стоят дороже. Максимальная цена показывается заранее.</p></details>
+ <details><summary>Можно ли использовать результаты в коммерческих целях?</summary><p>Как правило, да, в рамках правил выбранной нейросети и законодательства. Вы отвечаете за запрос и за права на загруженные материалы. Запросы обрабатываются сторонними нейросетевыми сервисами, поэтому не отправляйте конфиденциальные данные. Уникальность результатов мы не гарантируем.</p></details>
+ <details><summary>Как привязать аккаунты?</summary><p>Войти можно по e-mail, через Google или Telegram. В «Профиле» нажмите «Привязать Telegram» — баланс, история и библиотека станут общими для всех способов входа. Оплата через Telegram Stars доступна после привязки Telegram.</p></details>
+ <details><summary>Как связаться с поддержкой?</summary><p>По вопросам оплаты, возвратов и сбоев пишите на support@gptstudioai.ru. Общие вопросы, сотрудничество и предложения — на info@gptstudioai.ru. В письме укажите e-mail аккаунта и, если есть, ID задачи.</p></details>
 </div></section>
 </main>
 <footer><div class="wrap"><div class="fgrid">
@@ -829,7 +832,7 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
    userWorks(d)}).catch(()=>{});
   const userWorks=d=>{
    const GR=['linear-gradient(145deg,#312e81,#7c3aed 60%,#f0abfc)','linear-gradient(150deg,#7c2d12,#ea580c 60%,#fbbf24)','linear-gradient(150deg,#134e4a,#0f766e 60%,#99f6e4)'];
-   const sv=d.items.slice(0,24).map((it,i)=>{const kind=['image','video','music'].includes(it.kind)?it.kind:'image',mode=['image','video','music','text'].includes(it.mode)?it.mode:kind,prompt=String(it.prompt||''),url=String(it.media_url||'');
+   const sv=d.items.slice(0,48).map((it,i)=>{const kind=['image','video','music'].includes(it.kind)?it.kind:'image',mode=['image','video','music','text'].includes(it.mode)?it.mode:kind,prompt=String(it.prompt||''),url=String(it.media_url||'');
     if(!url.startsWith('/api/public/trends/'))return null;
     return{id:'srv'+String(it.id),sz:kind==='video'?'w2':(i%3===1?'h2':''),title:String(it.title||'').trim()||prompt.slice(0,40),model:String(it.model||''),mode,label:String(it.label||it.model||''),g:GR[i%3],prompt,media:null,srv:{kind,url}}}).filter(Boolean);
    if(!sv.length)return;base0=order;userCards=sv;rebuild()};
@@ -840,7 +843,7 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
    if(!d||!d.ok||!Array.isArray(d.items)||!d.items.length)return;
    const GR=['linear-gradient(145deg,#312e81,#7c3aed 60%,#f0abfc)','linear-gradient(150deg,#7c2d12,#ea580c 60%,#fbbf24)','linear-gradient(150deg,#134e4a,#0f766e 60%,#99f6e4)'];
    const mix=a=>{const r=a.slice();for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]]}return r};
-  adminCards=mix(d.items).slice(0,40).map((it,i)=>{const ba=it.kind==='before_after'&&it.before_url,url=String(it.media_url||'');if(!url.startsWith('/api/public/site-trends/'))return null;
+  adminCards=mix(d.items).slice(0,80).map((it,i)=>{const ba=it.kind==='before_after'&&it.before_url,url=String(it.media_url||'');if(!url.startsWith('/api/public/site-trends/'))return null;
     const mode=['image','video','music'].includes(it.mode)?it.mode:'image';
     return{id:'adm'+it.id,sz:ba?'w2 cmp':it.kind==='video'?'w2':(i%3===1?'h2':''),title:String(it.title||''),model:String(it.model||''),mode,label:String(it.badge||it.label||''),g:GR[i%3],prompt:String(it.prompt||''),media:null,
      srv:{kind:it.kind==='video'?'video':'image',url},srvBefore:ba?String(it.before_url):null}}).filter(Boolean);

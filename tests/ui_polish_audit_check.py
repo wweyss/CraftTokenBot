@@ -91,20 +91,11 @@ def check_app(browser, base, label, size, failures, shots):
         return {cx: c.left + c.width / 2, px: p.left + p.width / 2, w: c.width, l: c.left, r: c.right, vw: innerWidth}; }""")
     if abs(r["cx"] - r["px"]) > 4 or r["w"] > 481 or r["l"] < 0 or r["r"] > r["vw"] + 1:
         failures.append(f"{tag}: empty library card is not centred / too wide {r}")
-    texts = page.eval_on_selector_all(".lempty-card button", "b => b.map(x => x.textContent)")
-    if texts != ["Создать в Студии →", "Подхватить идею из Трендов →"]:
-        failures.append(f"{tag}: empty library buttons {texts}")
+    if page.locator(".lempty-card button").count() or "Здесь хранятся все ваши генерации" not in page.inner_text(".lempty-card"):
+        failures.append(f"{tag}: empty library is not a bare glass folder icon with the caption")
     if page.locator(".libdock").count() and page.locator(".libdock").first.is_visible():
         failures.append(f"{tag}: capsule is visible in the library")
-    page.click(".lfil button:has-text('Видео')")
-    page.wait_for_timeout(400)
-    if page.inner_text(".lempty-act .main") != "Создать видео →":
-        failures.append(f"{tag}: video filter button text {page.inner_text('.lempty-act .main')}")
     shot("library-empty")
-    page.click(".lempty-tr")
-    page.wait_for_timeout(300)
-    if not page.url.endswith("#trends"):
-        failures.append(f"{tag}: trends button went to {page.url}")
     # populated library: timestamp
     STATE["history"] = [{"id": "00000000-0000-0000-0000-000000000009", "action": "generate", "model": "flux", "prompt": "кот", "status": "succeeded", "credits": 5,
                          "refunded": False, "created_at": "2026-01-01T10:07:00+00:00", "files": [{"index": 0, "mime": "image/png", "name": "a.png"}], "text": None, "error": None}]

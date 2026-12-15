@@ -919,6 +919,57 @@ body:not([data-active-view="studio"]):not([data-active-view="chat-active"]) :is(
 *::-webkit-scrollbar{width:6px;height:6px}*::-webkit-scrollbar-track{background:transparent}
 *::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:6px}*::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.28)}*::-webkit-scrollbar-corner{background:transparent}
 @supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}}
+
+/* ===== pro gallery: seamless masonry (Studio start + Trends), bottom shader, floating glass capsule, card chrome ===== */
+.tmas{column-gap:10px;padding-bottom:160px;min-height:100vh}
+.tmc{margin-bottom:10px;border-radius:16px}
+.smas-wrap{max-width:none;margin:8px 0 0}.smas-wrap .lshead{margin:0 4px 8px}
+body[data-active-view="trends"] main{padding-bottom:0}
+body[data-active-view="studio"].studiofloat::after,body[data-active-view="trends"]::after{content:"";position:fixed;left:var(--side);right:0;bottom:0;height:145px;pointer-events:none;z-index:40;background:linear-gradient(to bottom,rgba(10,11,16,0) 0%,rgba(10,11,16,.72) 65%,rgba(10,11,16,.96) 100%)}
+body.collapsed[data-active-view="studio"].studiofloat::after,body.collapsed[data-active-view="trends"]::after{left:var(--side-c)}
+@media (max-width:899px){body[data-active-view="studio"].studiofloat::after,body[data-active-view="trends"]::after,body.collapsed[data-active-view="studio"].studiofloat::after,body.collapsed[data-active-view="trends"]::after{left:0}body.drawer::after{display:none!important}}
+body.studiofloat main{position:relative}
+body.studiofloat .ustage{padding-bottom:0}
+body.studiofloat .ucomposer:not(.libdock){position:absolute;left:50%;bottom:0;transform:translateX(-50%);z-index:50;margin:0}
+body.studiofloat .ucomp{background:rgba(18,20,28,.68)!important;-webkit-backdrop-filter:blur(28px) saturate(170%)!important;backdrop-filter:blur(28px) saturate(170%)!important;border:1px solid rgba(255,255,255,.12)!important;box-shadow:0 20px 50px rgba(0,0,0,.55)!important;border-radius:22px!important}
+body.studiofloat .ucomp-bar{position:relative;z-index:50;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:22px!important}
+body.studiofloat .ufeed.cv{padding-bottom:230px}
+.ustage>.ufeed:has(.cvgen){position:sticky;top:0;z-index:30;height:0;min-height:0;padding:0;margin:0 auto}
+.cvgen{top:10px;pointer-events:auto;background:rgba(18,20,28,.62);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);box-shadow:0 12px 34px rgba(0,0,0,.45);animation:cvin .35s var(--ease-premium)}
+.cvgen-t{font-weight:600}.cvgen-b{border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);color:var(--text);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}.cvgen-b:hover,.cvgen-b:focus-visible{background:rgba(255,255,255,.2)}
+@media (max-width:520px){.cvgen{gap:8px;padding:8px 12px;font-size:12.5px}.cvgen-t{max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+/* card chrome */
+.cc-logo,.cc-col,.cc-badge{position:absolute;z-index:4;opacity:0;pointer-events:none;transition:opacity .25s ease,transform .25s ease}
+.cc-logo{left:8px;top:8px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(18,20,28,.55);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.16);transform:translateY(-4px)}
+.cc-logo .mlogo{width:100%;height:100%}.cc-logo svg{width:16px;height:16px}
+.cc-col{right:8px;top:8px;display:flex;flex-direction:column;gap:6px;transform:translateY(-4px)}
+.ccb{width:34px;height:34px;border-radius:50%;padding:0;display:grid;place-items:center;color:#fff;background:rgba(18,20,28,.5);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.16);cursor:pointer;transition:background .2s,border-color .2s}
+.ccb:hover,.ccb:focus-visible{background:rgba(255,255,255,.2);border-color:rgba(245,158,11,.6)}
+.cc-badge{right:8px;bottom:8px;max-width:calc(100% - 16px);padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:600;color:#fff;background:rgba(18,20,28,.55);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.16);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:translateY(4px)}
+:is(.tmc,.lcell):is(:hover,:focus-within,.tap,.cc-open)>:is(.cc-logo,.cc-col,.cc-badge){opacity:1;pointer-events:auto;transform:none}
+.tmc .tov{padding-bottom:46px}
+.cc-menu{position:fixed;z-index:300;min-width:200px;padding:6px;border-radius:16px;background:rgba(18,20,28,.94);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);border:1px solid rgba(255,255,255,.14);box-shadow:0 18px 44px rgba(0,0,0,.55);display:flex;flex-direction:column;animation:popin .18s var(--pop-ease)}
+.cc-menu button{border:0;background:none;color:var(--text);text-align:left;padding:10px 12px;border-radius:10px;font-size:14px;cursor:pointer}.cc-menu button:hover,.cc-menu button:focus-visible{background:rgba(255,255,255,.1)}
+@media (prefers-reduced-motion:reduce){.cc-logo,.cc-col,.cc-badge{transition:none}.cvgen,.cc-menu{animation:none}}
+/* Library header */
+.lib .lbar{margin:8px 0 10px}
+.lsrch{display:flex;align-items:center;gap:8px;width:100%;margin:0 0 10px;padding:0 16px;height:46px;border-radius:999px;background:rgba(18,20,28,.55);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.12);box-sizing:border-box}
+.lsrch:focus-within{border-color:rgba(245,158,11,.55)}
+.lsrch .lsearch,.lib .lsrch .lsearch{flex:1;width:auto;min-width:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;outline:none;font-size:15px}
+.lpill{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:var(--text);border-radius:999px;padding:8px 16px;font-size:14px;font-weight:600;cursor:pointer;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.lpill.on,.lpill[aria-pressed=true]{background:linear-gradient(135deg,#FFB020,#FF6A00);border-color:transparent;color:#1a0f05}
+.lfold{margin-top:6px}
+.lcell.lselmode{cursor:pointer}.lcell.lselmode.lsel{outline:3px solid var(--copper2);outline-offset:-3px}
+.lselbar button:disabled{opacity:.45;cursor:default}
+.lempty-min{padding:34px 24px}.lempty-min .lempty-orb{margin-bottom:14px;width:78px;height:78px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:#fbbf24}.lempty-min p{margin:0 auto}
+.folderlist{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.pdlg .pact input{flex:1;min-width:0}
+/* FAQ + admin complaints */
+.faq{max-width:820px;display:grid;gap:10px;margin-top:12px}
+.faqi{border-radius:16px;background:rgba(18,20,28,.62);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.1);overflow:hidden}
+.faqi summary{cursor:pointer;padding:15px 18px;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.faqi summary::-webkit-details-marker{display:none}.faqi summary::after{content:'+';color:var(--copper2);font-size:22px;line-height:1;flex:none}.faqi[open] summary::after{content:'\2013'}
+.faqi p{margin:0;padding:0 18px 16px;color:var(--muted);line-height:1.6}
+.admrep{align-items:flex-start;gap:14px}.admerr{margin:6px 0;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.06);font:12.5px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
 </style>
 </head>
 <body data-mode="browser" data-active-view="boot">
@@ -1020,7 +1071,7 @@ function fillChip(chip,u){chip.textContent='';chip.hidden=!u;if(!u)return;const 
  const pv=document.createElement('span');pv.className='pp';pv.innerHTML=PROVIDER_ICONS[loginProvider(u)];chip.title='Личный кабинет';chip.append(avatarEl(u),nm,pv)}
 
 const SECTIONS=[['studio','home','Студия'],['chat','chat','Чат'],['library','history','Библиотека'],['models','models','Нейросети'],['prompts','bookmark','Мои шаблоны'],['music','music','Музыка'],['voice','voice','Голос']];
-const BOTTOM=[['wallet','wallet','Пополнить']];const EXTRA_SEC=[['profile','profile','Профиль'],['support','support','Поддержка'],['trends','fire','Тренды 🔥 NEW'],['admin','shield','🛡 Админка']];
+const BOTTOM=[['faq','support','❓ FAQ']];const EXTRA_SEC=[['profile','profile','Профиль'],['support','support','Поддержка'],['trends','fire','Тренды 🔥 NEW'],['admin','shield','🛡 Админка']];
 const $=id=>document.getElementById(id);
 let state={sent:{},enhancePrices:{},user:null,csrf:'',methods:{},catalog:[],presets:[],pending:null,drafts:{}};
 const mq=matchMedia('(max-width:899px)');
@@ -1553,7 +1604,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  if(k==='chat')textStage(stage,{run,ta,d,say,go,ctx,grow,comp});
  else if(!lib){const feed=el('div',{className:'ufeed',id:'st-feed'});
   if(k==='voice'){const sc=voiceShowcase(d,models);stage.append(feed,sc);startFeed(feed,FEED_KIND[k]);const sync=()=>{sc.hidden=!feed.hidden&&!!feed.children.length};sync();new MutationObserver(sync).observe(feed,{childList:true,attributes:true,attributeFilter:['hidden']})}
-  else{const ls=liveShowcase(k);stage.append(feed,...(ls?[ls]:[]));startFeed(feed,FEED_KIND[k])}}
+  else{const ls=liveShowcase(k);document.body.classList.toggle('studiofloat',!!ls);stage.append(feed,...(ls?[ls]:[]));startFeed(feed,FEED_KIND[k])}}
  if(!lib&&!mq.matches)ta.focus({preventScroll:true})}
 async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();const d=state.drafts[k],m=currentModel(k);notice('');
  if(!state.user){state.pending={k,model:m.key,price:m.price};openAuth();return}
@@ -1734,24 +1785,25 @@ function openLightbox(j,onHide,idx=0,nav){const dlg=el('dialog',{className:'pdlg
   const mk=(d,t,c)=>{const b=el('button',{type:'button',className:'lnav '+c,textContent:t,'aria-label':d<0?'Предыдущая работа':'Следующая работа',hidden:!nav.items[at+d]});b.onclick=()=>go(d);return b};
   dlg.append(mk(-1,'‹','prev'),mk(1,'›','next'));dlg.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();go(-1)}else if(e.key==='ArrowRight'){e.preventDefault();go(1)}})}
  show(cur);dlg.addEventListener('close',()=>dlg.remove());document.body.append(dlg);dlg.showModal()}
-function emptyLib(){const go={'':['images','Создать в Студии →'],photo:['images','Создать фото →'],video:['video','Создать видео →'],music:['music','Создать трек →'],voice:['voice','Создать озвучку →']}[window._libKind||'']||['images','Создать в Студии →'];
- const a=el('button',{type:'button',className:'btn main lempty-go',textContent:go[1]}),b=el('button',{type:'button',className:'btn lempty-tr',textContent:'Подхватить идею из Трендов →'});
- a.onclick=()=>{location.hash='#'+go[0]};b.onclick=()=>{location.hash='#trends'};
- return el('div',{className:'lempty'},el('div',{className:'lempty-card'},el('div',{className:'lempty-orb','aria-hidden':'true',innerHTML:'<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>'}),
-  el('h3',{textContent:'Ваша коллекция пока пуста'}),el('p',{textContent:'Все созданные картинки, видео, треки и озвучки автоматически сохраняются здесь в исходном качестве'}),el('div',{className:'lempty-act'},a,b)))}
-function libraryView(v){let tab='lib',q='',kind='',order='new';window._libKind='';const root=el('div',{className:'lib'});
+const LBL={queued:'В очереди',running:'Создаётся',reconciliation:'Проверяем',needs_review:'На проверке',failed:'Ошибка'};
+function libraryView(v){let tab='lib',q='',kind='',order='new',fold='';window._libKind='';const root=el('div',{className:'lib'});
  const grid=el('div',{className:'lgrid'}),more=el('div',{}),msg=el('div',{className:'muted',role:'status'});
  const tabs=el('div',{className:'ltabs',role:'tablist','aria-label':'Раздел'});
- [['lib','Библиотека'],['trash','Корзина']].forEach(([t,l])=>{const b=el('button',{type:'button',role:'tab',className:'ltab',textContent:l,'aria-pressed':String(t===tab)});b.onclick=()=>{tab=t;tabs.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));selected.clear();selUi();filt.hidden=t==='trash';cap.hidden=true;reload()};tabs.append(b)});
+ [['lib','Библиотека'],['trash','Корзина']].forEach(([t,l])=>{const b=el('button',{type:'button',role:'tab',className:'ltab',textContent:l,'aria-pressed':String(t===tab)});b.onclick=()=>{tab=t;tabs.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));selected.clear();selMode=false;selPill.hidden=t==='trash';selUi();filt.hidden=t==='trash';drawFold();cap.hidden=true;reload()};tabs.append(b)});
  const filt=el('div',{className:'lfil',role:'group','aria-label':'Фильтр по типу'});
  const fbtns=[];const drawF=()=>{if(fbtns.length){fbtns.forEach(([g,k,b])=>b.setAttribute('aria-pressed',String(g==='kind'?kind===k:order===k)));return}
   const mk=(g,k,t,title)=>{const b=el('button',{type:'button',textContent:t,'aria-pressed':'false',...(title?{title}:{})});b.onclick=()=>{if(g==='kind'){if(kind===k)return;kind=k;window._libKind=k}else{if(order===k)return;order=k}drawF();reload()};fbtns.push([g,k,b]);filt.append(b)};
   [['','Все'],['photo','Фото'],['video','Видео'],['music','Музыка'],['voice','Голос']].forEach(([k,t])=>mk('kind',k,t));
   filt.append(el('span',{className:'lsep','aria-hidden':'true'}));[['new','Новые'],['old','Старые']].forEach(([k,t])=>mk('order',k,t,k==='new'?'Сначала новые':'Сначала старые'));drawF()};drawF();
- const search=el('input',{type:'search',className:'lsearch',placeholder:'Поиск по тексту запроса','aria-label':'Поиск по запросам',maxLength:100,hidden:true});
- const sbtn=el('button',{type:'button',className:'lsbtn',title:'Поиск','aria-label':'Поиск','aria-expanded':'false'});sbtn.append(ico('search'));sbtn.onclick=()=>{search.hidden=!search.hidden;sbtn.setAttribute('aria-expanded',String(!search.hidden));if(!search.hidden)search.focus()};
- const selected=new Set(),selBar=el('div',{className:'lselbar',hidden:true}),selTxt=el('span',{});
- const selUi=()=>{selBar.hidden=!selected.size;selTxt.textContent='Выбрано: '+selected.size};
+ const search=el('input',{type:'search',className:'lsearch',placeholder:'Поиск по своим генерациям','aria-label':'Поиск по своим генерациям',maxLength:100});
+ const selected=new Set(),selBar=el('div',{className:'lselbar',hidden:true}),selTxt=el('span',{});let selMode=false;
+ const selPill=el('button',{type:'button',className:'lpill',textContent:'✓ Выбрать','aria-pressed':'false'});
+ const selUi=()=>{selBar.hidden=!selMode;selTxt.textContent='Выбрано: '+selected.size;selPill.setAttribute('aria-pressed',String(selMode));selPill.classList.toggle('on',selMode);bulkHide.disabled=bulkFold.disabled=!selected.size};
+ const foldBox=el('div',{className:'lfil lfold',role:'group','aria-label':'Папки',hidden:true});
+ const applyFold=()=>{const m=fold?new Set(folderStore()[fold]||[]):null;items.forEach(e=>{e.c.hidden=!!m&&!m.has('w:'+e.j.id)})};
+ const drawFold=()=>{foldBox.textContent='';const names=Object.keys(folderStore());if(fold&&!names.includes(fold))fold='';foldBox.hidden=!names.length||tab==='trash';if(foldBox.hidden)return;
+  ['',...names].forEach(n=>{const b=el('button',{type:'button',textContent:n?'📁 '+n:'Все папки','aria-pressed':String(n===fold)});b.onclick=()=>{fold=n;drawFold();applyFold()};foldBox.append(b)});applyFold()};
+ selPill.onclick=()=>{selMode=!selMode;if(!selMode){selected.forEach(e=>e.c.classList.remove('lsel'));selected.clear()}items.forEach(e=>e.c.classList.toggle('lselmode',selMode));selUi()};
  const cap=el('div',{className:'libdockhost'});const mountCap=(key)=>{cap.textContent='';cap.hidden=false;studioView(cap,key||(KIND[state.lastKey]?state.lastKey:'images'),true)};cap.hidden=true;let st=0;search.oninput=()=>{clearTimeout(st);st=setTimeout(()=>{q=search.value.trim();reload()},300)};
  const items=[];const cell=(j,rm)=>{const f=j.files&&j.files[0];const c=el('div',{className:'lcell'});
   if(tab==='trash'){const rs=el('button',{type:'button',className:'btn sm main',textContent:'Восстановить'});
@@ -1764,17 +1816,15 @@ function libraryView(v){let tab='lib',q='',kind='',order='new';window._libKind='
   else c.append(el('div',{className:'ltxt',textContent:j.text||j.prompt}));
   if(j.created_at)c.append(el('time',{className:'ltime',textContent:hhmm(j.created_at),dateTime:j.created_at}));
   if(j.status!=='succeeded')c.append(el('span',{className:'st lst '+j.status,textContent:LBL[j.status]||j.status}));
-  const ent={j,c};items.push(ent);const gone=()=>{c.remove();const n=items.indexOf(ent);if(n>=0)items.splice(n,1)};const open=()=>openLightbox(j,gone,0,{items,ent});
-  if(nimg<=1){const ov=el('div',{className:'lov'});const isImg=f&&f.mime.startsWith('image/');
+  const ent={j,c};items.push(ent);if(selMode)c.classList.add('lselmode');const gone=()=>{c.remove();const n=items.indexOf(ent);if(n>=0)items.splice(n,1)};const open=()=>openLightbox(j,gone,0,{items,ent});
+  if(nimg<=1){const isImg=f&&f.mime.startsWith('image/');
    const edit=()=>isImg?libEditPhoto(j,0,mountCap):usePrompt(j);
-   ov.append(svgBtn(isImg?'film':'repeat',isImg?'Изменить / Оживить':'Повторить запрос',edit));
-   if(f)ov.append(svgBtn('download','Скачать',()=>downloadWork(j,0)))
-   const mb=svgBtn('more','Ещё',()=>{});const menu=el('div',{className:'lmenu',hidden:true});
-   [['Выбрать',()=>{selected.add(ent);c.classList.add('lsel');selUi()}],[isImg?'Изменить / Оживить':'Изменить',edit],['Повторить запрос',()=>usePrompt(j)],['Скопировать промпт',()=>copyPrompt(j.prompt)],...(isMedia(j)?[['Скачать',()=>downloadWork(j,0)],['🔗 Поделиться',()=>openShare(j)],['🔥 Опубликовать в Тренды',()=>publishTrend(j)]]:[]),['В корзину',async()=>{const r=await api('/api/history/'+j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){gone();toast('Перенесено в корзину')}else toast(r.error||'Не удалось переместить.')}]].forEach(([t,fn])=>menu.append(el('button',{type:'button',textContent:t,onclick:e=>{e.stopPropagation();menu.hidden=true;fn()}})));
-   mb.onclick=e=>{e.stopPropagation();const o=menu.hidden;document.dispatchEvent(new CustomEvent('gs-closepop'));menu.hidden=!o};document.addEventListener('gs-closepop',()=>{if(menu.isConnected)menu.hidden=true});document.addEventListener('click',()=>{if(menu.isConnected)menu.hidden=true});
-   ov.append(mb);c.append(ov,menu)}
+   const trash=async()=>{const r=await api('/api/history/'+j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){gone();toast('Перенесено в корзину')}else toast(r.error||'Не удалось переместить.')};
+   const pick=()=>{selMode=true;items.forEach(x=>x.c.classList.add('lselmode'));selected.add(ent);c.classList.add('lsel');selUi()};
+   cardChrome(c,{modelKey:j.model,modelName:jobModel(j),tap:true,onDownload:f?()=>downloadWork(j,0):null,onUse:edit,useTitle:isImg?'Взять за основу':'Повторить запрос',
+    menu:[['Изменить / Редактировать',edit],['В корзину',trash],...(isMedia(j)?[['Поделиться',()=>openShare(j)]]:[]),['Добавить в папку',()=>pickFolder(['w:'+j.id],drawFold)],['Выбрать',pick],['Скопировать промпт',()=>copyPrompt(j.prompt)],...(isMedia(j)?[['🔥 Опубликовать в Тренды',()=>publishTrend(j)]]:[])]})}
   c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-label','Открыть предпросмотр');c.classList.add('lopen');
-  c.addEventListener('click',e=>{if(e.target.closest('.lov,.lmenu,audio,button,a'))return;if(selected.size){const on=!selected.has(ent);on?selected.add(ent):selected.delete(ent);c.classList.toggle('lsel',on);selUi();return}open()});
+  c.addEventListener('click',e=>{if(e.target.closest('.lov,.lmenu,.cc-col,.cc-menu,audio,button,a'))return;if(selMode||selected.size){const on=!selected.has(ent);on?selected.add(ent):selected.delete(ent);c.classList.toggle('lsel',on);selUi();return}open()});
   c.addEventListener('keydown',e=>{if(e.target===c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open()}});
   const vd=c.querySelector('video');if(vd){vd.muted=true;vd.loop=true;vd.playsInline=true;vd.setAttribute('playsinline','');const pl=()=>{const p=vd.play();if(p&&p.catch)p.catch(()=>{})};
    c.addEventListener('mouseenter',pl);c.addEventListener('mouseleave',()=>vd.pause());
@@ -1786,16 +1836,19 @@ function libraryView(v){let tab='lib',q='',kind='',order='new';window._libKind='
   if(!d.ok){msg.textContent=d.error||'Не удалось загрузить работы.';return}
   if(!d.items.filter(j=>tab==='trash'||j.action!=='text_request').length&&!cursor&&!d.next)grid.append(tab==='trash'||q?el('div',{className:'note',textContent:tab==='trash'?'Корзина пуста.':'Ничего не найдено.'}):emptyLib());
   const shown=tab==='trash'?d.items:d.items.filter(j=>j.action!=='text_request');
-  shown.forEach(j=>grid.append(cell(j)));
+  shown.forEach(j=>grid.append(cell(j)));applyFold();
   if(d.next&&!shown.length&&!grid.children.length){load(d.next);return}
   if(d.next){const b=el('button',{type:'button',className:'btn',textContent:'Показать ещё'});b.onclick=()=>{b.remove();load(d.next)};more.append(b)}}
  function reload(){token++;items.length=0;grid.textContent='';more.textContent='';msg.textContent='';grid.classList.remove('lin');void grid.offsetWidth;grid.classList.add('lin');load(null)}
- const bulkHide=el('button',{type:'button',className:'btn sm',textContent:'В корзину'}),bulkOff=el('button',{type:'button',className:'btn sm',textContent:'Отмена'});
- bulkOff.onclick=()=>{selected.forEach(e=>e.c.classList.remove('lsel'));selected.clear();selUi()};
+ const bulkHide=el('button',{type:'button',className:'btn sm',textContent:'Удалить'}),bulkFold=el('button',{type:'button',className:'btn sm',textContent:'Добавить в папку'}),bulkOff=el('button',{type:'button',className:'btn sm',textContent:'Отмена'});
+ bulkOff.onclick=()=>{selected.forEach(e=>e.c.classList.remove('lsel'));selected.clear();selMode=false;items.forEach(e=>e.c.classList.remove('lselmode'));selUi()};
+ bulkFold.onclick=()=>pickFolder([...selected].map(e=>'w:'+e.j.id),()=>{bulkOff.onclick();drawFold()});
  bulkHide.onclick=async()=>{bulkHide.disabled=true;let bad=0;for(const e of [...selected]){const r=await api('/api/history/'+e.j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){e.c.remove();const n=items.indexOf(e);if(n>=0)items.splice(n,1);selected.delete(e)}else bad++}bulkHide.disabled=false;selUi();toast(bad?'Не все работы удалось переместить.':'Перенесено в корзину')};
- selBar.append(selTxt,bulkHide,bulkOff);
- root.append(el('div',{className:'lbar'},tabs,el('span',{className:'csp'}),search,sbtn),filt,msg,grid,more,selBar,cap);v.append(root);reload()}
+ selBar.append(selTxt,bulkHide,bulkFold,bulkOff);
+ root.append(el('div',{className:'lbar'},tabs,el('span',{className:'csp'}),selPill),el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),filt,foldBox,msg,grid,more,selBar,cap);v.append(root);drawFold();selUi();reload()}
 // «Изменить / Оживить»: the photo becomes the reference of the library's studio capsule (images mode, a model that accepts references)
+function emptyLib(){return el('div',{className:'lempty'},el('div',{className:'lempty-card lempty-min'},el('div',{className:'lempty-orb','aria-hidden':'true',innerHTML:'<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'}),
+  el('p',{textContent:'Здесь хранятся все ваши генерации — создайте первую генерацию, и она появится в библиотеке'})))}
 async function libEditPhoto(j,i,mount){try{const r=await fetch(dlUrl(j,0,i),{credentials:'same-origin'});if(!r.ok)throw new Error('x');const b=await r.blob();
   const type=/^image\/(png|jpeg|webp)$/.test(b.type)?b.type:'image/png';const d=draftOf('images');d.files=[new File([b],'ref.'+type.split('/')[1],{type})];if(!d.prompt)d.prompt=j.prompt||'';
   const cm=currentModel('images');if(!cm||!cm.ref){const rm=studioModels('images').find(x=>x.ref);if(rm){d.model=rm.key;d.rid=null}}
@@ -1915,13 +1968,13 @@ async function loadFeed(){clearTimeout(feedT);if(!feedEl)return;const box=feedEl
  const d=await api('/api/miniapp/history?limit=20'+(feedKind?'&kind='+feedKind:''));if(box!==feedEl)return;let active=false,changed=false;const items=d.items||[];
  items.forEach(j=>{if(['queued','running','reconciliation','needs_review'].includes(j.status)){active=true;cvTrack.add(j.id)}if(seen[j.id]&&seen[j.id]!==j.status)changed=true;seen[j.id]=j.status});
  const j=items.find(x=>cvTrack.has(x.id)&&!cvClosed.has(x.id)&&(x.status==='succeeded'||x.status==='failed'));
- const waiting=!j&&items.some(x=>['queued','running','reconciliation'].includes(x.status)&&!cvClosed.has(x.id));
+ const act=!j&&items.find(x=>['queued','running','reconciliation'].includes(x.status)&&!cvClosed.has(x.id)),waiting=!!act;
  const rev=!j&&items.find(x=>x.status==='needs_review'&&!cvClosed.has(x.id));
- const key=j?j.id+':'+j.status:rev?'rev:'+rev.id:waiting?'wait':'';
+ const key=j?j.id+':'+j.status:rev?'rev:'+rev.id:waiting?'wait:'+act.id:'';
  if(box.dataset.k!==key){box.dataset.k=key;box.textContent='';
   if(j){box.classList.add('cv');box.hidden=false;box.append(canvas(j));fitCanvas(box)}
   else if(rev){box.classList.remove('cv');box.hidden=false;box.append(reviewPlate(rev))}
-  else{box.classList.remove('cv');box.hidden=!waiting;if(waiting)box.append(el('div',{className:'cvwait',role:'status'},el('span',{className:'cvspin','aria-hidden':'true'}),el('span',{textContent:'Создаём вашу работу… Она появится здесь, как только будет готова.'})))}}
+  else{box.classList.remove('cv');box.hidden=!waiting;if(waiting)box.append(el('div',{className:'cvwait cvgen',role:'status'},el('span',{className:'cvspin','aria-hidden':'true'}),el('span',{className:'cvgen-t',textContent:'✨ Генерируем в '+jobModel(act)+'…'}),el('button',{type:'button',className:'cvgen-b',textContent:'В Библиотеку →',onclick:()=>{location.hash='#library'}})))}}
  if(changed)refresh();if(active&&!document.hidden)feedT=setTimeout(loadFeed,d.ok?3500:10000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&feedEl)loadFeed()});
 // ---- «Тренды 🔥 NEW»: cards from the admin catalog (/api/public/site-trends); a built-in set is shown when the catalog is empty or unreachable
@@ -1985,6 +2038,44 @@ function trendToStudio(t,apply){const k=t.mode==='video'?'video':t.mode==='music
  if(k!=='music'){const n=Math.max(t.refs||0,apply?1:0);if(n)toast('Добавьте '+(n>1?n+' своих фото':'своё фото')+' — модель и запрос уже подставлены. Цена показана под строкой запроса.');else toast('Запрос и модель подставлены. Проверьте цену и нажмите «Запустить».')}
  if(typeof closeTrendLightbox==='function')closeTrendLightbox(true);location.hash='#'+k}
 function openTrend(t,src){const n=trendNorm(t);openTrendLightbox(n,src,(act)=>trendToStudio(n,act==='apply'))}
+// ---- card chrome shared by «Тренды 🔥 NEW», the Studio start screen and «Библиотека»: model logo (top left), a column of three glass buttons (top right), «Модель ⭐ N» (bottom right)
+const CC_ICONS={download:'<path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/>',use:'<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 16l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
+function ccBtn(icon,title,fn){const b=el('button',{type:'button',className:'ccb',title,'aria-label':title,innerHTML:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+CC_ICONS[icon]+'</svg>'});
+ b.onclick=e=>{e.stopPropagation();e.preventDefault();fn(b)};b.onkeydown=e=>e.stopPropagation();return b}
+// glass popover of the «•••» button: lives on <body> (cards clip their content), closes on outside tap / Escape / scroll
+function ccMenu(anchor,items,onClose){document.querySelectorAll('.cc-menu').forEach(m=>m.remove());const m=el('div',{className:'cc-menu',role:'menu'});
+ const close=()=>{m.remove();document.removeEventListener('pointerdown',away,true);document.removeEventListener('keydown',key,true);window.removeEventListener('scroll',close,true);if(onClose)onClose()};
+ const away=e=>{if(!m.contains(e.target)&&!anchor.contains(e.target))close()},key=e=>{if(e.key==='Escape'){e.stopPropagation();close();anchor.focus()}};
+ items.forEach(([t,fn])=>m.append(el('button',{type:'button',role:'menuitem',textContent:t,onclick:e=>{e.stopPropagation();close();fn()}})));
+ document.body.append(m);const r=anchor.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight;
+ m.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';m.style.top=Math.max(8,Math.min(innerHeight-h-8,r.bottom+6))+'px';
+ setTimeout(()=>document.addEventListener('pointerdown',away,true),0);document.addEventListener('keydown',key,true);window.addEventListener('scroll',close,true)}
+function cardChrome(c,o){const logo=el('span',{className:'cc-logo',title:o.modelName||''},logoBadge(o.modelKey)),col=el('div',{className:'cc-col'});
+ if(o.onDownload)col.append(ccBtn('download','Скачать',o.onDownload));
+ col.append(ccBtn('use',o.useTitle||'Взять за основу / Использовать стиль',o.onUse),ccBtn('more','Ещё',b=>{c.classList.add('cc-open');ccMenu(b,o.menu,()=>c.classList.remove('cc-open'))}));
+ c.append(logo,col,el('span',{className:'cc-badge',textContent:(o.modelName||'')+(typeof o.stars==='number'?' ⭐ '+o.stars:'')}));
+ if(o.tap)c.addEventListener('click',e=>{if(!matchMedia('(hover:none)').matches||c.classList.contains('tap')||c.classList.contains('lselmode')||e.target.closest('.cc-col,.cc-menu'))return;
+  e.stopImmediatePropagation();e.preventDefault();document.querySelectorAll('.lcell.tap').forEach(x=>x.classList.remove('tap'));c.classList.add('tap')})}
+async function saveUrl(url,name){try{const r=await fetch(url,{credentials:'same-origin'});if(!r.ok)throw new Error('x');const b=await r.blob();
+  const ext=({'image/png':'png','image/jpeg':'jpg','image/webp':'webp','video/mp4':'mp4'})[b.type]||'bin',u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.setAttribute('download',name+'.'+ext);a.style.display='none';document.body.append(a);a.click();
+  setTimeout(()=>{a.remove();URL.revokeObjectURL(u)},4000);toast('Файл сохранён')}catch(e){toast('Не удалось скачать файл.')}}
+// folders are a per-device convenience (localStorage): {name:[ 'w:<job id>' | 't:<trend id>' ]}
+function folderStore(){try{const f=JSON.parse(localStorage.getItem('gs.folders')||'{}');return f&&typeof f==='object'&&!Array.isArray(f)?f:{}}catch(e){return{}}}
+function folderSave(f){try{localStorage.setItem('gs.folders',JSON.stringify(f));return true}catch(e){toast('Папки недоступны в этом браузере.');return false}}
+function pickFolder(keys,done){const dlg=el('dialog',{className:'pdlg sugdlg','aria-label':'Добавить в папку'}),list=el('div',{className:'folderlist'}),inp=el('input',{type:'text',maxLength:40,placeholder:'Новая папка','aria-label':'Название новой папки'});
+ const put=name=>{name=String(name||'').trim().slice(0,40);if(!name)return;const f=folderStore(),have=new Set(f[name]||[]);keys.forEach(k=>have.add(k));f[name]=[...have];if(folderSave(f)){toast('Добавлено в папку «'+name+'»');dlg.close();if(done)done()}};
+ Object.keys(folderStore()).forEach(n=>list.append(el('button',{type:'button',className:'btn sm',textContent:'📁 '+n,onclick:()=>put(n)})));
+ const add=el('button',{type:'button',className:'btn sm main',textContent:'Создать и добавить',onclick:()=>put(inp.value)});inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();put(inp.value)}};
+ dlg.append(el('header',{},el('span',{textContent:'📁 Добавить в папку'}),el('button',{type:'button',className:'cbtn',textContent:'✕','aria-label':'Закрыть',onclick:()=>dlg.close()})),list,el('div',{className:'pact'},inp,add));
+ dlg.addEventListener('close',()=>dlg.remove());document.body.append(dlg);dlg.showModal();inp.focus()}
+function trendChrome(t,card){const n=trendNorm(t),adm=!!(state.user&&state.user.is_admin),real=/^\d+$/.test(String(t.id));
+ const use=()=>{if(state.user&&real)api('/api/web/site-trends/'+t.id+'/use',{method:'POST',body:'{}'});trendToStudio(n,(n.refs||0)>0)};
+ const share=async()=>{const url=location.origin+'/app#trends?open='+encodeURIComponent(t.id);try{if(navigator.share){await navigator.share({title:t.title,url});return}}catch(e){if(e&&e.name==='AbortError')return}await copyText(url);toast('Ссылка скопирована')};
+ const unpub=async()=>{if(!confirm('Снять карточку «'+t.title+'» с публикации?'))return;const fd=new FormData();fd.append('enabled','0');const r=await adminCall('/api/web/admin/site-trends/'+encodeURIComponent(t.id),'PUT',fd);
+  if(r.ok){card.remove();toast('Карточка снята с публикации')}else toast(r.error||'Не удалось снять с публикации.')};
+ return{modelKey:t.model,modelName:t.label||t.badge||modelName(t.model)||'Нейросеть',stars:typeof t.stars==='number'?t.stars:undefined,onUse:use,
+  onDownload:t.media_url?()=>saveUrl(t.media_url,'gptstudio_trend_'+t.id):null,
+  menu:[['Изменить / Редактировать',()=>adm?(location.hash='#admin'):use()],...(adm&&real?[['Снять с публикации',unpub]]:[]),['Поделиться',share],['Добавить в папку',()=>pickFolder(['t:'+t.id])]]}}
 const TASPECT=['4/5','1/1','3/4','5/6','4/3'];
 function trendCard(t,i,onOpen){const c=el('article',{className:'tmc',role:'listitem',tabIndex:0,'aria-label':t.title});
  const w=el('div',{className:'tmw'});if(!t.media_url)w.style.aspectRatio=TASPECT[i%TASPECT.length];if(t.g||!t.media_url)w.style.background=t.g||'#17171c';
@@ -1992,9 +2083,9 @@ function trendCard(t,i,onOpen){const c=el('article',{className:'tmc',role:'listi
  if(t.kind==='video'&&t.media_url){const v=el('video',{src:t.media_url,muted:true,loop:true,playsInline:true,preload:'metadata','aria-hidden':'true'});v.muted=true;v.onloadedmetadata=()=>{if(v.videoWidth){w.style.aspectRatio=v.videoWidth+'/'+v.videoHeight}};w.append(v);
   if('IntersectionObserver' in window)tvo().observe(v);else v.play().catch(()=>{})}
  else if(t.media_url){const im=el('img',{src:t.media_url,alt:t.title,loading:'lazy',decoding:'async'});im.onload=()=>{if(im.naturalWidth)w.style.aspectRatio=im.naturalWidth+'/'+im.naturalHeight};w.append(im)}
- c.append(w,el('div',{className:'tov'},el('b',{textContent:t.title}),...((t.badge||t.label)?[el('span',{className:'tb',textContent:t.badge||t.label})]:[])));
+ c.append(w,el('div',{className:'tov'},el('b',{textContent:t.title})));cardChrome(c,trendChrome(t,c));
  const touch=matchMedia('(hover:none)');
- c.onclick=()=>{if(touch.matches&&!c.classList.contains('tap')){document.querySelectorAll('.tmc.tap').forEach(x=>x.classList.remove('tap'));c.classList.add('tap');return}onOpen(t,c)};
+ c.onclick=e=>{if(e.target.closest('.cc-col,.cc-menu'))return;if(touch.matches&&!c.classList.contains('tap')){document.querySelectorAll('.tmc.tap').forEach(x=>x.classList.remove('tap'));c.classList.add('tap');return}onOpen(t,c)};
  c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOpen(t,c)}};return c}
 let _tvo=null;function tvo(){return _tvo||(_tvo=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting)v.play().catch(()=>{});else v.pause()}),{rootMargin:'120px'}))}
 // ---- one live pool of published cards (/api/public/site-trends?placement=trend): the Studio start screen, «Тренды 🔥 NEW» and the landing hero all use it
@@ -2004,24 +2095,9 @@ function trendPool(){if(_tpool&&Date.now()-_tpoolAt<60000)return _tpool;_tpoolAt
 function shuffle(a){const r=a.slice();for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]]}return r}
 // the Studio start screen: a seamless block of live cards (no frames), randomly shuffled on every open, slowly replaced one by one without any clicks
 function liveShowcase(k){if(k==='music'||k==='voice')return null;
- const box=el('section',{className:'lshow',hidden:true,'aria-label':'Тренды: готовые идеи'}),grid=el('div',{className:'lsgrid',role:'list'});
+ const box=el('section',{className:'lshow smas-wrap',hidden:true,'aria-label':'Тренды: готовые идеи'}),grid=el('div',{className:'tmas smas',role:'list'});
  box.append(el('div',{className:'lshead'},el('b',{textContent:'🔥 Тренды'}),el('a',{href:'#trends',textContent:'Все тренды →'})),grid);
- trendPool().then(all=>{if(!all.length)return;const pool=shuffle(all),n=Math.min(mq.matches?4:6,pool.length);let ptr=0,turn=0,hover=false,vis=true;
-  const layer=t=>{const L=el('div',{className:'lsl'});
-   if(t.kind==='before_after'&&t.before_url){L.classList.add('ba');L.append(el('img',{src:t.media_url,alt:t.title,decoding:'async'}),el('img',{src:t.before_url,alt:'',className:'bef',decoding:'async'}),el('span',{className:'lsb',textContent:'До / После'}))}
-   else if(t.kind==='video'){const vd=el('video',{src:t.media_url,muted:true,loop:true,playsInline:true,preload:'metadata','aria-hidden':'true'});vd.muted=true;L.append(vd);vd.play&&vd.play().catch(()=>{})}
-   else L.append(el('img',{src:t.media_url,alt:t.title,decoding:'async'}));
-   L.append(el('div',{className:'lsov'},el('b',{textContent:t.title}),...((t.badge||t.label)?[el('span',{textContent:t.badge||t.label})]:[])));return L};
-  const slots=[];for(let i=0;i<n;i++){const c=el('div',{className:'lsc',role:'listitem',tabIndex:0});c.cur=null;
-   const open=()=>{if(c.cur)openTrend(c.cur,c)};c.onclick=open;c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}};
-   c.onpointerenter=e=>{if(e.pointerType==='mouse')hover=true};c.onpointerleave=()=>{hover=false};grid.append(c);slots.push(c)}
-  const put=(c,t,first)=>{const L=layer(t),old=c.lay;c.cur=t;c.setAttribute('aria-label',t.title);c.append(L);c.lay=L;
-   requestAnimationFrame(()=>requestAnimationFrame(()=>{L.classList.add('in');if(old){old.classList.remove('in');old.classList.add('out')}}));if(old)setTimeout(()=>old.remove(),1100);if(first)L.classList.add('in')};
-  const shown=()=>new Set(slots.map(c=>c.cur&&c.cur.id)),next=()=>{const u=shown();for(let i=0;i<pool.length;i++){const t=pool[(ptr+i)%pool.length];if(!u.has(t.id)){ptr=(ptr+i+1)%pool.length;return t}}return null};
-  slots.forEach(c=>{const t=next();if(t)put(c,t,true)});box.hidden=false;
-  if('IntersectionObserver' in window)new IntersectionObserver(es=>{vis=es[0].isIntersecting}).observe(box);
-  if(pool.length>n&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const tm=setInterval(()=>{if(!box.isConnected){clearInterval(tm);return}if(hover||!vis||document.hidden)return;
-    const t=next();if(!t)return;const c=slots[turn++%slots.length];if(t.kind!=='video'){const im=new Image();im.onload=()=>put(c,t);im.onerror=()=>{};im.src=t.media_url}else put(c,t)},mq.matches?6500:5500)}});
+ trendPool().then(all=>{if(!all.length)return;shuffle(all).slice(0,60).forEach((t,i)=>grid.append(trendCard(t,i,openTrend)));box.hidden=false});
  return box}
 // «+ Предложить свой тренд»: the user picks one of their finished works; it goes to the moderation queue («🛡 Админка» → «Заявки пользователей»)
 async function suggestTrend(){if(!state.user){openAuth();return}
@@ -2051,14 +2127,19 @@ async function trendsView(v){const grid=el('div',{className:'tmas',role:'list'})
   try{sessionStorage.removeItem('gs.trend')}catch(e){}
   if(t){const n=trendNorm(t),act=qs.get('act');openTrendLightbox(n,null,a=>trendToStudio(n,a==='apply'));
    if(act==='apply'||act==='repeat')setTimeout(()=>trendToStudio(n,act==='apply'),700)}}}
+const FAQ_ITEMS=[["Что такое монетки 🪙 и сгорают ли они?", "Монетки — внутренняя валюта GPT Studio: ими оплачиваются все генерации. Купленные монетки не имеют срока сгорания и остаются на балансе, пока вы их не потратите. Отдельные акционные бонусы могут действовать ограниченное время — срок указан в «Бонусном балансе». Пополнить баланс можно, нажав на счётчик монеток 🪙 в шапке."], ["От чего зависит цена?", "От выбранной нейросети и режима, формата, длительности и разрешения, количества фото-референсов и глубины «Размышлений». Цена показывается под строкой запроса до запуска, а итоговая сумма проверяется на сервере — браузер её изменить не может."], ["Что будет, если генерация не удалась?", "Монетки резервируются при запуске, а при сбое возвращаются на баланс автоматически. Если вы купили монетки и не израсходовали их, вы вправе потребовать возврат рублей на карту за неиспользованный остаток — по ст. 32 Закона «О защите прав потребителей». Напишите на support@gptstudioai.ru: монетки, уже потраченные на выполненные генерации, не возвращаются."], ["Какие ограничения у фото-референсов?", "Количество зависит от модели: обычно от 1 до 4 фото (для GPT Image — до 3). Поддерживаются JPG, PNG и WEBP до 10 МБ — перед отправкой фото автоматически сжимается. Загружайте только то, на что у вас есть права: у моделей есть собственные ограничения на изображения людей и чувствительный контент."], ["Как управлять «Размышлениями»?", "В чате у моделей с «Размышлениями» рядом с полем ввода можно выбрать глубину. Без размышлений ответ быстрее и дешевле; глубокие размышления точнее на сложных задачах, но расходуют больше токенов и стоят дороже. Максимальная цена показывается заранее."], ["Можно ли использовать результаты в коммерческих целях?", "Как правило, да, в рамках правил выбранной нейросети и законодательства. Вы отвечаете за запрос и за права на загруженные материалы. Запросы обрабатываются сторонними нейросетевыми сервисами, поэтому не отправляйте конфиденциальные данные. Уникальность результатов мы не гарантируем."], ["Как привязать аккаунты?", "Войти можно по e-mail, через Google или Telegram. В «Профиле» нажмите «Привязать Telegram» — баланс, история и библиотека станут общими для всех способов входа. Оплата через Telegram Stars доступна после привязки Telegram."], ["Как связаться с поддержкой?", "По вопросам оплаты, возвратов и сбоев пишите на support@gptstudioai.ru. Общие вопросы, сотрудничество и предложения — на info@gptstudioai.ru. В письме укажите e-mail аккаунта и, если есть, ID задачи."]];
+// «❓ FAQ»: dark-glass accordion (the same eight answers as the landing page)
+function faqView(v){const wrap=el('div',{className:'faq'});
+ FAQ_ITEMS.forEach(([q,a])=>wrap.append(el('details',{className:'faqi'},el('summary',{textContent:q}),el('p',{textContent:a}))));
+ v.append(el('p',{className:'muted',textContent:'Помощь и ответы на частые вопросы'}),wrap)}
 // ---- «🛡 Админка»: the section is only built for administrators; the server re-checks every request (401 / 403)
 async function adminCall(path,method,body){const h={};if(state.csrf)h['X-CSRF-Token']=state.csrf;let r;try{r=await fetch(path,{method,credentials:'same-origin',headers:h,body})}catch(e){return{ok:false,error:'Нет связи с сервисом.'}}
  let d={};try{d=await r.json()}catch(e){}return{status:r.status,...d}}
 function adminView(v){if(!state.user||!state.user.is_admin){v.append(el('div',{className:'note',textContent:'Раздел не найден.'}));return}
  const tabs=el('div',{className:'vseg',role:'tablist','aria-label':'Блоки админки'}),body=el('div',{className:'admbody'});
- const blocks=[['catalog','Каталог трендов 🔥 NEW и Hero',adminCatalog],['subs','Заявки пользователей',adminSubmissions],['review','Задачи на проверке (needs_review)',adminReview]];
- blocks.forEach(([id,t,fn],i)=>{const b=el('button',{type:'button',role:'tab',className:'vseg-b'+(i?'':' on'),textContent:t});b.onclick=()=>{tabs.querySelectorAll('.vseg-b').forEach(x=>x.classList.toggle('on',x===b));body.textContent='';fn(body)};tabs.append(b)});
- v.append(tabs,body);adminCatalog(body)}
+ const blocks=[['catalog','Каталог трендов 🔥 NEW и Hero',adminCatalog],['subs','Заявки пользователей',adminSubmissions],['review','Задачи на проверке (needs_review)',adminReview],['reports','⚑ Жалобы на ошибки',adminReports]];
+ blocks.forEach(([id,t,fn],i)=>{const b=el('button',{type:'button',role:'tab',className:'vseg-b'+(i?'':' on'),textContent:t});b.dataset.id=id;b.onclick=()=>{tabs.querySelectorAll('.vseg-b').forEach(x=>x.classList.toggle('on',x===b));body.textContent='';fn(body)};tabs.append(b)});
+ v.append(tabs,body);adminCatalog(body);adminCall('/api/web/admin/error-reports','GET').then(d=>{if(d&&d.ok)repBadge(d.unresolved)})}
 // «Заявки пользователей»: works that users offered to the Trends; the decision is made on the server (approve -> public «Тренды», reject -> hidden for good)
 async function adminSubmissions(box){const list=el('div',{className:'admlist'}),msg=el('div',{className:'muted',role:'status'});
  box.append(el('p',{className:'muted',textContent:'Готовые работы, которые пользователи предложили в «Тренды». Одобренные появятся в каталоге с пометкой «От пользователей».'}),msg,list);
@@ -2068,6 +2149,19 @@ async function adminSubmissions(box){const list=el('div',{className:'admlist'}),
    const decide=async ok=>{const r=await adminCall('/api/web/admin/trend-submissions/'+encodeURIComponent(t.id),'POST',JSON.stringify({decision:ok?'approve':'reject'}));if(r.ok){toast(ok?'Одобрено — работа в Трендах':'Отклонено');load()}else toast(r.error||'Не удалось сохранить решение.')};
    list.append(el('div',{className:'admrow'},th,el('div',{className:'admtx'},el('b',{textContent:t.model+' · '+(t.kind==='video'?'Видео':'Фото')}),el('div',{className:'muted',textContent:relative(t.created_at)}),el('div',{className:'muted admp',textContent:t.prompt})),
     el('div',{className:'admact'},el('button',{type:'button',className:'btn sm main',textContent:'Одобрить',onclick:()=>decide(true)}),el('button',{type:'button',className:'btn sm',textContent:'Отклонить',onclick:()=>decide(false)}))))})};
+ load()}
+function repBadge(n){const b=document.querySelector('.vseg-b[data-id=reports]');if(b)b.textContent='⚑ Жалобы на ошибки'+(n?' ('+n+')':'')}
+// «⚑ Жалобы на ошибки»: complaints sent with «⚑ Пожаловаться на ошибку»; the raw provider error is shown exactly as it was stored
+async function adminReports(box){const list=el('div',{className:'admlist'}),msg=el('div',{className:'muted',role:'status'});
+ box.append(el('p',{className:'muted',textContent:'Жалобы пользователей на неудавшиеся генерации. Причина — точный ответ провайдера.'}),msg,list);
+ const load=async()=>{list.textContent='';msg.textContent='Загрузка…';const d=await adminCall('/api/web/admin/error-reports','GET');if(!d.ok){msg.textContent=d.error||'Не удалось загрузить.';return}
+  repBadge(d.unresolved);msg.textContent=(d.items||[]).length?'':'Неразобранных жалоб нет.';
+  (d.items||[]).forEach(t=>{const b=el('button',{type:'button',className:'btn sm main',textContent:'Отметить решённым'});
+   b.onclick=async()=>{if(b.disabled)return;b.disabled=true;const r=await adminCall('/api/web/admin/error-reports/'+encodeURIComponent(t.id)+'/resolve','POST','{}');
+    if(r.ok){toast('Жалоба отмечена решённой');load()}else{b.disabled=false;toast(r.error||'Не удалось сохранить.')}};
+   list.append(el('div',{className:'card admrow admrep'},el('div',{},el('b',{textContent:t.model+' · '+new Date(t.created_at).toLocaleString('ru-RU')}),
+    el('div',{className:'muted',textContent:'Аккаунт: '+t.account+' (ID '+t.user_id+') · задача '+t.job_id}),el('div',{className:'admerr',textContent:t.error||'(причина не сохранена)'}),
+    el('div',{className:'muted admp',textContent:'Промпт: '+t.prompt})),b))})};
  load()}
 async function adminReview(box){const list=el('div',{className:'admlist'}),msg=el('div',{className:'muted',role:'status'});
  box.append(el('p',{className:'muted',textContent:'Генерации, которые ждут дольше 30 минут: монетки зарезервированы. «Вернуть монетки» возвращает резерв пользователю одним нажатием (действие записывается в журнал).'}),msg,list);
@@ -2306,7 +2400,7 @@ async function route(){libEmbed=false;chatHooks=null;hideSel();{const sc=$('side
  if(KIND[k]&&k!=='chat')state.lastKey=k;const navKey=k==='chat'?'chat':k==='music'?'music':k==='voice'?'voice':KIND[k]?'studio':k;const v=$('view');v.textContent='';
  const sec=[...SECTIONS,...BOTTOM,...EXTRA_SEC].find(s=>s[0]===navKey)||SECTIONS[0];
  $('side').querySelectorAll('a').forEach(a=>{a.classList.toggle('active',a.dataset.k===sec[0]);a.setAttribute('aria-current',a.dataset.k===sec[0]?'page':'false')});
- document.body.classList.toggle('studiomode',!!KIND[k]);document.body.classList.toggle('libmode',k==='library');document.body.dataset.activeView=k==='chat'?'chat-welcome':KIND[k]?'studio':k;
+ document.body.classList.toggle('studiomode',!!KIND[k]);document.body.classList.remove('studiofloat');document.body.classList.toggle('libmode',k==='library');document.body.dataset.activeView=k==='chat'?'chat-welcome':KIND[k]?'studio':k;
  if(KIND[k]){if(k==='editor'&&qs.get('preset'))draftOf(k).preset=qs.get('preset');studioView(v,k)}
  else{if(k!=='library')v.append(el('h1',{textContent:sec[2]}));
   if(k==='prompts')v.append(promptLibrary({}));
@@ -2314,6 +2408,7 @@ async function route(){libEmbed=false;chatHooks=null;hideSel();{const sc=$('side
   else if(k==='library')libraryView(v);
   else if(k==='profile'){profileView(v);runLinkIntent()}
   else if(k==='support')supportView(v);
+  else if(k==='faq')faqView(v);
   else if(k==='trends')trendsView(v);
   else if(k==='admin')adminView(v);
   else v.append(el('div',{className:'note',textContent:'Раздел не найден.'}))}

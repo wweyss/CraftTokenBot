@@ -17,6 +17,8 @@ import aiohttp
 from pricing import LENGTH_STYLE
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
+IMAGES_URL = "https://openrouter.ai/api/v1/images/generations"
+IMAGES_EDIT_URL = "https://openrouter.ai/api/v1/images/edits"
 VIDEO_URL = "https://openrouter.ai/api/v1/videos"
 HTTP_REFERER = "https://gptstudioai.ru"
 
@@ -410,6 +412,7 @@ def _image_ref(payload):
     """The image reference from an OpenRouter reply (a data URL or an https URL). Looks at every documented place in order:
     message.images[] (chat completions), image parts of message.content[], a data URL inside text content, top-level data[] (images API)."""
     fail = AIError("Сервис не вернул изображение. Попробуй позже.")
+    fail.raw, fail.empty = "HTTP 200: provider returned no image", True  # an empty reply is transient: refs requests retry it once
     if not isinstance(payload, dict):
         raise fail
     if payload.get("error"):
@@ -486,19 +489,55 @@ async def _download_image(session, url: str) -> ImageResult:
     return _image_from_bytes(bytes(data))
 
 
+IMAGES_API_PREFIX = "openai/gpt-image-"   # OpenRouter: these models are NOT served by /chat/completions (HTTP 404)
+IMAGES_API_SIZES = {"1:1": "1024x1024", "4:5": "1024x1536", "3:4": "1024x1536", "9:16": "1024x1536", "4:3": "1536x1024", "16:9": "1536x1024"}
+REF_RETRY_DELAY = 2.0
+
+
+def uses_images_api(model: str) -> bool:
+    return model_id(model).startswith(IMAGES_API_PREFIX)
+
+
+def images_api_request(model: str, prompt: str, ratio: str = "1:1", refs=None):
+    """(url, body) for the /images API: no photos -> /images/generations; 1..3 photos -> /images/edits (compressed references as data URLs)."""
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
+        raise AIError("Описание должно содержать от 1 до 4000 символов.")
+    if ratio not in IMAGE_RATIOS:
+        raise AIError("Неподдерживаемый формат изображения.")
+    body = {"model": model_id(model), "prompt": prompt.strip(), "n": 1, "size": IMAGES_API_SIZES.get(ratio, "auto")}
+    if not refs:
+        return IMAGES_URL, body
+    parts = reference_parts(refs, MAX_IMAGES_API_REFS, "Для этой модели можно прикрепить не больше 3 фото.")
+    body["images"] = [{"image_url": p["image_url"]["url"]} for p in parts]
+    return IMAGES_EDIT_URL, body
+
+
 async def generate_image(config: AIConfig, model: str, prompt: str, ratio: str = "1:1", refs=None) -> ImageResult:
-    body = image_request_body(model, prompt, ratio, refs)
-    return await with_retry(lambda: _image_once(config, body), attempts=2)
+    if uses_images_api(model):
+        url, body = images_api_request(model, prompt, ratio, refs)
+    else:
+        url, body = URL, image_request_body(model, prompt, ratio, refs)
+    if not refs:
+        return await with_retry(lambda: _image_once(config, body, url), attempts=2)
+    try:  # photo references: one safe retry after 2 s for a transient provider failure (502/503/504, empty reply)
+        return await _image_once(config, body, url)
+    except AIError as exc:
+        if isinstance(exc, UnknownOutcome) or not (isinstance(exc, TransientError) or getattr(exc, "empty", False)):
+            raise
+    await asyncio.sleep(REF_RETRY_DELAY)
+    return await _image_once(config, body, url)
 
 
-async def _image_once(config: AIConfig, body) -> ImageResult:
+async def _image_once(config: AIConfig, body, url: str = URL) -> ImageResult:
     try:
         async with client_session(120) as session:
             async with session.post(
-                URL, proxy=proxy_url(), headers=headers(config), json=body, allow_redirects=False,
+                url, proxy=proxy_url(), headers=headers(config), json=body, allow_redirects=False,
             ) as response:
                 if response.status in RETRY_STATUSES:
-                    raise TransientError("GPTStudio временно перегружен. Попробуй позже.")
+                    exc = TransientError("GPTStudio временно перегружен. Попробуй позже.")
+                    exc.raw = (await _status_error(response, "")).raw  # raw HTTP status + provider text stay for the admin
+                    raise exc
                 if response.status != 200:
                     logging.getLogger(__name__).warning("image upstream HTTP %s", response.status)
                     raise await _status_error(response, "GPTStudio не смог создать изображение. Попробуй позже.")
@@ -521,6 +560,7 @@ async def _image_once(config: AIConfig, body) -> ImageResult:
 
 MAX_EDIT_IMAGES = 2   # photo editor
 MAX_REF_IMAGES = 4    # image generation: reference photos
+MAX_IMAGES_API_REFS = 3  # /images/edits
 
 
 def sniff_image_mime(data: bytes) -> str | None:
