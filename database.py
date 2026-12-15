@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0025_google_identity"
+SCHEMA_REVISION = "0026_unified_trends_catalog"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -1317,18 +1317,29 @@ class Database:
 
     # ------------------------------------------------------------------ admin-managed trend cards (hero «летающие карточки» + «Тренды» catalog)
     SITE_TREND_COLUMNS = ("id, placement, kind, title, badge, category, description, prompt, model, official, media_key, media_mime, "
-                          "before_key, before_mime, sort_order, enabled, created_at, updated_at")
+                          "before_key, before_mime, sort_order, enabled, created_by, created_at, updated_at, in_trends, in_hero, ref_id, "
+                          "source_hash, media_sha, manual_edit, demo_prompt, reference_count, disabled_reason")
+    SITE_TREND_INSERT = ("placement", "kind", "title", "badge", "category", "description", "prompt", "model", "official", "media_key", "media_mime",
+                         "before_key", "before_mime", "sort_order", "enabled", "in_trends", "in_hero", "ref_id", "source_hash", "media_sha",
+                         "manual_edit", "demo_prompt", "reference_count", "disabled_reason")
+    SITE_TREND_FIELDS = ("kind", "title", "badge", "category", "description", "prompt", "model", "official", "media_key", "media_mime",
+                         "before_key", "before_mime", "sort_order", "enabled", "in_trends", "in_hero", "ref_id", "source_hash", "media_sha",
+                         "manual_edit", "demo_prompt", "reference_count", "disabled_reason")
+    SITE_TREND_DEFAULTS = {"in_trends": True, "in_hero": False, "ref_id": None, "source_hash": None, "media_sha": None, "manual_edit": False,
+                           "demo_prompt": "", "reference_count": 0, "disabled_reason": ""}
 
     async def list_site_trends(self, placement=None, enabled_only=False):
-        where, params = ["TRUE"], {}
-        if placement:
-            where.append("placement=:p")
-            params["p"] = placement
+        """placement: 'trend' -> cards switched on for the Trends showcase, 'hero' -> cards in the Hero rotation, None -> the whole catalog."""
+        where = ["TRUE"]
+        if placement == "hero":
+            where.append("in_hero")
+        elif placement == "trend":
+            where.append("in_trends")
         if enabled_only:
             where.append("enabled")
         async with self.engine.connect() as conn:
             rows = (await query(conn, f"SELECT {self.SITE_TREND_COLUMNS} FROM site_trends WHERE {' AND '.join(where)} "
-                                      "ORDER BY sort_order, id LIMIT 200", **params)).mappings().all()
+                                      "ORDER BY sort_order, id LIMIT 500")).mappings().all()
         return [dict(r) for r in rows]
 
     async def get_site_trend(self, trend_id):
@@ -1336,38 +1347,72 @@ class Database:
             row = (await query(conn, f"SELECT {self.SITE_TREND_COLUMNS} FROM site_trends WHERE id=:i", i=int(trend_id))).mappings().one_or_none()
         return dict(row) if row else None
 
-    async def create_site_trend(self, admin_id, data):
-        async with self.engine.begin() as conn:
-            row = (await query(conn, f"""
-                INSERT INTO site_trends (placement, kind, title, badge, category, description, prompt, model, official, media_key, media_mime,
-                                         before_key, before_mime, sort_order, enabled, created_by)
-                VALUES (:placement, :kind, :title, :badge, :category, :description, :prompt, :model, :official, :media_key, :media_mime,
-                        :before_key, :before_mime, :sort_order, :enabled, :by)
-                RETURNING {self.SITE_TREND_COLUMNS}""", by=admin_id, **data)).mappings().one()
-            await self.audit(admin_id, "site_trend_create", str(row["id"]), {"placement": data["placement"], "kind": data["kind"]})
+    async def _insert_site_trend(self, conn, admin_id, data):
+        data = {**self.SITE_TREND_DEFAULTS, **data}
+        cols = self.SITE_TREND_INSERT
+        row = (await query(conn, f"INSERT INTO site_trends ({', '.join(cols)}, created_by) VALUES ({', '.join(':' + c for c in cols)}, :by) "
+                                 f"RETURNING {self.SITE_TREND_COLUMNS}", by=admin_id, **{c: data[c] for c in cols})).mappings().one()
+        await self.audit(admin_id, "site_trend_create", str(row["id"]), {"kind": data["kind"], "ref": data["ref_id"]})
         return dict(row)
 
-    SITE_TREND_FIELDS = ("kind", "title", "badge", "category", "description", "prompt", "model", "official", "media_key", "media_mime",
-                         "before_key", "before_mime", "sort_order", "enabled")
+    async def create_site_trend(self, admin_id, data):
+        async with self.engine.begin() as conn:
+            return await self._insert_site_trend(conn, admin_id, data)
+
+    async def _update_site_trend(self, conn, admin_id, trend_id, data):
+        fields = {k: v for k, v in data.items() if k in self.SITE_TREND_FIELDS}
+        if not fields:
+            return None
+        sets = ", ".join(f"{k}=:{k}" for k in fields)
+        row = (await query(conn, f"UPDATE site_trends SET {sets}, updated_at=now() WHERE id=:i RETURNING {self.SITE_TREND_COLUMNS}",
+                           i=int(trend_id), **fields)).mappings().one_or_none()
+        if row:
+            await self.audit(admin_id, "site_trend_update", str(trend_id), {"fields": sorted(fields)})
+        return dict(row) if row else None
 
     async def update_site_trend(self, admin_id, trend_id, data):
         """Partial update of the allowed columns; None when the card does not exist."""
-        fields = {k: v for k, v in data.items() if k in self.SITE_TREND_FIELDS}
-        if not fields:
+        if not any(k in self.SITE_TREND_FIELDS for k in data):
             return await self.get_site_trend(trend_id)
-        sets = ", ".join(f"{k}=:{k}" for k in fields)
         async with self.engine.begin() as conn:
-            row = (await query(conn, f"UPDATE site_trends SET {sets}, updated_at=now() WHERE id=:i RETURNING {self.SITE_TREND_COLUMNS}",
-                               i=int(trend_id), **fields)).mappings().one_or_none()
-            if row:
-                await self.audit(admin_id, "site_trend_update", str(trend_id), {"fields": sorted(fields)})
-        return dict(row) if row else None
+            return await self._update_site_trend(conn, admin_id, trend_id, data)
+
+    async def apply_site_import(self, admin_id, ops):
+        """ALL-OR-NOTHING bulk import: ops = [("create", None, data) | ("update", id, data)] in one transaction. -> the saved rows."""
+        saved = []
+        async with self.engine.begin() as conn:
+            for op, trend_id, data in ops:
+                row = await (self._insert_site_trend(conn, admin_id, data) if op == "create" else self._update_site_trend(conn, admin_id, trend_id, data))
+                if row is None:
+                    raise ValueError(f"site trend {trend_id} disappeared during the import")
+                saved.append(row)
+            await self.audit(admin_id, "site_trend_import", None, {"created": sum(1 for o in ops if o[0] == "create"), "updated": sum(1 for o in ops if o[0] == "update")})
+        return saved
 
     async def delete_site_trend(self, admin_id, trend_id):
         async with self.engine.begin() as conn:
             row = (await query(conn, f"DELETE FROM site_trends WHERE id=:i RETURNING {self.SITE_TREND_COLUMNS}", i=int(trend_id))).mappings().one_or_none()
             if row:
                 await self.audit(admin_id, "site_trend_delete", str(trend_id), {})
+        return dict(row) if row else None
+
+    async def list_pending_trends(self, limit=50):
+        """User submissions waiting for the admin decision (newest first)."""
+        limit = max(1, min(int(limit), 100))
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, f"SELECT {self.SHARE_COLUMNS}, user_id FROM generation_jobs WHERE trend_status='pending' AND hidden_at IS NULL "
+                                      f"AND {self.MEDIA_ACTIONS_SQL} ORDER BY created_at DESC, id DESC LIMIT :lim", lim=limit)).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def get_pending_trend(self, generation_id):
+        import uuid
+        try:
+            uuid.UUID(str(generation_id))
+        except ValueError:
+            return None
+        async with self.engine.connect() as conn:
+            row = (await query(conn, f"SELECT {self.SHARE_COLUMNS}, user_id FROM generation_jobs WHERE id=CAST(:i AS UUID) AND trend_status='pending' "
+                                     f"AND {self.MEDIA_ACTIONS_SQL}", i=str(generation_id))).mappings().one_or_none()
         return dict(row) if row else None
 
     async def ensure_private_share(self, user_id, generation_id, ref_code):

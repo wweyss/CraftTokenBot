@@ -22,6 +22,7 @@ from urllib.parse import urlencode
 from aiohttp import web
 
 import anti_abuse as aa
+import trend_import as ti
 import models_catalog as mc
 from database import BudgetExceeded
 import moderation
@@ -1145,8 +1146,8 @@ class WebPlatform:
         return self.media_response(await self.db.get_trend(request.match_info["gid"]) or {}, "public, max-age=300")
 
     # ----------------------------------------------------------------- admin-managed trend cards (hero «летающие карточки» + «Тренды»)
-    SITE_IMAGE_MAX, SITE_VIDEO_MAX, SITE_TEXT_MAX = 8 * 1024 * 1024, 20 * 1024 * 1024, 4000
-    SITE_LIMITS = {"title": 80, "badge": 30, "category": 40, "description": 400, "prompt": 1500, "model": 60}
+    SITE_IMAGE_MAX, SITE_VIDEO_MAX, SITE_TEXT_MAX = 8 * 1024 * 1024, 20 * 1024 * 1024, 20000
+    SITE_LIMITS = {"title": 80, "badge": 30, "category": 40, "description": 400, "prompt": 4000, "model": 60}
 
     def site_storage(self):
         root = self.config.storage_path
@@ -1174,18 +1175,28 @@ class WebPlatform:
             return None, reply(403, {"ok": False, "error": "Недостаточно прав."})
         return uid, None
 
-    def site_item(self, row, admin=False):
+    @staticmethod
+    def in_place(row, placement):
+        """Is the card shown in the Trends showcase ('trend') / the Hero rotation ('hero'); rows older than the two switches use `placement`."""
+        if "in_trends" in row and "in_hero" in row:
+            return bool(row["in_hero"] if placement == "hero" else row["in_trends"])
+        return row.get("placement") == placement
+
+    def site_item(self, row, admin=False, viewer=None):
         spec = mc.ALL.get(row["model"])
         mode = spec.kind if spec and spec.kind in ("image", "video", "music") else ("video" if row["kind"] == "video" else "image")
+        stamp = int(row["updated_at"].timestamp())
         item = {"id": row["id"], "placement": row["placement"], "kind": row["kind"], "title": row["title"], "badge": row["badge"],
                 "category": row["category"], "description": row["description"], "prompt": row["prompt"], "model": row["model"], "mode": mode,
                 "label": model_title(row["model"]) if spec else (row["badge"] or ""), "official": bool(row["official"]),
-                "mime": row["media_mime"], "media_url": f"/api/public/site-trends/{row['id']}/media?v={int(row['updated_at'].timestamp())}",
-                "sort_order": row["sort_order"]}
+                "mime": row["media_mime"], "media_url": f"/api/public/site-trends/{row['id']}/media?v={stamp}",
+                "sort_order": row["sort_order"], "in_trends": self.in_place(row, "trend"), "in_hero": self.in_place(row, "hero"),
+                "refs": int(row.get("reference_count") or 0), "ref_id": row.get("ref_id") or ""}
         if row.get("before_key"):
-            item["before_url"] = f"/api/public/site-trends/{row['id']}/media?part=before&v={int(row['updated_at'].timestamp())}"
+            item["before_url"] = f"/api/public/site-trends/{row['id']}/media?part=before&v={stamp}"
         if admin:
-            item["enabled"] = bool(row["enabled"])
+            item.update(enabled=bool(row["enabled"]), mine=viewer is not None and row.get("created_by") == viewer, manual=bool(row.get("manual_edit")),
+                        disabled_reason=row.get("disabled_reason") or "", has_demo=bool(row.get("demo_prompt")))
         return item
 
     async def public_site_trends(self, request):
@@ -1193,7 +1204,7 @@ class WebPlatform:
         if placement not in ("hero", "trend"):
             return reply(400, {"ok": False, "error": "Некорректный запрос."})
         try:
-            rows = await self.db.list_site_trends(placement, enabled_only=True)
+            rows = [r for r in await self.db.list_site_trends(None, enabled_only=True) if self.in_place(r, placement)]
         except Exception:
             log.warning("site trends are unavailable", exc_info=True)
             rows = []  # the pages fall back to their built-in cards
@@ -1217,10 +1228,14 @@ class WebPlatform:
         uid, denied = await self.admin_gate(request, False)
         if denied:
             return denied
-        placement = request.query.get("placement")
-        rows = await self.db.list_site_trends(placement if placement in ("hero", "trend") else None)
-        return reply(200, {"ok": True, "items": [self.site_item(r, True) for r in rows],
-                           "models": [{"key": s.key, "name": s.title, "kind": s.kind} for s in mc.CATALOG if s.kind in ("image", "video", "music")]})
+        placement, scope = request.query.get("placement"), request.query.get("scope", "all")
+        rows = await self.db.list_site_trends(None)
+        if placement in ("hero", "trend"):
+            rows = [r for r in rows if self.in_place(r, placement)]
+        if scope == "mine":
+            rows = [r for r in rows if r.get("created_by") == uid]
+        return reply(200, {"ok": True, "items": [self.site_item(r, True, uid) for r in rows],
+                           "models": [{"key": m.key, "name": m.title, "kind": m.kind, "max_prompt": mc.prompt_cap(m)} for m in mc.CATALOG if m.kind in ("image", "video", "music")]})
 
     async def read_site_form(self, request):
         """({field: text}, {media|before: bytes}) of a multipart body; every size is enforced while streaming."""
@@ -1242,7 +1257,7 @@ class WebPlatform:
             if part.name in ("media", "before"):
                 if buf:
                     files[part.name] = bytes(buf)
-            elif part.name in (*self.SITE_LIMITS, "placement", "kind", "sort_order", "enabled", "official"):
+            elif part.name in (*self.SITE_LIMITS, "placement", "kind", "sort_order", "enabled", "official", "in_trends", "in_hero"):
                 fields[part.name] = bytes(buf).decode("utf-8", "replace").strip()
         return fields, files
 
@@ -1256,15 +1271,17 @@ class WebPlatform:
                     return None, f"Слишком длинное поле «{name}» (до {limit})."
                 data[name] = value
         if row is None:
-            data["placement"] = fields.get("placement")
+            data["placement"] = fields.get("placement") or ("trend" if "in_trends" in fields or "in_hero" in fields else None)
             if data["placement"] not in ("hero", "trend"):
                 return None, "Выберите блок: hero или trend."
+            if "in_trends" not in fields and "in_hero" not in fields:  # the old single-placement form
+                data["in_hero"], data["in_trends"] = data["placement"] == "hero", data["placement"] == "trend"
         place = row["placement"] if row else data["placement"]
         if "title" in data and not 2 <= len(data["title"]) or row is None and not data.get("title"):
             return None, "Укажите название (2–80 символов)."
         if data.get("model") and data["model"] not in mc.ALL:
             return None, "Неизвестная модель каталога."
-        for name in ("enabled", "official"):
+        for name in ("enabled", "official", "in_trends", "in_hero"):
             if name in fields:
                 data[name] = fields[name].lower() in ("1", "true", "on", "yes")
         if "sort_order" in fields:
@@ -1273,8 +1290,8 @@ class WebPlatform:
             except ValueError:
                 return None, "Порядок — целое число."
         kind = fields.get("kind", row["kind"] if row else None)
-        if kind not in ("image", "video", "before_after") or place == "hero" and kind == "before_after":
-            return None, "Тип карточки: фото, видео или «До / После» (только для Трендов)."
+        if kind not in ("image", "video", "before_after"):
+            return None, "Тип карточки: фото, видео или «До / После»."
         data["kind"] = kind
         for name, mime_col, key_col in (("media", "media_mime", "media_key"), ("before", "before_mime", "before_key")):
             if name in files:
@@ -1320,6 +1337,10 @@ class WebPlatform:
         if error:
             return reply(400, {"ok": False, "error": error})
         new_keys = []
+        if row is not None and row.get("ref_id"):
+            data["manual_edit"] = True  # a later re-import asks before overwriting this hand-made change
+        if "media" in files:
+            data["media_sha"] = hashlib.sha256(files["media"]).hexdigest()
         try:
             for name, key_col in (("media", "media_key"), ("before", "before_key")):
                 if name in files:
@@ -1340,11 +1361,9 @@ class WebPlatform:
                 storage.delete(key)
             log.exception("site trend was not saved")
             return reply(500, {"ok": False, "error": "Не удалось сохранить карточку."})
-        if row is not None:  # replaced files are no longer referenced
-            for col in ("media_key", "before_key"):
-                if row.get(col) and saved and saved.get(col) != row[col]:
-                    storage.delete(row[col])
-        return reply(200 if row else 201, {"ok": True, "item": self.site_item(saved, True)})
+        if row is not None:  # replaced files are no longer referenced (unless another card still uses the same file)
+            await self.release_media(storage, [row[c] for c in ("media_key", "before_key") if row.get(c) and saved and saved.get(c) != row[c]])
+        return reply(200 if row else 201, {"ok": True, "item": self.site_item(saved, True, uid)})
 
     async def admin_site_delete(self, request):
         uid, denied = await self.admin_gate(request, True)
@@ -1356,11 +1375,171 @@ class WebPlatform:
             row = None
         if row is None:
             return reply(404, {"ok": False, "error": "Не найдено."})
-        storage = self.site_storage()
-        for key in (row["media_key"], row.get("before_key")):
-            if key and storage:
-                storage.delete(key)
+        await self.release_media(self.site_storage(), [row["media_key"], row.get("before_key")])
         return reply(200, {"ok": True})
+
+    async def release_media(self, storage, keys):
+        """Delete stored files that no card references any more; a file shared by another card stays."""
+        keys = [k for k in keys if k]
+        if not keys or storage is None:
+            return
+        try:
+            used = {k for r in await self.db.list_site_trends(None) for k in (r.get("media_key"), r.get("before_key")) if k}
+        except Exception:
+            log.warning("media usage could not be checked; files are kept", exc_info=True)
+            return
+        for key in keys:
+            if key not in used:
+                storage.delete(key)
+
+    # ----------------------------------------------------------------- bulk import (ZIP / JSON) with a dry-run preview
+    @staticmethod
+    def parse_package(data):
+        pkg = ti.Package(data)
+        try:
+            return ti.parse_items(pkg)
+        finally:
+            pkg.close()
+
+    async def read_import_form(self, request):
+        fields, blob = {}, None
+        reader = await request.multipart()
+        while True:
+            part = await reader.next()
+            if part is None:
+                break
+            limit = ti.MAX_PACKAGE if part.name == "file" else 64
+            buf = bytearray()
+            while True:
+                chunk = await part.read_chunk(65536)
+                if not chunk:
+                    break
+                buf.extend(chunk)
+                if len(buf) > limit:
+                    raise ValueError("size")
+            if part.name == "file":
+                blob = bytes(buf)
+            elif part.name in ("mode", "overwrite"):
+                fields[part.name] = bytes(buf).decode("utf-8", "replace").strip().lower()
+        return fields, blob
+
+    def import_report(self, steps, errors):
+        counts = {"create": 0, "update": 0, "adopt": 0, "skip": 0, "conflict": 0, "error": len(errors), "disabled": 0}
+        rows = []
+        for st in steps:
+            item = st["item"]
+            counts[st["action"]] = counts.get(st["action"], 0) + 1
+            counts["error"] += st["action"] == "error"
+            counts["disabled"] += not item["enabled"] and st["action"] in ("create", "update", "adopt")
+            spec = mc.ALL.get(item["model"])
+            rows.append({"ref": item["ref_id"], "title": item["title"], "action": st["action"], "reason": st["reason"], "kind": item["kind"],
+                         "model": item["model"], "model_name": spec.title if spec else "", "enabled": item["enabled"], "disabled_reason": item["disabled_reason"]})
+        rows += [{"ref": e["ref"], "title": e["title"], "action": "error", "reason": e["error"], "kind": "", "model": "", "model_name": "", "enabled": False, "disabled_reason": ""} for e in errors]
+        return {"counts": counts, "items": rows}
+
+    async def admin_site_import(self, request):
+        """multipart: file (.zip with launch_catalog.json + media, or a bare .json), mode=dry|commit, overwrite=0|1.
+        dry: the full report, nothing is written. commit: refused while the package has errors; otherwise ALL cards are written in one transaction."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        storage = self.site_storage()
+        if storage is None:
+            return reply(503, {"ok": False, "error": "Хранилище не настроено."})
+        if not request.content_type.startswith("multipart/"):
+            return reply(400, {"ok": False, "error": "Некорректный запрос."})
+        try:
+            fields, blob = await self.read_import_form(request)
+        except ValueError:
+            return reply(413, {"ok": False, "error": "Файл слишком большой (до 40 МБ)."})
+        commit, overwrite = fields.get("mode") == "commit", fields.get("overwrite") in ("1", "true", "on", "yes")
+        try:
+            items, errors = await asyncio.to_thread(self.parse_package, blob or b"")
+        except ti.ImportError_ as exc:
+            return reply(400, {"ok": False, "error": str(exc)})
+        except Exception:
+            log.exception("trend package could not be read")
+            return reply(400, {"ok": False, "error": "Не удалось прочитать пакет."})
+        rows = await self.db.list_site_trends(None)
+        steps = ti.plan(items, rows, overwrite)
+        report = self.import_report(steps, errors)
+        if not commit:
+            return reply(200, {"ok": True, "dry_run": True, **report})
+        if report["counts"]["error"]:
+            return reply(409, {"ok": False, "error": "В пакете есть ошибки — исправьте их и повторите. Ничего не записано.", **report})
+        new_keys, ops, old_keys = [], [], []
+        try:
+            for st in steps:
+                if st["action"] in ("skip", "conflict"):
+                    continue
+                item, row = st["item"], st["row"]
+                if st["action"] == "adopt":
+                    ops.append(("update", row["id"], {"ref_id": item["ref_id"], "source_hash": item["source_hash"], "demo_prompt": item["demo_prompt"],
+                                                       "reference_count": item["reference_count"], "media_sha": row.get("media_sha") or item["media_sha"]}))
+                    continue
+                data = {k: item[k] for k in ("title", "category", "description", "badge", "prompt", "demo_prompt", "model", "reference_count",
+                                             "kind", "disabled_reason", "ref_id", "source_hash", "media_sha")}
+                data.update(enabled=item["enabled"], manual_edit=False)
+                same = row is not None and row.get("media_sha") == item["media_sha"] and row.get("media_key")
+                if item["media"] is not None and not same:
+                    data["media_key"] = storage.save(item["media"], item["media_mime"])
+                    data["media_mime"] = item["media_mime"]
+                    new_keys.append(data["media_key"])
+                if item["kind"] == "before_after" and item["before"] is not None and not (same and row.get("before_key")):
+                    data["before_key"] = storage.save(item["before"], item["before_mime"])
+                    data["before_mime"] = item["before_mime"]
+                    new_keys.append(data["before_key"])
+                if item["kind"] != "before_after":
+                    data["before_key"], data["before_mime"] = None, None
+                if st["action"] == "create":
+                    data.update(placement="trend", official=False, in_trends=True, in_hero=True, sort_order=item["sort_order"])
+                    data.setdefault("before_key", None), data.setdefault("before_mime", None)
+                    ops.append(("create", None, data))
+                else:
+                    old_keys += [row[c] for c in ("media_key", "before_key") if row.get(c) and data.get(c, row[c]) != row[c]]
+                    ops.append(("update", row["id"], data))
+            saved = await self.db.apply_site_import(uid, ops) if ops else []
+        except Exception:
+            for key in new_keys:
+                storage.delete(key)
+            log.exception("trend import was not saved")
+            return reply(500, {"ok": False, "error": "Не удалось записать карточки. Ничего не изменено."})
+        await self.release_media(storage, old_keys)
+        return reply(200, {"ok": True, "dry_run": False, "saved": len(saved), **report})
+
+    # ----------------------------------------------------------------- user submissions («Предложить свой тренд») moderation
+    async def admin_submissions(self, request):
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        rows = [r for r in await self.db.list_pending_trends(50) if work_kind(r)]
+        return reply(200, {"ok": True, "items": [{"id": str(r["id"]), "kind": work_kind(r), "model": model_title(r["model_slot"]),
+                                                    "prompt": r["prompt"][:600], "created_at": r["created_at"].isoformat(),
+                                                    "media_url": f"/api/web/admin/trend-submissions/{r['id']}/media"} for r in rows if self.work_file(r)[0]]})
+
+    async def admin_submission_media(self, request):
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        return self.media_response(await self.db.get_pending_trend(request.match_info["gid"]) or {}, "private, no-store")
+
+    async def admin_submission_decide(self, request):
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        try:
+            decision = (await request.json()).get("decision")
+        except Exception:
+            decision = None
+        if decision not in ("approve", "reject"):
+            return reply(400, {"ok": False, "error": "Некорректный запрос."})
+        outcome = await self.db.moderate_trend(request.match_info["gid"], decision == "approve")
+        if outcome == "missing":
+            return reply(404, {"ok": False, "error": "Работа не найдена."})
+        if outcome == "done":
+            return reply(409, {"ok": False, "error": "Решение уже принято."})
+        await self.db.audit(uid, "trend_submission_" + decision, request.match_info["gid"], {})
+        return reply(200, {"ok": True, "status": "approved" if decision == "approve" else "rejected"})
 
     async def admin_review_list(self, request):
         uid, denied = await self.admin_gate(request, False)
@@ -1534,6 +1713,10 @@ class WebPlatform:
         add("POST", "/api/web/admin/site-trends", self.admin_site_save)
         add("PUT", "/api/web/admin/site-trends/{tid}", self.admin_site_save)
         add("DELETE", "/api/web/admin/site-trends/{tid}", self.admin_site_delete)
+        add("POST", "/api/web/admin/site-trends/import", self.admin_site_import)
+        add("GET", "/api/web/admin/trend-submissions", self.admin_submissions)
+        add("GET", "/api/web/admin/trend-submissions/{gid}/media", self.admin_submission_media)
+        add("POST", "/api/web/admin/trend-submissions/{gid}", self.admin_submission_decide)
         add("GET", "/api/web/admin/review-jobs", self.admin_review_list)
         add("POST", "/api/web/admin/review-jobs/{jid}/refund", self.admin_review_refund)
         add("GET", "/s/{token}", self.share_page)

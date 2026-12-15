@@ -274,6 +274,9 @@ class WebJobs:
             return 400, {"ok": False, "error": f"Слишком длинный запрос (до {limit} символов)." + (
                 " Выберите длину ответа «Средний» или «Длинный»." if form["action"] == "text_request" and length != "long" else "")}
         spec, paid_only = self.resolve(form)
+        model_cap = mc.prompt_cap(spec) if getattr(spec, "kind", None) in ("image", "video", "edit") else None
+        if model_cap and len(prompt) > model_cap:  # the model's own limit (e.g. Kling ~2500): nothing is stored or billed
+            return 400, {"ok": False, "error": f"Для модели «{spec.title}» запрос — до {model_cap} символов.", "max_prompt": model_cap}
         if form["action"] == "generate" and getattr(spec, "kind", None) in ("image", "video") and len(form.get("images") or []) > mc.ref_limit(spec):
             limit_refs = mc.ref_limit(spec)  # the audited per-model limit (models_catalog.ref_limit): nothing is stored or billed
             return 400, {"ok": False, "error": f"Эта модель принимает не больше {limit_refs} фото." if limit_refs else "Эта модель не принимает фото."}
