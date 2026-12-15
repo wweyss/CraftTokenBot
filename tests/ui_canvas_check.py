@@ -98,11 +98,14 @@ def main():
                 pg.locator(".cvframe").hover()
             pg.wait_for_timeout(400)
             ob = pg.evaluate("""() => { const bar = document.querySelector('.cvbar'); const cs = getComputedStyle(bar);
-                const pill = getComputedStyle(document.querySelector('.cvbar .cvpill'));
-                return {op: cs.opacity, n: bar.querySelectorAll('button').length, bf: pill.backdropFilter || pill.webkitBackdropFilter, rad: pill.borderRadius,
-                        txt: bar.innerText, close: !!document.querySelector('.cvclose')} }""")
-            check(tag + "glass buttons appear", ob["op"] == "1" and ob["n"] == 4 and "blur(20px)" in ob["bf"] and ob["rad"].startswith("999") or ob["rad"].startswith("3.35"), str(ob))
-            check(tag + "button labels", all(t in ob["txt"] for t in ("Скачать", "Взять за основу", "Копировать промпт", "Поделиться")), ob["txt"])
+                const ic = [...bar.querySelectorAll('.cvic')], r = ic.map(b => { const x = b.getBoundingClientRect(), s = getComputedStyle(b); return [Math.round(x.width), Math.round(x.height), s.borderRadius, s.backdropFilter || s.webkitBackdropFilter]; });
+                return {op: cs.opacity, n: ic.length, shapes: r, tips: ic.map(b => b.dataset.tip), svg: ic.every(b => b.querySelector('svg')), txt: bar.innerText.trim(),
+                        tops: new Set(ic.map(b => Math.round(b.getBoundingClientRect().top))).size, close: !!document.querySelector('.cvclose'),
+                        model: (document.querySelector('.cvmodel') || {}).textContent} }""")
+            check(tag + "glass icon buttons appear", ob["op"] == "1" and ob["n"] == 5 and all(s[0] == s[1] == 38 and "blur(20px)" in (s[3] or "") and (s[2].startswith("999") or float(s[2][:-2]) >= 19) for s in ob["shapes"]), str(ob))
+            check(tag + "icon-only buttons in one row", ob["txt"] == "" and ob["svg"] and ob["tops"] == 1, str(ob))
+            check(tag + "button tooltips", ob["tips"] == ["Скачать", "Использовать промпт", "Редактировать / взять за основу", "Копировать промпт", "Поделиться"], str(ob["tips"]))
+            check(tag + "model badge", bool(ob["model"]) and "banana_pro" not in ob["model"], str(ob["model"]))
             check(tag + "close button", ob["close"])
             body = pg.inner_text("body")
             check(tag + "no raw slot id on screen", "banana_pro" not in body)

@@ -44,6 +44,7 @@ class ModelSpec:
     vision: bool = False          # text: accepts photos as multimodal input (browser studio attachments)
     usd_per_1k: Decimal | None = None     # voice: provider tariff, USD per 1000 input characters (fal.ai)
     max_chars: int = 0            # voice: the most characters one request may hold (provider / product limit)
+    max_prompt: int = 0           # image / video: the model's own prompt limit in characters (0 = the product limit WEB_MEDIA_PROMPT, 4000)
     ref_input_usd: Decimal = Decimal(0)   # image: provider fee per attached reference photo (USD, billed with every output) — added to the price
     max_refs: int = 0             # input photos the model takes in one request (0 = derive from the kind, see ref_limit); the product cap is MAX_IMAGE_COUNT
     supports_portrait_refs: bool = True   # False: the provider is known to reject / block reference photos with people's faces
@@ -172,7 +173,7 @@ IMAGE_WEB = (
               ref_image=True, max_refs=4, ref_input_usd=Decimal("0.012")),
     ModelSpec("kling_image", "image", "fal-ai/kling-image/o3/text-to-image", "Kling Image O3", "image",
               "Kling Image O3 — Карточки товаров и рекламные кадры, редактирование по фото", "K", brand="kling", hint="карточки товаров",
-              fallback_usd=Decimal("0.028"), provider="fal", web_only=True, is_new=True, ref_image=True, max_refs=4),
+              fallback_usd=Decimal("0.028"), provider="fal", web_only=True, is_new=True, ref_image=True, max_refs=4, max_prompt=2500),
 )
 
 VIDEO = (
@@ -204,10 +205,10 @@ KLING_MODEL = "fal-ai/kling-video/v2.1/standard"
 VIDEO_WEB = (
     ModelSpec("kling_5", "video", KLING_MODEL, "Kling 2.1", "video", "Kling 2.1 — Кинематографичное видео по тексту или кадру", "K",
               brand="kling", hint="кино и стартовый кадр", fallback_usd=Decimal("0.25"), duration=5, provider="fal", group="kling",
-              web_only=True, is_new=True),
+              web_only=True, is_new=True, max_prompt=2500),
     ModelSpec("kling_10", "video", KLING_MODEL, "Kling 2.1", "video", "Kling 2.1 — Кинематографичное видео по тексту или кадру", "K",
               brand="kling", hint="кино и стартовый кадр", fallback_usd=Decimal("0.50"), duration=10, provider="fal", group="kling",
-              web_only=True, is_new=True),
+              web_only=True, is_new=True, max_prompt=2500),
 )
 # 10-second segments: the unit of the 20/30/60 s long video (see LONG_VIDEO_GROUPS). They are NOT legacy_media: such a slot is
 # sellable only while the live provider catalog confirms that 10 s is supported. fallback_usd = the live OpenRouter per-second SKU x 10 s (checked
@@ -261,6 +262,14 @@ def video_units(spec, duration):
     if duration in (20, 30, 60) and spec.duration == LONG_SEGMENT and spec.group in LONG_VIDEO_GROUPS:
         return duration // LONG_SEGMENT
     return None
+
+
+PRODUCT_PROMPT = 4000  # == anti_abuse.WEB_MEDIA_PROMPT: Nano Banana / Seedream / Veo / FLUX / GPT Image take the whole product limit; Kling stops at ~2500
+
+
+def prompt_cap(spec) -> int:
+    """Characters of a prompt this media model accepts (the browser counter and the server check use the same number)."""
+    return min(spec.max_prompt or PRODUCT_PROMPT, PRODUCT_PROMPT)
 
 
 def ref_limit(spec) -> int:
@@ -576,6 +585,8 @@ async def storefront() -> list[dict]:
         if spec.web_search:
             item["web"] = True
         item.update(ref_caps(spec))
+        if spec.kind in ("image", "video", "edit"):
+            item["maxprompt"] = prompt_cap(spec)
         if spec.group:
             item["group"], item["seconds"] = spec.group, spec.duration
         if spec.bot_only:

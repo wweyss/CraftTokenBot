@@ -1,5 +1,5 @@
 """Headless-browser check (not part of `unittest discover`) of: the needs_review plate, Seedream 5.5 reference price, the sliding
-capsule indicators, the rotating hero cards of landing.html and the «🛡 Админка» tabs (upload, create, hide).
+capsule indicators, the rotating hero cards of landing.html.
 
     python tests/ui_admin_trends_check.py [--channel msedge] [--shots DIR]
 
@@ -190,6 +190,7 @@ def run(args):
                 page.screenshot(path=os.path.join(shots, f"{tag}-seedream.png"))
             # 3. capsule indicator slides and the capsule height eases
             page.goto(base + "/app#chat")
+            page.click(".wstart")  # the mode capsule appears together with the composer after «Начать общение»
             page.wait_for_selector(".umodes .uind")
             before = page.evaluate("() => document.querySelector('.uind').getBoundingClientRect().left")
             page.evaluate("() => { document.querySelectorAll('.umodes button')[2].click() }")
@@ -207,43 +208,7 @@ def run(args):
             on = page.evaluate("() => { const a=document.querySelector('.vseg-b.on').getBoundingClientRect(), i=document.querySelector('.vind').getBoundingClientRect(); return Math.abs(a.left-i.left)<2 && Math.abs(a.width-i.width)<2 }")
             if not on:
                 failures.append(f"{tag}: sub-mode indicator is not under the active tab")
-            # 4. admin tabs
-            page.goto(base + "/app#admin")
-            page.wait_for_selector(".admform", timeout=5000)
-            if page.locator("#side a[data-k=admin]").count() != 1:
-                failures.append(f"{tag}: no «Админка» in the sidebar for an admin")
-            page.set_input_files(".admform input[name=media]", {"name": "a.png", "mimeType": "image/png", "buffer": PNG})
-            page.fill(".admform input[name=title]", f"Кот {tag}")
-            page.fill(".admform textarea[name=prompt]", "кот в скафандре")
-            page.click(".admform button[type=submit]")
-            page.wait_for_selector(f".admrow:has-text('Кот {tag}')", timeout=4000)
-            page.set_input_files(".admform input[name=media]", {"name": "a.mp4", "mimeType": "video/mp4", "buffer": MP4})
-            page.select_option(".admform select[name=kind]", "video")
-            page.fill(".admform input[name=title]", f"Видео {tag}")
-            page.click(".admform button[type=submit]")
-            page.wait_for_selector(f".admrow:has-text('Видео {tag}')", timeout=4000)
-            if shots:
-                page.screenshot(path=os.path.join(shots, f"{tag}-admin-hero.png"))
-            page.click("text=Каталог Тренды")
-            page.wait_for_selector(".admform select[name=kind] option[value=before_after]", state="attached")
-            page.select_option(".admform select[name=kind]", "before_after")
-            page.set_input_files(".admform input[name=media]", {"name": "a.png", "mimeType": "image/png", "buffer": PNG})
-            page.set_input_files(".admform input[name=before]", {"name": "b.png", "mimeType": "image/png", "buffer": PNG})
-            page.fill(".admform input[name=title]", f"Пара {tag}")
-            page.click(".admform button[type=submit]")
-            page.wait_for_selector(f".admrow:has-text('Пара {tag}')", timeout=4000)
-            page.click(f".admrow:has-text('Пара {tag}') >> text=Скрыть")
-            page.wait_for_selector(f".admrow.off:has-text('Пара {tag}')", timeout=4000)
-            if shots:
-                page.screenshot(path=os.path.join(shots, f"{tag}-admin-trends.png"))
-            # the trends section shows the visible cards only (the hidden pair is not listed)
-            page.goto(base + "/app#trends")
-            page.wait_for_selector(".tmas")
-            page.wait_for_timeout(300)
-            if page.locator(".tmc:has-text('Пара')").count():
-                failures.append(f"{tag}: a hidden trend card is shown in «Тренды»")
-            if shots:
-                page.screenshot(path=os.path.join(shots, f"{tag}-trends.png"))
+            # (the unified admin catalog, import and the trends / hero pool are covered by tests/ui_trends_launch_check.py)
             # 5. landing: rotation of the floating hero cards
             page.goto(base + "/landing")
             page.wait_for_selector("#hbg .fc")
