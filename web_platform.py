@@ -13,6 +13,7 @@ import logging
 import os
 import smtplib
 import ssl
+import html as htmllib
 from email.message import EmailMessage
 from email.utils import formataddr
 from urllib.parse import urlencode
@@ -20,6 +21,7 @@ from urllib.parse import urlencode
 from aiohttp import web
 
 import anti_abuse as aa
+import models_catalog as mc
 from database import BudgetExceeded
 import moderation
 import web_auth as wa
@@ -128,6 +130,62 @@ def decode_cursor(raw):
         return None
 
 
+TREND_PENDING_LIMIT = 10  # unmoderated submissions of one account
+MEDIA_MIMES = {"image/png": "image", "image/jpeg": "image", "image/webp": "image", "video/mp4": "video", "audio/mpeg": "music", "audio/wav": "music"}
+
+
+def admin_ids():
+    return {int(x) for x in (p.strip() for p in os.getenv("ADMIN_IDS", os.getenv("ADMIN_ID", "")).split(",")) if x.isdigit()}
+
+
+def admin_emails():
+    return {x.strip().lower() for x in os.getenv("WEB_ADMIN_EMAILS", "").split(",") if x.strip()}
+
+
+def work_kind(row):
+    """'image' | 'video' | 'music' from the first stored file of a finished work, else None."""
+    files = ((row.get("result") or {}).get("files") or []) if isinstance(row.get("result"), dict) else []
+    return MEDIA_MIMES.get(files[0].get("mime")) if files and isinstance(files[0], dict) else None
+
+
+def model_title(slot):
+    spec = mc.ALL.get(slot) or mc.EDIT_TIERS.get(slot)
+    return spec.title if spec else "нейросеть GPT Studio"
+
+
+def short_title(prompt):
+    text = " ".join((prompt or "").split())
+    return text[:40] + ("…" if len(text) > 40 else "")
+
+
+SHARE_CSP = {"Content-Security-Policy": "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; "
+                                         "script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}
+SHARE_SECTION = {"image": "image", "video": "video", "music": "music"}
+SHARE_PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title} — GPT Studio</title><meta name="robots" content="noindex,nofollow">
+<meta property="og:site_name" content="GPT Studio"><meta property="og:type" content="website"><meta property="og:title" content="{title}">
+<meta property="og:description" content="{desc}"><meta property="og:url" content="{url}">{og_media}
+<meta name="twitter:card" content="{card}"><meta name="twitter:title" content="{title}"><meta name="twitter:description" content="{desc}">
+<style>*{{box-sizing:border-box}}body{{margin:0;min-height:100vh;font-family:Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;color:#f5f5f4;
+background:radial-gradient(900px 500px at 15% -10%,rgba(245,158,11,.18),transparent 60%),radial-gradient(800px 500px at 100% 10%,rgba(124,58,237,.16),transparent 60%),#0b0b0d;
+display:flex;align-items:center;justify-content:center;padding:24px 16px}}
+.card{{width:min(560px,100%);border:1px solid rgba(255,255,255,.14);border-radius:24px;background:rgba(20,20,22,.62);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+box-shadow:0 24px 70px rgba(0,0,0,.55);overflow:hidden}}.media{{background:#000;display:flex;justify-content:center}}.media img,.media video{{display:block;width:100%;max-height:70vh;object-fit:contain}}
+.media audio{{width:calc(100% - 32px);margin:28px 16px}}.body{{padding:20px 22px 24px}}.brand{{font-weight:700;letter-spacing:-.01em;color:#fbbf24;font-size:14px}}
+.model{{margin:6px 0 10px;font-size:20px;font-weight:700}}.lbl{{font-size:12px;color:#a8a29e;margin-bottom:4px}}.prompt{{white-space:pre-wrap;word-break:break-word;font-size:15px;line-height:1.5;
+color:#e7e5e4;max-height:9em;overflow:auto;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}}
+.go{{display:block;width:100%;margin-top:18px;padding:14px 18px;border:0;border-radius:14px;font:inherit;font-weight:700;font-size:16px;cursor:pointer;color:#1c1917;
+background:linear-gradient(180deg,#fbbf24,#ea580c)}}.go:hover,.go:focus-visible{{filter:brightness(1.08)}}.note{{margin-top:12px;font-size:12px;color:#a8a29e;text-align:center}}</style></head>
+<body><main class="card"><div class="media">{media}</div><div class="body"><div class="brand">GPT Studio</div><h1 class="model">{model}</h1>
+<div class="lbl">Запрос</div><div class="prompt">{prompt}</div>
+<button class="go" id="go" type="button">Повторить этот запрос в GPT Studio</button>
+<div class="note">Создано в GPT Studio. Новым пользователям — бонус на старт.</div></main>
+<script>(function(){{var D={data};document.getElementById('go').onclick=function(){{
+try{{if(D.ref){{localStorage.setItem('gs_ref',D.ref);document.cookie='gs_ref='+D.ref+'; max-age=2592000; path=/; SameSite=Lax; Secure'}}}}catch(e){{}}
+try{{sessionStorage.setItem('gs.hero',JSON.stringify({{mode:D.mode,model:D.model,prompt:D.prompt}}))}}catch(e){{}}
+location.href='/app?from=hero#'+D.section}}}})();</script></body></html>"""
+
+
 def public_job(row):
     """Never exposes storage keys, provider ids or internal ledger data."""
     result = row.get("result") if isinstance(row.get("result"), dict) else {}
@@ -174,7 +232,8 @@ def public_operation(o) -> dict:
 
 
 class WebPlatform:
-    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None, guard=None, support_notify=None):
+    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None, guard=None, support_notify=None, trend_notify=None):
+        self.trend_notify = trend_notify  # async (info dict) -> None: preview + «Одобрить / Отклонить» buttons for the admins (main.py)
         self.support_notify = support_notify  # async (text) -> None, delivers a user note to the admins (main.py)
         self._support_log = {}
         self.guard = guard  # anti_abuse.AbuseGuard (hourly spend cap, circuit breaker, per-IP limit); optional
@@ -443,7 +502,9 @@ class WebPlatform:
                                                        wa.ip_hash(client_ip(request), self.config.session_secret), uid)
         if ident is None:
             return reply(429, {"ok": False, "error": "Слишком часто. Попробуйте позже."})
-        response = reply(200, {"ok": True, "link": f"https://t.me/{self.config.bot_username}?start=web_{code}", "expires_in": 600})
+        ref = request.cookies.get("gs_ref", "")
+        ref = f"r{ref}" if kind == "telegram_login" and re.fullmatch(r"[0-9]{1,15}", ref) else ""  # share-page referral, applied only to a brand-new account
+        response = reply(200, {"ok": True, "link": f"https://t.me/{self.config.bot_username}?start=web_{code}{ref}", "expires_in": 600})
         self._tg_cookie(response, ident)
         return response
 
@@ -870,6 +931,145 @@ class WebPlatform:
         except Exception:
             log.exception("enhance request state was not saved")  # the next retry sees 'pending' -> expires -> refunded sweep
 
+    # ----------------------------------------------------------------- trends showcase + private share links
+    async def is_admin(self, uid):
+        """ADMIN_IDS (Telegram id of the account) or WEB_ADMIN_EMAILS (verified e-mail identity); decided on the server only."""
+        ids, emails = admin_ids(), admin_emails()
+        if ids:
+            tid = await self.db.account_telegram_id(uid)
+            if tid is not None and int(tid) in ids:
+                return True
+        if emails:
+            mail = await self.db.account_email(uid)
+            return bool(mail) and mail.lower() in emails
+        return False
+
+    def public_base(self):
+        return self.config.base_url or "https://gptstudioai.ru"
+
+    async def ref_code(self, uid):
+        """The author's referral code = the id of the bot's /start ref_<id> link; empty for a web-only account."""
+        tid = await self.db.account_telegram_id(uid)
+        return str(int(tid)) if tid else ""
+
+    def work_file(self, row, index=0):
+        files = ((row.get("result") or {}).get("files") or []) if isinstance(row.get("result"), dict) else []
+        entry = files[index] if 0 <= index < len(files) and isinstance(files[index], dict) else None
+        path = wa.safe_result_path(self.config.storage_path, entry.get("key")) if entry and self.config.storage_path else None
+        mime = entry.get("mime") if entry and entry.get("mime") in MEDIA_MIMES else None
+        return (path, mime) if path and mime and os.path.isfile(path) else (None, None)
+
+    async def trend_publish(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы опубликовать работу."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        gid = request.match_info["gid"]
+        row = await self.db.get_generation(uid, gid)
+        kind = work_kind(row) if row and row["status"] == "succeeded" and row["action"] in ("generate", "photo_edit") else None
+        if kind is None:
+            return reply(404, {"ok": False, "error": "Опубликовать можно только готовое фото, видео или музыку."})
+        if not await moderation.is_allowed(row["prompt"], visual=True):
+            return reply(422, {"ok": False, "error": moderation.BLOCK_MESSAGE})
+        admin = await self.is_admin(uid)
+        state, saved = await self.db.set_trend_status(uid, gid, "approved" if admin else "pending", pending_limit=TREND_PENDING_LIMIT)
+        if state == "missing":
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        if state == "rejected":
+            return reply(409, {"ok": False, "error": "Эта работа не прошла модерацию Трендов."})
+        if state == "limit":
+            return reply(429, {"ok": False, "error": "Слишком много работ ждут проверки. Дождитесь решения по прежним."})
+        if state == "already":
+            return reply(200, {"ok": True, "status": saved["trend_status"], "message": "Работа уже в Трендах." if saved["trend_status"] == "approved" else "Работа уже на проверке."})
+        if admin:
+            return reply(200, {"ok": True, "status": "approved", "message": "Опубликовано в Трендах 🔥"})
+        if self.trend_notify is not None:
+            path, mime = self.work_file(saved)
+            try:
+                await self.trend_notify({"id": str(saved["id"]), "kind": kind, "model": model_title(saved["model_slot"]),
+                                         "prompt": saved["prompt"][:800], "path": path, "mime": mime})
+            except Exception:
+                log.warning("trend moderation notice was not delivered", exc_info=True)
+        return reply(200, {"ok": True, "status": "pending", "message": "Отправлено на проверку. После одобрения работа появится в Трендах."})
+
+    def trend_public(self, row):
+        kind = work_kind(row)
+        slot = row["model_slot"]
+        files = row["result"]["files"]
+        return {"id": str(row["id"]), "kind": kind, "mode": kind, "model": slot if slot in mc.ALL else "", "label": model_title(slot),
+                "prompt": row["prompt"][:600], "title": short_title(row["prompt"]), "mime": files[0].get("mime"),
+                "media_url": f"/api/public/trends/{row['id']}/media"}
+
+    async def public_trends(self, request):
+        rows = [r for r in await self.db.list_trends(24) if work_kind(r)]
+        return reply(200, {"ok": True, "items": [self.trend_public(r) for r in rows if self.work_file(r)[0]]},
+                     headers={"Cache-Control": "public, max-age=60", "X-Content-Type-Options": "nosniff"})
+
+    def media_response(self, row, cache):
+        path, mime = self.work_file(row)
+        if not path:
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        return web.FileResponse(path, headers={"Cache-Control": cache, "X-Content-Type-Options": "nosniff", "Content-Type": mime,
+                                               "Content-Disposition": "inline", "Referrer-Policy": "no-referrer"})
+
+    async def public_trend_media(self, request):
+        return self.media_response(await self.db.get_trend(request.match_info["gid"]) or {}, "public, max-age=300")
+
+    async def share_create(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы поделиться работой."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        gid = request.match_info["gid"]
+        row = await self.db.get_generation(uid, gid)
+        if not row or row["status"] != "succeeded" or work_kind(row) is None:
+            return reply(404, {"ok": False, "error": "Поделиться можно готовым фото, видео или музыкой."})
+        ref = await self.ref_code(uid)
+        value = await self.db.ensure_private_share(uid, gid, ref)
+        if value is None:
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        url = f"{self.public_base()}/s/{value}" + (f"?ref={ref}" if ref else "")
+        return reply(200, {"ok": True, "url": url, "model": model_title(row["model_slot"])})
+
+    async def share_page(self, request):
+        row = await self.db.get_shared(request.match_info["token"])
+        kind = work_kind(row) if row else None
+        if not row or kind is None or not self.work_file(row)[0]:
+            return web.Response(status=404, text="Ссылка не найдена или работа удалена.", content_type="text/plain", charset="utf-8",
+                                headers={**NO_STORE, "X-Robots-Tag": "noindex"})
+        tok = request.match_info["token"]
+        ref = request.query.get("ref", "")
+        ref = ref if re.fullmatch(r"[0-9]{1,19}", ref) else (row.get("shared_by_ref_code") or "")
+        base = self.public_base()
+        url, media_url = f"{base}/s/{tok}", f"{base}/s/{tok}/media"
+        e = htmllib.escape
+        model = model_title(row["model_slot"])
+        title = f"Работа в GPT Studio · {model}"
+        desc = " ".join(row["prompt"].split())[:180]
+        mime = row["result"]["files"][0].get("mime", "")
+        if kind == "image":
+            og, card, media = f'<meta property="og:image" content="{e(media_url)}">', "summary_large_image", f'<img src="/s/{e(tok)}/media" alt="Работа">'
+        elif kind == "video":
+            og = (f'<meta property="og:image" content="{e(base)}/hero.webp"><meta property="og:video" content="{e(media_url)}">'
+                  f'<meta property="og:video:type" content="{e(mime)}">')
+            card, media = "summary_large_image", f'<video src="/s/{e(tok)}/media" controls playsinline preload="metadata"></video>'
+        else:
+            og = f'<meta property="og:image" content="{e(base)}/hero.webp"><meta property="og:audio" content="{e(media_url)}"><meta property="og:audio:type" content="{e(mime)}">'
+            card, media = "summary", f'<audio src="/s/{e(tok)}/media" controls preload="none"></audio>'
+        data = json.dumps({"ref": ref, "mode": kind, "model": row["model_slot"] if row["model_slot"] in mc.ALL else "",
+                           "prompt": row["prompt"][:1500], "section": {"image": "images", "video": "video", "music": "music"}[kind]},
+                          ensure_ascii=False).replace("<", "\\u003c")
+        body = SHARE_PAGE.format(title=e(title), desc=e(desc), url=e(url), og_media=og, card=card, media=media, model=e(model),
+                                 prompt=e(row["prompt"][:1500]), data=data)
+        return web.Response(text=body, content_type="text/html", charset="utf-8",
+                            headers={"Cache-Control": "private, max-age=60", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+                                     "X-Robots-Tag": "noindex, nofollow", **SHARE_CSP})
+
+    async def share_media(self, request):
+        return self.media_response(await self.db.get_shared(request.match_info["token"]) or {}, "public, max-age=300")
+
     async def download(self, request):
         uid, _ = await self.session(request)
         if uid is None:
@@ -886,7 +1086,8 @@ class WebPlatform:
             return reply(404, {"ok": False, "error": "Не найдено."})
         mime = entry.get("mime") if entry.get("mime") in ("image/png", "image/jpeg", "image/webp", "video/mp4", "audio/mpeg", "audio/wav") else "application/octet-stream"
         disposition = "inline" if request.query.get("preview") == "1" and mime != "application/octet-stream" else "attachment"
-        name = f"gpt-studio-{str(row['id'])[:8]}-{index + 1}" + os.path.splitext(path)[1]
+        kind = {"image": "image", "video": "video", "music": "music"}.get(MEDIA_MIMES.get(mime), "file")
+        name = f"gptstudio_{kind}_{str(row['id'])[:8]}" + (f"-{index + 1}" if index else "") + os.path.splitext(path)[1]
         return web.FileResponse(path, headers={**NO_STORE, "Content-Type": mime,
                                                "Content-Disposition": f'{disposition}; filename="{name}"'})
 
@@ -925,6 +1126,12 @@ class WebPlatform:
         add("POST", "/api/prompts/saved", self.saved_prompt_create)
         add("POST", "/api/prompts/saved/{pid}/delete", self.saved_prompt_delete)
         add("POST", "/api/prompts/enhance", self.prompt_enhance)
+        add("POST", "/api/history/{gid}/trend", self.trend_publish)
+        add("POST", "/api/history/{gid}/share", self.share_create)
+        add("GET", "/api/public/trends", self.public_trends)
+        add("GET", "/api/public/trends/{gid}/media", self.public_trend_media)
+        add("GET", "/s/{token}", self.share_page)
+        add("GET", "/s/{token}/media", self.share_media)
         add("POST", "/api/web/support", self.support)
         add("GET", "/api/web/dialogs", self.dialogs)
         add("POST", "/api/web/dialogs", self.dialog_new)
