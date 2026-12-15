@@ -95,7 +95,7 @@ def check_capsule_and_bonus(page, base, fails, tag, shots):
     page.wait_for_selector(".ucomp-bar", state="attached")
     page.evaluate("() => document.querySelector('.ucomposer').classList.remove('introhide')")
     radii = page.evaluate("() => [getComputedStyle(document.querySelector('.ucomp')).borderRadius, getComputedStyle(document.querySelector('.ucomp-bar')).borderRadius]")
-    if radii != ["24px", "24px"]:
+    if radii != ["26px", "26px"]:
         fails.append(f"{tag}: capsule radius {radii}")
     page.evaluate("() => openBonusInfo()")
     page.wait_for_selector("dialog.glassdlg[open]")

@@ -87,6 +87,12 @@ footer .cols{display:flex;gap:20px;flex-wrap:wrap;align-items:center;margin-bott
 /* Shift+click must not paint the interface blue; term definitions and the search field stay selectable */
 header,header *,footer,h1,h2,.chip,.chips *,.tcat,.try,.cnt,.term,.fsw *{-webkit-user-select:none;user-select:none}
 input,textarea,.term .def,.term .ex,.term .def *,.term .ex *{-webkit-user-select:text;user-select:text}
+.chip:focus{outline:none}.chip:focus-visible{outline:none;box-shadow:0 0 0 2px rgba(251,191,36,.45)}
+.chip[aria-pressed=true]{box-shadow:none}
+#q{border-radius:999px;padding:12px 20px;background:rgba(255,255,255,.06);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+#q:focus{outline:none;border-color:rgba(245,158,11,.6);box-shadow:0 0 0 3px rgba(251,191,36,.14)}
+.term{padding-top:22px;overflow:visible}.tcat{line-height:1.4;margin-top:2px}
+.tools{padding-bottom:12px}.grid{padding-top:6px}
 </style>
 </head>
 <body>
