@@ -145,7 +145,7 @@ class StopReasonTests(unittest.TestCase):
 
 
 class BudgetTests(unittest.IsolatedAsyncioTestCase):
-    async def budget(self, balance, paid=None):
+    async def budget(self, balance, paid=None, length="long"):
         import dataclasses
         import web_jobs
         from unittest import mock
@@ -158,13 +158,27 @@ class BudgetTests(unittest.IsolatedAsyncioTestCase):
         spec = mc.ALL["gpt4o"]
         q = mc.Quote(spec, spec.model, Decimal("0.001"), 2, Quote.rates, True, True, Decimal(0), 128000, ceiling=40)
         with mock.patch.object(mc, "get_usd_rub", mock.AsyncMock(return_value=Decimal(90))):
-            return await jobs._text_budget(1, spec, q, "привет", [], 0, True)
+            return await jobs._text_budget(1, spec, q, "привет", [], 0, True, length)
 
     async def test_ceiling_is_cut_to_the_balance(self):
         full = await self.budget(1000)
         self.assertEqual(full, {"credits": 40, "by_balance": False})
         low = await self.budget(15)
         self.assertEqual(low, {"credits": 15, "by_balance": True})
+
+    async def test_answer_length_sets_the_price_ceiling(self):
+        # start price 2: Короткий = 2, Средний ~5x = 10, Длинный ~20x = 40 (never above the model ceiling 40)
+        for length, credits in (("short", 2), ("medium", 10), ("long", 40)):
+            got = await self.budget(1000, length=length)
+            if got is not None:  # the short budget may be too small for a useful answer on this model: refused up front
+                self.assertEqual(got, {"credits": credits, "by_balance": False})
+        import web_jobs
+        spec = mc.ALL["gpt4o"]
+        q = mc.Quote(spec, spec.model, Decimal("0.001"), 2, None, True, True, Decimal(0), 128000, ceiling=40)
+        self.assertEqual([web_jobs.WebJobs.length_ceiling(q, x) for x in ("short", "medium", "long")], [2, 10, 40])
+        import dataclasses
+        q = dataclasses.replace(q, ceiling=15)  # the model's own ceiling still caps the long answer
+        self.assertEqual([web_jobs.WebJobs.length_ceiling(q, x) for x in ("short", "medium", "long")], [2, 10, 15])
 
     async def test_paid_only_models_use_the_paid_balance(self):
         self.assertEqual((await self.budget(1000, paid=9))["credits"], 9)

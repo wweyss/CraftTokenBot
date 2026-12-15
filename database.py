@@ -881,17 +881,20 @@ class Database:
             """, uid=user_id, now=now)).scalar_one_or_none() is not None
 
     # ------------------------------------------------------------------ Sprint 6: web accounts, sessions, OTP, history
-    async def _new_web_account(self, conn, display_name):
+    async def _new_web_account(self, conn, display_name, referrer_id=None):
         """Account without Telegram: id from web_account_seq (above the Telegram id range). Never gets the welcome bonus
         (welcome_bonus_at is pre-set), so signing in through more methods cannot multiply it. users+wallet+preferences are atomic."""
         uid = (await query(conn, "SELECT nextval('web_account_seq')")).scalar_one()
-        await query(conn, "INSERT INTO users(user_id, display_name, welcome_bonus_at) VALUES (:uid, :name, now())",
-                    uid=uid, name=display_name[:80] if display_name else None)
+        # referrer_id (the author's code from gs_ref) is stored only for a brand-new account, only if that user exists and is not itself;
+        # the referral reward is paid by the shared first-payment rule (REFERRAL_BONUS to both sides)
+        await query(conn, """INSERT INTO users(user_id, display_name, welcome_bonus_at, referrer_id)
+                             VALUES (:uid, :name, now(), (SELECT user_id FROM users WHERE user_id=:ref AND user_id<>:uid))""",
+                    uid=uid, name=display_name[:80] if display_name else None, ref=referrer_id)
         await query(conn, "INSERT INTO wallets(user_id, balance) VALUES (:uid, 0)", uid=uid)
         await query(conn, "INSERT INTO preferences(user_id) VALUES (:uid)", uid=uid)
         return uid
 
-    async def login_identity(self, provider, subject, display_name=None):
+    async def login_identity(self, provider, subject, display_name=None, referrer_id=None):
         """Account id for a verified (provider, subject); creates account + identity atomically on first sight.
         Never merges by e-mail: a different provider means a different account until an explicit, two-sided link."""
         if provider not in ("email", "yandex") or not subject:
@@ -907,7 +910,7 @@ class Database:
                                  p=provider, s=subject)).scalar_one_or_none()
             if found is not None:
                 return found
-            uid = await self._new_web_account(conn, display_name)
+            uid = await self._new_web_account(conn, display_name, referrer_id)
             await query(conn, "INSERT INTO auth_identities(user_id, provider, provider_subject) VALUES (:uid, :p, :s)",
                         uid=uid, p=provider, s=subject)
             return uid

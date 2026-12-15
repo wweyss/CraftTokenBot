@@ -10,8 +10,9 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash)) { location.replace('/
 <meta name="robots" content="noindex">
 <title>GPT Studio — кабинет</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Onest:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=PT+Sans:wght@400;700&family=Nunito+Sans:wght@400;600;700&family=Montserrat:wght@400;500;600;700&family=Golos+Text:wght@400;500;700&family=Open+Sans:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;700&family=Fira+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Andika:wght@400;700&display=swap&subset=cyrillic,latin">
-<script>try{var f=localStorage.getItem('gs.font');if(/^(roboto|onest|manrope|ptsans|nunito|montserrat|golos|opensans|plex|fira)$/.test(f))document.documentElement.setAttribute('data-font',f);if(localStorage.getItem('gs.dys')==='1')document.documentElement.setAttribute('data-dys','on')}catch(e){}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Montserrat:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Andika:wght@400;700&display=swap&subset=cyrillic,latin">
+<script>try{var r=new URLSearchParams(location.search).get('ref');if(r&&/^[0-9]{1,15}$/.test(r)){localStorage.setItem('gs_ref',r);document.cookie='gs_ref='+r+'; max-age=2592000; path=/; SameSite=Lax; Secure'}}catch(e){}</script>
+<script>try{var f=localStorage.getItem('gs.font');if(localStorage.getItem('gs.dys')==='1')f='dys';if(f==='montserrat'||f==='dys')document.documentElement.setAttribute('data-font',f)}catch(e){}</script>
 <style>
 :root{--bg:#0b0d10;--panel:#151518;--line:#26262a;--text:#f4efe9;--muted:#a39a90;--copper:#ff923f;--copper2:#ffb87f;--side:256px;--side-c:68px;--motion-fast:150ms;--motion-normal:240ms;--ease-premium:cubic-bezier(.22,1,.36,1)}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
@@ -632,24 +633,23 @@ body.inchat aside .gap{flex:0}.sc-h{font-size:12px;letter-spacing:.06em;text-tra
 .fam-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.fam-tabs button{border:1px solid var(--line);background:transparent;color:var(--muted);padding:6px 14px;font-size:14px}.fam-tabs button[aria-selected=true]{color:#1a0f05;background:linear-gradient(135deg,var(--copper),var(--copper2));border-color:transparent;font-weight:600}
 .vpills{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.fpill{border:1px solid var(--line);background:transparent;color:var(--muted);padding:4px 11px;font-size:12.5px}.fpill[aria-pressed=true]{color:var(--copper2);border-color:rgba(245,158,11,.55);background:rgba(245,158,11,.1)}
 .fcard .mfoot{flex-wrap:wrap;gap:8px}.mfrom{color:var(--muted);font-size:12px}.mopen{margin-left:auto}
-/* === v4 fonts: Roboto default; 10 Cyrillic fonts; JetBrains Mono for code; «Тяжело читать?» mode === */
+/* === v4 fonts: Roboto default; 3 fonts (Roboto / Montserrat / Andika); JetBrains Mono for code === */
 :root{--font:"Roboto",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace}
-html[data-font=onest]{--font:"Onest","Roboto",system-ui,sans-serif}html[data-font=manrope]{--font:"Manrope","Roboto",system-ui,sans-serif}html[data-font=ptsans]{--font:"PT Sans","Roboto",system-ui,sans-serif}html[data-font=nunito]{--font:"Nunito Sans","Roboto",system-ui,sans-serif}html[data-font=montserrat]{--font:"Montserrat","Roboto",system-ui,sans-serif}html[data-font=golos]{--font:"Golos Text","Roboto",system-ui,sans-serif}html[data-font=opensans]{--font:"Open Sans","Roboto",system-ui,sans-serif}html[data-font=plex]{--font:"IBM Plex Sans","Roboto",system-ui,sans-serif}html[data-font=fira]{--font:"Fira Sans","Roboto",system-ui,sans-serif}
-html[data-dys=on]{--font:"Andika","Atkinson Hyperlegible Next","Roboto",system-ui,sans-serif;--text:#f3eee4}
-html[data-dys=on] body{font-family:var(--font);color:#f3eee4;letter-spacing:.04em;word-spacing:.12em;line-height:1.75}
-html[data-dys=on] body :where(p,li,td,textarea,input,summary,small,.mbody,.mbody *,.mdesc,.lp,.ltxt){line-height:1.75}
-html[data-dys=on] body :where(code,pre,pre *,.code,.code *){letter-spacing:0;word-spacing:0;line-height:1.5}
+html[data-font=montserrat]{--font:"Montserrat","Roboto",system-ui,sans-serif}
+html[data-font=dys]{--font:"Andika","Roboto",system-ui,sans-serif;--text:#f3eee4}
+html[data-font=dys] body{font-family:var(--font);color:#f3eee4}
+html[data-font=dys] body :where(code,pre,pre *,.code,.code *){font-family:var(--mono,monospace)}
 /* === v4 touch: no system tap flash, no double-tap zoom on controls, no iOS focus zoom; chat text stays selectable === */
 *{-webkit-tap-highlight-color:transparent}
 button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role=option],summary,select,label.btn,a.btn,.btn,.ibtn,.tab,.tabs button,.pill,.chip,.chips button,.card.pick,.tc,.mtile,.frow,.fsub,.opt,.pm-item,.lcell,.mpbtn,.mpo,input[type=range],input[type=checkbox],input[type=radio]{-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .msg .mbody :not(button):not([role=button]):not(svg):not(svg *){-webkit-user-select:text;user-select:text}
 @media (max-width:899.98px){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select{font-size:16px!important}}
 /* dyslexia switch */
-.dysrow{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;border:0;background:transparent;color:var(--text);border-radius:999px;padding:9px 12px;text-align:left;font-size:15px;cursor:pointer}.dysrow:hover{background:rgba(255,255,255,.07)}
+
 .glossdlg{width:min(560px,94vw)}.glossdlg .lsearch{display:block;width:100%;margin-bottom:10px}.glist{display:flex;flex-direction:column;gap:8px;max-height:56vh;overflow:auto;margin-bottom:12px}.gterm{padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);font-size:14px;line-height:1.45}.gterm b{display:block;margin-bottom:2px;color:#ffd9a8}
-.dyst{display:flex;flex-direction:column;gap:2px;min-width:0}.dyst small{color:var(--muted);font-size:12px;line-height:1.35}.dysw{position:relative;flex:none;width:36px;height:20px;border-radius:999px;background:rgba(255,255,255,.16);transition:background .2s}.dysw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s}
-.dysrow[aria-checked=true] .dysw{background:linear-gradient(135deg,#FBBF24,#EA580C)}.dysrow[aria-checked=true] .dysw::after{transform:translateX(16px)}
-.fsw-list .dysrow{display:flex;margin-top:4px;border-top:1px solid var(--line);border-radius:0 0 22px 22px;padding-top:12px}
+
+
+
 /* prompt enhancer: opt-in glass pill; the label and the mode segment grow through flex, pushing neighbours instead of covering them */
 .enhtog{display:inline-flex;align-items:center;gap:6px;flex:none;min-width:0;max-width:100%}
 .enhtog .enhpill{gap:0;overflow:hidden;background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.12);transition:background .2s,border-color .2s,color .2s,gap .25s}
@@ -726,6 +726,20 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 .top,.top *,aside,aside *,h1,h2,h3,h4,.card,.mcard,.pm-card,.pm-item,.pm-sec,.umodes,.umodes *,.ucomp-bar,.ucomp-bar *,.ltabs *,.lfil *,.lcell,.sortbar *,.fam-tabs *,.ptabs *,.ftabs *,.pmodes *,.ditem,.ditem *,.tour,.tour *{-webkit-user-select:none;user-select:none}
 input,textarea,[contenteditable],.msg .mbody,.msg .mbody *,.mdesc,.gterm,.gterm *,.ltxt,.lp,.enhres,.enhres *{-webkit-user-select:text;user-select:text}
 .msg .mbody button,.msg .mbody [role=button]{-webkit-user-select:none;user-select:none}
+/* === v5: glass capsule + glass «Что за бонусы?», answer length pill, roomy prompt box === */
+.ucomp,.ucomp-bar{border-radius:24px!important}
+.ubody textarea,.cbox textarea{max-height:220px;overflow-y:auto;scrollbar-width:thin}
+dialog.mdlg.glassdlg{border-radius:24px;background:rgba(14,16,22,.88);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.12)}
+dialog.mdlg.glassdlg::backdrop{background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+dialog.mdlg .cbtn{outline:none}dialog.mdlg .cbtn:focus-visible{box-shadow:0 0 0 2px rgba(255,255,255,.3)}
+dialog.mdlg .cbtn:focus:not(:focus-visible){outline:none;box-shadow:none}
+#bonus-info.linkbtn{display:inline-flex;align-items:center;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--text);text-decoration:none;transition:background .2s,border-color .2s}
+#bonus-info.linkbtn:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.26)}
+.lenhint{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 4px 0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);font-size:13px;line-height:1.4;color:var(--muted)}
+.lenhint[hidden]{display:none}
+.lenswitch{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:var(--text);border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer}
+.lenswitch:hover:not(:disabled){background:rgba(255,255,255,.16)}.lenswitch:disabled{opacity:.7;cursor:default}
+.stopplate{flex-wrap:wrap}
 </style>
 </head>
 <body data-mode="browser">
@@ -1172,10 +1186,18 @@ function enhanceBtn(k,ta,d,note,upd){d.enhMode=d.enhMode==='creative'?'creative'
 function unitsOf(k,d,m){if(k==='images'||k==='editor')return [1,2,4].includes(d.count)?d.count:1;if(k==='video'&&d.long&&m&&m.seconds===10)return d.long/10;return 1}
 const REF_MAX=4,REF_TOTAL=24*1048576,LOCK_SVG='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 // text answers: «от X до Y»; Y is cut to what the account can pay (the server enforces the same cap as a hard max_tokens)
-function textBudget(m){const u=state.user,std=Math.max(m.ceil||0,m.price);if(!u)return{from:m.price,std,max:std,byBal:false};const bal=m.paid_only?(u.paid||0):((u.paid||0)+(u.bonus||0));return{from:m.price,std,max:Math.min(std,bal),byBal:bal<std}}
+// answer length of «Текст»: the length sets the input limit (chars) and the price ceiling (start price x factor, never above the model ceiling)
+const LENS=[['short','Короткий'],['medium','Средний'],['long','Длинный']],LEN_MAX={short:2000,medium:6000,long:12000},LEN_X={short:1,medium:5,long:20},MEDIA_MAX=4000;
+let lenCtl=null;
+function lenOf(d){return LEN_MAX[d.len]?d.len:'short'}
+function lenName(v){return (LENS.find(x=>x[0]===v)||LENS[0])[1]}
+function lenCeil(m,len){const top=Math.max(m.ceil||0,m.price);return Math.max(m.price,Math.min(top,m.price*(LEN_X[len]||1)))}
+function textBudget(m,len){const u=state.user,std=lenCeil(m,len||'short');if(!u)return{from:m.price,std,max:std,byBal:false};const bal=m.paid_only?(u.paid||0):((u.paid||0)+(u.bonus||0));return{from:m.price,std,max:Math.min(std,bal),byBal:bal<std}}
+function lenPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k);optList(panel,close,LENS.map(([v,t])=>[v,t,m?'до '+lenCeil(m,v)+' 🪙':'',false]),lenOf(d),v=>p.pick(v))});
+ p.refresh=()=>p.setLabel(ico('spark'),lenName(lenOf(d)));p.pick=v=>{if(!LEN_MAX[v])return;d.len=v;d.rid=null;p.refresh();onPick()};p.refresh();p.title='Длина ответа';p.heading='Длина ответа';p.classList.add('plen');return p}
 function draftOf(k){return state.drafts[k]||(state.drafts[k]={prompt:'',model:'',preset:'',files:[]})}
 let libEmbed=false;
-function studioView(v,k,lib){const run=++chatRun,d=draftOf(k),mode=KIND[k],models=studioModels(k);libEmbed=!!lib;if(!lib)document.body.classList.add('studiomode');
+function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=KIND[k],models=studioModels(k);libEmbed=!!lib;if(!lib)document.body.classList.add('studiomode');
  const stage=el('div',{className:'ustage'}),comp=el('form',{className:'ucomposer'+(lib?' libdock':'')});if(lib)v.append(comp);else v.append(stage,comp);
  const ucomp=el('div',{className:'ucomp'});
  const tabs=el('div',{className:'umodes',role:'tablist','aria-label':'Режим'});
@@ -1187,13 +1209,13 @@ function studioView(v,k,lib){const run=++chatRun,d=draftOf(k),mode=KIND[k],model
  requestAnimationFrame(()=>placeInd(true));window.addEventListener('resize',()=>{if(tabs.isConnected)placeInd(false)});
  if(!models.length){stage.append(el('div',{className:'note',textContent:'Нейросети временно недоступны.'}));comp.append(tabs);return}
  d.model=(currentModel(k)||models[0]).key;
- const ta=el('textarea',{id:'st-prompt',rows:1,maxLength:k==='chat'?4000:(k==='editor'?1500:(k==='music'?500:900)),placeholder:MODE_PH[mode],value:d.prompt,'aria-label':'Запрос'});
- const grow=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,200)+'px'};
+ const ta=el('textarea',{id:'st-prompt',rows:1,maxLength:k==='chat'?LEN_MAX.long:(k==='music'?500:MEDIA_MAX),placeholder:MODE_PH[mode],value:d.prompt,'aria-label':'Запрос'});
+ const grow=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,220)+'px'};
  const note=el('div',{className:'err unote',id:'st-note',role:'status'});const say=t=>{note.textContent=t};
  const pv=el('span',{className:'uprice',id:'st-price'}),pl=el('span',{id:'st-price-l',textContent:'Стоимость: '});const go=el('button',{className:'usend',id:'st-go',type:'submit','aria-label':k==='chat'?'Отправить':'Запустить',});go.innerHTML='<svg class="arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12h15M13.5 6l6 6-6 6"/></svg>';
  const ctx={onModel:null};
  const upd=()=>{const m=currentModel(k);pv.textContent='';
-  if(k==='chat'){const b=textBudget(m);if(b.byBal){pl.textContent='Максимум на этот ответ: ';pv.append(b.max+' ',coin(),' (по остатку баланса)')}else{pl.textContent='Стоимость: ';pv.append('от '+b.from+(b.std>b.from?' до '+b.std:'')+' ',coin())}return}
+  if(k==='chat'){const b=textBudget(m,lenOf(d));if(b.byBal){pl.textContent='Максимум на этот ответ: ';pv.append(b.max+' ',coin(),' (по остатку баланса)')}else{pl.textContent='Стоимость ответа: ';pv.append('до '+b.std+' ',coin())}return}
   pl.textContent='Стоимость: ';const ep=(k==='images'||k==='video')?enhPrice(d):0;pv.append(m.price*unitsOf(k,d,m)+ep+' ',coin());if(ep)pv.append(el('small',{className:'uenh',textContent:' (в т.ч. улучшение +'+ep+')'}))};
  let durP=null;
  const pickOpts={items:()=>pickList(k),get:()=>{const m=currentModel(k);return m&&m.group&&siblings(m).length?siblings(m)[0].key:(m||{}).key},set:x=>{const cur=currentModel(k),t=studioModels(k).find(i=>i.key===x)||cur,sib=siblings(t);const ten=k==='video'&&d.long?sib.find(z=>z.seconds===10):null;if(k==='video'&&d.long&&!ten)d.long=0;d.model=(ten||sib.find(z=>cur&&z.seconds===cur.seconds)||t).key;upd();if(durP)durP.refresh();if(ctx.onModel)ctx.onModel(x)}};
@@ -1255,13 +1277,21 @@ function studioView(v,k,lib){const run=++chatRun,d=draftOf(k),mode=KIND[k],model
    head.push(lw);pills.append(durP,lb)}
   if(k==='images'||k==='video'){pills.append(enhanceBtn(k,ta,d,say,upd))}
  }
- if(k==='chat'){const a=chatAttach(d,say,ctx,comp);plusB=a.plus;head.push(a.row);docHint=a.hint}
+ let chk=null,lh=null;
+ if(k==='chat'){const a=chatAttach(d,say,ctx,comp);plusB=a.plus;head.push(a.row);docHint=a.hint;
+  const lp=lenPill(d,k,()=>{upd();if(chk)chk()});pills.append(lp);
+  lh=el('div',{className:'lenhint',role:'status',hidden:true});
+  const nextLen=()=>{const i=LENS.findIndex(x=>x[0]===lenOf(d));return LENS[i+1]||null};
+  lenCtl={next:nextLen,set:v=>lp.pick(v)};
+  chk=()=>{const cur=lenOf(d),over=ta.value.length>LEN_MAX[cur];lh.hidden=!over;if(!over)return;
+   const need=LENS.find(x=>LEN_MAX[x[0]]>=ta.value.length)||LENS[2],b=el('button',{type:'button',className:'lenswitch',textContent:'Переключить на «'+need[1]+'»'});b.onclick=()=>lp.pick(need[0]);
+   lh.textContent='';lh.append(el('span',{textContent:'Текст длиннее лимита режима «'+lenName(cur)+'» ('+LEN_MAX[cur]+' знаков). Для такого текста подойдёт «'+need[1]+'» (до '+LEN_MAX[need[0]]+').'}),b)}}
  const mic=voiceBtn(ta);
  const mp=k==='editor'?modelPicker({id:'st-model',pill:true,up:true,...pickOpts}):familyPicker({id:'st-model',k,...pickOpts});
  const price=el('div',{className:'uprow'},pl,pv);
- ucomp.append(...head,el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,pills,el('div',{className:'uright'},mp,mic,go)),note);
+ ucomp.append(...head,el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,pills,el('div',{className:'uright'},mp,mic,go)),...(lh?[lh]:[]),note);
  comp.append(tabs,...(docHint?[docHint]:[]),ucomp,price);
- ctx.syncPrice=upd;upd();const syncSend=()=>{ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote))};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend()};grow();syncSend();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
+ ctx.syncPrice=upd;upd();const syncSend=()=>{ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote))};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend();if(chk)chk()};grow();syncSend();if(chk)chk();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
  ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();comp.requestSubmit()}};
  comp.onsubmit=e=>{e.preventDefault();send(k,false)};
  if(k==='chat')textStage(stage,{run,ta,d,say,go,ctx,grow,comp});
@@ -1276,7 +1306,7 @@ async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();con
  if((k==='images'||k==='video')&&d.enhOn&&text!==d.enhDone){const orig0=text;const g=$('st-go');if(g)g.disabled=true;let r=null;try{r=await enhancePrompt(k,d,text,notice)}finally{if(g)g.disabled=false}if(!r)return;text=r.trim()||text;d.enhDone=text;d.prompt=text;const t0=$('st-prompt');if(t0){t0.value=text;t0.dispatchEvent(new Event('input'));showEnhanced(t0,orig0,text,d.enhMode)}try{await refresh()}catch(e){}}
  if(k==='images'&&d.style)text+='. Стиль: '+d.style;
  if(k==='music'&&text.length>500){notice('Описание стиля — до 500 символов.');return}
- if(k!=='editor'&&text.length>(k==='chat'?4000:1500)){notice('Запрос со стилем слишком длинный — сократите текст.');return}
+ if(text.length>MEDIA_MAX){notice('Запрос со стилем слишком длинный (до '+MEDIA_MAX+' знаков) — сократите текст.');return}
  d.rid=d.rid||rid();const fd=new FormData();fd.append('action',ACTION[k]);fd.append('request_id',d.rid);fd.append('prompt',text);
  if(k==='editor'){fd.append('edit_tier',['speed','quality'][Math.max(0,studioModels(k).indexOf(m))]||'speed');fd.append('edit_preset',d.preset);d.files.forEach(f=>fd.append('images[]',f))}else fd.append('model',m.key);
  if(k==='images')fd.append('ratio',d.ratio||'1:1');
@@ -1370,9 +1400,9 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   if(!text&&files.length)text='Проанализируй вложения.';
   if(!text){say('Введите сообщение.');return false}
   if(files.some(isI)&&!m.vision){say('Эта модель не принимает фото. Выберите GPT, Claude или Gemini, либо уберите фото.');return false}
-  const shown=text,full=(!over&&d.quote?'❝ '+d.quote+'\n\n':'')+text;if(full.length>4000){say('Запрос слишком длинный — сократите текст или цитату.');return false}
+  const shown=text,full=(!over&&d.quote?'❝ '+d.quote+'\n\n':'')+text,lm=LEN_MAX[lenOf(d)];if(full.length>lm){say('Запрос длиннее лимита режима «'+lenName(lenOf(d))+'» ('+lm+' знаков).'+(lenOf(d)!=='long'?' Переключите длину ответа на «Средний» или «Длинный».':' Сократите текст или цитату.'));return false}
   let myRid;if(over)myRid=rid();else{d.prompt=ta.value;d.rid=d.rid||rid();myRid=d.rid}
-  const fd=new FormData();fd.append('action','text_request');fd.append('request_id',myRid);fd.append('prompt',full);fd.append('model',m.key);if(over&&cont!==false)fd.append('continue','1');
+  const fd=new FormData();fd.append('action','text_request');fd.append('request_id',myRid);fd.append('prompt',full);fd.append('model',m.key);fd.append('length',lenOf(d));if(over&&cont!==false)fd.append('continue','1');
   files.forEach(f=>fd.append(isI(f)?'images[]':'files[]',f));
   busy=true;go.disabled=true;
   try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}
@@ -1511,7 +1541,14 @@ function openModelWish(pre){const dlg=modalShell('Нужна другая ней
   if(r.ok){dlg.close();toast('Спасибо! Мы рассмотрим вашу заявку.')}else{msg.textContent=r.error||'Не удалось отправить. Попробуйте позже.';send.disabled=false}};
  inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send.click()}};
  dlg.append(el('p',{className:'muted',textContent:'Напишите, какой нейросети вам не хватает, — мы рассмотрим добавление.'}),inp,msg,send);dlg.showModal();inp.focus()}
-async function openBonusInfo(){const dlg=modalShell('Что за бонусы?');let ch='';try{ch=(await fetch('/api/web/topup').then(r=>r.json())).channel||''}catch(e){}
+function openTermWish(pre){const dlg=modalShell('Предложить термин','glassdlg wishdlg');
+ const inp=el('input',{type:'text',className:'wishin',maxLength:200,placeholder:'Например: LoRA, апскейл, сэмплер',value:pre||'','aria-label':'Непонятное слово',autocomplete:'off'}),msg=el('div',{className:'muted wishmsg',role:'status'}),send=el('button',{type:'button',className:'btn main',textContent:'Отправить'});
+ send.onclick=async()=>{const t=inp.value.trim();if(t.length<2){msg.textContent='Напишите слово (от 2 символов).';return}send.disabled=true;msg.textContent='';
+  const r=await api('/api/web/support',{method:'POST',body:JSON.stringify({kind:'term_request',text:t})});
+  if(r.ok){dlg.close();toast('Спасибо! Мы добавим слово в словарь.')}else{msg.textContent=r.error||'Не удалось отправить. Попробуйте позже.';send.disabled=false}};
+ inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send.click()}};
+ dlg.append(el('p',{className:'muted',textContent:'Напишите слово, которое осталось непонятным, — мы добавим его в словарь.'}),inp,msg,send);dlg.showModal();inp.focus()}
+async function openBonusInfo(){const dlg=modalShell('Что за бонусы?','glassdlg');let ch='';try{ch=(await fetch('/api/web/topup').then(r=>r.json())).channel||''}catch(e){}
  const big=el('div',{style:'display:flex;justify-content:center;margin:6px 0'},(()=>{const c=coin();c.style.width='64px';c.style.height='64px';return c})());
  dlg.append(big,el('p',{className:'muted',textContent:'Бонусные монетки — подарок от GPT Studio: приветственный бонус и акционные награды (например, за приглашённых друзей).'}),
   el('ul',{},el('li',{textContent:'Сначала списываются бонусные монетки, потом основной баланс.'}),el('li',{textContent:'Приветственные и подарочные бонусы бессрочные. Акционные бонусы (например, за приглашённых друзей и пополнения) действуют 30 дней с момента начисления, затем сгорают. Основной баланс не сгорает.'}),el('li',{textContent:'Бонусами можно оплатить базовые нейросети — в каталоге они отмечены как доступные с бонусного счёта. Остальные нейросети, картинки, видео и обработка фото оплачиваются основным балансом.'})));
@@ -1568,30 +1605,27 @@ function quickLink(p){closeProfileMenu();if(p==='yandex'){location.href='/api/au
 function runLinkIntent(){const p=state.linkIntent;state.linkIntent='';if(!p)return;const box=$('link-msg');if(box)box.scrollIntoView({block:'center'});
  if(p==='telegram')linkTelegram();else if(p==='email'){const row=document.querySelectorAll('.links .lrow')[1];if(row&&row.querySelector('button')){linkEmailForm(row);const i=row.querySelector('input');if(i)i.focus()}}}
 function goProfile(tab){if(tab)state.profileTab=tab;closeProfileMenu();if(location.hash==='#profile')route();else location.hash='#profile'}
-const FONTS=[['roboto','Roboto'],['onest','Onest'],['manrope','Manrope'],['golos','Golos Text'],['ptsans','PT Sans'],['nunito','Nunito Sans'],['montserrat','Montserrat'],['opensans','Open Sans'],['plex','IBM Plex Sans'],['fira','Fira Sans']];
-function dysOn(){return document.documentElement.getAttribute('data-dys')==='on'}
-function setDys(on){if(on)document.documentElement.setAttribute('data-dys','on');else document.documentElement.removeAttribute('data-dys');try{localStorage.setItem('gs.dys',on?'1':'0')}catch(e){}}
-function dysToggle(){const b=el('button',{type:'button',role:'switch',className:'dysrow','aria-checked':String(dysOn())},el('span',{className:'dyst'},el('span',{textContent:'Тяжело читать?'}),el('small',{textContent:'Увеличенные интервалы, шрифт Andika и мягкий тёплый контраст'})),el('span',{className:'dysw','aria-hidden':'true'}));b.onclick=e=>{e.stopPropagation();setDys(!dysOn());b.setAttribute('aria-checked',String(dysOn()))};return b}
-function appearanceCard(){return el('div',{className:'card'},el('h3',{textContent:'Оформление и чтение'}),el('div',{className:'muted',textContent:'Шрифт интерфейса и комфортный режим чтения. Выбор запоминается на этом устройстве.'}),fontSwitch(true),dysToggle(),el('div',{style:'margin-top:8px'},el('button',{type:'button',className:'btn sm',textContent:'📖 Словарь ИИ-терминов',onclick:openGlossary})))}
+const FONTS=[['roboto','Классический','Roboto'],['montserrat','Свободный','Montserrat'],['dys','Комфортный (дислексия)','Andika']];
+function appearanceCard(){return el('div',{className:'card'},el('h3',{textContent:'Оформление и чтение'}),el('div',{className:'muted',textContent:'Шрифт интерфейса. Выбор запоминается на этом устройстве.'}),fontSwitch(),el('div',{style:'margin-top:8px'},el('button',{type:'button',className:'btn sm',textContent:'📖 Словарь ИИ-терминов',onclick:openGlossary})))}
 // «Словарь ИИ-терминов»: quick look-up without leaving the studio (terms come from the /glossary page itself)
 let glossP=null;
 function glossTerms(){if(!glossP)glossP=fetch('/glossary',{credentials:'same-origin'}).then(r=>r.ok?r.text():Promise.reject(new Error('x'))).then(h=>JSON.parse(new DOMParser().parseFromString(h,'text/html').getElementById('terms-data').textContent)).catch(()=>{glossP=null;return null});return glossP}
 async function openGlossary(){const dlg=el('dialog',{className:'pdlg glossdlg','aria-label':'Словарь ИИ-терминов'});
  const q=el('input',{type:'search',className:'lsearch',placeholder:'Найти термин: промпт, токен, сид…','aria-label':'Поиск по словарю',maxLength:60}),list=el('div',{className:'glist',role:'list'});
  dlg.append(el('header',{},el('span',{textContent:'📖 Словарь ИИ-терминов'}),el('button',{type:'button',className:'cbtn',textContent:'✕','aria-label':'Закрыть',onclick:()=>dlg.close()})),q,list,
-  el('a',{className:'btn sm',href:'/glossary',target:'_blank',rel:'noopener',textContent:'Открыть полный словарь →'}));
+  el('a',{className:'btn sm',href:'/glossary',target:'_blank',rel:'noopener',textContent:'Открыть полный словарь →'}),el('button',{type:'button',className:'btn sm',textContent:'Не поняли слово? Предложить термин →',onclick:()=>{dlg.close();openTermWish('')}}));
  dlg.addEventListener('close',()=>dlg.remove());document.body.append(dlg);dlg.showModal();list.append(el('div',{className:'muted',textContent:'Загрузка…'}));
  const terms=await glossTerms();if(!terms){list.textContent='';list.append(el('div',{className:'note',textContent:'Не удалось загрузить словарь.'}));return}
  const norm=x=>String(x||'').toLowerCase().replace(/ё/g,'е');
  const draw=()=>{const t=norm(q.value.trim());list.textContent='';const rows=terms.filter(x=>!t||norm(x.name+' '+x.definition+' '+x.example).includes(t));
-  if(!rows.length){list.append(el('div',{className:'muted',textContent:'Ничего не найдено.'}));return}
+  if(!rows.length){list.append(el('div',{className:'muted',textContent:'Ничего не найдено.'}),el('button',{type:'button',className:'btn sm',textContent:'Предложить термин «'+q.value.trim().slice(0,40)+'» →',onclick:()=>{dlg.close();openTermWish(q.value.trim().slice(0,200))}}));return}
   rows.forEach(x=>list.append(el('div',{className:'gterm',role:'listitem'},el('b',{textContent:x.name}),el('div',{textContent:x.definition}),el('div',{className:'muted',textContent:'Пример: '+x.example}))))};
  q.oninput=draw;draw();q.focus()}
 function curFont(){const f=document.documentElement.getAttribute('data-font');return FONTS.some(x=>x[0]===f)?f:'roboto'}
-function setFont(f){if(f==='roboto')document.documentElement.removeAttribute('data-font');else document.documentElement.setAttribute('data-font',f);try{localStorage.setItem('gs.font',f)}catch(e){}}
-function fontSwitch(noDys){const box=el('div',{className:'fswitch'}),list=el('div',{className:'fsw-list',hidden:true,role:'radiogroup','aria-label':'Шрифт'});
+function setFont(f){if(f==='roboto')document.documentElement.removeAttribute('data-font');else document.documentElement.setAttribute('data-font',f);try{localStorage.setItem('gs.font',f);localStorage.setItem('gs.dys','0')}catch(e){}}
+function fontSwitch(){const box=el('div',{className:'fswitch'}),list=el('div',{className:'fsw-list',hidden:true,role:'radiogroup','aria-label':'Шрифт'});
  const nm=()=>FONTS.find(x=>x[0]===curFont())[1];const btn=el('button',{type:'button',className:'fsw-btn','aria-expanded':'false'},el('b',{textContent:'Aa'}),el('span',{textContent:'Шрифт'}),el('small',{textContent:nm()+' ▾'}));
- const draw=()=>{list.textContent='';FONTS.forEach(([k,t])=>{const b=el('button',{type:'button',role:'radio','aria-checked':String(k===curFont()),style:'font-family:\"'+t+'\",sans-serif'},el('span',{textContent:t}),el('span',{textContent:'Аа Яя 123'}));b.onclick=e=>{e.stopPropagation();setFont(k);draw();btn.lastChild.textContent=nm()+' ▾'};list.append(b)});if(!noDys)list.append(dysToggle())};
+ const draw=()=>{list.textContent='';FONTS.forEach(([k,t,fam])=>{const b=el('button',{type:'button',role:'radio','aria-checked':String(k===curFont()),style:'font-family:\"'+fam+'\",sans-serif'},el('span',{textContent:t}),el('span',{textContent:'Аа Яя 123'}));b.onclick=e=>{e.stopPropagation();setFont(k);draw();btn.lastChild.textContent=nm()+' ▾'};list.append(b)})};
  btn.onclick=e=>{e.stopPropagation();list.hidden=!list.hidden;btn.setAttribute('aria-expanded',String(!list.hidden));if(!list.hidden)draw()};box.append(btn,list);return box}
 async function openProfileMenu(){const m=$('ppop'),u=state.user;if(!u)return;
  if(!m.hidden){closeProfileMenu();return}
@@ -1720,9 +1754,10 @@ function thinkPlate(text){const box=el('div',{className:'think'}),hd=el('button'
 function bubble(role,text,err,mk,opt){const ai=role!=='user',b=el('div',{className:'mbody'});opt=opt||{};const stop=ai&&!err&&opt.stop&&opt.stop!=='completed'?opt.stop:'';if(stop)text=closeMd(text);
  if(ai&&!err&&typeof opt.reasoning==='string'&&opt.reasoning.trim())b.append(thinkPlate(opt.reasoning));
  mdParts(text).forEach(p=>{if(p.code!==undefined)b.append(el('div',{className:'code'},el('div',{className:'ch'},el('span',{className:'cl',textContent:p.lang||'код'}),copyBtn(()=>p.code)),el('pre',{},el('code',{textContent:p.code}))));else if(p.t.trim()){if(ai&&!err)b.append(...mdBlocks(p.t.trim()));else b.append(el('div',{className:'mtxt',textContent:p.t.trim()}))}});
- if(stop){const ins=stop==='insufficient_balance',pl=el('div',{className:'stopplate',role:'status'},el('span',{className:'sp-t',textContent:ins?'Ответ остановлен: на балансе не хватило монеток. Он не будет списан сверх остатка.':'Ответ не поместился в лимит длины одного ответа. Вы можете дописать остаток по частям — нажмите «Продолжить с этого места».'}));
+ if(stop){const ins=stop==='insufficient_balance',pl=el('div',{className:'stopplate',role:'status'},el('span',{className:'sp-t',textContent:ins?'Ответ остановлен: на балансе не хватило монеток. Он не будет списан сверх остатка.':'Ответ не поместился в выбранный лимит длины. Можно дописать остаток — нажмите «Продолжить с этого места» — или выбрать больший лимит длины.'}));
   const c=el('button',{type:'button',className:'mcont',textContent:ins?'Пополнить баланс':'Продолжить с этого места →'});
-  c.onclick=async()=>{if(ins){openTopup();return}if(c.disabled||typeof opt.onContinue!=='function')return;c.disabled=true;let ok=false;try{ok=await opt.onContinue()}catch(e){}if(ok)pl.remove();else c.disabled=false};pl.append(c);b.append(pl)}
+  c.onclick=async()=>{if(ins){openTopup();return}if(c.disabled||typeof opt.onContinue!=='function')return;c.disabled=true;let ok=false;try{ok=await opt.onContinue()}catch(e){}if(ok)pl.remove();else c.disabled=false};pl.append(c);
+  const nx=!ins&&lenCtl&&lenCtl.next();if(nx){const sw=el('button',{type:'button',className:'mcont lenswitch',textContent:'Переключить на «'+nx[1]+'»'});sw.onclick=()=>{lenCtl.set(nx[0]);sw.disabled=true;sw.textContent='Выбрано: «'+nx[1]+'»';toast('Длина ответа: '+nx[1])};pl.append(sw)}b.append(pl)}
  const h=chatHooks,acts=el('div',{className:'macts'});
  if(!err&&h){acts.append(mbtn('reply','Ответить',()=>h.quote(text)));
   if(ai&&opt.canCont&&typeof opt.onContinue==='function'&&!stop)acts.append(mbtn('cont','Продолжить с этого места',async()=>{try{await opt.onContinue()}catch(e){}}))}

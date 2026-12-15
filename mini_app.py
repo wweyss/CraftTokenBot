@@ -5,7 +5,7 @@ import os
 import re
 from urllib.parse import urlsplit
 
-from anti_abuse import ERR_IP, MAX_MEDIA_PROMPT, MAX_TEXT_PROMPT  # hard server-side prompt limits
+from anti_abuse import DEFAULT_TEXT_LENGTH, ERR_IP, MAX_MEDIA_PROMPT, MAX_TEXT_PROMPT, TEXT_LENGTH_LIMITS, WEB_MEDIA_PROMPT  # hard server-side prompt limits
 
 MAX_SENDDATA_BYTES = 4096   # Telegram WebApp.sendData limit (UTF-8)
 TOKEN_TTL = 3600
@@ -285,7 +285,7 @@ MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 16000, "request_id": 40, "ratio": 5, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1}
+                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6}
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
 STATIC_FILES = {"/hero.webp": "hero.webp"}  # explicit allowlist: nothing else is ever served from disk
 PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
@@ -371,7 +371,8 @@ def validate_form(fields, images, *, browser=False, docs=()):
     if not REQUEST_ID.fullmatch(rid):
         raise FormError("Некорректный идентификатор запроса.")
     prompt = fields.get("prompt", "").strip()
-    if "continue" in fields and action != "text_request":
+    media_max = WEB_MEDIA_PROMPT if browser else MAX_MEDIA_PROMPT
+    if ("continue" in fields or "length" in fields) and action != "text_request":
         raise FormError("Неподдерживаемый параметр.")
     out = {"action": action, "request_id": rid, "prompt": prompt}
     if action == "photo_edit":
@@ -380,8 +381,8 @@ def validate_form(fields, images, *, browser=False, docs=()):
             raise FormError("Выбери уровень и сценарий редактора.")
         if not 1 <= len(images) <= MAX_EDIT_FORM_IMAGES:
             raise FormError("Прикрепи 1 или 2 фото.")
-        if len(prompt) > MAX_MEDIA_PROMPT or (EDIT_ACTIONS[preset][2] and not prompt):
-            raise FormError(f"Опиши, что изменить (до {MAX_MEDIA_PROMPT} символов).")
+        if len(prompt) > media_max or (EDIT_ACTIONS[preset][2] and not prompt):
+            raise FormError(f"Опиши, что изменить (до {media_max} символов).")
         mimes = [sniff_image_mime(data) for data in images]
         if not all(mimes):
             raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
@@ -403,14 +404,22 @@ def validate_form(fields, images, *, browser=False, docs=()):
     if images and not video_frame and not image_refs and not text_files:
         raise FormError("Фото принимает только фоторедактор, стартовый кадр видео и модели с загрузкой референса.")
     if action == "text_request":
-        if set(fields) - {"initData", "token", "action", "model", "request_id", "prompt", "continue"}:
+        if set(fields) - {"initData", "token", "action", "model", "request_id", "prompt", "continue", "length"}:
             raise FormError("Неподдерживаемый параметр.")
         if "continue" in fields:  # browser only: «Продолжить генерацию» keeps the previous answer in the context
             if not browser or fields["continue"] != "1":
                 raise FormError("Неподдерживаемый параметр.")
             out["continue"] = True
-        if not 1 <= len(prompt) <= MAX_TEXT_PROMPT or fields.get("model") not in TEXT_BY_KEY:
-            raise FormError(f"Введите вопрос (до {MAX_TEXT_PROMPT} символов) и выберите модель.")
+        text_max = MAX_TEXT_PROMPT
+        if "length" in fields:  # browser only: answer length Короткий / Средний / Длинный also sets the input limit
+            if not browser or fields["length"] not in TEXT_LENGTH_LIMITS:
+                raise FormError("Неподдерживаемый параметр.")
+            out["length"] = fields["length"]
+        if browser:
+            text_max = TEXT_LENGTH_LIMITS[out.get("length", DEFAULT_TEXT_LENGTH)]
+        if not 1 <= len(prompt) <= text_max or fields.get("model") not in TEXT_BY_KEY:
+            raise FormError(f"Введите вопрос (до {text_max} символов) и выберите модель."
+                            + (" Для длинного текста выберите ответ «Средний» или «Длинный»." if browser and text_max < TEXT_LENGTH_LIMITS["long"] else ""))
         out["model"] = fields["model"]
         if images:
             if not TEXT_BY_KEY[fields["model"]].vision:
@@ -425,8 +434,8 @@ def validate_form(fields, images, *, browser=False, docs=()):
                 raise FormError("Можно прикреплять фото и файлы .txt, .md, .csv, .json, .py, .js, .html, .pdf, .docx.")
             out["docs"] = [(name, data) for name, data in docs]
         return out
-    if not 1 <= len(prompt) <= MAX_MEDIA_PROMPT:
-        raise FormError(f"Описание должно содержать от 1 до {MAX_MEDIA_PROMPT} символов.")
+    if not 1 <= len(prompt) <= media_max:
+        raise FormError(f"Описание должно содержать от 1 до {media_max} символов.")
     if action == "generate":
         music = browser and fields.get("model") in {s.key for s in MUSIC_WEB}
         if not music and fields.get("model") not in {s.key for s in (*IMAGE_ALL, *VIDEO, *((*VIDEO_WEB, *VIDEO_LONG) if browser else ()))}:

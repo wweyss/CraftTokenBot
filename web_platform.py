@@ -407,6 +407,13 @@ class WebPlatform:
             return reply(503, {"ok": False, "error": "Не удалось отправить письмо. Попробуйте позже."})
         return reply(200, {"ok": True, "message": "Если адрес верный, код отправлен.", "retry_after": 60, "ttl": OTP_TTL_MINUTES * 60})
 
+    @staticmethod
+    def ref_cookie(request):
+        """The referral code saved by a /s/<token>?ref= or landing ?ref= visit (cookie gs_ref): digits only, else None.
+        It only becomes a referrer of a brand-new account, and only when that user exists."""
+        raw = request.cookies.get("gs_ref", "")
+        return int(raw) if re.fullmatch(r"[0-9]{1,15}", raw) else None
+
     async def email_verify(self, request):
         blocked = self.gate()
         if blocked:
@@ -420,7 +427,7 @@ class WebPlatform:
         secret = self.config.otp_secret
         if not await self.db.consume_otp(wa.email_subject_hash(email, secret), wa.code_hmac(email, code, secret)):
             return reply(400, {"ok": False, "error": GENERIC_CODE_ERROR})
-        uid = await self.db.login_identity("email", email)
+        uid = await self.db.login_identity("email", email, referrer_id=self.ref_cookie(request))
         response = reply(200, {"ok": True})
         await self.start_session(uid, response)  # a brand-new token on every login (rotation)
         return response
@@ -473,7 +480,7 @@ class WebPlatform:
                 done = web.HTTPFound("/app?link=" + ("ok" if result in ("linked", "already") else result), headers=NO_STORE)
                 done.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/yandex")
                 return done
-            uid = await self.db.login_identity("yandex", str(profile["id"]), profile.get("name") or None)
+            uid = await self.db.login_identity("yandex", str(profile["id"]), profile.get("name") or None, referrer_id=self.ref_cookie(request))
         except Exception:
             log.warning("yandex login failed")
             return fail
@@ -682,8 +689,8 @@ class WebPlatform:
             if not re.fullmatch(r"[0-9A-Za-z_-]{1,40}", message_id) or not (text is None or isinstance(text, str) and len(text) <= 200):
                 return reply(400, {"ok": False, "error": "Не удалось отправить жалобу."})
             text = (text or "").strip() or "жалоба на ответ"
-        elif not isinstance(text, str) or not 2 <= len(text.strip()) <= 200 or body.get("kind") != "model_request":
-            return reply(400, {"ok": False, "error": "Напишите название нейросети (до 200 символов)."})
+        elif not isinstance(text, str) or not 2 <= len(text.strip()) <= 200 or body.get("kind") not in ("model_request", "term_request"):
+            return reply(400, {"ok": False, "error": "Напишите название нейросети или слово (до 200 символов)."})
         if self.support_notify is None:
             return reply(503, {"ok": False, "error": "Сервис временно недоступен."})
         uid, _ = await self.session(request)
@@ -699,8 +706,9 @@ class WebPlatform:
         self._support_log[who] = [*recent, now]
         clean = " ".join(text.split())
         try:
-            head = f"⚑ Жалоба на ответ (аккаунт {uid}, сообщение {message_id})" if report else \
-                "💬 Заявка на нейросеть" + (f" (аккаунт {uid})" if uid is not None else " (гость)")
+            who_note = f" (аккаунт {uid})" if uid is not None else " (гость)"
+            head = (f"⚑ Жалоба на ответ (аккаунт {uid}, сообщение {message_id})" if report
+                    else ("📖 Предложение термина для словаря" if body.get("kind") == "term_request" else "💬 Заявка на нейросеть") + who_note)
             await self.support_notify(head + ": " + clean)
         except Exception:
             log.warning("support note was not delivered")
@@ -828,7 +836,7 @@ class WebPlatform:
     ENHANCE_PRICE = 1  # default / floor when no daily price is configured
     ENHANCE_MODES = ("fast", "creative")
     ENHANCE_KINDS = ("image", "video")
-    ENHANCE_MAX_INPUT = aa.MAX_MEDIA_PROMPT
+    ENHANCE_MAX_INPUT = aa.WEB_MEDIA_PROMPT
     ENHANCE_TIMEOUT = 25  # seconds for the whole OpenRouter call
 
     def enhance_price(self, mode):

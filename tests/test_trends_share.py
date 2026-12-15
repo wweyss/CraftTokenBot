@@ -251,11 +251,21 @@ class GlossaryAndEnhancerTests(PlatformCase):
         self.assertIn("'Быстро'", app)
         self.assertIn("'Креативно'", app)
         self.assertNotIn("Режим для дислексии", app + landing)
-        self.assertIn("Тяжело читать?", app)
-        self.assertIn("Тяжело читать?", landing)
-        for key in ("opensans", "plex", "fira", "golos", "nunito"):
-            self.assertIn(key, app)
-            self.assertIn(key, landing)
+        glossary = (ROOT / "glossary.html").read_text(encoding="utf-8")
+        for page in (app, landing, glossary):  # exactly three fonts: Классический (Roboto), Свободный (Montserrat), Комфортный (Andika)
+            for label in ("Классический", "Свободный", "Комфортный (дислексия)"):
+                self.assertIn(label, page)
+            for gone in ("opensans", "plex", "fira", "golos", "nunito", "ptsans", "Тяжело читать?", "data-dys", "word-spacing"):
+                self.assertNotIn(gone, page)
+            self.assertIn("html[data-font=dys]", page)
+            dys_rules = re.findall(r"html\[data-font=dys\][^{]*\{[^}]*\}", page)
+            self.assertTrue(dys_rules)
+            for rule in dys_rules:  # normal system spacing: nothing that makes buttons grow
+                self.assertNotIn("letter-spacing", rule)
+                self.assertNotIn("line-height", rule)
+            self.assertIn("#f3eee4", page)
+        self.assertIn("border-radius:24px!important", app)
+        self.assertIn("glassdlg", app)
 
 
 class ModerationCallbackTests(unittest.IsolatedAsyncioTestCase):

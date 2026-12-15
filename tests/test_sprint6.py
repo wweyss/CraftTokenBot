@@ -43,6 +43,7 @@ class FakeDB:
     def __init__(self):
         self.sessions, self.revoked, self.otp, self.accounts = {}, set(), {}, {}
         self.jobs, self.issue_state, self.next_id, self.new_accounts = [], "ok", 5_000_000_000_000_000, 0
+        self.referrers = {}
 
     async def session_user(self, h):
         return None if h in self.revoked else self.sessions.get(h)
@@ -68,12 +69,13 @@ class FakeDB:
             return True
         return False
 
-    async def login_identity(self, provider, subject, name=None):
+    async def login_identity(self, provider, subject, name=None, referrer_id=None):
         key = (provider, subject)
         if key not in self.accounts:
             self.next_id += 1
             self.new_accounts += 1
             self.accounts[key] = self.next_id
+            self.referrers[self.next_id] = referrer_id
         return self.accounts[key]
 
     async def link_identity(self, uid, provider, subject):
@@ -201,6 +203,30 @@ class AuthTests(PlatformCase):
     async def test_forged_cookie_is_guest(self):
         self.client.session.cookie_jar.update_cookies({wa.COOKIE: "A" * 43})
         self.assertIsNone((await (await self.client.get("/api/auth/me")).json())["user"])
+
+    async def test_email_registration_keeps_the_referral_cookie(self):
+        self.client.session.cookie_jar.update_cookies({"gs_ref": "123456789"})
+        await self.login("ref@example.com")
+        uid = self.db.accounts[("email", "ref@example.com")]
+        self.assertEqual(self.db.referrers[uid], 123456789)
+        await self.client.post("/api/auth/logout", headers=ORIGIN)
+        self.client.session.cookie_jar.update_cookies({"gs_ref": "987"})
+        await self.login("ref@example.com")  # an existing account never gets a new referrer
+        self.assertEqual(self.db.referrers[uid], 123456789)
+
+    async def test_yandex_registration_keeps_the_referral_cookie(self):
+        self.client.session.cookie_jar.update_cookies({"gs_ref": "555"})
+        r = await self.client.get("/api/auth/yandex/start", allow_redirects=False)
+        state = [p.split("=")[1] for p in r.headers["Location"].split("?")[1].split("&") if p.startswith("state=")][0]
+        ok = await self.client.get(f"/api/auth/yandex/callback?code=abc&state={state}", allow_redirects=False)
+        self.assertEqual(ok.headers["Location"], "/app")
+        self.assertEqual(self.db.referrers[self.db.accounts[("yandex", "ya-1")]], 555)
+
+    async def test_garbage_referral_cookie_is_ignored(self):
+        for bad in ("abc", "1" * 40, "5; DROP", "-7"):
+            self.client.session.cookie_jar.update_cookies({"gs_ref": bad})
+            await self.login(f"x{abs(hash(bad))}@example.com")
+        self.assertTrue(all(v is None for v in self.db.referrers.values()))
 
     async def test_yandex_state_pkce_and_single_use_callback(self):
         r = await self.client.get("/api/auth/yandex/start", allow_redirects=False)

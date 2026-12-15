@@ -10,8 +10,9 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash) || /[?&](data|tok|sig)
 <meta name="referrer" content="no-referrer">
 <title>GPT Studio — все нейросети в одной платформе</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Onest:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=PT+Sans:wght@400;700&family=Nunito+Sans:wght@400;600;700&family=Montserrat:wght@400;500;600;700&family=Golos+Text:wght@400;500;600;700&family=Open+Sans:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;700&family=Fira+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Andika:wght@400;700&display=swap&subset=cyrillic,latin">
-<script>try{var f=localStorage.getItem('gs.font');if(/^(roboto|onest|manrope|golos|ptsans|nunito|montserrat|opensans|plex|fira)$/.test(f))document.documentElement.setAttribute('data-font',f);if(localStorage.getItem('gs.dys')==='1')document.documentElement.setAttribute('data-dys','on')}catch(e){}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Montserrat:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Andika:wght@400;700&display=swap&subset=cyrillic,latin">
+<script>try{var r=new URLSearchParams(location.search).get('ref');if(r&&/^[0-9]{1,15}$/.test(r)){localStorage.setItem('gs_ref',r);document.cookie='gs_ref='+r+'; max-age=2592000; path=/; SameSite=Lax; Secure'}}catch(e){}</script>
+<script>try{var f=localStorage.getItem('gs.font');if(localStorage.getItem('gs.dys')==='1')f='dys';if(f==='montserrat'||f==='dys')document.documentElement.setAttribute('data-font',f)}catch(e){}</script>
 <meta name="description" content="GPT Studio: AI-чат, генерация изображений и видео, редактор фото в одном кабинете. Единый баланс монеток, прозрачные цены.">
 <meta property="og:title" content="GPT Studio — все нейросети. Одна платформа.">
 <meta property="og:image" content="/hero.webp">
@@ -353,25 +354,24 @@ body{font-family:var(--font)}button,input,textarea,select{font-family:inherit}co
 .mgfam{margin:0 0 10px}.mgfh{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13.5px;margin-bottom:5px}.mgfh .pv{width:18px;height:18px;display:inline-flex}.mgfh .pv svg{width:100%;height:100%}
 .mgchips{display:flex;flex-wrap:wrap;gap:5px}.mgchip{font-size:12px;padding:3px 10px;border:1px solid rgba(255,255,255,.14);color:var(--muted);text-decoration:none;background:rgba(255,255,255,.04)}.mgchip:hover{color:var(--copper2);border-color:rgba(245,158,11,.5)}
 @media (max-width:899px){header .fsw{display:none}}
-.fslb{align-self:center;color:var(--muted);font-size:14px}.fsw .dysrow .dyst{display:flex;flex-direction:column;gap:2px;text-align:left}.fsw .dysrow .dyst b{font-weight:500}.fsw .dysrow .dyst small{font-size:12px;color:var(--muted);line-height:1.35;white-space:normal}.fsw .fsl{max-height:70vh;overflow:auto}
+.fslb{align-self:center;color:var(--muted);font-size:14px}.fsw .fsl{max-height:70vh;overflow:auto}
 .tp.mus .tnote{position:absolute;inset:0;display:grid;place-items:center;font-size:56px;color:rgba(255,255,255,.85);text-shadow:0 0 24px rgba(251,191,36,.6)}.tp .tau{position:absolute;left:8px;right:8px;bottom:44px;width:calc(100% - 16px);height:32px;z-index:5}
 ::selection{background:rgba(245,158,11,.28);color:#fff7ec}
 /* === v4 fonts: Roboto default; Onest, Manrope, PT Sans, Nunito Sans, Montserrat, Golos Text; JetBrains Mono for code; dyslexia mode === */
 :root{--font:"Roboto",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace}
-html[data-font=onest]{--font:"Onest","Roboto",system-ui,sans-serif}html[data-font=manrope]{--font:"Manrope","Roboto",system-ui,sans-serif}html[data-font=ptsans]{--font:"PT Sans","Roboto",system-ui,sans-serif}html[data-font=nunito]{--font:"Nunito Sans","Roboto",system-ui,sans-serif}html[data-font=montserrat]{--font:"Montserrat","Roboto",system-ui,sans-serif}html[data-font=golos]{--font:"Golos Text","Roboto",system-ui,sans-serif}html[data-font=opensans]{--font:"Open Sans","Roboto",system-ui,sans-serif}html[data-font=plex]{--font:"IBM Plex Sans","Roboto",system-ui,sans-serif}html[data-font=fira]{--font:"Fira Sans","Roboto",system-ui,sans-serif}
-html[data-dys=on]{--font:"Atkinson Hyperlegible Next","Andika","Roboto",system-ui,sans-serif;--text:#f3eee4}
-html[data-dys=on] body{font-family:var(--font);color:#f3eee4;letter-spacing:.04em;word-spacing:.12em;line-height:1.75}
-html[data-dys=on] body :where(p,li,td,textarea,input,summary,small,.mbody,.mbody *,.mdesc,.lp,.ltxt){line-height:1.75}
-html[data-dys=on] body :where(code,pre,pre *,.code,.code *){letter-spacing:0;word-spacing:0;line-height:1.5}
+html[data-font=montserrat]{--font:"Montserrat","Roboto",system-ui,sans-serif}
+html[data-font=dys]{--font:"Andika","Roboto",system-ui,sans-serif;--text:#f3eee4}
+html[data-font=dys] body{font-family:var(--font);color:#f3eee4}
+html[data-font=dys] body :where(code,pre,pre *,.code,.code *){font-family:var(--mono,monospace)}
 /* === v4 touch: no system tap flash, no double-tap zoom on controls, no iOS focus zoom; chat text stays selectable === */
 *{-webkit-tap-highlight-color:transparent}
 button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role=option],summary,select,label.btn,a.btn,.btn,.ibtn,.tab,.tabs button,.pill,.chip,.chips button,.card.pick,.tc,.mtile,.frow,.fsub,.opt,.pm-item,.lcell,.mpbtn,.mpo,input[type=range],input[type=checkbox],input[type=radio]{-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .msg .mbody :not(button):not([role=button]):not(svg):not(svg *){-webkit-user-select:text;user-select:text}
 @media (max-width:899.98px){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select{font-size:16px!important}}
 /* dyslexia switch (header / footer font menu) */
-.fsw .fsl .dysrow{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:4px;border-top:1px solid var(--line);border-radius:0 0 18px 18px;padding:10px 14px 8px;width:100%}
-.dysw{position:relative;flex:none;width:36px;height:20px;border-radius:999px;background:rgba(255,255,255,.16);transition:background .2s}.dysw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s}
-.dysrow[aria-checked=true] .dysw{background:linear-gradient(135deg,#FBBF24,#EA580C)}.dysrow[aria-checked=true] .dysw::after{transform:translateX(16px)}
+
+
+
 .fsw .fsl{min-width:240px}
 /* hero: levitating backdrop */
 .hbg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;-webkit-mask-image:radial-gradient(ellipse 46% 62% at 50% 50%,transparent 55%,#000 100%);mask-image:radial-gradient(ellipse 46% 62% at 50% 50%,transparent 55%,#000 100%)}
@@ -386,6 +386,9 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 /* Shift+click must not paint the interface blue; form fields and long descriptions stay selectable */
 header,header *,nav,nav *,footer,h1,h2,h3,h4,.card,.mtile,.tc,.pmodes *,.pill,.chip,.badge,.tab,.tabs *,.ddb,.dd *{-webkit-user-select:none;user-select:none}
 input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
+.linkbtn{display:inline-flex;align-items:center;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--text);text-decoration:none;transition:background .2s,border-color .2s}
+.linkbtn:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.26)}
+@media (max-width:420px){.bar{gap:4px}.bar>.btn{padding:9px 10px;font-size:14px}.bar>.menu{padding:8px 8px}}
 </style>
 </head>
 <body>
@@ -898,15 +901,12 @@ const btn=document.createElement('button');btn.type='button';btn.className='gbtn
 })();
 
 // font switcher: Aa ▾ in the header and the footer; the choice is shared with the cabinet through localStorage
-(()=>{const F=[['roboto', 'Roboto'], ['onest', 'Onest'], ['manrope', 'Manrope'], ['golos', 'Golos Text'], ['ptsans', 'PT Sans'], ['nunito', 'Nunito Sans'], ['montserrat', 'Montserrat'], ['opensans', 'Open Sans'], ['plex', 'IBM Plex Sans'], ['fira', 'Fira Sans']];
- const dys=()=>document.documentElement.getAttribute('data-dys')==='on';
- const setDys=on=>{if(on)document.documentElement.setAttribute('data-dys','on');else document.documentElement.removeAttribute('data-dys');try{localStorage.setItem('gs.dys',on?'1':'0')}catch(e){}};
+(()=>{const F=[['roboto','Классический','Roboto'],['montserrat','Свободный','Montserrat'],['dys','Комфортный (дислексия)','Andika']];
  const cur=()=>{const f=document.documentElement.getAttribute('data-font');return F.some(x=>x[0]===f)?f:'roboto'};
- const set=f=>{if(f==='roboto')document.documentElement.removeAttribute('data-font');else document.documentElement.setAttribute('data-font',f);try{localStorage.setItem('gs.font',f)}catch(e){}};
+ const set=f=>{if(f==='roboto')document.documentElement.removeAttribute('data-font');else document.documentElement.setAttribute('data-font',f);try{localStorage.setItem('gs.font',f);localStorage.setItem('gs.dys','0')}catch(e){}};
  const make=up=>{const w=document.createElement('span');w.className='fsw'+(up?' up':'');const b=document.createElement('button');b.type='button';b.setAttribute('aria-haspopup','true');b.setAttribute('aria-expanded','false');b.setAttribute('aria-label','Шрифт');b.innerHTML='<b>Aa</b> <span aria-hidden="true">▾</span>';
   const l=document.createElement('div');l.className='fsl';l.hidden=true;l.setAttribute('role','radiogroup');
-  const draw=()=>{l.textContent='';F.forEach(([k,t])=>{const o=document.createElement('button');o.type='button';o.setAttribute('role','radio');o.setAttribute('aria-checked',String(k===cur()));o.style.fontFamily='"'+t+'",sans-serif';o.innerHTML='<span></span><span>Аа Яя 123</span>';o.firstChild.textContent=t;o.onclick=e=>{e.stopPropagation();set(k);draw()};l.append(o)});
-   const dr=document.createElement('button');dr.type='button';dr.className='dysrow';dr.setAttribute('role','switch');dr.setAttribute('aria-checked',String(dys()));dr.innerHTML='<span class="dyst"><b>Тяжело читать?</b><small>Увеличенные интервалы, шрифт Andika и мягкий тёплый контраст</small></span><span class="dysw" aria-hidden="true"></span>';dr.onclick=e=>{e.stopPropagation();setDys(!dys());dr.setAttribute('aria-checked',String(dys()))};l.append(dr)};
+  const draw=()=>{l.textContent='';F.forEach(([k,t,fam])=>{const o=document.createElement('button');o.type='button';o.setAttribute('role','radio');o.setAttribute('aria-checked',String(k===cur()));o.style.fontFamily='"'+fam+'",sans-serif';o.innerHTML='<span></span><span>Аа Яя 123</span>';o.firstChild.textContent=t;o.onclick=e=>{e.stopPropagation();set(k);draw()};l.append(o)});};
   b.onclick=e=>{e.stopPropagation();document.querySelectorAll('.fsw .fsl').forEach(x=>{if(x!==l)x.hidden=true});l.hidden=!l.hidden;b.setAttribute('aria-expanded',String(!l.hidden));if(!l.hidden)draw()};w.append(b,l);return w};
  const h=document.querySelector('header .sp'),f=document.querySelector('footer .cols');if(f){const lb=document.createElement('span');lb.className='fslb';lb.textContent='Шрифт сайта';f.append(lb,make(true))}
  document.addEventListener('click',()=>document.querySelectorAll('.fsw .fsl').forEach(x=>x.hidden=true))})();

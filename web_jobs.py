@@ -51,7 +51,7 @@ def fingerprint(form, image_hashes=(), doc_hashes=()):
         body["lyrics"] = form["lyrics"]
     if form.get("ratio"):
         body["ratio"] = form["ratio"]
-    for extra in ("count", "duration", "continue"):
+    for extra in ("count", "duration", "continue", "length"):
         if form.get(extra):
             body[extra] = form[extra]
     body["images"] = list(image_hashes)
@@ -225,8 +225,13 @@ class WebJobs:
         if not self.backend.available() or not self.storage.root:
             return 503, {"ok": False, "error": "Генерация временно недоступна."}
         prompt = form.get("prompt") or ""
-        if len(prompt) > aa.prompt_limit(form["action"]):
-            return 400, {"ok": False, "error": f"Слишком длинный запрос (до {aa.prompt_limit(form['action'])} символов)."}
+        length = form.get("length") if form["action"] == "text_request" else None
+        if length is not None and length not in aa.TEXT_LENGTH_LIMITS:
+            return 400, {"ok": False, "error": "Некорректная длина ответа."}
+        limit = aa.prompt_limit(form["action"], length)
+        if len(prompt) > limit:
+            return 400, {"ok": False, "error": f"Слишком длинный запрос (до {limit} символов)." + (
+                " Выберите длину ответа «Средний» или «Длинный»." if form["action"] == "text_request" and length != "long" else "")}
         spec, paid_only = self.resolve(form)
         if mc.needs_fal(spec) and not fal_client.enabled():
             return 503, {"ok": False, "error": fal_client.UNAVAILABLE}
@@ -251,11 +256,14 @@ class WebJobs:
                 doc_blocks = await asyncio.to_thread(attachments.extract_all, form.get("docs") or [])
             except attachments.AttachmentError as error:
                 return 400, {"ok": False, "error": str(error)}
+            if len(prompt) + sum(len(d["text"]) for d in doc_blocks) > limit:  # the attached text counts toward the same limit
+                return 400, {"ok": False, "error": f"Запрос вместе с вложениями длиннее {limit} символов." + (
+                    " Выберите длину ответа «Средний» или «Длинный»." if length != "long" else " Сократите текст.")}
             if doc_blocks and not await moderation.is_allowed("\n".join(d["text"][:3000] for d in doc_blocks)):
                 return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
-            text_budget = await self._text_budget(uid, spec, q, prompt, doc_blocks, len(form.get("images") or []), paid_only)
+            text_budget = await self._text_budget(uid, spec, q, prompt, doc_blocks, len(form.get("images") or []), paid_only, length or aa.DEFAULT_TEXT_LENGTH)
             if text_budget is None:
-                return 402, {"ok": False, "error": "Не хватает 🪙 даже на короткий ответ на такой запрос. Пополните баланс или сократите запрос."}
+                return 402, {"ok": False, "error": "Не хватает 🪙 на ответ выбранной длины для такого запроса. Выберите длину «Средний» или «Длинный», пополните баланс или сократите запрос."}
         if self.guard is not None and await self.guard.user_over_limit(uid, total):
             return 429, {"ok": False, "error": aa.ERR_USER_LIMIT.format(limit=self.guard.user_cr_per_hour)}
         images = []
@@ -272,7 +280,7 @@ class WebJobs:
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
                "params": {"inputs": keys, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"),
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
-                          "continue": bool(form.get("continue")) or None,
+                          "continue": bool(form.get("continue")) or None, "length": length,
                           "docs": doc_blocks or None,
                           # the price and model the user was shown are frozen with the job: execution never charges above them
                           "quote": {"model": q.model, "credits": q.credits, "units": units,
@@ -301,10 +309,17 @@ class WebJobs:
             self._enqueue(row)
         return 202, {"ok": True, "generation_id": str(row["id"]), "status": row["status"]}
 
-    async def _text_budget(self, uid, spec, q, prompt, docs, photos, paid_only):
-        """The most this text answer may cost: the standard price ceiling, cut to what the account can pay (paid balance for paid-only
-        models). None = the budget cannot pay for even a short answer. -> {'credits': Y, 'by_balance': bool}."""
-        ceiling = max(int(getattr(q, "ceiling", None) or 0), q.credits)
+    @staticmethod
+    def length_ceiling(q, length):
+        """Price ceiling of an answer length: Короткий = the start price, Средний ~5x, Длинный ~20x (never above the model's own ceiling)."""
+        top = max(int(getattr(q, "ceiling", None) or 0), q.credits)
+        return max(q.credits, min(top, q.credits * aa.TEXT_LENGTH_FACTORS.get(length, 1)))
+
+    async def _text_budget(self, uid, spec, q, prompt, docs, photos, paid_only, length=aa.DEFAULT_TEXT_LENGTH):
+        """The most this text answer may cost: the ceiling of the chosen length, cut to what the account can pay (paid balance for
+        paid-only models). max_tokens is derived from it minus the input. None = the budget cannot pay for a useful answer
+        of this length. -> {'credits': Y, 'by_balance': bool}."""
+        ceiling = self.length_ceiling(q, length)
         available = None
         balances = getattr(self.db, "balances", None)
         if balances is not None:
