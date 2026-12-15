@@ -635,7 +635,8 @@ class Database:
             await query(conn, "DELETE FROM dialogs WHERE user_id=:uid", uid=user_id)
 
     async def select_model(self, user_id, slot):
-        from models_catalog import TEXT_BY_KEY
+        from models_catalog import LEGACY_SLOTS, TEXT_BY_KEY
+        slot = LEGACY_SLOTS.get(slot, slot)  # removed slots (claude = Sonnet 4.6) follow their successor
         if slot not in TEXT_BY_KEY:
             raise ValueError("Unknown model slot")
         async with self.engine.begin() as conn:
