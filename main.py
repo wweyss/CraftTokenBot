@@ -814,6 +814,7 @@ async def video_for(model, prompt, duration, resolution, first_frame=None, **pro
     provider: on_request / resume (persisted provider request id; see fal_client.run)."""
     to_disk = provider.pop("to_disk", False)  # only the fal client streams to disk; OpenRouter videos stay in memory
     if mc.is_fal_model(model):
+        provider.pop("audio", None)  # Kling on fal.ai is silent
         return await fal_client.generate_kling(prompt, duration, first_frame, to_disk=to_disk, **provider)
     return await generate_video(ai_config, prompt, model, duration, resolution, first_frame, **provider)
 
@@ -1823,8 +1824,9 @@ class WebBackend:
     async def voice(self, mode, text, voice="", sample=None, on_request=None, resume=None, to_disk=False):
         return await fal_client.generate_voice(mode, text, voice, sample, on_request=on_request, resume=resume, to_disk=to_disk)
 
-    async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False):
-        return await video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk)
+    async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False, audio=False):
+        sound = {"audio": True} if audio else {}
+        return await video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk, **sound)
 
     async def music(self, prompt, lyrics, duration, on_request=None, resume=None, to_disk=False):
         return await music_provider.generate_music("track", prompt, lyrics, duration, on_request=on_request, resume=resume, to_disk=to_disk)
@@ -1832,7 +1834,7 @@ class WebBackend:
     async def edit(self, model, system, photos):
         return await edit_image(ai_config, model, system, photos)
 
-    async def text(self, uid, spec, q, prompt, continue_last=False, budget=None, by_balance=None, images=None, docs=None):
+    async def text(self, uid, spec, q, prompt, continue_last=False, budget=None, by_balance=None, images=None, docs=None, reasoning=False, length=None):
         """-> (answer, api_usd, estimated, final credits, meta). Uses the account's shared dialog; over-long history -> ask for a new dialog.
         `budget` is the confirmed price ceiling Y in credits: it is converted into a hard max_tokens (15% margin) before the request,
         so the generation stops before Y is exceeded. meta['stop_reason']: completed | budget_cap | insufficient_balance."""
@@ -1854,13 +1856,15 @@ class WebBackend:
         full_prompt = prompt + ("\n\n" + attachments.context_block(docs) if docs else "")
         cbr = await get_usd_rub()
         max_tokens = TEXT_MAX_TOKENS
+        thinking = mc.thinking_on(spec, reasoning)  # off by default on hybrid models: no hidden thinking tokens are paid for
         if budget:
             tokens_in = cc.SYSTEM_TOKENS + cc.history_tokens(plan.base) + cc.estimate_tokens(full_prompt) + 2000 * len(images or ())
             max_tokens = mc.completion_token_cap(q, cbr, int(budget), tokens_in) if q.rates else TEXT_MAX_TOKENS
             if max_tokens < 1:
                 raise AIError("Недостаточно монеток для ответа выбранной длины на такой запрос. Выберите длину «Средний» или «Длинный».")
         result = await generate_with_usage(ai_config, q.model, mode, plan.base, full_prompt, model_name=spec.title,
-                                           max_tokens=max_tokens, reasoning=True, images=images)
+                                           max_tokens=max_tokens, reasoning=thinking, images=images,
+                                           reasoning_mode=spec.reasoning, length=length)
         api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
         cut = result.finish_reason == "length"
         text = close_markdown(result.text) if cut else result.text

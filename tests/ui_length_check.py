@@ -153,18 +153,18 @@ def check_length(page, base, fails, tag, shots):
     page.wait_for_selector("#st-prompt")
     page.evaluate("() => document.querySelector('.ucomposer').classList.remove('introhide')")
     pill = page.locator('.pp2[title="Длина ответа"] > .ibtn')
-    if pill.inner_text().strip() != "Короткий":
+    if "Средний" not in pill.inner_text():
         fails.append(f"{tag}: default length {pill.inner_text()!r}")
     price = lambda: page.inner_text(".uprow").strip()
-    if "Стоимость ответа" not in price() or "до 2" not in price():
-        fails.append(f"{tag}: short price line {price()!r}")
+    if "Стоимость ответа" not in price() or "~" not in price() or "лимит до 10" not in price():
+        fails.append(f"{tag}: default (medium) price line {price()!r}")
     pill.click()
     opts = [t.replace("\n", " ") for t in page.locator('.pp2[title="Длина ответа"] .opt').all_inner_texts()]
     if len(opts) != 3 or "до 2" not in opts[0] or "до 10" not in opts[1] or "до 40" not in opts[2]:
         fails.append(f"{tag}: length options {opts}")
     page.locator('.pp2[title="Длина ответа"] .opt[data-v="medium"]').click()
     page.wait_for_timeout(150)
-    if "до 10" not in price() or pill.inner_text().strip() != "Средний":
+    if "до 10" not in price() or "Средний" not in pill.inner_text():
         fails.append(f"{tag}: medium price/label {price()!r}")
     pill.click()
     page.locator('.pp2[title="Длина ответа"] .opt[data-v="short"]').click()

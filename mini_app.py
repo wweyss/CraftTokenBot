@@ -285,7 +285,7 @@ MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "voice": 20}
+                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 1, "voice": 20}
 MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
 MIN_VOICE_SAMPLE = 16 * 1024         # anything smaller cannot hold a few seconds of speech
 WAV_SAMPLE_SECONDS = (5.0, 60.0)     # accepted length of a WAV sample (checked from the header; MP3 is limited by size)
@@ -412,7 +412,7 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
         raise FormError("Некорректный идентификатор запроса.")
     prompt = fields.get("prompt", "").strip()
     media_max = WEB_MEDIA_PROMPT if browser else MAX_MEDIA_PROMPT
-    if ("continue" in fields or "length" in fields) and action != "text_request":
+    if ("continue" in fields or "length" in fields or "reasoning" in fields) and action != "text_request":
         raise FormError("Неподдерживаемый параметр.")
     out = {"action": action, "request_id": rid, "prompt": prompt}
     voice_specs = {s.key: s for s in VOICE_WEB} if browser and action == "generate" else {}
@@ -447,12 +447,16 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
     if images and not video_frame and not image_refs and not text_files:
         raise FormError("Фото принимает только фоторедактор, стартовый кадр видео и модели с загрузкой референса.")
     if action == "text_request":
-        if set(fields) - {"initData", "token", "action", "model", "request_id", "prompt", "continue", "length"}:
+        if set(fields) - {"initData", "token", "action", "model", "request_id", "prompt", "continue", "length", "reasoning"}:
             raise FormError("Неподдерживаемый параметр.")
         if "continue" in fields:  # browser only: «Продолжить генерацию» keeps the previous answer in the context
             if not browser or fields["continue"] != "1":
                 raise FormError("Неподдерживаемый параметр.")
             out["continue"] = True
+        if "reasoning" in fields:  # browser only: the «🧠 Размышления» switch of a hybrid model
+            if not browser or fields["reasoning"] not in ("0", "1") or fields.get("model") not in TEXT_BY_KEY:
+                raise FormError("Неподдерживаемый параметр.")
+            out["reasoning"] = fields["reasoning"] == "1" and TEXT_BY_KEY[fields["model"]].reasoning == "toggleable"
         text_max = MAX_TEXT_PROMPT
         if "length" in fields:  # browser only: answer length Короткий / Средний / Длинный also sets the input limit
             if not browser or fields["length"] not in TEXT_LENGTH_LIMITS:

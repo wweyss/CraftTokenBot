@@ -101,3 +101,32 @@ def api_cost(usage, rates, extra_usd=0):
         except ArithmeticError:
             pass
     return tokens_cost_usd(rates, usage.get("prompt_tokens") or 0, usage.get("completion_tokens") or 0) + Decimal(str(extra_usd)), True
+
+
+# ---------------------------------------------------------------- answer length modes (browser «Текст» / «Чат»)
+# (answer tokens, extra tokens a thinking model may spend on its chain of thought) for «Короткий / Средний / Длинный».
+LENGTH_TOKENS = {"short": (400, 800), "medium": (1800, 2500), "long": (4500, 5000)}
+LENGTH_STYLE = {   # soft system hint; «Средний» leaves the model's own style alone
+    "short": "Отвечай коротко: 1–2 абзаца, без вступлений и лишних деталей.",
+    "medium": "",
+    "long": "Дай подробный, хорошо структурированный разбор: разделы, списки и таблицы там, где они уместны.",
+}
+
+
+def length_out_tokens(length, thinking=False) -> int:
+    """Worst-case completion tokens of an answer length, chain-of-thought included when the model is thinking."""
+    answer, think = LENGTH_TOKENS.get(length, LENGTH_TOKENS["medium"])
+    return answer + (think if thinking else 0)
+
+
+def length_price(rates, extra_usd, cbr_usd, category, tokens_in, length, thinking=False, share=1) -> int:
+    """Credits for `share` (0..1) of the worst-case answer of this length at the model's live rates: input tokens in full,
+    output tokens x share, plus flat per-request fees. share=1 is the price ceiling of the length mode."""
+    out = math.ceil(length_out_tokens(length, thinking) * Decimal(str(share)))
+    return text_price(tokens_cost_usd(rates, tokens_in, out) + Decimal(str(extra_usd)), cbr_usd, category)
+
+
+def credit_coefficient(usd, cbr_usd, category) -> float:
+    """Credits per one USD unit before rounding up (linear part of calc_credits) — the browser re-prices a request with it."""
+    cost_rub = Decimal(str(usd)) * (Decimal(str(cbr_usd)) * SPREAD) * GATEWAY_FEE * VOLATILITY_BUFFER
+    return float(cost_rub / ((1 - MARGINS[category]) * NET_RUB_PER_CREDIT))

@@ -279,7 +279,7 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(item["paid_only"], spec.paid_only)
             self.assertEqual(item["bonus_ok"], not spec.paid_only)
             self.assertIsInstance(item["price"], int)
-        self.assertEqual([k for k, i in items.items() if i["bonus_ok"]], ["primary", "haiku", "r1", "qwen3", "deepseek_flash", "qwen4_fast"])
+        self.assertEqual([k for k, i in items.items() if i["bonus_ok"]], ["primary", "haiku", "r1", "qwen3", "deepseek_flash", "qwen4_fast", "sonar_web"])
         self.assertTrue(all(i["from"] for i in items.values() if i["kind"] == "text"))
         self.assertFalse(any(i["from"] for i in items.values() if i["kind"] != "text"))
         self.assertTrue(items["edit_speed"]["paid_only"] and items["edit_quality"]["paid_only"])

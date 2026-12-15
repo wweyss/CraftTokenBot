@@ -17,7 +17,7 @@ WEB_MEDIA_PROMPT = 4000         # characters, browser image / video / photo edit
 # Browser text answers: the longer the allowed answer, the longer the input may be (cheap huge pastes are not a free ride).
 TEXT_LENGTH_LIMITS = {"short": 2000, "medium": 6000, "long": 12000}   # characters of prompt + attached text
 TEXT_LENGTH_FACTORS = {"short": 1, "medium": 5, "long": 20}           # price ceiling = start price x factor (capped by the model ceiling)
-DEFAULT_TEXT_LENGTH = "short"
+DEFAULT_TEXT_LENGTH = "medium"
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
 MAX_PHOTO_SIDE = 2048           # longer side is downscaled before the provider call
 MAX_PHOTO_PIXELS = 80_000_000   # refuse decompression bombs before decoding

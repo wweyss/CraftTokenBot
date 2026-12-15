@@ -280,7 +280,15 @@ class MigrationTests(unittest.TestCase):
         migration = load_migration("0021_more_text_slots")
         self.assertEqual(migration.down_revision, "0020_miniapp_intake")
         self.assertTrue(set(load_migration("0019_qwen_slots").SLOTS) < set(migration.SLOTS))
+        with self.assertRaises(RuntimeError):
+            migration.downgrade()
+
+    def test_0023_covers_every_text_slot_of_the_catalog(self):
+        migration = load_migration("0023_search_text_slots")
+        self.assertEqual(migration.down_revision, "0022_trends_and_private_share")
+        self.assertTrue(set(load_migration("0021_more_text_slots").SLOTS) < set(migration.SLOTS))
         self.assertTrue(set(mc.TEXT_BY_KEY) <= set(migration.SLOTS))
+        self.assertTrue({"sonar_web", "sonar_pro_web"} <= set(migration.SLOTS))
         with self.assertRaises(RuntimeError):
             migration.downgrade()
 

@@ -14,6 +14,8 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
+from pricing import LENGTH_STYLE
+
 URL = "https://openrouter.ai/api/v1/chat/completions"
 VIDEO_URL = "https://openrouter.ai/api/v1/videos"
 HTTP_REFERER = "https://gptstudio.local/"
@@ -94,7 +96,7 @@ def close_markdown(text: str) -> str:
     return text + ("\n```" if fences % 2 else "")
 
 
-def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None):
+def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None, reasoning_mode: str | None = None, length: str | None = None):
     own = (f"Сейчас ты отвечаешь как модель «{model_name}». Если спросят, какая ты модель, назови это название. " if model_name else "")
     identity = (
         "Ты универсальный текстовый AI-ассистент в Telegram-сервисе GPT Studio. "
@@ -110,15 +112,23 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
         if mode == "fast" else
         identity + "Предлагай оригинальные идеи и варианты, когда это полезно."
     )
+    style = LENGTH_STYLE.get(length or "")
+    if style:
+        instruction += " " + style  # soft length hint; «Средний» does not touch the model's own style
     model = model_id(model)
     body = {
         "model": model,
-        "messages": [{"role": "system", "content": system or instruction}, *context, {"role": "user", "content": user_content(prompt, images)}],
+        "messages": [{"role": "system", "content": (system or instruction) + (" " + style if system and style else "")}, *context, {"role": "user", "content": user_content(prompt, images)}],
         "max_tokens": max(1, min(int(max_tokens), MAX_TOKENS_CEILING)),  # hard ceiling: never ask for more than this
         "stream": False,
         "usage": {"include": True},  # ask OpenRouter for the real usage.cost
     }
-    if reasoning and supports_reasoning(model):
+    if reasoning_mode is not None:
+        # Catalog-driven (OpenRouter `reasoning`): toggleable models think only when the user asked (effort "none" = off, so no hidden
+        # thinking tokens are paid for); always_on models cannot be configured; "none" models are never sent the parameter.
+        if reasoning_mode == "toggleable":
+            body["reasoning"] = {"effort": "low"} if reasoning else {"effort": "none"}
+    elif reasoning and supports_reasoning(model):
         body["reasoning"] = {"effort": "low"}  # visible chain of thought; its tokens count inside max_tokens and the real usage.cost
     if config.providers:
         body["provider"] = {"only": list(config.providers), "allow_fallbacks": False}
@@ -189,24 +199,61 @@ async def _generate_once(config: AIConfig, model: str, mode: str, context: list[
             ) as response:
                 if response.status in RETRY_STATUSES:
                     raise TransientError("GPTStudio временно перегружен. Попробуй позже.")
-                if response.status in (401, 402, 403):
-                    raise AIError("AI GPTStudio временно недоступен. Попробуй позже.")
                 if response.status != 200:
-                    raise AIError("Выбранная модель недоступна. Попробуй позже.")
+                    raise await _status_error(response, "Выбранная модель недоступна. Попробуй позже.")
                 data = await response.json()
+                if not isinstance(data, dict):
+                    raise AIError("Не удалось получить ответ от AI. Попробуй позже.")
+                if data.get("error"):  # OpenRouter may answer HTTP 200 with {"error": {...}} (provider failure mid-route)
+                    raise _provider_error(data, "GPTStudio не смог выполнить запрос. Попробуй позже.")
                 choice = data["choices"][0]
-                if data.get("error") or choice.get("error") or choice.get("finish_reason") == "error":
-                    raise AIError("GPTStudio не смог выполнить запрос. Попробуй позже.")
-                result = choice["message"]["content"]
-                if not isinstance(result, str) or not result.strip():
-                    raise AIError("Модель вернула пустой ответ.")
+                if choice.get("error") or choice.get("finish_reason") == "error":
+                    raise _provider_error(choice, "GPTStudio не смог выполнить запрос. Попробуй позже.")
+                message = choice["message"]
+                result = _message_text(message)
+                if not result.strip():
+                    refused = message.get("refusal") if isinstance(message, dict) else None
+                    exc = AIError("Модель вернула пустой ответ.")
+                    exc.raw = _tech_raw(refused or f"empty answer, finish_reason={choice.get('finish_reason')}")
+                    raise exc
                 usage = data.get("usage")
-                return TextResult(result.strip(), usage if isinstance(usage, dict) else {}, extract_reasoning(choice["message"]),
+                return TextResult(result.strip(), usage if isinstance(usage, dict) else {}, extract_reasoning(message),
                                   str(choice.get("finish_reason") or ""))
     except (aiohttp.ClientError, TimeoutError):
         raise TransientError("Не удалось получить ответ от AI. Попробуй позже.") from None
     except (ValueError, KeyError, IndexError, TypeError):
         raise AIError("Не удалось получить ответ от AI. Попробуй позже.") from None
+
+
+def _message_text(message) -> str:
+    """The answer text: a plain string, or the text parts of a content array (some providers answer with parts)."""
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(part.get("text", "") for part in content if isinstance(part, dict) and part.get("type") in ("text", "output_text") and isinstance(part.get("text"), str))
+    return ""
+
+
+def _tech_raw(value, limit=400) -> str:
+    return " ".join(str(value).split())[:limit]
+
+
+async def _status_error(response, message) -> AIError:
+    """A non-200 reply -> AIError. The provider's own reason (error.message + metadata, e.g. a moderation / invalid-image text) is read
+    from the JSON body and kept in `raw` for the classifier and admin logs; the user only ever sees the safe `message`."""
+    raw = ""
+    try:
+        body = await response.content.read(8192)
+        payload = json.loads(body)
+        raw = _provider_error(payload).raw if isinstance(payload, dict) and payload.get("error") else ""
+    except (ValueError, aiohttp.ClientError, TimeoutError):
+        raw = ""
+    if response.status in (401, 402, 403) and not re.search(r"moderat|safety|policy|flagged|content", raw, re.I):
+        message = "AI GPTStudio временно недоступен. Попробуй позже."  # key / balance problem: never the user's fault
+    exc = AIError(message)
+    exc.raw = _tech_raw(f"HTTP {response.status}: {raw}" if raw else f"HTTP {response.status}")
+    return exc
 
 
 @dataclass(frozen=True)
@@ -241,31 +288,44 @@ def compress_reference(data: bytes, mime: str):
         return data, mime  # undecodable here: sent as is, the provider decides (the type was already checked by magic bytes)
 
 
+IMAGE_ONLY_PREFIXES = ("black-forest-labs/", "sourceful/")   # image-only models reject a text modality
+
+
+def reference_parts(refs, limit, too_many):
+    """OpenRouter image_url parts for reference photos [(bytes, mime), ...]: type / size checked, EXIF orientation applied and the long side
+    cut to 1536 px (compress_reference) for EVERY mode that uploads photos (generation references and the photo editor)."""
+    if len(refs) > limit:
+        raise AIError(too_many)
+    parts = []
+    for image, kind in refs:
+        if not image or len(image) > MAX_IMAGE:
+            raise AIError("Фото слишком большое или пустое (до 10 МБ).")
+        if kind not in ("image/jpeg", "image/png", "image/webp"):
+            raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
+        image, kind = compress_reference(image, kind)
+        parts.append({"type": "image_url", "image_url": {"url": f"data:{kind};base64," + base64.b64encode(image).decode()}})
+    return parts
+
+
+def image_modalities(model: str):
+    return ["image"] if model.startswith(IMAGE_ONLY_PREFIXES) else ["image", "text"]
+
+
 def image_request_body(model: str, prompt: str, ratio: str = "1:1", refs=None):
     """Text-to-image; with `refs` ([(bytes, mime), ...], 1..4) the photos are sent as reference images (image-to-image).
-    ratio "auto" sends no aspect_ratio: the model decides (or follows the reference)."""
+    OpenRouter chat-completions image API: `modalities` + `image_config.aspect_ratio`; ratio "auto" sends no aspect_ratio
+    (the model decides, or follows the reference)."""
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
         raise AIError("Описание должно содержать от 1 до 1000 символов.")
     if ratio not in IMAGE_RATIOS:
         raise AIError("Неподдерживаемый формат изображения.")
-    image_only = model.startswith(("black-forest-labs/", "sourceful/"))
     content = prompt.strip()
     if refs:
-        if len(refs) > MAX_REF_IMAGES:
-            raise AIError("Можно прикрепить не больше 4 фото.")
-        content = [{"type": "text", "text": content}]
-        for image, kind in refs:
-            if not image or len(image) > MAX_IMAGE:
-                raise AIError("Фото слишком большое или пустое (до 10 МБ).")
-            if kind not in ("image/jpeg", "image/png", "image/webp"):
-                raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
-            image, kind = compress_reference(image, kind)
-            content.append({"type": "image_url", "image_url": {"url": f"data:{kind};base64," + base64.b64encode(image).decode()}})
+        content = [{"type": "text", "text": content}, *reference_parts(refs, MAX_REF_IMAGES, "Можно прикрепить не больше 4 фото.")]
     body = {
         "model": model_id(model),
         "messages": [{"role": "user", "content": content}],
-        # image-only models (FLUX, Sourceful) reject a text modality; the rest always get image+text
-        "modalities": ["image"] if image_only else ["image", "text"],
+        "modalities": image_modalities(model),
         "stream": False,
     }
     if ratio != "auto":
@@ -273,8 +333,9 @@ def image_request_body(model: str, prompt: str, ratio: str = "1:1", refs=None):
     return body
 
 
-def _provider_error(payload) -> AIError:
-    """The provider's own reason (error.message + metadata) goes to `raw` for the classifier and admin logs."""
+def _provider_error(payload, message="Сервис не вернул изображение. Попробуй позже.") -> AIError:
+    """The provider's own reason (error.message + metadata + finish_reason / refusal) goes to `raw` for the classifier and admin logs."""
+    payload = payload if isinstance(payload, dict) else {}
     error = payload.get("error")
     parts = []
     if isinstance(error, dict):
@@ -282,26 +343,77 @@ def _provider_error(payload) -> AIError:
         meta = error.get("metadata")
         if isinstance(meta, dict):
             parts.append(str(meta.get("raw") or meta.get("reason") or ""))
+            if isinstance(meta.get("reasons"), list):
+                parts.append(",".join(str(x) for x in meta["reasons"]))
     elif isinstance(error, str):
         parts.append(error)
-    raw = " | ".join(p for p in parts if p)[:400] or "provider error"
-    exc = AIError("Сервис не вернул изображение. Попробуй позже.")
-    exc.raw = raw
+    message_part = payload.get("message") if isinstance(payload.get("message"), dict) else {}
+    if message_part.get("refusal"):
+        parts.append(str(message_part["refusal"]))
+    reason = payload.get("finish_reason") or payload.get("native_finish_reason")
+    if reason and str(reason).lower() not in ("stop", "length", "end_turn", "tool_calls"):
+        parts.append(f"finish_reason={reason}")  # content_filter / safety / error: the classifier turns it into a refund notice
+    exc = AIError(message)
+    exc.raw = _tech_raw(" | ".join(p for p in parts if p) or "provider error")
     return exc
 
 
+_DATA_IMAGE = re.compile(r"data:image/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+")
+_IMAGE_PART_TYPES = ("image_url", "output_image", "image", "input_image")
+
+
+def _url_of(item):
+    """A URL out of any of the shapes providers use: 'str' | {'url': ...} | {'image_url': 'str' | {'url': ...}} | {'b64_json': ...}."""
+    if isinstance(item, str):
+        return item
+    if not isinstance(item, dict):
+        return None
+    inner = item.get("image_url")
+    if isinstance(inner, dict):
+        inner = inner.get("url")
+    if isinstance(inner, str):
+        return inner
+    if isinstance(item.get("url"), str):
+        return item["url"]
+    if isinstance(item.get("b64_json"), str):
+        return "data:image/png;base64," + item["b64_json"]
+    return None
+
+
 def _image_ref(payload):
-    """The image reference from an OpenRouter reply: a data URL or an https URL."""
+    """The image reference from an OpenRouter reply (a data URL or an https URL). Looks at every documented place in order:
+    message.images[] (chat completions), image parts of message.content[], a data URL inside text content, top-level data[] (images API)."""
     fail = AIError("Сервис не вернул изображение. Попробуй позже.")
-    try:
-        if payload.get("error"):
-            raise _provider_error(payload)
-        url = payload["choices"][0]["message"]["images"][0]["image_url"]["url"]
-    except (AttributeError, KeyError, IndexError, TypeError):
-        raise fail from None
-    if not isinstance(url, str):
+    if not isinstance(payload, dict):
         raise fail
-    return url
+    if payload.get("error"):
+        raise _provider_error(payload)
+    candidates, choice = [], None
+    try:
+        choice = payload["choices"][0]
+    except (KeyError, IndexError, TypeError):
+        choice = None
+    if isinstance(choice, dict):
+        if choice.get("error"):
+            raise _provider_error(choice)
+        message = choice.get("message") if isinstance(choice.get("message"), dict) else {}
+        candidates += [_url_of(i) for i in (message.get("images") or []) if i]
+        content = message.get("content")
+        if isinstance(content, list):
+            candidates += [_url_of(p) for p in content if isinstance(p, dict) and p.get("type") in _IMAGE_PART_TYPES]
+        elif isinstance(content, str):
+            found = _DATA_IMAGE.search(content)
+            candidates.append(found.group(0) if found else None)
+    if isinstance(payload.get("data"), list):
+        candidates += [_url_of(i) for i in payload["data"]]
+    for url in candidates:
+        if isinstance(url, str) and url.startswith(("data:image/", "https://")):
+            return url
+    if isinstance(choice, dict):
+        refusal = _provider_error(choice)  # content_filter / refusal text -> classifier (safety notice + refund)
+        if refusal.raw != "provider error":
+            raise refusal
+    raise fail
 
 
 def _image_from_bytes(data: bytes) -> ImageResult:
@@ -363,7 +475,7 @@ async def _image_once(config: AIConfig, body) -> ImageResult:
                     raise TransientError("GPTStudio временно перегружен. Попробуй позже.")
                 if response.status != 200:
                     logging.getLogger(__name__).warning("image upstream HTTP %s", response.status)
-                    raise AIError("GPTStudio не смог создать изображение. Попробуй позже.")
+                    raise await _status_error(response, "GPTStudio не смог создать изображение. Попробуй позже.")
                 content = bytearray()
                 async for chunk in response.content.iter_chunked(65536):
                     content.extend(chunk)
@@ -395,22 +507,16 @@ def sniff_image_mime(data: bytes) -> str | None:
 
 
 def edit_request_body(model: str, instruction: str, images, mime: str = "image/jpeg"):
-    """Photo editor: hidden system prompt + 1 or 2 user photos as data URLs. `images` is bytes or [(bytes, mime), ...]."""
+    """Photo editor: hidden system prompt + 1 or 2 user photos as data URLs, compressed like every other reference upload
+    (EXIF applied, long side <= 1536 px). `images` is bytes or [(bytes, mime), ...]. No image_config: the result keeps the source's shape."""
     if isinstance(images, (bytes, bytearray)):
         images = [(bytes(images), mime)]
     if not 1 <= len(images) <= MAX_EDIT_IMAGES:
         raise AIError("Нужно 1 или 2 фото.")
-    content = [{"type": "text", "text": instruction}]
-    for image, kind in images:
-        if not image or len(image) > MAX_IMAGE:
-            raise AIError("Фото слишком большое или пустое (до 10 МБ).")
-        if kind not in ("image/jpeg", "image/png", "image/webp"):
-            raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
-        content.append({"type": "image_url", "image_url": {"url": f"data:{kind};base64," + base64.b64encode(image).decode()}})
     return {
         "model": model_id(model),
-        "messages": [{"role": "user", "content": content}],
-        "modalities": ["image", "text"],
+        "messages": [{"role": "user", "content": [{"type": "text", "text": instruction}, *reference_parts(images, MAX_EDIT_IMAGES, "Нужно 1 или 2 фото.")]}],
+        "modalities": image_modalities(model),
         "stream": False,
     }
 
@@ -433,17 +539,29 @@ class VideoUnsupported(AIError):
     """The provider has no video endpoint / model for us: refund and tell the user."""
 
 
-def video_request_body(model: str, prompt: str, duration: int = 5, resolution: str = "", first_frame=None):
-    """Economy defaults: short clip, low resolution, no audio: exactly what the credit price was computed for."""
+VIDEO_RESOLUTIONS = ("360p", "480p", "720p", "768p", "1080p", "2K", "4K")
+# Google Veo takes its person-generation policy as a Vertex passthrough option (listed in allowed_passthrough_parameters of every
+# google/veo-3.1* model): a start frame with an adult is explicitly allowed, minors stay refused by the provider.
+VEO_PERSON_OPTIONS = {"google-vertex": {"parameters": {"personGeneration": "allow_adult"}}}
+
+
+def video_request_body(model: str, prompt: str, duration: int = 5, resolution: str = "", first_frame=None, audio: bool = False):
+    """OpenRouter POST /api/v1/videos: prompt, duration, resolution, generate_audio (economy default: silent, exactly what was priced),
+    frame_images[] for image-to-video and provider.options.<slug> passthrough where the model lists it."""
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
         raise AIError("Описание должно содержать от 1 до 1000 символов.")
-    body = {"model": model_id(model), "prompt": prompt.strip(), "duration": int(duration), "generate_audio": False}
-    if resolution in ("480p", "720p", "768p"):
+    body = {"model": model_id(model), "prompt": prompt.strip(), "duration": int(duration), "generate_audio": bool(audio)}
+    if resolution in VIDEO_RESOLUTIONS:
         body["resolution"] = resolution
     if first_frame:  # image-to-video: (bytes, mime) of the start frame; without it the clip is text-to-video
         data, mime = first_frame
+        if not data or len(data) > MAX_IMAGE or mime not in ("image/jpeg", "image/png", "image/webp"):
+            raise AIError("Фото слишком большое или в неподдерживаемом формате.")
+        data, mime = compress_reference(data, mime)
         url = f"data:{mime};base64,{base64.b64encode(data).decode()}"
         body["frame_images"] = [{"type": "image_url", "image_url": {"url": url}, "frame_type": "first_frame"}]
+        if model.startswith("google/veo"):
+            body["provider"] = {"options": VEO_PERSON_OPTIONS}
     return body
 
 
@@ -455,6 +573,9 @@ def _video_url(payload) -> str | None:
     for key in ("video_url", "url"):
         if isinstance(payload.get(key), str):
             return payload[key]
+    video = payload.get("video")
+    if isinstance(video, dict) and isinstance(video.get("url"), str):
+        return video["url"]
     return None
 
 
@@ -472,11 +593,11 @@ def _usd(payload) -> Decimal | None:
 
 
 async def generate_video(config: AIConfig, prompt: str, model: str, duration: int = 5, resolution: str = "", first_frame=None, *,
-                         poll_interval: float = 5.0, max_wait: float = 420.0, on_request=None, resume=None) -> VideoResult:
+                         poll_interval: float = 5.0, max_wait: float = 420.0, on_request=None, resume=None, audio: bool = False) -> VideoResult:
     """POST /api/v1/videos, poll until completed, download the MP4.
     on_request(job_id) is awaited as soon as the provider accepted the job (persist it); resume=<job_id> skips the POST and keeps
     polling that job. After a POST whose outcome is unknown (network break, timeout, 502/504) the request is NEVER re-sent: UnknownOutcome."""
-    body = video_request_body(model, prompt, duration, resolution, first_frame) if resume is None else None
+    body = video_request_body(model, prompt, duration, resolution, first_frame, audio) if resume is None else None
     log = logging.getLogger(__name__)
     try:
         async with client_session(max_wait + 120) as session:
@@ -488,15 +609,21 @@ async def generate_video(config: AIConfig, prompt: str, model: str, duration: in
                 try:
                     async with session.post(VIDEO_URL, proxy=proxy_url(), headers=headers(config), json=body,
                                             allow_redirects=False) as response:
-                        if response.status in (400, 404, 405, 410, 501):
-                            log.warning("video endpoint unsupported: HTTP %s", response.status)
-                            raise VideoUnsupported("Видео-генерация сейчас недоступна у провайдера.")
+                        if response.status in (400, 404, 405, 410, 422, 501):
+                            log.warning("video request refused: HTTP %s", response.status)
+                            refused = await _status_error(response, "Видео-генерация сейчас недоступна у провайдера.")
+                            if response.status in (400, 422) and re.search(r"moderat|safety|policy|flagged|sensitive|person|face|minor|public figure|image|reference|frame|url",
+                                                                          refused.raw, re.I):
+                                raise refused  # the request itself was refused (moderation / a rejected photo): a refund with the real reason
+                            unsupported = VideoUnsupported("Видео-генерация сейчас недоступна у провайдера.")
+                            unsupported.raw = refused.raw
+                            raise unsupported
                         if response.status in (429, 503):
                             raise TransientError("GPTStudio временно перегружен. Попробуй позже.")  # refused: safe to retry
                         if response.status in RETRY_STATUSES:
                             raise UnknownOutcome("GPTStudio не подтвердил запуск видео.")
                         if response.status not in (200, 201, 202):
-                            raise AIError("GPTStudio не смог создать видео. Попробуй позже.")
+                            raise await _status_error(response, "GPTStudio не смог создать видео. Попробуй позже.")
                         job = await response.json()
                 except aiohttp.ClientConnectorError:
                     raise TransientError("Не удалось создать видео. Попробуй позже.") from None  # never connected: nothing was sent
@@ -517,7 +644,9 @@ async def generate_video(config: AIConfig, prompt: str, model: str, duration: in
                 if state in ("completed", "succeeded", "success"):
                     break
                 if state in ("failed", "error", "cancelled", "canceled", "expired"):
-                    raise AIError("Не удалось создать видео. Попробуй позже.")
+                    exc = AIError("Не удалось создать видео. Попробуй позже.")
+                    exc.raw = _tech_raw(f"video job {state}: {status.get('error') or status.get('message') or ''}")  # moderation text -> refund notice
+                    raise exc
                 if waited >= max_wait:
                     raise AIError("Видео не успело создаться. Попробуй позже.")
                 await asyncio.sleep(poll_interval)
@@ -526,7 +655,7 @@ async def generate_video(config: AIConfig, prompt: str, model: str, duration: in
                     if r.status in RETRY_STATUSES:
                         continue
                     if r.status != 200:
-                        raise AIError("GPTStudio не смог создать видео. Попробуй позже.")
+                        raise await _status_error(r, "GPTStudio не смог создать видео. Попробуй позже.")
                     status = await r.json()
             url = _video_url(status)
             if not url or not url.startswith("https://"):
