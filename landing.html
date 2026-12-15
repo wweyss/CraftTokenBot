@@ -186,6 +186,7 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 .tp .tt{position:relative;font-weight:800;line-height:1.05;letter-spacing:-.01em;font-size:var(--fs,22px);text-shadow:0 2px 14px rgba(0,0,0,.35)}
 .tp .tm{position:relative;font-size:11px;opacity:.85;margin-bottom:6px}
 .tp::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 25% 15%,rgba(255,255,255,.28),transparent 55%)}
+.tc,.tc *,.ba,.ba *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.tc img,.tc video{-webkit-user-drag:none}
 .tc{position:relative;display:block;padding:0;border:1px solid var(--line);border-radius:20px;overflow:hidden;cursor:pointer;background:#111;color:inherit;font:inherit;text-align:left;transition:transform .35s var(--ease-premium,ease),box-shadow .25s ease,border-color .2s ease}
 .tc:hover,.tc:focus-visible{border-color:rgba(245,158,11,.55);box-shadow:0 18px 40px rgba(0,0,0,.45)}
 .tc .tp{--fs:clamp(20px,2.2vw,30px)}
@@ -766,10 +767,10 @@ const HERO_AND_TRENDS_SHOWCASE=[
 for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[HERO_AND_TRENDS_SHOWCASE[i],HERO_AND_TRENDS_SHOWCASE[j]]=[HERO_AND_TRENDS_SHOWCASE[j],HERO_AND_TRENDS_SHOWCASE[i]]}
 (()=>{const SEC={text:'chat',image:'images',video:'video',music:'music'},rm=matchMedia('(prefers-reduced-motion: reduce)');
  function poster(t,before){const d=document.createElement('div');d.className='tp';d.style.setProperty('--g',t.g);
-  if(t.media&&t.media.webp){const im=document.createElement('img');im.loading='lazy';im.alt='';im.src=t.media.webp;d.append(im)}
+  if(t.media&&t.media.webp){const im=document.createElement('img');im.draggable=false;im.setAttribute('draggable','false');im.loading='lazy';im.alt='';im.src=t.media.webp;d.append(im)}
   const sv=before&&t.srvBefore?{kind:'image',url:t.srvBefore}:t.srv;
   if(sv){const u=sv.url;
-   if(sv.kind==='image'){const im=document.createElement('img');im.loading='lazy';im.alt='';im.src=u;d.append(im)}
+   if(sv.kind==='image'){const im=document.createElement('img');im.setAttribute('draggable','false');im.loading='lazy';im.alt='';im.src=u;d.append(im)}
    else if(sv.kind==='video'){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.dataset.src=u;d.append(v)}
    else{d.classList.add('mus');const n=document.createElement('div');n.className='tnote';n.textContent='♪';d.append(n);
     const a=document.createElement('audio');a.controls=true;a.preload='none';a.className='tau';a.dataset.src=u;a.addEventListener('play',()=>{if(!a.src)a.src=u});
@@ -789,8 +790,8 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
  function go(t){if(t.to==='editor'){const to='/app#editor';if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(to);return}location.href=to;return}
   try{sessionStorage.setItem('gs.hero',JSON.stringify({mode:t.mode,model:t.model,prompt:t.prompt}))}catch(x){}
   const to='/app?from=hero#'+SEC[t.mode];if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(to);return}location.href=to}
- function card(t,clone){const b=document.createElement('div');b.className='tc '+(t.sz||'');
-  if(t.sz&&t.sz.includes('cmp')){const w=document.createElement('div');w.className='ba';
+ function card(t,clone){const b=document.createElement('div');b.className='tc '+(t.sz||'');b.setAttribute('draggable','false');
+  if(t.sz&&t.sz.includes('cmp')){const w=document.createElement('div');w.className='ba';w.setAttribute('draggable','false');
    const aft=poster(t),bef=poster(t,true);bef.classList.add('bef');const bar=document.createElement('span');bar.className='bar';
    const inp=document.createElement('input');inp.type='range';inp.min=0;inp.max=100;inp.value=50;inp.setAttribute('aria-label','Сравнить: до и после — '+t.title);
    // static before/after on the landing: no pointer tracking, so cards never hijack page scroll

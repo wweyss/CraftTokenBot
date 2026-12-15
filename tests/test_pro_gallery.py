@@ -48,7 +48,17 @@ class ProGalleryTests(unittest.TestCase):
         self.assertIn("function trendCompare(", APP)
         self.assertIn("requestAnimationFrame(paint)", APP)
         self.assertIn("trendCard(t,i,openTrend,true)", APP)
-        self.assertIn("translate3d(var(--dx,14px),var(--dy,-22px),0)", APP)
+        self.assertIn("translate3d(calc(var(--cx)*var(--rx)*var(--pull,1))", APP)
+        self.assertIn(".lempty.dive .lcloud{transform:scale(1.65);opacity:0}", APP)
+        self.assertIn("transition:transform 1.1s cubic-bezier(.22,1,.36,1)", APP)
+        self.assertIn("rgba(14,16,22,.42)", APP)
+
+    def test_trend_cards_are_not_selectable_or_draggable(self):
+        for src, sel in ((APP, ".tmc,.tmc *{-webkit-user-select:none;user-select:none"), (LANDING, ".tc,.tc *,.ba,.ba *{-webkit-user-select:none;user-select:none")):
+            self.assertIn(sel, src)
+            self.assertIn("draggable", src)
+        self.assertIn("draggable:false", APP)
+        self.assertIn("setAttribute('draggable','false')", LANDING)
         self.assertIn("Подхватить идею из Трендов →", APP)
 
     def test_complaints_do_not_go_to_telegram(self):

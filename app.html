@@ -897,6 +897,7 @@ dialog.mdlg.topupdlg .paycap{border-radius:999px!important;min-height:46px}
 .tmas{column-count:4;column-gap:16px;margin-top:14px;width:100%}
 @media (max-width:1599px){.tmas{column-count:3}}
 @media (max-width:820px){.tmas{column-count:2;column-gap:10px}.tmas .tmc{margin-bottom:10px}}
+.tmc,.tmc *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.tmc img,.tmc video{-webkit-user-drag:none}
 .tmc{position:relative;display:block;break-inside:avoid;-webkit-column-break-inside:avoid;margin:0 0 16px;border-radius:22px;overflow:hidden;background:#17171c;cursor:pointer;isolation:isolate;transform:translateZ(0);transition:transform .35s cubic-bezier(.22,1,.36,1),box-shadow .35s cubic-bezier(.22,1,.36,1)}
 .tmc:hover,.tmc:focus-visible{transform:translateY(-3px) translateZ(0);box-shadow:0 18px 40px rgba(0,0,0,.45)}.tmc:focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
 .tmw{position:relative;width:100%;aspect-ratio:4/5;background:#17171c}.tmw img,.tmw video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
@@ -2108,7 +2109,7 @@ function trendChrome(t,card){const n=trendNorm(t),adm=!!(state.user&&state.user.
   menu:[['Изменить / Редактировать',()=>adm?(location.hash='#admin'):use()],...(adm&&real?[['Снять с публикации',unpub]]:[]),['Поделиться',share],['Добавить в папку',()=>pickFolder(['t:'+t.id])]]}}
 // «Референс → Результат»: draggable curtain (0–100%, rAF-painted) on cards with a before/after pair
 function trendCompare(w,t){w.textContent='';w.classList.add('tcmp');w.style.aspectRatio='4/5';
- const a=el('img',{src:t.media_url,alt:'Результат',loading:'lazy',decoding:'async'}),b=el('img',{src:t.before_url,alt:'Референс',loading:'lazy',decoding:'async',className:'cbef'}),
+ const a=el('img',{src:t.media_url,alt:'Результат',loading:'lazy',decoding:'async',draggable:false}),b=el('img',{src:t.before_url,alt:'Референс',loading:'lazy',decoding:'async',className:'cbef',draggable:false}),
   bar=el('span',{className:'cbar','aria-hidden':'true'},el('i')),
   r=el('input',{type:'range',min:0,max:100,value:50,'aria-label':'Сравнить: референс и результат — '+t.title});
  w.append(a,b,bar,el('span',{className:'clb l',textContent:'Референс'}),el('span',{className:'clb r',textContent:'Результат'}),r);
@@ -2123,9 +2124,9 @@ const TASPECT=['4/5','1/1','3/4','5/6','4/3'];
 function trendCard(t,i,onOpen,plain){const c=el('article',{className:'tmc',role:'listitem',tabIndex:0,'aria-label':t.title});
  const w=el('div',{className:'tmw'});if(!t.media_url)w.style.aspectRatio=TASPECT[i%TASPECT.length];if(t.g||!t.media_url)w.style.background=t.g||'#17171c';
 
- if(t.kind==='video'&&t.media_url){const v=el('video',{src:t.media_url,muted:true,loop:true,playsInline:true,preload:'metadata','aria-hidden':'true'});v.muted=true;v.onloadedmetadata=()=>{if(v.videoWidth){w.style.aspectRatio=v.videoWidth+'/'+v.videoHeight}};w.append(v);
+ if(t.kind==='video'&&t.media_url){const v=el('video',{src:t.media_url,muted:true,loop:true,playsInline:true,preload:'metadata','aria-hidden':'true'});v.muted=true;v.setAttribute('draggable','false');v.onloadedmetadata=()=>{if(v.videoWidth){w.style.aspectRatio=v.videoWidth+'/'+v.videoHeight}};w.append(v);
   if('IntersectionObserver' in window)tvo().observe(v);else v.play().catch(()=>{})}
- else if(t.media_url){const im=el('img',{src:t.media_url,alt:t.title,loading:'lazy',decoding:'async'});im.onload=()=>{if(im.naturalWidth)w.style.aspectRatio=im.naturalWidth+'/'+im.naturalHeight};w.append(im)}
+ else if(t.media_url){const im=el('img',{src:t.media_url,alt:t.title,loading:'lazy',decoding:'async'});im.setAttribute('draggable','false');im.onload=()=>{if(im.naturalWidth)w.style.aspectRatio=im.naturalWidth+'/'+im.naturalHeight};w.append(im)}
  if(!plain&&t.kind==='before_after'&&t.media_url&&t.before_url)trendCompare(w,t);
  c.append(w,el('div',{className:'tov'},el('b',{textContent:t.title})));cardChrome(c,trendChrome(t,c));
  const touch=matchMedia('(hover:none)');
