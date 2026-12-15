@@ -17,8 +17,9 @@ import aiohttp
 from pricing import LENGTH_STYLE
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
-IMAGES_URL = "https://openrouter.ai/api/v1/images/generations"
-IMAGES_EDIT_URL = "https://openrouter.ai/api/v1/images/edits"
+# OpenRouter Images API: ONE endpoint POST /api/v1/images (JSON) for generation and editing; photos go to `input_references`
+# (/images/edits does not exist: HTTP 404, checked live 2026-12-15; docs: openrouter.ai/blog/tutorials/image-generation).
+IMAGES_URL = "https://openrouter.ai/api/v1/images"
 VIDEO_URL = "https://openrouter.ai/api/v1/videos"
 HTTP_REFERER = "https://gptstudioai.ru"
 
@@ -489,27 +490,35 @@ async def _download_image(session, url: str) -> ImageResult:
     return _image_from_bytes(bytes(data))
 
 
-IMAGES_API_PREFIX = "openai/gpt-image-"   # OpenRouter: these models are NOT served by /chat/completions (HTTP 404)
-IMAGES_API_SIZES = {"1:1": "1024x1024", "4:5": "1024x1536", "3:4": "1024x1536", "9:16": "1024x1536", "4:3": "1536x1024", "16:9": "1536x1024"}
+IMAGES_API_PREFIXES = ("openai/gpt-image-", "x-ai/grok-imagine-image-")   # OpenRouter: NOT served by /chat/completions (HTTP 404)
+IMAGES_API_PREFIX = IMAGES_API_PREFIXES[0]
+# aspect ratios a family does not list (/api/v1/images/models): Grok Imagine has no 4:5 -> the nearest portrait one
+IMAGES_API_RATIO_FALLBACK = {"x-ai/grok-imagine-image-": {"4:5": "3:4"}}
 REF_RETRY_DELAY = 2.0
 
 
 def uses_images_api(model: str) -> bool:
-    return model_id(model).startswith(IMAGES_API_PREFIX)
+    return model_id(model).startswith(IMAGES_API_PREFIXES)
 
 
 def images_api_request(model: str, prompt: str, ratio: str = "1:1", refs=None):
-    """(url, body) for the /images API: no photos -> /images/generations; 1..3 photos -> /images/edits (compressed references as data URLs)."""
+    """(url, JSON body) for POST /api/v1/images: `aspect_ratio`; 1..4 photos -> `input_references` [{type: image_url, image_url: {url}}]
+    (compressed data URLs). Grok Imagine is priced per quality/resolution, so both are pinned to the priced tier (medium, 1K)."""
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
         raise AIError("Описание должно содержать от 1 до 4000 символов.")
     if ratio not in IMAGE_RATIOS:
         raise AIError("Неподдерживаемый формат изображения.")
-    body = {"model": model_id(model), "prompt": prompt.strip(), "n": 1, "size": IMAGES_API_SIZES.get(ratio, "auto")}
-    if not refs:
-        return IMAGES_URL, body
-    parts = reference_parts(refs, MAX_IMAGES_API_REFS, "Для этой модели можно прикрепить не больше 3 фото.")
-    body["images"] = [{"image_url": p["image_url"]["url"]} for p in parts]
-    return IMAGES_EDIT_URL, body
+    mid = model_id(model)
+    for prefix, table in IMAGES_API_RATIO_FALLBACK.items():
+        if mid.startswith(prefix):
+            ratio = table.get(ratio, ratio)
+    body = {"model": mid, "prompt": prompt.strip(), "n": 1, "aspect_ratio": ratio}
+    if mid.startswith("x-ai/grok-imagine-image-"):
+        body.update(quality="medium", resolution="1K")
+    if refs:
+        parts = reference_parts(refs, MAX_IMAGES_API_REFS, "Для этой модели можно прикрепить не больше 4 фото.")
+        body["input_references"] = [{"type": "image_url", "image_url": {"url": p["image_url"]["url"]}} for p in parts]
+    return IMAGES_URL, body
 
 
 async def generate_image(config: AIConfig, model: str, prompt: str, ratio: str = "1:1", refs=None) -> ImageResult:
@@ -560,7 +569,7 @@ async def _image_once(config: AIConfig, body, url: str = URL) -> ImageResult:
 
 MAX_EDIT_IMAGES = 2   # photo editor
 MAX_REF_IMAGES = 4    # image generation: reference photos
-MAX_IMAGES_API_REFS = 3  # /images/edits
+MAX_IMAGES_API_REFS = 4  # input_references: the product cap (GPT Image takes 16, Grok Imagine 5)
 
 
 def sniff_image_mime(data: bytes) -> str | None:
