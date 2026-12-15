@@ -285,7 +285,10 @@ MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6}
+                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "voice": 20}
+MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
+MIN_VOICE_SAMPLE = 16 * 1024         # anything smaller cannot hold a few seconds of speech
+WAV_SAMPLE_SECONDS = (5.0, 60.0)     # accepted length of a WAV sample (checked from the header; MP3 is limited by size)
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
 STATIC_FILES = {"/hero.webp": "hero.webp"}  # explicit allowlist: nothing else is ever served from disk
 PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
@@ -297,9 +300,9 @@ class FormError(ValueError):
     """A request problem that is safe to show to the client."""
 
 
-async def read_form(reader, docs=None):
+async def read_form(reader, docs=None, samples=None):
     """Stream a multipart body into ({field: str}, [image bytes]); every limit is enforced while reading.
-    Documents (`files[]`) are collected as (file name, bytes) into the optional `docs` list."""
+    Documents (`files[]`) are collected as (file name, bytes) into the optional `docs` list, a voice sample (`sample`) into `samples`."""
     fields, images, total = {}, [], 0
     while True:
         part = await reader.next()
@@ -307,7 +310,9 @@ async def read_form(reader, docs=None):
             break
         name = part.name
         is_doc = name == "files[]" and docs is not None
-        limit = MAX_DOC_FILE if is_doc else MAX_IMAGE_FILE if name in ("images[]", "images") else FIELD_LIMITS.get(name)
+        is_sample = name == "sample" and samples is not None
+        limit = (MAX_DOC_FILE if is_doc else MAX_VOICE_SAMPLE if is_sample
+                 else MAX_IMAGE_FILE if name in ("images[]", "images") else FIELD_LIMITS.get(name))
         if limit is None or (name in fields):
             raise FormError("Неизвестное поле запроса.")
         data = bytearray()
@@ -319,7 +324,12 @@ async def read_form(reader, docs=None):
             total += len(chunk)
             if len(data) > limit or total > MAX_UPLOAD:
                 raise FormError("Слишком большой запрос (до 25 МБ, фото до 10 МБ).")
-        if is_doc:
+        if is_sample:
+            if samples:
+                raise FormError("Загрузите один образец голоса.")
+            if data:
+                samples.append(bytes(data))
+        elif is_doc:
             if len(docs) >= MAX_FORM_IMAGES:
                 raise FormError("Можно прикрепить не больше 4 файлов.")
             if data:
@@ -357,12 +367,42 @@ def parse_small_int(fields, name, allowed):
     return int(raw)
 
 
-def validate_form(fields, images, *, browser=False, docs=()):
+def sniff_audio_mime(data):
+    """'audio/wav' | 'audio/mpeg' from the real signature (RIFF/WAVE, ID3 tag or an MPEG frame sync), else None."""
+    head = bytes(data[:12])
+    if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+        return "audio/wav"
+    if head[:3] == b"ID3" or (len(head) >= 2 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0 and head[1] & 0x06 != 0):
+        return "audio/mpeg"
+    return None
+
+
+def check_voice_sample(data):
+    """(bytes, mime) of a voice reference sample or FormError: real MP3 / WAV, 16 KB..5 MB, a WAV of 5..60 s."""
+    mime = sniff_audio_mime(data)
+    if mime is None:
+        raise FormError("Образец голоса: файл MP3 или WAV.")
+    if not MIN_VOICE_SAMPLE <= len(data) <= MAX_VOICE_SAMPLE:
+        raise FormError("Образец голоса: от 5 до 60 секунд речи, файл до 5 МБ.")
+    if mime == "audio/wav":
+        import io
+        import wave
+        try:
+            with wave.open(io.BytesIO(data)) as handle:
+                seconds = handle.getnframes() / float(handle.getframerate() or 1)
+        except (wave.Error, EOFError, ZeroDivisionError):
+            raise FormError("Образец голоса: не удалось прочитать WAV-файл.") from None
+        if not WAV_SAMPLE_SECONDS[0] <= seconds <= WAV_SAMPLE_SECONDS[1]:
+            raise FormError("Образец голоса: от 5 до 60 секунд речи.")
+    return bytes(data), mime
+
+
+def validate_form(fields, images, *, browser=False, docs=(), samples=()):
     """Strict schema for POST /api/miniapp/generate; returns a normalised dict or raises FormError.
     Both modes accept text_request; browser mode refuses the Telegram-only prompt assistant."""
     from ai_provider import sniff_image_mime
     from models_catalog import (EDIT_ACTIONS, EDIT_TIERS, IMAGE, IMAGE_WEB, MAX_IMAGE_COUNT, MUSIC_WEB, TEXT_BY_KEY, VIDEO, VIDEO_DURATIONS,
-                                VIDEO_LONG, VIDEO_WEB)
+                                VIDEO_LONG, VIDEO_WEB, VOICE_KEYS, VOICE_WEB)
     IMAGE_ALL = (*IMAGE, *IMAGE_WEB) if browser else IMAGE  # fal.ai image models exist in the browser studio only
     action = fields.get("action")
     if action not in ((*WEB_ACTIONS[:2], "text_request") if browser else WEB_ACTIONS):
@@ -375,6 +415,9 @@ def validate_form(fields, images, *, browser=False, docs=()):
     if ("continue" in fields or "length" in fields) and action != "text_request":
         raise FormError("Неподдерживаемый параметр.")
     out = {"action": action, "request_id": rid, "prompt": prompt}
+    voice_specs = {s.key: s for s in VOICE_WEB} if browser and action == "generate" else {}
+    if ("voice" in fields or samples) and fields.get("model") not in voice_specs:
+        raise FormError("Неподдерживаемый параметр.")
     if action == "photo_edit":
         preset = fields.get("edit_preset", "")
         if fields.get("edit_tier") not in EDIT_TIERS or preset not in EDIT_ACTIONS:
@@ -433,6 +476,22 @@ def validate_form(fields, images, *, browser=False, docs=()):
             if any(doc_ext(name) is None for name, _ in docs):
                 raise FormError("Можно прикреплять фото и файлы .txt, .md, .csv, .json, .py, .js, .html, .pdf, .docx.")
             out["docs"] = [(name, data) for name, data in docs]
+        return out
+    if fields.get("model") in voice_specs:  # Голос: text to read aloud (+ a preset speaker, or a reference sample for cloning)
+        spec = voice_specs[fields["model"]]
+        if not 1 <= len(prompt) <= spec.max_chars:
+            raise FormError(f"Текст озвучки: от 1 до {spec.max_chars} символов.")
+        if images or docs or set(fields) - {"initData", "token", "action", "model", "request_id", "prompt", "voice"}:
+            raise FormError("Неподдерживаемый параметр.")
+        out["model"] = spec.key
+        if spec.key == "voice_tts":
+            if samples or fields.get("voice") not in VOICE_KEYS:
+                raise FormError("Выберите голос из списка.")
+            out["voice"] = fields["voice"]
+        else:
+            if "voice" in fields or len(samples) != 1:
+                raise FormError("Загрузите один образец голоса (MP3 или WAV, 10–15 секунд).")
+            out["sample"] = check_voice_sample(samples[0])
         return out
     if not 1 <= len(prompt) <= media_max:
         raise FormError(f"Описание должно содержать от 1 до {media_max} символов.")
@@ -672,8 +731,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         if not request.content_type.startswith("multipart/"):
             return reply(415, {"ok": False, "error": "Некорректный запрос."})
         try:
-            docs = []
-            fields, images = await read_form(await request.multipart(), docs)
+            docs, samples = [], []
+            fields, images = await read_form(await request.multipart(), docs, samples)
         except FormError as error:
             return reply(400, {"ok": False, "error": str(error)})
         except (ValueError, AssertionError, KeyError):
@@ -700,7 +759,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             except (ValueError, TypeError, UnicodeError):
                 return reply(401, {"ok": False, "error": "Данные приложения не приняты. Открой GPT Studio снова из бота."})
         try:
-            form = validate_form(fields, images, browser=browser, docs=docs)
+            form = validate_form(fields, images, browser=browser, docs=docs, samples=samples)
         except FormError as error:
             return reply(400, {"ok": False, "error": str(error)})
         try:

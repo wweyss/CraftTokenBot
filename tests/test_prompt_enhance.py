@@ -6,7 +6,11 @@ from decimal import Decimal
 from unittest import mock
 
 import database
+import enhance_pricing
+import models_catalog as mc
+import openrouter_pricing as orp
 from enhance_pricing import EnhancePricing
+from pricing import text_price
 from test_sprint6 import ORIGIN, FakeDB, PlatformCase, ROOT
 
 
@@ -161,7 +165,7 @@ class FakePriceDB:
 
 CATALOG = {"deepseek/deepseek-v4.1-flash-1214": {"prompt": "0.00000015", "completion": "0.0000006"},
            "deepseek/deepseek-chat": {"prompt": "0.0000003", "completion": "0.0000012"},
-           "anthropic/claude-sonnet-4.6": {"prompt": "0.000003", "completion": "0.000015"}}
+           "anthropic/claude-sonnet-5.5": {"prompt": "0.000002", "completion": "0.00001"}}
 
 
 def pricing_for(db, catalog, *, now=None):
@@ -179,7 +183,7 @@ class DailyPriceCache(unittest.IsolatedAsyncioTestCase):
         db = FakePriceDB()
         pricing = pricing_for(db, CATALOG)
         await pricing.start()
-        self.assertEqual(pricing.prices(), {"fast": 1, "creative": 4})
+        self.assertEqual(pricing.prices(), {"fast": 1, "creative": 3})
         self.assertEqual(db.saved, 1)
 
     async def test_fresh_cache_is_not_refetched_before_24h(self):
@@ -187,7 +191,7 @@ class DailyPriceCache(unittest.IsolatedAsyncioTestCase):
         await pricing_for(db, CATALOG).start()
         again = pricing_for(db, ConnectionError("must not be called"))
         await again.start()
-        self.assertEqual((db.saved, again.prices()), (1, {"fast": 1, "creative": 4}))
+        self.assertEqual((db.saved, again.prices()), (1, {"fast": 1, "creative": 3}))
         self.assertFalse(again.stale())
         later = pricing_for(db, CATALOG, now=lambda: datetime.now(timezone.utc) + timedelta(hours=25))
         await later.start()
@@ -202,7 +206,7 @@ class DailyPriceCache(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((pricing.prices(), db.saved), ({"fast": 2, "creative": 7}, 0))
 
     async def test_zero_or_missing_tariff_is_rejected(self):
-        for bad in ({**CATALOG, "anthropic/claude-sonnet-4.6": {"prompt": "0", "completion": "0.000015"}},
+        for bad in ({**CATALOG, "anthropic/claude-sonnet-5.5": {"prompt": "0", "completion": "0.00001"}},
                     {"deepseek/deepseek-chat": CATALOG["deepseek/deepseek-chat"]}, {}):
             db = FakePriceDB()
             pricing = pricing_for(db, bad)
@@ -213,7 +217,62 @@ class DailyPriceCache(unittest.IsolatedAsyncioTestCase):
     async def test_no_cache_and_no_network_uses_catalog_fallback(self):
         pricing = pricing_for(FakePriceDB(), ConnectionError("down"))
         await pricing.start()
-        self.assertEqual(pricing.prices(), {"fast": 1, "creative": 4})
+        self.assertEqual(pricing.prices(), {"fast": 1, "creative": 3})   # catalog fallback rates of DeepSeek Flash / Sonnet 5.5
+
+
+class CheapestFastModel(unittest.IsolatedAsyncioTestCase):
+    """«Быстро» takes the cheapest fast model of the fetched OpenRouter list (not a fixed one); «Креативно» is Claude Sonnet 5.5."""
+
+    FAST = {"deepseek/deepseek-v4.1-flash-1214": {"prompt": "0.000000018", "completion": "0.0000003"},
+            "deepseek/deepseek-chat": {"prompt": "0.00000032", "completion": "0.00000089"},
+            "anthropic/claude-haiku-5.5": {"prompt": "0.0000001", "completion": "0.0000005"},
+            "google/gemini-2.5-flash-lite": {"prompt": "0.0000001", "completion": "0.0000004"},
+            "openai/gpt-4o-mini": {"prompt": "0.00000015", "completion": "0.0000006"},
+            "anthropic/claude-sonnet-5.5": {"prompt": "0.000002", "completion": "0.00001"}}
+
+    def test_candidates_are_real_fast_models_and_creative_is_the_current_sonnet(self):
+        self.assertEqual(enhance_pricing.MODES["creative"], "sonnet55")
+        self.assertEqual(mc.TEXT_BY_KEY["sonnet55"].model, "anthropic/claude-sonnet-5.5")
+        families = {slug.split("/")[1].split("-")[0] for slug in enhance_pricing.FAST_CANDIDATES}
+        self.assertTrue({"deepseek", "claude", "gemini", "gpt"} <= families)
+        self.assertEqual(enhance_pricing.FAST_CANDIDATES[0], mc.TEXT_BY_KEY[enhance_pricing.MODES["fast"]].model)   # offline default
+
+    def test_cheapest_candidate_wins_by_the_live_tariff(self):
+        slug, rates = enhance_pricing.cheapest_fast(orp.parse_models({"data": [{"id": k, "pricing": v} for k, v in self.FAST.items()]}))
+        self.assertEqual(slug, "deepseek/deepseek-v4.1-flash-1214")
+        cheaper = {**self.FAST, "google/gemini-2.5-flash-lite": {"prompt": "0.000000001", "completion": "0.000000002"}}
+        slug, _ = enhance_pricing.cheapest_fast(orp.parse_models({"data": [{"id": k, "pricing": v} for k, v in cheaper.items()]}))
+        self.assertEqual(slug, "google/gemini-2.5-flash-lite")      # the winner follows the prices, nothing is hard-wired
+
+    def test_missing_or_zero_tariffs_are_skipped_and_none_means_no_choice(self):
+        zero = {**self.FAST, "deepseek/deepseek-v4.1-flash-1214": {"prompt": "0", "completion": "0.0000003"}}
+        slug, _ = enhance_pricing.cheapest_fast(orp.parse_models({"data": [{"id": k, "pricing": v} for k, v in zero.items()]}))
+        self.assertEqual(slug, "google/gemini-2.5-flash-lite")   # a zero tariff is never "cheapest"
+        self.assertIsNone(enhance_pricing.cheapest_fast(orp.parse_models({"data": [{"id": "x/y", "pricing": {"prompt": "1", "completion": "1"}}]})))
+        self.assertIsNone(enhance_pricing.cheapest_fast({}))
+
+    async def test_sync_stores_the_picked_model_and_prices_come_from_the_margin_formula(self):
+        db = FakePriceDB()
+        pricing = pricing_for(db, orp.parse_models({"data": [{"id": k, "pricing": v} for k, v in self.FAST.items()]}))
+        await pricing.start()
+        self.assertEqual(pricing.model("fast"), "deepseek/deepseek-v4.1-flash-1214")
+        self.assertEqual(pricing.model("creative"), "anthropic/claude-sonnet-5.5")
+        fast_usd = Decimal("0.000000018") * 300 + Decimal("0.0000003") * 250
+        creative_usd = Decimal("0.000002") * 300 + Decimal("0.00001") * 250
+        self.assertEqual(pricing.prices(), {"fast": text_price(fast_usd, Decimal(90), "mass_text"),
+                                            "creative": text_price(creative_usd, Decimal(90), "flagship_text")})
+        # a new daily tariff moves the pick and the price
+        pricing2 = pricing_for(FakePriceDB(), orp.parse_models({"data": [{"id": k, "pricing": v} for k, v in {
+            **self.FAST, "deepseek/deepseek-v4.1-flash-1214": {"prompt": "0.000005", "completion": "0.00002"},
+            "anthropic/claude-sonnet-5.5": {"prompt": "0.00001", "completion": "0.00005"}}.items()]}))
+        await pricing2.start()
+        self.assertEqual(pricing2.model("fast"), "google/gemini-2.5-flash-lite")
+        self.assertGreater(pricing2.prices()["creative"], pricing.prices()["creative"])
+
+    def test_no_cache_model_is_the_catalog_default(self):
+        pricing = EnhancePricing(FakePriceDB())
+        self.assertEqual((pricing.model("fast"), pricing.model("creative")),
+                         ("deepseek/deepseek-v4.1-flash-1214", "anthropic/claude-sonnet-5.5"))
 
 
 class HistoryKind(PlatformCase):

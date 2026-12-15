@@ -22,6 +22,7 @@ import models_catalog as mc
 import moderation
 import fal_client
 import music_provider
+import openrouter_pricing
 import openrouter_monitor
 import request_store
 import attachments
@@ -1712,27 +1713,34 @@ async def web_avatar(telegram_id):
     return buffer.getvalue(), "image/jpeg"
 
 
-WEB_ENHANCE_MODELS = {"fast": "deepseek_flash", "creative": "claude"}   # «Быстро» = DeepSeek, «Креативно» = Claude
+WEB_ENHANCE_MODELS = {"fast": "deepseek_flash", "creative": "sonnet55"}   # catalog defaults; «Быстро» is re-picked daily (enhance_pricing)
 WEB_ENHANCE_STYLE = {
     "fast": "Режим «быстро»: строгая детализация без воды, 2–4 предложения. ",
     "creative": "Режим «креативно»: художественно опиши свет, композицию, камеру и атмосферу. ",
 }
+enhance_prices_ref = None   # the running EnhancePricing: the model behind each mode is the one its daily price was computed for
 
 
 async def web_enhance(mode, kind, prompt):
-    """Light prompt rewrite for the browser: (text, api_usd, estimated, model). The caller bills a flat credit."""
+    """Light prompt rewrite for the browser: (text, api_usd, estimated, model). The caller bills the daily price of the mode."""
     if not ai_config:
         raise AIError("unavailable")
-    spec = mc.TEXT_BY_KEY[WEB_ENHANCE_MODELS[mode]]
-    q = await mc.quote(spec)
-    if not q.available:
-        raise AIError("unavailable")
+    default = mc.TEXT_BY_KEY[WEB_ENHANCE_MODELS[mode]]
+    slug = enhance_prices_ref.model(mode) if enhance_prices_ref is not None else default.model
+    live = openrouter_pricing.ceiling(await openrouter_pricing.get_catalog(), slug)
+    if live is not None:
+        model, rates, extra = slug, (live[0], live[1]), live[2]
+    else:  # live list unreachable: only the catalog default has known fallback rates
+        q = await mc.quote(default)
+        if not q.available:
+            raise AIError("unavailable")
+        model, rates, extra = q.model, q.rates, q.extra_usd
     system = WEB_ENHANCE_STYLE[mode] + ENHANCE_SYSTEM["photo" if kind == "image" else "video"]
-    result = await generate_with_usage(ai_config, q.model, "fast", [], prompt, system=system, max_tokens=500)
+    result = await generate_with_usage(ai_config, model, "fast", [], prompt, system=system, max_tokens=500)
     if len(result.text) > MAX_MEDIA_PROMPT:
         raise AIError("too long")
-    api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
-    return result.text, api_usd, estimated, q.model
+    api_usd, estimated = api_cost(result.usage, rates, extra)
+    return result.text, api_usd, estimated, model
 
 
 async def web_submit(uid, form):
@@ -1802,13 +1810,18 @@ class WebBackend:
     def available(self):
         return bool(ai_config)
 
-    async def quote(self, spec):
-        return await mc.quote(spec)
+    async def quote(self, spec, chars=None):
+        return await (mc.quote(spec, chars=chars) if chars is not None else mc.quote(spec))
 
     async def image(self, model, prompt, ratio, refs=None):
+        if fal_client.is_image_endpoint(model):  # FLUX 3.1 / Seedream 5.5 / Kling Image (fal.ai): text-to-image, or the edit endpoint with references
+            return await fal_client.generate_image(model, prompt, ratio, refs)
         if mc.is_fal_model(model):  # FLUX.1 Dev (fal.ai): text-to-image, or image-to-image when a reference photo is attached
             return await fal_client.generate_flux(prompt, ratio, refs)
         return await generate_image(ai_config, model, prompt, ratio, refs)
+
+    async def voice(self, mode, text, voice="", sample=None, on_request=None, resume=None, to_disk=False):
+        return await fal_client.generate_voice(mode, text, voice, sample, on_request=on_request, resume=resume, to_disk=to_disk)
 
     async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False):
         return await video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk)
@@ -1899,7 +1912,7 @@ async def notify_interrupted(bot, notes):
 
 
 async def main():
-    global db, ai_config, web_bot, abuse_guard, web_accepting
+    global db, ai_config, web_bot, abuse_guard, web_accepting, enhance_prices_ref
     web_accepting = True
     ai_config = AIConfig.from_env()
     token = os.getenv("BOT_TOKEN")
@@ -1922,7 +1935,7 @@ async def main():
             await notify_interrupted(bot, interrupted)
             monitor = start_balance_monitor(bot)
             cleanup = asyncio.create_task(history_cleanup_loop(db))
-            enhance_pricing = EnhancePricing(db)
+            enhance_pricing = enhance_prices_ref = EnhancePricing(db)
             await enhance_pricing.start()
             price_sync = asyncio.create_task(enhance_pricing.run())
             web_runner = None

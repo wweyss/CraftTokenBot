@@ -38,7 +38,7 @@ RECONCILE_MAX_AGE = 2 * 3600   # an unknown outcome unresolved for this long is 
 MIN_SEGMENT_SECONDS = 1.0
 SAFE_ERROR = "Не удалось выполнить запрос. Кредиты возвращены."
 # Hard ceilings per provider call (slightly above the provider's own timeouts): a hung call is cancelled and the reservation refunded.
-JOB_TIMEOUTS = {"text": 90, "image": 150, "edit": 150, "video": 600, "music": 360}
+JOB_TIMEOUTS = {"text": 90, "image": 150, "edit": 150, "video": 600, "music": 360, "voice": 360}
 MAX_PROVIDER_CALLS = max(1, int(os.getenv("MAX_PROVIDER_CALLS", "6") or 6)) if os.getenv("MAX_PROVIDER_CALLS", "6").strip().isdigit() else 6
 BATCH_TIMEOUT = 150   # a photo batch waits this long for its images; the finished ones are kept and charged, the rest are not
 STITCH_TIMEOUT = 300  # extra time for ffmpeg frame extraction / concatenation of a long video
@@ -51,6 +51,8 @@ def fingerprint(form, image_hashes=(), doc_hashes=()):
         body["lyrics"] = form["lyrics"]
     if form.get("ratio"):
         body["ratio"] = form["ratio"]
+    if form.get("voice"):
+        body["voice"] = form["voice"]
     for extra in ("count", "duration", "continue", "length"):
         if form.get(extra):
             body[extra] = form[extra]
@@ -235,7 +237,7 @@ class WebJobs:
         spec, paid_only = self.resolve(form)
         if mc.needs_fal(spec) and not fal_client.enabled():
             return 503, {"ok": False, "error": fal_client.UNAVAILABLE}
-        heavy = form["action"] == "photo_edit" or getattr(spec, "kind", None) in (*aa.AbuseGuard.HEAVY_KINDS, "music")  # costs API budget
+        heavy = form["action"] == "photo_edit" or getattr(spec, "kind", None) in (*aa.AbuseGuard.HEAVY_KINDS, "music", "voice")  # costs API budget
         if heavy and self.guard is not None and await self.guard.heavy_paused():
             return 503, {"ok": False, "error": aa.ERR_OVERLOAD}
         if not await moderation.is_allowed((form.get("prompt") or "") + "\n" + (form.get("lyrics") or ""), visual=form["action"] in ("generate", "photo_edit")):
@@ -245,7 +247,8 @@ class WebJobs:
             return 400, {"ok": False, "error": "Эта длительность недоступна для выбранной модели."}
         if units > 1 and getattr(spec, "kind", None) == "video" and not video_stitch.available():
             return 503, {"ok": False, "error": "Длинное видео временно недоступно."}
-        q = await self.backend.quote(spec)
+        voice = getattr(spec, "kind", None) == "voice"
+        q = await (self.backend.quote(spec, chars=len(prompt.strip())) if voice else self.backend.quote(spec))  # voice: priced per character
         if not q.available:
             return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
         total = q.credits * units
@@ -272,13 +275,16 @@ class WebJobs:
                 images.append(await asyncio.to_thread(aa.shrink_image, data))
             except aa.ImageRejected as error:
                 return 400, {"ok": False, "error": str(error)}
+        sample = form.get("sample")  # voice cloning: the reference recording (already validated: real MP3 / WAV, size, length)
+        if sample:
+            images = [*images, tuple(sample)]
         hashes = [hashlib.sha256(data).hexdigest() for data, _ in images]
         doc_hashes = [hashlib.sha256(d["text"].encode()).hexdigest() for d in doc_blocks]
         keys = [{"key": self.storage.save(data, mime), "mime": mime} for data, mime in images]
-        lane = "heavy" if units > 1 or getattr(spec, "kind", None) in ("video", "music") else "fast"
+        lane = "heavy" if units > 1 or getattr(spec, "kind", None) in ("video", "music", "voice") else "fast"
         job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint(form, hashes, doc_hashes),
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
-               "params": {"inputs": keys, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"),
+               "params": {"inputs": keys, "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"),
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
                           "continue": bool(form.get("continue")) or None, "length": length,
                           "docs": doc_blocks or None,
@@ -353,7 +359,7 @@ class WebJobs:
     def label(spec, form):
         if form["action"] == "photo_edit":
             return f"Фоторедактор · {spec.title} · {mc.EDIT_ACTIONS[form['edit_preset']][0]}"
-        name = {"image": "Фото", "video": "Видео", "music": "Музыка"}.get(spec.kind, "AI-запрос") + f" · {spec.title}"
+        name = {"image": "Фото", "video": "Видео", "music": "Музыка", "voice": "Голос"}.get(spec.kind, "AI-запрос") + f" · {spec.title}"
         if spec.kind == "image" and (form.get("count") or 1) > 1:
             name += f" ×{form['count']}"
         if spec.kind == "video" and (form.get("duration") or 0) > 10:
@@ -371,9 +377,10 @@ class WebJobs:
         form = {"action": job["action"], "edit_preset": params.get("edit_preset"), "edit_tier": params.get("edit_tier"),
                 "count": params.get("count"), "duration": params.get("duration")}
         label = self.label(spec, form) if spec else "AI"
-        unknown_kind = getattr(spec, "kind", None) in ("video", "music")
+        unknown_kind = getattr(spec, "kind", None) in ("video", "music", "voice")
         try:
-            q = await self.backend.quote(spec)
+            q = await (self.backend.quote(spec, chars=len((job.get("prompt") or "").strip())) if getattr(spec, "kind", None) == "voice"
+                       else self.backend.quote(spec))
             pinned = params.get("quote") or {}
             keep = self._resumable(job) or await self._has_subjobs(job)
             if not keep and (not q.available or (pinned.get("model") and q.model != pinned["model"])):
@@ -462,6 +469,16 @@ class WebJobs:
             async with self._api_slots:
                 out = await self.backend.image(q.model, prompt, ratio, **extra)
             return self._media(out.data, "image/png", out.filename, q, getattr(out, "api_usd", None), q.credits)
+        if job["action"] == "generate" and spec.kind == "voice":
+            sample = None
+            for item in params.get("inputs", [])[:1]:
+                data = self.storage.read(item["key"])
+                if data is None:
+                    raise AIError("Образец голоса недоступен.")
+                sample = (data, item["mime"])
+            mode = "clone" if spec.key == "voice_clone" else "tts"
+            out = await self._call(self.backend.voice, mode, prompt.strip(), params.get("voice") or "", sample, on_request=remember, resume=resume)
+            return self._media(out.data, "audio/mpeg", out.filename, q, getattr(out, "api_usd", None), q.credits)
         if job["action"] == "generate" and spec.kind == "music":
             out = await self._call(self.backend.music, prompt, params.get("lyrics") or "", spec.duration, on_request=remember, resume=resume)
             return self._media(out.data, "audio/mpeg", out.filename, q, getattr(out, "api_usd", None), q.credits)

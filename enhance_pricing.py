@@ -13,23 +13,62 @@ import models_catalog as mc
 import openrouter_pricing
 from pricing import text_price, tokens_cost_usd
 
-MODES = {"fast": "deepseek_flash", "creative": "claude"}   # mode -> text model key (same as main.WEB_ENHANCE_MODELS)
-STATIC_FALLBACK = {"fast": 1, "creative": 4}        # last resort when there is neither cache nor a usable tariff
+MODES = {"fast": "deepseek_flash", "creative": "sonnet55"}   # mode -> catalog text model key (same as main.WEB_ENHANCE_MODELS)
+# «Быстро»: the model is not fixed. Every day the cheapest of these fast OpenRouter models (by the live token tariff x the typical
+# enhancement volume) is picked from the fetched price list; the first entry is also the offline fallback (MODES["fast"]).
+# «Креативно» always uses the current Claude Sonnet (MODES["creative"]). Both prices come from the single margin formula (pricing.py).
+FAST_CANDIDATES = (
+    "deepseek/deepseek-v4.1-flash-1214",   # DeepSeek V4.1 Flash
+    "deepseek/deepseek-chat",              # DeepSeek V4
+    "anthropic/claude-haiku-5.5",          # Claude Haiku
+    "google/gemini-2.5-flash-lite",        # Gemini Flash
+    "google/gemini-3.1-flash-lite",        # Gemini Flash
+    "openai/gpt-4o-mini",                  # GPT-4o mini
+)
+STATIC_FALLBACK = {"fast": 1, "creative": 3}        # last resort when there is neither cache nor a usable tariff
 TTL = timedelta(hours=24)
 PROMPT_TOKENS = 300      # a short idea plus the system instruction
 COMPLETION_TOKENS = 250  # a rewritten prompt of 2-4 sentences
+
+
+def _valid(rates):
+    return rates is not None and rates[0] > 0 and rates[1] > 0
+
+
+def cheapest_fast(catalog, candidates=FAST_CANDIDATES):
+    """(slug, rates) of the cheapest candidate for one enhancement (live prompt + completion tariff); None when no candidate has
+    a valid positive tariff in the fetched list. A tie keeps the earlier candidate."""
+    best = None
+    for slug in candidates:
+        rates = openrouter_pricing.token_rates(catalog, slug)
+        if not _valid(rates):
+            continue
+        cost = tokens_cost_usd(rates, PROMPT_TOKENS, COMPLETION_TOKENS)
+        if best is None or cost < best[0]:
+            best = (cost, slug, rates)
+    return None if best is None else (best[1], best[2])
+
+
+def pick(catalog, mode):
+    """(slug, rates) used by a mode, or None when its live tariff is missing or zero."""
+    spec = mc.TEXT_BY_KEY[MODES[mode]]
+    if mode == "fast":
+        return cheapest_fast(catalog)
+    slug = openrouter_pricing.pick_model(catalog, spec.model, spec.reserves)
+    rates = openrouter_pricing.token_rates(catalog, slug)
+    return (slug, rates) if _valid(rates) else None
 
 
 def compute(catalog, cbr):
     """[(mode, model, prompt_usd, completion_usd, credits)] for the modes with a valid positive live tariff."""
     rows = []
     for mode, key in MODES.items():
-        spec = mc.TEXT_BY_KEY[key]
-        rates = openrouter_pricing.token_rates(catalog, spec.model)
-        if rates is None or rates[0] <= 0 or rates[1] <= 0:
+        chosen = pick(catalog, mode)
+        if chosen is None:
             continue
+        slug, rates = chosen
         usd = tokens_cost_usd(rates, PROMPT_TOKENS, COMPLETION_TOKENS)
-        rows.append((mode, spec.model, rates[0], rates[1], text_price(usd, cbr, spec.category)))
+        rows.append((mode, slug, rates[0], rates[1], text_price(usd, cbr, mc.TEXT_BY_KEY[key].category)))
     return rows
 
 
@@ -61,6 +100,11 @@ class EnhancePricing:
 
     def prices(self):
         return {mode: self.credits(mode) for mode in MODES}
+
+    def model(self, mode):
+        """OpenRouter slug that serves a mode: the one the daily price was computed for (cache), else the catalog default."""
+        row = self.cache.get(mode)
+        return row["model"] if row and row.get("model") else mc.TEXT_BY_KEY[MODES[mode]].model
 
     def stale(self):
         return any(m not in self.cache or self._now() - self.cache[m]["synced_at"] >= TTL for m in MODES)
