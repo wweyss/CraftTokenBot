@@ -332,6 +332,42 @@ async def generate_kling(prompt: str, duration: int = 5, first_frame=None, **kw)
     return FalVideo(data)
 
 
+# ------------------------------------------------------------------ Kling 4.0 video (fal.ai, 2026-12)
+KLING4_T2V = "kling/v4/text-to-video"
+KLING4_I2V = "kling/v4/image-to-video"
+KLING4_RESOLUTIONS = ("720p", "1080p", "4k")   # the catalog sells 720p ($0.157 per second)
+
+
+def is_kling4(model) -> bool:
+    return isinstance(model, str) and model.startswith("kling/v4/")
+
+
+def kling4_request(prompt: str, duration: int, resolution: str = "720p", first_frame=None):
+    """-> (endpoint, body) per the fal OpenAPI schema: text-to-video {prompt, duration (int 3-30), resolution, aspect_ratio};
+    image-to-video {start_image_url, prompt, duration, resolution} (the output follows the frame; no aspect_ratio / audio fields)."""
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
+        raise AIError("Описание должно содержать от 1 до 4000 символов.")
+    if isinstance(duration, bool) or not isinstance(duration, int) or not 3 <= duration <= 30:
+        raise AIError("Длительность видео: от 3 до 30 секунд.")
+    if resolution not in KLING4_RESOLUTIONS:
+        raise AIError("Неподдерживаемое разрешение видео.")
+    body = {"prompt": prompt.strip(), "duration": duration, "resolution": resolution}
+    if first_frame:
+        data, mime = first_frame
+        if mime not in IMAGE_MIMES or not data:
+            raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
+        body["start_image_url"] = _ref_data_uri(data, mime)
+        return KLING4_I2V, body
+    body["aspect_ratio"] = "16:9"
+    return KLING4_T2V, body
+
+
+async def generate_kling4(prompt: str, duration: int = 5, resolution: str = "720p", first_frame=None, **kw) -> FalVideo:
+    endpoint, body = kling4_request(prompt, duration, resolution, first_frame)
+    data, _ = await run(endpoint, body, "video", "видео", **kw)
+    return FalVideo(data)
+
+
 # ------------------------------------------------------------------ FLUX.1 [dev]
 FLUX_DEV = "fal-ai/flux/dev"
 FLUX_DEV_I2I = "fal-ai/flux/dev/image-to-image"

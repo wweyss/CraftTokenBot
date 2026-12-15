@@ -174,6 +174,12 @@ IMAGE_WEB = (
     ModelSpec("kling_image", "image", "fal-ai/kling-image/o3/text-to-image", "Kling Image O3", "image",
               "Kling Image O3 — Карточки товаров и рекламные кадры, редактирование по фото", "K", brand="kling", hint="карточки товаров",
               fallback_usd=Decimal("0.028"), provider="fal", web_only=True, is_new=True, ref_image=True, max_refs=4, max_prompt=2500),
+    # Added 2026-12-15. OpenRouter /api/v1/images/models/x-ai/grok-imagine-image-2.0/endpoints (USD): output 1K low $0.04, medium $0.06,
+    # 2K medium $0.08, every input (reference) image $0.01. The request pins quality=medium + resolution=1K ($0.06); the listing's
+    # "image: 0.01" is the INPUT image price, so it is NOT used as the generation price. API takes 5 references, the product sends <= 4.
+    ModelSpec("grok_image", "image", "x-ai/grok-imagine-image-2.0", "Grok Imagine Image 2.0", "image",
+              "Grok Imagine 2.0 — xAI: быстрые яркие кадры и правка по фото-референсам", "G", brand="grok", hint="яркие кадры и правка по фото",
+              fallback_usd=Decimal("0.060"), ref_input_usd=Decimal("0.01"), ref_image=True, max_refs=4, web_only=True, is_new=True),
 )
 
 VIDEO = (
@@ -246,6 +252,24 @@ VIDEO_WEB = (*VIDEO_WEB,
     ModelSpec("runway45", "video", "runway/gen-4.5", "Runway Gen-4.5", "video",
               "Runway Gen-4.5 — Реалистичное движение и управляемая камера по тексту или кадру", "R", brand="runway", hint="движение и камера 5 сек",
               fallback_usd=Decimal("0.60"), duration=5, resolution="720p", web_only=True, is_new=True),
+)
+# Added 2026-12-15. Kling 4.0 on fal.ai (kling/v4/text-to-video, kling/v4/image-to-video; schema: duration 3-30 s, resolution 720p/1080p/4k,
+# no audio, i2v takes start_image_url): $0.157 per output second at 720p (1080p $0.235, 4k $0.549) -> 5 s $0.785, 10 s $1.57.
+# OpenRouter /api/v1/videos/models (cents per output second): x-ai/grok-imagine-video-1.5 720p 14 (480p 8, 1080p 25) -> 5 s $0.70;
+# x-ai/grok-imagine-video-1.5-lite 720p 3 (480p 2, 1080p 14) -> 5 s $0.15; first frame only, native audio is part of the same per-second SKU.
+VIDEO_WEB = (*VIDEO_WEB,
+    ModelSpec("kling4_5", "video", "kling/v4/text-to-video", "Kling 4.0", "video", "Kling 4.0 — Новое поколение Kling: кинокартинка 720p по тексту или кадру", "K",
+              brand="kling", hint="кино 720p, новое поколение", fallback_usd=Decimal("0.785"), duration=5, resolution="720p", provider="fal",
+              group="kling4", web_only=True, is_new=True, max_prompt=2500),
+    ModelSpec("kling4_10", "video", "kling/v4/text-to-video", "Kling 4.0", "video", "Kling 4.0 — Новое поколение Kling: кинокартинка 720p по тексту или кадру", "K",
+              brand="kling", hint="кино 720p, новое поколение", fallback_usd=Decimal("1.57"), duration=10, resolution="720p", provider="fal",
+              group="kling4", web_only=True, is_new=True, max_prompt=2500),
+    ModelSpec("grok_video15", "video", "x-ai/grok-imagine-video-1.5", "Grok Imagine Video 1.5", "video",
+              "Grok Imagine Video 1.5 — xAI: динамичное видео со звуком по тексту или кадру", "G", brand="grok", hint="динамика и звук 5 сек",
+              fallback_usd=Decimal("0.70"), duration=5, resolution="720p", audio=True, web_only=True, is_new=True),
+    ModelSpec("grok_video_lite", "video", "x-ai/grok-imagine-video-1.5-lite", "Grok Imagine Video Lite", "video",
+              "Grok Imagine Video 1.5 Lite — xAI: быстрое и доступное видео со звуком", "G", brand="grok", hint="быстрое видео со звуком 5 сек",
+              fallback_usd=Decimal("0.15"), duration=5, resolution="720p", audio=True, web_only=True, is_new=True),
 )
 # Groups whose 10 s slot can be chained into 20 / 30 / 60 s videos (Image-to-Video: the last frame starts the next segment).
 LONG_VIDEO_GROUPS = ("kling", "wan", "seedance")

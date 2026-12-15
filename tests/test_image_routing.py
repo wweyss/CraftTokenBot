@@ -1,4 +1,4 @@
-"""openai/gpt-image-* go through /images/generations and /images/edits; reference requests retry one transient failure."""
+"""openai/gpt-image-* go through POST /api/v1/images (references = input_references); reference requests retry one transient failure."""
 import base64
 import unittest
 from unittest import mock
@@ -14,19 +14,34 @@ class Routing(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(ai.uses_images_api("openai/gpt-image-2.6-flare"))
         self.assertFalse(ai.uses_images_api("google/gemini-3-pro-image-preview"))
 
-    def test_no_photos_goes_to_generations(self):
-        url, body = ai.images_api_request("openai/gpt-image-2", "кот", "16:9")
-        self.assertEqual(url, ai.IMAGES_URL)
-        self.assertTrue(url.endswith("/api/v1/images/generations"))
-        self.assertEqual((body["model"], body["size"], "images" in body, "messages" in body), ("openai/gpt-image-2", "1536x1024", False, False))
+    def test_grok_imagine_uses_the_images_api(self):
+        self.assertTrue(ai.uses_images_api("x-ai/grok-imagine-image-2.0"))
 
-    def test_photos_go_to_edits_and_are_limited_to_three(self):
+    def test_no_photos_is_json_to_the_images_endpoint(self):
+        url, body = ai.images_api_request("openai/gpt-image-2", "кот", "16:9")
+        self.assertEqual(url, "https://openrouter.ai/api/v1/images")
+        self.assertEqual((body["model"], body["aspect_ratio"], "input_references" in body, "messages" in body, "size" in body),
+                         ("openai/gpt-image-2", "16:9", False, False, False))
+
+    def test_photos_are_input_references_on_the_same_endpoint_up_to_four(self):
         url, body = ai.images_api_request("openai/gpt-image-2", "кот", "1:1", [(PNG, "image/png")] * 3)
-        self.assertTrue(url.endswith("/api/v1/images/edits"))
-        self.assertEqual(len(body["images"]), 3)
-        self.assertTrue(body["images"][0]["image_url"].startswith("data:image/"))
+        self.assertEqual(url, ai.IMAGES_URL)
+        self.assertFalse(url.endswith("/edits"))
+        self.assertEqual(len(body["input_references"]), 3)
+        ref = body["input_references"][0]
+        self.assertEqual(ref["type"], "image_url")
+        self.assertTrue(ref["image_url"]["url"].startswith("data:image/"))
+        self.assertNotIn("images", body)
+        ai.images_api_request("openai/gpt-image-2", "кот", "1:1", [(PNG, "image/png")] * 4)
         with self.assertRaises(ai.AIError):
-            ai.images_api_request("openai/gpt-image-2", "кот", "1:1", [(PNG, "image/png")] * 4)
+            ai.images_api_request("openai/gpt-image-2", "кот", "1:1", [(PNG, "image/png")] * 5)
+
+    def test_grok_imagine_pins_the_priced_tier_and_maps_unsupported_ratio(self):
+        _, body = ai.images_api_request("x-ai/grok-imagine-image-2.0", "кот", "4:5", [(PNG, "image/png")])
+        self.assertEqual((body["quality"], body["resolution"], body["aspect_ratio"]), ("medium", "1K", "3:4"))
+        _, body = ai.images_api_request("openai/gpt-image-2", "кот", "4:5")
+        self.assertEqual(body["aspect_ratio"], "4:5")
+        self.assertNotIn("quality", body)
 
     def test_response_data_b64_and_url_are_parsed(self):
         out = ai.parse_image({"data": [{"b64_json": base64.b64encode(PNG).decode()}]})
@@ -43,7 +58,7 @@ class Routing(unittest.IsolatedAsyncioTestCase):
             await ai.generate_image(None, "openai/gpt-image-2", "кот")
             await ai.generate_image(None, "openai/gpt-image-2", "кот", refs=[(PNG, "image/png")])
             await ai.generate_image(None, "google/gemini-3-pro-image-preview", "кот")
-        self.assertEqual(seen, [ai.IMAGES_URL, ai.IMAGES_EDIT_URL, ai.URL])
+        self.assertEqual(seen, [ai.IMAGES_URL, ai.IMAGES_URL, ai.URL])
 
 
 class RefRetry(unittest.IsolatedAsyncioTestCase):

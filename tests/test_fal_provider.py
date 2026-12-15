@@ -4,6 +4,7 @@ import os
 import unittest
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest import mock
 from unittest.mock import AsyncMock, patch
 
 import fal_client
@@ -313,3 +314,56 @@ class FalJobTests(JobCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Kling4AndGrokImagine(unittest.IsolatedAsyncioTestCase):
+    def test_kling4_text_and_image_to_video_follow_the_fal_schema(self):
+        ep, body = fal_client.kling4_request("волна", 5)
+        self.assertEqual(ep, "kling/v4/text-to-video")
+        self.assertEqual(body, {"prompt": "волна", "duration": 5, "resolution": "720p", "aspect_ratio": "16:9"})
+        ep, body = fal_client.kling4_request("волна", 10, "720p", (b"\x89PNG", "image/png"))
+        self.assertEqual(ep, "kling/v4/image-to-video")
+        self.assertTrue(body["start_image_url"].startswith("data:image/png;base64,"))
+        self.assertEqual(body["duration"], 10)
+        self.assertNotIn("image_url", body)
+        self.assertNotIn("aspect_ratio", body)
+        for bad in (("", 5), ("x", 2), ("x", 31), ("x", "5"), ("x", True), ("x", 5, "8k"), ("x", 5, "720p", (b"x", "image/gif"))):
+            with self.assertRaises(AIError):
+                fal_client.kling4_request(*bad)
+
+    def test_kling4_and_grok_catalog_entries(self):
+        self.assertTrue(fal_client.is_kling4("kling/v4/text-to-video"))
+        self.assertFalse(fal_client.is_kling4("fal-ai/kling-video/v2.1/standard"))
+        for key, usd in (("kling4_5", "0.785"), ("kling4_10", "1.57")):
+            spec = mc.ALL[key]
+            self.assertEqual((spec.provider, spec.fallback_usd, spec.resolution, spec.audio), ("fal", Decimal(usd), "720p", False))
+            self.assertEqual(spec.fallback_usd, Decimal("0.157") * spec.duration)
+        v15, lite = mc.ALL["grok_video15"], mc.ALL["grok_video_lite"]
+        self.assertEqual((v15.model, v15.fallback_usd), ("x-ai/grok-imagine-video-1.5", Decimal("0.14") * 5))
+        self.assertEqual((lite.model, lite.fallback_usd), ("x-ai/grok-imagine-video-1.5-lite", Decimal("0.03") * 5))
+        img = mc.ALL["grok_image"]
+        self.assertEqual((img.model, img.fallback_usd, img.ref_input_usd, mc.ref_limit(img)), ("x-ai/grok-imagine-image-2.0", Decimal("0.06"), Decimal("0.01"), 4))
+        self.assertEqual([mc.ref_limit(mc.ALL[k]) for k in ("kling4_5", "grok_video15", "grok_video_lite")], [1, 1, 1])
+
+    async def test_prices_use_the_single_formula_and_live_price_never_lowers_the_floor(self):
+        import pricing
+        media = {"x-ai/grok-imagine-image-2.0": {"kind": "image", "usd5": None}}
+        q = await mc.quote(mc.ALL["grok_image"], catalog={"x-ai/grok-imagine-image-2.0": {"image": "0.01"}}, cbr=Decimal(90), media=media)
+        self.assertEqual(q.credits, pricing.fixed_price(Decimal("0.06"), Decimal(90), "image"))
+        q3 = await mc.quote(mc.ALL["grok_image"], catalog={}, cbr=Decimal(90), media=media, refs=3)
+        self.assertEqual(q3.credits, pricing.fixed_price(Decimal("0.09"), Decimal(90), "image"))
+        with mock.patch.dict("os.environ", {"FAL_KEY": "k"}):
+            k = await mc.quote(mc.ALL["kling4_5"], catalog={}, cbr=Decimal(90), media={})
+        self.assertEqual((k.available, k.credits), (True, pricing.fixed_price(Decimal("0.785"), Decimal(90), "video")))
+
+    async def test_video_for_routes_kling4_to_its_own_endpoint(self):
+        import main
+        seen = []
+
+        async def fake(prompt, duration, resolution, first_frame=None, **kw):
+            seen.append((prompt, duration, resolution, first_frame, kw))
+            return "ok"
+        with mock.patch.object(fal_client, "generate_kling4", fake):
+            self.assertEqual(await main.video_for("kling/v4/text-to-video", "p", 10, "720p", audio=True), "ok")
+        self.assertEqual(seen[0][:3], ("p", 10, "720p"))
+        self.assertNotIn("audio", seen[0][4])
