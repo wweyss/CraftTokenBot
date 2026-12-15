@@ -240,8 +240,8 @@ def run(args):
             page.goto(base + "/landing", wait_until="domcontentloaded")
             page.wait_for_function("() => document.querySelectorAll('#trends-flow .tfl:first-child .tc').length > 20", timeout=8000)
             n = page.evaluate("() => document.querySelectorAll('#trends-flow .tfl:first-child .tc').length")
-            if n != 27:
-                fail(f"landing showcase shows {n} cards, expected 27")
+            if n != 100:
+                fail(f"landing showcase shows {n} cards, expected all 100")
             if page.locator("#faq details").count() != 8:
                 fail("landing FAQ does not have 8 items")
             if errors:

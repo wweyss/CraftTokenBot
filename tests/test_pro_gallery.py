@@ -36,8 +36,9 @@ class ProGalleryTests(unittest.TestCase):
             self.assertIn(css, APP)
 
     def test_landing_showcase_is_twice_as_large(self):
-        self.assertIn(".slice(0,27).map(", LANDING)
+        self.assertIn(".slice(0,200).map(", LANDING)
         self.assertIn("seen.has(k)", LANDING)
+        self.assertIn("SITE_TRENDS_PUBLIC_CAP = 200", open(os.path.join(ROOT, "web_platform.py"), encoding="utf-8").read())
         self.assertNotIn("pointermove", LANDING.split("const FLOW_ORDER")[1].split("levitating backdrop")[0].replace("flow.addEventListener('pointermove'", ""))
         self.assertIn("d.items.slice(0,48)", LANDING)
 

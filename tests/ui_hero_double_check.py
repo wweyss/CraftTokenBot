@@ -32,7 +32,7 @@ def run(args):
             p.goto(base + "/landing", wait_until="domcontentloaded"); p.wait_for_timeout(1500)
             cnt = p.evaluate("() => new Set([...document.querySelectorAll('#trends-flow .tfl:first-child .tc')].map(c=>c.querySelector('.tt,img')&&(c.querySelector('.tt')||{}).textContent)).size")
             tot = p.locator("#trends-flow .tfl:first-child .tc").count()
-            if tot < 24 or cnt < 24: f(f"landing unique cards {cnt}/{tot}")
+            if tot < 100 or cnt < 100: f(f"landing unique cards {cnt}/{tot}")
             if p.locator("#trends-flow .ba input:not([disabled])").count(): f("landing compare is still interactive")
             x0 = p.evaluate("() => document.scrollingElement.scrollTop"); p.mouse.wheel(0, 500); p.wait_for_timeout(300)
             if p.evaluate("() => document.scrollingElement.scrollTop") <= x0: f("landing does not scroll natively")

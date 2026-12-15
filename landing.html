@@ -840,7 +840,7 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
    if(!d||!d.ok||!Array.isArray(d.items)||!d.items.length)return;
    const GR=['linear-gradient(145deg,#312e81,#7c3aed 60%,#f0abfc)','linear-gradient(150deg,#7c2d12,#ea580c 60%,#fbbf24)','linear-gradient(150deg,#134e4a,#0f766e 60%,#99f6e4)'];
    const mix=a=>{const r=a.slice();for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]]}return r};
-  const seen=new Set();adminCards=mix(d.items).filter(it=>{const k=String(it.id);if(seen.has(k))return false;seen.add(k);return true}).slice(0,27).map((it,i)=>{const ba=it.kind==='before_after'&&it.before_url,url=String(it.media_url||'');if(!url.startsWith('/api/public/site-trends/'))return null;
+  const seen=new Set();adminCards=mix(d.items).filter(it=>{const k=String(it.id);if(seen.has(k))return false;seen.add(k);return true}).slice(0,200).map((it,i)=>{const ba=it.kind==='before_after'&&it.before_url,url=String(it.media_url||'');if(!url.startsWith('/api/public/site-trends/'))return null;
     const mode=['image','video','music'].includes(it.mode)?it.mode:'image';
     return{id:'adm'+it.id,sz:ba?'w2 cmp':it.kind==='video'?'w2':(i%3===1?'h2':''),title:String(it.title||''),model:String(it.model||''),mode,label:String(it.badge||it.label||''),g:GR[i%3],prompt:String(it.prompt||''),media:null,
      srv:{kind:it.kind==='video'?'video':'image',url},srvBefore:ba?String(it.before_url):null}}).filter(Boolean);
