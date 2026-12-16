@@ -1153,7 +1153,7 @@ body.fullmode .tmas{padding:14px clamp(14px,2.2vw,28px) 160px;margin-top:0}
 <aside id="side" aria-label="Разделы кабинета"></aside>
 <div class="backdrop" id="backdrop"></div>
 <main id="view" tabindex="-1"></main>
-<footer class="legal" id="legal-footer" style="margin-left:var(--side);padding:16px 28px"><a href="#models">Тарифы</a> · <a href="mailto:support@gptstudioai.ru">support@gptstudioai.ru</a> · <a href="mailto:info@gptstudioai.ru">info@gptstudioai.ru</a></footer>
+<footer class="legal" id="legal-footer" style="margin-left:var(--side);padding:16px 28px"><a href="#models">Тарифы</a> · <a href="mailto:support@gptstudioai.ru">support@gptstudioai.ru</a> · <a href="mailto:info@gptstudioai.ru">info@gptstudioai.ru</a><div style="padding:12px 0;font-size:14px;line-height:1.8"><a href="https://gptstudioai.ru/legal/offer" target="_blank" rel="noopener" style="color:inherit">Оферта</a> · <a href="https://gptstudioai.ru/legal/privacy" target="_blank" rel="noopener" style="color:inherit">Конфиденциальность</a> · <a href="https://gptstudioai.ru/legal/terms" target="_blank" rel="noopener" style="color:inherit">Соглашение</a> · <a href="https://gptstudioai.ru/legal/tariffs" target="_blank" rel="noopener" style="color:inherit">Тарифы и возвраты</a> · <a href="https://gptstudioai.ru/legal/requisites" target="_blank" rel="noopener" style="color:inherit">Реквизиты</a></div></footer>
 <dialog id="auth" aria-modal="true" aria-labelledby="auth-title">
  <button id="auth-x" type="button" aria-label="Закрыть">✕</button>
  <h2 id="auth-title">Вход в GPT Studio</h2>
@@ -1171,6 +1171,7 @@ body.fullmode .tmas{padding:14px clamp(14px,2.2vw,28px) 160px;margin-top:0}
   <div class="err" id="auth-err" role="alert"></div>
   <button class="btn main" id="email-go" type="submit" hidden>Войти</button>
  </form>
+ <div style="font-size:13px;line-height:1.7"><a href="https://gptstudioai.ru/legal/offer" target="_blank" rel="noopener" style="color:inherit">Оферта</a> · <a href="https://gptstudioai.ru/legal/privacy" target="_blank" rel="noopener" style="color:inherit">Конфиденциальность</a> · <a href="https://gptstudioai.ru/legal/terms" target="_blank" rel="noopener" style="color:inherit">Соглашение</a> · <a href="https://gptstudioai.ru/legal/tariffs" target="_blank" rel="noopener" style="color:inherit">Тарифы и возвраты</a> · <a href="https://gptstudioai.ru/legal/requisites" target="_blank" rel="noopener" style="color:inherit">Реквизиты</a></div>
  <div class="err" id="auth-msg" role="status"></div>
  <a id="auth-back" href="/" hidden>← Вернуться на лендинг</a>
 </dialog>
@@ -2233,7 +2234,7 @@ async function openTopup(){if(!state.user){openAuth();return}const dlg=modalShel
  else if(!linked){pay.disabled=true;msg.append('Чтобы оплатить Stars, привяжите Telegram в ',el('a',{href:'#profile',textContent:'профиле',style:'color:var(--copper2)',onclick:()=>dlg.close()}),' — монетки придут на этот аккаунт.')}
  pay.onclick=()=>{window.open('https://t.me/'+t.bot+'?start=topup_'+sel.key,'_blank','noopener');msg.textContent='Откройте счёт в Telegram. Баланс обновится здесь автоматически.';
   clearInterval(payPoll);const was=state.user.paid;let n=0;payPoll=setInterval(async()=>{await refresh();if((state.user&&state.user.paid)>was){clearInterval(payPoll);toast('Баланс пополнен');dlg.open&&dlg.close()}else if(++n>36)clearInterval(payPoll)},5000)};
- body.append(pay,msg);draw()}
+ body.append(el('div',{className:'muted'},el('a',{href:'/legal/offer',target:'_blank',rel:'noopener',textContent:'Оферта'}),' · ',el('a',{href:'/legal/tariffs',target:'_blank',rel:'noopener',textContent:'Тарифы и возвраты'})),pay,msg);draw()}
 // ---- live feed (polls only while something is active and the tab is visible)
 // ---- full-bleed result canvas: the freshly finished work of THIS session fills the studio area (history lives in «Библиотека»)
 const cvTrack=new Set(),cvClosed=new Set();

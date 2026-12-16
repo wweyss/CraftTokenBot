@@ -22,7 +22,7 @@ PACKAGES = {p.key: p for p in (
 
 
 def stars_label(package):
-    return f"{package.credits:,}".replace(",", " ") + f" кредитов (CR) — {package.stars:,} ⭐".replace(",", " ")
+    return f"{package.credits:,}".replace(",", " ") + f" 🪙 — {package.stars:,} ⭐".replace(",", " ")
 
 
 def payload_for(user_id, package):
@@ -70,10 +70,10 @@ def intent_matches(intent, payment, user_id):
 def invoice_kwargs(user_id, package, payload=None):
     """Arguments for Bot.send_invoice / Message.answer_invoice (Stars: empty provider token)."""
     from aiogram.types import LabeledPrice
-    title = f"{package.credits} кредитов (CR) GPT Studio"
+    title = f"{package.credits} 🪙 GPT Studio"
     return {
         "title": title,
-        "description": f"Пополнение основного баланса: {package.credits} кредитов (CR). Не сгорают.",
+        "description": f"Пополнение основного баланса: {package.credits} 🪙. Не сгорают.",
         "payload": payload or payload_for(user_id, package),
         "currency": CURRENCY,
         "provider_token": "",
