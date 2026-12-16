@@ -26,7 +26,7 @@ def finance():
 
 def themes():
     t = lambda v, r, p: {"views": v, "switches": 3, "registrations": r, "paid_users": p, "revenue_rub": p * 499}
-    return {"ok": True, "auto_split": False, "totals": {"default": t(1000, 80, 10), "indigo": t(500, 50, 7), "burgundy": t(400, 0, 0)}, "days": []}
+    return {"ok": True, "auto_split": False, "totals": {"default": t(1000, 80, 10), "indigo": t(500, 50, 7), "burgundy": t(400, 0, 0), "titanium": t(300, 12, 1), "crimson": t(200, 8, 0), "aqua": t(100, 4, 0), "amethyst": t(100, 5, 0)}, "days": []}
 
 
 class H(base_check.Handler):
@@ -80,14 +80,14 @@ def run(args):
                 page.screenshot(path=os.path.join(args.shots, f"{tag}-fin.png"), full_page=True)
             page.click(".vseg-b[data-id=themes]")
             page.wait_for_selector(".admtt table", timeout=5000)
-            if page.locator(".admtt tbody tr").count() != 8 or "Бургунди" not in page.inner_text(".admtt tbody"):
+            if page.locator(".admtt tbody tr").count() != 12 or "Бургунди" not in page.inner_text(".admtt tbody"):
                 failures.append(f"{tag}: theme rows")
             if "8.0%" not in page.locator(".admtt").inner_text():
                 failures.append(f"{tag}: conversion not shown")
             POSTS.clear()
-            page.locator(".admch .chk2").click()
+            page.locator(".admch .chk2:has(input)").click()
             page.wait_for_timeout(300)
-            if POSTS != [{"enabled": True}] or not page.locator(".admch .chk2 input").is_checked():
+            if POSTS != [{"enabled": True}] or not page.locator(".admch .chk2 input").first.is_checked():
                 failures.append(f"{tag}: toggle posted {POSTS}")
             if page.evaluate("() => document.documentElement.scrollWidth > innerWidth + 1"):
                 failures.append(f"{tag}: horizontal overflow (themes)")

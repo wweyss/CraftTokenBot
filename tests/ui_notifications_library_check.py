@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ui_app_themes_trial_check as base  # noqa: E402
 
-THEMES = ("default", "indigo", "burgundy", "emerald", "sapphire", "ruby", "orchid", "platinum")
+THEMES = ("default", "burgundy", "emerald", "sapphire", "ruby", "orchid", "indigo", "platinum", "titanium", "crimson", "aqua", "amethyst")
 LONG = "Фотореалистичный портрет космонавта на закате, мягкий свет, глубокая резкость, детальная кожа, кинематографичная цветокоррекция, " * 3
 NOTES = [{"id": 3, "kind": "generation_done", "title": "Генерация завершена", "body": "Nano Banana 3", "link": "#library", "ref": "j1", "at": "2026-12-16T10:00:00+00:00", "read": False},
          {"id": 2, "kind": "bonus", "title": "Начислено 50 бонусных монеток", "body": "Бонус за привязку Telegram", "link": "#wallet", "ref": None, "at": "2026-12-16T09:00:00+00:00", "read": False},
