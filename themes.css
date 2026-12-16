@@ -16,8 +16,8 @@ html[data-theme]:not([data-theme=default]) body::before{content:"";position:fixe
 /* background glow: glowing 3D ribbons (default, light GPU SVG) or the classic cloud; the admin picks one for the whole site (html[data-glow]) */
 .rbn{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;mix-blend-mode:screen}
 .rbn svg{position:absolute;inset:-4%;width:108%;height:108%;fill:none;stroke-linecap:round;will-change:transform;transform:translate3d(0,0,0)}
-.rbn-g{filter:blur(28px);opacity:.36;animation:rbdrift 46s ease-in-out infinite alternate}
-.rbn-e{opacity:.28;animation:rbdrift 46s ease-in-out infinite alternate}.rbn-e path{stroke-width:1.6}
+.rbn-g{filter:blur(42px);opacity:.52;animation:rbdrift 46s ease-in-out infinite alternate}
+.rbn-e{filter:blur(1.2px);opacity:.34;animation:rbdrift 46s ease-in-out infinite alternate}.rbn-e path{stroke-width:2.2}
 @keyframes rbdrift{from{transform:translate3d(-1.6%,.8%,0) scale(1)}to{transform:translate3d(1.8%,-1%,0) scale(1.05)}}
 html:not([data-glow=classic]) .aur,html:not([data-glow=classic])[data-theme]:not([data-theme=default]) body::before{display:none}
 html[data-glow=classic] .rbn,body.lite .rbn{display:none}
@@ -84,3 +84,33 @@ dialog::backdrop,dialog.pdlg::backdrop,dialog.lbox::backdrop{background:rgba(4,5
 /* profile chip: no hard white focus ring (a thin theme-tinted line instead); «Оформление и чтение»: thin glass border, no orange outline */
 .pchip,#pchip{outline:0!important}.pchip:focus,.pchip:focus-visible,#pchip:focus,#pchip:focus-visible{outline:0!important;box-shadow:0 0 0 1px rgba(var(--ac),.55)!important}
 .apcard,.apcard:focus,.apcard:focus-within,.apcard:target{outline:0!important;border:1px solid var(--glass-line)!important;box-shadow:none}
+
+/* balance popover CTA: the same bright accent gradient as the main button of the profile menu */
+.bpop a.bp-top,.bpop a.bp-top:visited{border:0;background:linear-gradient(135deg,var(--ga),var(--gb),var(--gc));color:var(--on-ac,#fff);font-weight:700;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 8px 22px color-mix(in srgb,var(--glow,rgba(var(--ac),.4)) 80%,transparent);text-decoration:none}
+.bpop a.bp-top:hover,.bpop a.bp-top:focus-visible{background:linear-gradient(135deg,var(--ga),var(--gb),var(--gc));filter:brightness(1.08);box-shadow:0 10px 26px rgba(var(--ac),.5);transform:translateY(-1px)}
+/* profile menu: 12 theme swatches as a symmetric 2x6 grid under the label */
+.pm-prow:has(.tdots){flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px}
+.pm-prow .tdots{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;justify-items:center;justify-content:stretch}
+.pm-prow .tdots button{width:22px;height:22px}
+
+/* header: transparent and borderless at the top, a subtle borderless glass blur once the page is scrolled (html.hscr) */
+html header#top,html body .top,html[data-theme] .top{background:transparent!important;border-bottom:0!important;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;transition:background .25s ease,backdrop-filter .25s ease}
+html.hscr header#top,html.hscr body .top,html.hscr[data-theme] .top{background:color-mix(in srgb,var(--bg,#0d0d0f) 55%,transparent)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+
+/* no thin focus outlines on mouse clicks; model pills never draw one (keyboard focus is shown by the accent border / fill instead) */
+a:focus:not(:focus-visible),button:focus:not(:focus-visible),summary:focus:not(:focus-visible),[tabindex]:focus:not(:focus-visible){outline:0!important;box-shadow:none}
+.mchip2,.mchip2:focus,.mchip2:focus-visible,.mgchip,.mgchip:focus,.mgchip:focus-visible,.fpill:focus,.fpill:focus-visible,.mtile:focus,.mtile:focus-visible,.mc:focus,.mc:focus-visible,.tgcard:focus,.tgcard:focus-visible{outline:0!important;-webkit-tap-highlight-color:transparent}
+
+/* top-up packages: large glass-3D illustrations that follow the theme gradient tokens */
+.pk-ic.big{width:76px;height:76px;border:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;border-radius:0}.pk-ic.big svg{width:76px;height:76px;fill:initial;stroke:none}
+.pkb .pkic{display:block;margin-bottom:4px}
+
+/* balance popover / profile menu: one rounded glass shape; bonus help is a small round «?» */
+.bpop,.ppop{border-radius:18px!important}
+.qbtn,a.qbtn{display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.07);color:var(--muted);font:700 11px/1 inherit;font-family:inherit;text-decoration:none;cursor:pointer;vertical-align:1px;transition:color .2s,border-color .2s,background .2s}
+.qbtn:hover,.qbtn:focus-visible{color:var(--text);border-color:rgba(var(--ac),.7);background:rgba(var(--ac),.18)}
+#bonus-info.qbtn{padding:0;width:18px;border-radius:50%;display:inline-grid}
+/* library toolbar: a soft glass card above the seamless grid */
+.lib .lglass{border-radius:16px;padding:10px 14px 8px;margin:6px 0 12px;background:rgba(18,20,28,.5);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.1)}
+/* ambient glow reaches the very top edge */
+.rbn,.aur{top:0}

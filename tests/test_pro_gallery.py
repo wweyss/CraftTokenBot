@@ -39,7 +39,7 @@ class ProGalleryTests(unittest.TestCase):
         self.assertIn(".slice(0,200).map(", LANDING)
         self.assertIn("seen.has(k)", LANDING)
         self.assertIn("SITE_TRENDS_PUBLIC_CAP = 200", open(os.path.join(ROOT, "web_platform.py"), encoding="utf-8").read())
-        self.assertNotIn("pointermove", LANDING.split("const FLOW_ORDER")[1].split("levitating backdrop")[0])  # the landing mosaic never captures the mouse
+        self.assertNotIn("mousemove", LANDING.split("const FLOW_ORDER")[1].split("levitating backdrop")[0])  # the mosaic never tracks the mouse globally (only Before/After cards follow the pointer inside themselves)
         self.assertNotIn("Повторить", LANDING.split('<section id="trends">')[1].split("</section>")[0])  # no repeat button on the mosaic (it lives in the viewer)
 
     def test_clean_start_curtain_and_library_cloud(self):
