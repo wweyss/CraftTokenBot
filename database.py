@@ -1390,7 +1390,7 @@ class Database:
     # ------------------------------------------------------------------ admin-managed trend cards (hero «летающие карточки» + «Тренды» catalog)
     SITE_TREND_COLUMNS = ("id, placement, kind, title, badge, category, description, prompt, model, official, media_key, media_mime, "
                           "before_key, before_mime, sort_order, enabled, created_by, created_at, updated_at, in_trends, in_hero, ref_id, "
-                          "source_hash, media_sha, manual_edit, demo_prompt, reference_count, disabled_reason, uses")
+                          "source_hash, media_sha, manual_edit, demo_prompt, reference_count, disabled_reason, uses, likes_count")
     SITE_TREND_INSERT = ("placement", "kind", "title", "badge", "category", "description", "prompt", "model", "official", "media_key", "media_mime",
                          "before_key", "before_mime", "sort_order", "enabled", "in_trends", "in_hero", "ref_id", "source_hash", "media_sha",
                          "manual_edit", "demo_prompt", "reference_count", "disabled_reason")
@@ -1939,6 +1939,24 @@ class Database:
             if fresh is not None:
                 await query(conn, "UPDATE site_trends SET uses=uses+1 WHERE id=:t", t=int(trend_id))
         return fresh is not None
+
+    async def toggle_site_trend_like(self, user_id, trend_id):
+        """Like / unlike an enabled card (one like per user and card). Returns (liked, likes_count) or None when the card does not exist."""
+        async with self.engine.begin() as conn:
+            if (await query(conn, "SELECT 1 FROM site_trends WHERE id=:t AND enabled FOR UPDATE", t=int(trend_id))).scalar_one_or_none() is None:
+                return None
+            fresh = (await query(conn, "INSERT INTO site_trend_likes(trend_id, user_id) VALUES (:t, :uid) ON CONFLICT DO NOTHING RETURNING trend_id",
+                                 t=int(trend_id), uid=user_id)).scalar_one_or_none()
+            if fresh is None:
+                await query(conn, "DELETE FROM site_trend_likes WHERE trend_id=:t AND user_id=:uid", t=int(trend_id), uid=user_id)
+            count = (await query(conn, "UPDATE site_trends SET likes_count=GREATEST(0, likes_count + :d) WHERE id=:t RETURNING likes_count",
+                                 d=1 if fresh is not None else -1, t=int(trend_id))).scalar_one()
+        return fresh is not None, int(count)
+
+    async def liked_site_trend_ids(self, user_id):
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT trend_id FROM site_trend_likes WHERE user_id=:uid", uid=user_id)).scalars().all()
+        return {int(r) for r in rows}
 
     async def add_error_report(self, user_id, job_id, model_slot, raw_error, prompt):
         """«⚑ Пожаловаться на ошибку»: one complaint per job (a repeat click is a no-op). Returns True when a new row was written."""

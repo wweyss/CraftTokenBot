@@ -1244,6 +1244,30 @@ body[data-active-view=trends] .tmas.twall{display:flex;column-count:auto;gap:8px
 body[data-active-view=trends] .twall .tmc{flex:none;margin:0;border-radius:14px;height:auto;break-inside:auto}
 body[data-active-view=trends] .twall .tmc:hover{transform:translateZ(0)}
 @media (prefers-reduced-motion:reduce){.twall .ttrack{animation:none}body[data-active-view=trends] .tmas.twall{overflow-y:auto}}
+/* Trends toolbar: one glass row, «Сортировка» mega-popover, accent «+ Предложить свой тренд» */
+body[data-active-view=trends] .gbar{border-radius:16px;margin:8px clamp(12px,2vw,24px) 0;border:1px solid rgba(255,255,255,.08);flex-wrap:nowrap;gap:12px}
+body[data-active-view=trends] .gbar .tbar{display:flex;flex:1 1 auto;align-items:center;gap:10px;flex-wrap:nowrap;position:relative;margin:0}
+.tsortbtn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--text);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.tsortbtn[aria-expanded=true]{border-color:rgba(var(--ac),.7)}.tsortbtn i{font-style:normal;font-size:11px;opacity:.7}
+.tsug{margin-left:auto;padding:10px 20px;font-size:14px;font-weight:600;border:none;border-radius:12px;background:linear-gradient(135deg,var(--grad-1,var(--ga)),var(--grad-2,var(--gc)));color:#fff;box-shadow:0 8px 24px color-mix(in srgb,var(--accent,rgb(var(--ac))) 40%,transparent);cursor:pointer;white-space:nowrap}
+.tsug:hover,.tsug:focus-visible{filter:brightness(1.08);transform:translateY(-1px)}
+.tpop{position:absolute;left:0;top:calc(100% + 12px);z-index:30;width:min(640px,calc(100vw - 32px));max-height:min(70vh,520px);overflow:auto;padding:16px;border-radius:18px;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);background:rgba(16,18,26,.9);border:1px solid var(--border,var(--line));box-shadow:0 24px 64px rgba(0,0,0,.55)}
+.tpop[hidden]{display:none}
+.tpop h4{margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}.tpop section+section{margin-top:14px}
+.tpop .tpg{display:flex;flex-wrap:wrap;gap:8px}
+.tpop .tpg button{padding:7px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:var(--text);font:inherit;font-size:13.5px;cursor:pointer;transition:border-color .2s,background .2s}
+.tpop .tpg button:hover{border-color:rgba(var(--ac),.6)}.tpop .tpg button.on{border-color:rgba(var(--ac),.9);background:rgba(var(--ac),.2)}
+.tpop .tpcat{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}.tpop .tpcat button{text-align:center}
+@media (max-width:640px){body[data-active-view=trends] .gbar{flex-wrap:wrap}.tsug{padding:10px 16px}}
+.tlike{position:absolute;right:10px;bottom:10px;z-index:4;display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(12,14,20,.55);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;font:600 13px/1 inherit;cursor:pointer;transition:background .2s,transform .2s}
+.tlike svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.tlike:hover,.tlike:focus-visible{transform:translateY(-1px)}
+.tlike.on{background:var(--accent,rgb(var(--ac)));border-color:transparent;color:#fff}.tlike.on svg{fill:currentColor}
+/* breathing room around the Library and Trends grids */
+.lib .lgrid,body[data-active-view=trends] .tmas{padding-inline:24px}
+body[data-active-view=trends] .tmas.twall{padding-inline:24px;box-sizing:border-box}
+@media (max-width:640px){.lib .lgrid,body[data-active-view=trends] .tmas,body[data-active-view=trends] .tmas.twall{padding-inline:12px}}
+.ppop,.bpop,.ddm{background:rgba(13,15,22,.94)!important;-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%)}
+.cvmodel{color:var(--grad-1,var(--ga))}
 </style>
 <link rel="stylesheet" href="/themes.css">
 </head>
@@ -2024,7 +2048,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    const go=key=>{history.replaceState(null,'','#'+key);route()};
    const seg=el('div',{className:'ubgseg',role:'group','aria-label':'Фон студии'});
    [['works','Мои работы'],['trends','Тренды'],['clean','Чистый фон']].filter(x=>gen||x[0]!=='works').forEach(([m,t])=>seg.append(el('button',{type:'button',textContent:t,'aria-pressed':String(bgm===m),onclick:()=>setBg(m)})));
-   const plate=el('div',{className:'uplate'},el('button',{type:'button',textContent:'В Библиотеку →',onclick:()=>go('library')}),el('button',{type:'button',textContent:'В Тренды →',onclick:()=>go('trends')}));
+   const plate=el('div',{className:'uplate'},el('button',{type:'button',textContent:'В Чат →',onclick:()=>go('chat')}),el('button',{type:'button',textContent:'В Библиотеку →',onclick:()=>go('library')}),el('button',{type:'button',textContent:'В Тренды →',onclick:()=>go('trends')}));
    const reopen=el('button',{type:'button',className:'ustog ureopen',textContent:'Показать карточку',hidden:true});
    bar.append(el('span',{className:'csp'}),reopen,...(gen?[]:[seg]));
    stage.classList.add('start');stage.classList.toggle('bgon',!!ls);stage.classList.toggle('nochat',!sC);stage.classList.toggle('hasgen',gen);
@@ -2487,7 +2511,7 @@ function trendMedia(t){const box=el('div',{className:'tmedia'});if(t.g)box.style
   const acts=h('div','tlb-acts');
   const mk=(txt,cls,fn)=>{const b=h('button','tlb-b'+(cls?' '+cls:''),txt);b.type='button';b.onclick=fn;acts.append(b);return b};
   if(onAct){if(t.mode!=='music')mk('Применить со своим фото','main',()=>onAct('apply',t));
-   mk('Повторить генерацию',t.mode==='music'?'main':'',()=>onAct('repeat',t))}
+   mk('Повторить генерацию'+(t.cost?' · от '+t.cost+' 🪙':''),t.mode==='music'?'main':'',()=>onAct('repeat',t))}
   const cp=mk('Скопировать промпт','',()=>{copyText(t.prompt||'').then(()=>{cp.textContent='Скопировано ✓'},()=>{cp.textContent='Не удалось скопировать'});setTimeout(()=>{cp.textContent='Скопировать промпт'},1800)});
   (extra||[]).forEach(([txt,fn])=>mk(txt,'',fn));
   info.append(acts);
@@ -2510,7 +2534,7 @@ function trendToStudio(t,apply){const k=t.mode==='video'?'video':t.mode==='music
  const m=t.model&&studioModels(k).find(x=>x.key===t.model&&!x.unavailable&&!x.soon);if(m)d.model=m.key;
  if(k!=='music'){const n=Math.max(t.refs||0,apply?1:0);if(n)toast('Добавьте '+(n>1?n+' своих фото':'своё фото')+' — модель и запрос уже подставлены. Цена показана под строкой запроса.');else toast('Запрос и модель подставлены. Проверьте цену и нажмите «Запустить».')}
  if(typeof closeTrendLightbox==='function')closeTrendLightbox(true);location.hash='#'+k}
-function openTrend(t,src){const n=trendNorm(t),card=src&&src.classList&&src.classList.contains('tmc')?src:null,extra=[];
+function openTrend(t,src){const n=trendNorm(t),cm=t.model&&state.catalog&&state.catalog.find(x=>x.key===t.model&&x.price>0),card=src&&src.classList&&src.classList.contains('tmc')?src:null,extra=[];if(cm)n.cost=cm.price;
  if(t.source==='user'&&t.mine)extra.push(['Снять с публикации',async()=>{if(!await askConfirm('Снять вашу работу с публикации в Трендах?'))return;const r=await api('/api/history/'+(t.gid||String(t.id).replace(/^u:/,''))+'/unpublish',{method:'POST',body:'{}'});if(r.ok){if(card)card.remove();closeTrendLightbox(true);toast('Работа снята с публикации')}else toast(r.error||'Не удалось снять с публикации.')}]);
  if(PNL.lbActs&&state.user&&state.user.panel)extra.push(...PNL.lbActs(t,card));
  openTrendLightbox(n,src,(act)=>trendToStudio(n,act==='apply'),extra)}
@@ -2550,7 +2574,7 @@ function trendChrome(t,card){const n=trendNorm(t),real=/^\d+$/.test(String(t.id)
  const share=async()=>{const url=location.origin+'/app#trends?open='+encodeURIComponent(t.id);try{if(navigator.share){await navigator.share({title:t.title,url});return}}catch(e){if(e&&e.name==='AbortError')return}await copyText(url);toast('Ссылка скопирована')};
  const own=t.source==='user'&&t.mine,unown=async()=>{if(!await askConfirm('Снять вашу работу с публикации в Трендах?'))return;const r=await api('/api/history/'+(t.gid||String(t.id).replace(/^u:/,''))+'/unpublish',{method:'POST',body:'{}'});if(r.ok){if(card)card.remove();toast('Работа снята с публикации')}else toast(r.error||'Не удалось снять с публикации.')};
  const staff=PNL.cardMenu&&state.user&&state.user.panel?PNL.cardMenu(t,card):[];
- return{modelKey:t.model,modelName:t.label||t.badge||modelName(t.model)||'Нейросеть',stars:typeof t.stars==='number'&&t.source!=='user'?t.stars:undefined,onUse:use,
+ return{modelKey:t.model,modelName:t.label||t.badge||modelName(t.model)||'Нейросеть',onUse:use,
   onDownload:t.media_url?()=>saveUrl(t.media_url,'gptstudio_trend_'+t.id):null,
   menu:[...(staff.length?staff.slice(0,1):[['Использовать как основу',use]]),...(own?[['Снять с публикации',unown]]:[]),['Поделиться',share],['Добавить в папку',()=>pickFolder(['t:'+t.id])],...staff.slice(1)]}}
 // «Референс → Результат»: draggable curtain (0–100%, rAF-painted) on cards with a before/after pair
@@ -2566,6 +2590,15 @@ function trendCompare(w,t){w.textContent='';w.classList.add('tcmp');w.style.aspe
  w.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||e.target.closest('.cc-col'))return;drag=true;try{w.setPointerCapture(e.pointerId)}catch(_){}at(e)});
  const up=()=>{drag=false};w.addEventListener('pointerup',up);w.addEventListener('pointercancel',up);w.addEventListener('dragstart',e=>e.preventDefault());
  w.addEventListener('click',e=>{if(e.target===r||e.target.closest('.cbar'))e.stopPropagation()},true)}
+const HEART_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8 3.4 4.8 6.6 4.8c1.9 0 3.5 1 4.4 2.5.9-1.5 2.5-2.5 4.4-2.5 3.2 0 5.1 3.2 3.9 6.5-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
+function likeStore(){try{const a=JSON.parse(localStorage.getItem('gs.likes')||'[]');return new Set(Array.isArray(a)?a.map(String):[])}catch(e){return new Set()}}
+function likeSave(id,on){const s=likeStore();on?s.add(String(id)):s.delete(String(id));try{localStorage.setItem('gs.likes',JSON.stringify([...s]))}catch(e){}}
+function isLiked(t){return !!t.liked||likeStore().has(String(t.id))}
+function likeBtn(t){const num=t.source!=='user'&&/^\d+$/.test(String(t.id)),b=el('button',{type:'button',className:'tlike'});let on=isLiked(t),n=Math.max(0,+t.likes_count||0)+(on&&!t.liked&&!(num&&state.user)?1:0);
+ const paint=()=>{b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',(on?'Убрать лайк: ':'Нравится: ')+(t.title||''));b.innerHTML=HEART_SVG+'<span>'+n+'</span>'};paint();
+ b.onpointerdown=e=>e.stopPropagation();b.onkeydown=e=>e.stopPropagation();
+ b.onclick=async e=>{e.stopPropagation();e.preventDefault();on=!on;n=Math.max(0,n+(on?1:-1));t.liked=on;t.likes_count=n;likeSave(t.id,on);paint();
+  if(!(num&&state.user))return;const r=await api('/api/web/trends/'+t.id+'/like',{method:'POST',body:'{}'});if(r.ok){on=!!r.liked;n=r.likes_count;t.liked=on;t.likes_count=n;likeSave(t.id,on);paint()}};return b}
 const TASPECT=['4/5','1/1','3/4','5/6','4/3'];
 function trendCard(t,i,onOpen,plain,fixAr){const c=el('article',{className:'tmc',role:'listitem',tabIndex:0,'aria-label':t.title});
  const w=el('div',{className:'tmw'});if(!t.media_url)w.style.aspectRatio=TASPECT[i%TASPECT.length];if(t.g||!t.media_url)w.style.background=t.g||'#17171c';
@@ -2575,7 +2608,7 @@ function trendCard(t,i,onOpen,plain,fixAr){const c=el('article',{className:'tmc'
  else if(t.media_url){const im=el('img',{src:t.media_url,alt:t.title,loading:'lazy',decoding:'async'});im.setAttribute('draggable','false');im.onload=()=>{if(im.naturalWidth&&!fixAr)w.style.aspectRatio=im.naturalWidth+'/'+im.naturalHeight};w.append(im)}
  if(!plain&&t.kind==='before_after'&&t.media_url&&t.before_url)trendCompare(w,t);
  if(fixAr)w.style.aspectRatio=fixAr;
- c.append(w,el('div',{className:'tov'},el('b',{textContent:t.title})));{const ch=trendChrome(t,c);if(plain)cardChrome(c,ch);else if((t.source==='user'&&t.mine)||(PNL.cardMenu&&state.user&&state.user.panel))cardChrome(c,{...ch,menuOnly:true})}
+ c.append(w,el('div',{className:'tov'},el('b',{textContent:t.title})));if(!plain)c.append(likeBtn(t));{const ch=trendChrome(t,c);if(plain)cardChrome(c,ch);else if((t.source==='user'&&t.mine)||(PNL.cardMenu&&state.user&&state.user.panel))cardChrome(c,{...ch,menuOnly:true})}
  const touch=matchMedia('(hover:none)');
  c.onclick=e=>{if(e.target.closest('.cc-col,.cc-menu'))return;if(touch.matches&&!c.classList.contains('tap')){document.querySelectorAll('.tmc.tap').forEach(x=>x.classList.remove('tap'));c.classList.add('tap');return}onOpen(t,c)};
  c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOpen(t,c)}};return c}
@@ -2607,28 +2640,37 @@ async function suggestTrend(){if(!state.user){openAuth();return}
  works.forEach(j=>{const f=j.files.find(x=>/^(image|video)\//.test(x.mime)),i=j.files.indexOf(f);
   const b=el('button',{type:'button',className:'sugi','aria-label':'Предложить: '+String(j.prompt||'').slice(0,60)},f.mime.startsWith('video/')?el('video',{src:dlUrl(j,1,i),muted:true,preload:'metadata'}):el('img',{src:dlUrl(j,1,i),alt:'',loading:'lazy'}),el('span',{textContent:jobModel(j)}));
   b.onclick=async()=>{b.disabled=true;const r=await api('/api/history/'+j.id+'/trend',{method:'POST',body:'{}'});toast(r.ok?(r.message||'Отправлено на проверку'):(r.error||'Не удалось отправить.'));if(r.ok)dlg.close();else b.disabled=false};grid.append(b)})}
-async function trendsView(v){const grid=el('div',{className:'tmas twall fadein',role:'list'}),chips=el('div',{className:'tchips'}),bar=el('div',{className:'tbar'}),sorter=el('div',{className:'vseg tsort',role:'group','aria-label':'Сортировка трендов'});
- const sug=el('button',{type:'button',className:'btn sm tsug',textContent:'+ Предложить свой тренд'});sug.onclick=suggestTrend;
- let sort='popular',cat='',items=[];try{sort=localStorage.getItem('gs.trends.sort')==='new'?'new':'popular'}catch(e){}
- [['popular','Популярные ⭐'],['new','Новые']].forEach(([k,t])=>{const b=el('button',{type:'button',className:'vseg-b'+(k===sort?' on':''),textContent:t});b.onclick=()=>{sort=k;try{localStorage.setItem('gs.trends.sort',k)}catch(e){}sorter.querySelectorAll('.vseg-b').forEach(x=>x.classList.toggle('on',x===b));draw()};sorter.append(b)});
- bar.append(chips,sorter,sug);v.append(bar,grid);
+async function trendsView(v){const grid=el('div',{className:'tmas twall fadein',role:'list'}),bar=el('div',{className:'tbar'});
+ const sug=el('button',{type:'button',className:'tsug',textContent:'+ Предложить свой тренд'});sug.onclick=suggestTrend;
+ let sort='popular',cat='',items=[];try{const q=localStorage.getItem('gs.trends.sort');sort=q==='new'||q==='liked'?q:'popular'}catch(e){}
+ const sbtn=el('button',{type:'button',className:'tsortbtn','aria-haspopup':'true','aria-expanded':'false'}),pop=el('div',{className:'tpop',hidden:true,role:'dialog','aria-label':'Сортировка и категории'});
+ const SORTS=[['popular','Популярные'],['new','Новые'],['liked','Понравившиеся']];
+ const label=()=>{sbtn.textContent='';sbtn.append('Сортировка'+(cat?': '+cat:'')+' ',el('i',{textContent:'▾','aria-hidden':'true'}))};
+ const setOpen=o=>{pop.hidden=!o;sbtn.setAttribute('aria-expanded',String(o))};
+ sbtn.onclick=e=>{e.stopPropagation();setOpen(pop.hidden)};pop.onclick=e=>e.stopPropagation();
+ const away=e=>{if(!grid.isConnected){document.removeEventListener('pointerdown',away,true);document.removeEventListener('keydown',esc,true);return}if(!pop.hidden&&!bar.contains(e.target))setOpen(false)},esc=e=>{if(e.key==='Escape'&&!pop.hidden){setOpen(false);sbtn.focus()}};
+ document.addEventListener('pointerdown',away,true);document.addEventListener('keydown',esc,true);
+ bar.append(sbtn,pop,sug);v.append(bar,grid);label();
  // ONE self-filling stream: official cards + approved works of users, classified by tags / prompt keywords on the server
  try{const r=await fetch('/api/public/trends-feed',{credentials:'same-origin'});const d=r.ok?await r.json():null;
   if(d&&d.ok&&Array.isArray(d.items))items=d.items.filter(t=>/^\/api\/public\/(site-trends|trends)\//.test(String(t.media_url||'')))}catch(e){}
  if(!items.length)items=TREND_FALLBACK;
- const ordered=()=>{const a=items.filter(t=>!cat||t.category===cat);return sort==='new'?a.slice().sort((x,y)=>String(y.created_at||'').localeCompare(String(x.created_at||''))):a.slice().sort((x,y)=>(y.stars||0)-(x.stars||0))};
- const COLAR=[['4/5','3/4','4/5'],['1/1','5/6','1/1'],['2/3','3/4','2/3'],['4/3','1/1','5/4'],['3/4','4/5','2/3'],['5/4','1/1','4/3']],COLSPD=[24,50,22,56,28,46];
+ const ordered=()=>{let a=items.filter(t=>!cat||t.category===cat);if(sort==='liked')a=a.filter(isLiked);return sort==='new'?a.slice().sort((x,y)=>String(y.created_at||'').localeCompare(String(x.created_at||''))):a.slice().sort((x,y)=>(y.likes_count||0)-(x.likes_count||0)||(y.stars||0)-(x.stars||0))};
+ const COLAR=[['2/3','3/4','5/7'],['2/3','5/7','3/4'],['4/5','1/1','5/6'],['1/1','4/5','5/6'],['4/3','3/2','5/4'],['3/2','5/4','4/3']],COLDUR=[56,64,40,46,28,34];
  const draw=()=>{if(_tvo)_tvo.disconnect();grid.textContent='';const list=ordered();if(!list.length)return;
-  const w=grid.clientWidth||innerWidth,n=w>1300?6:w>1000?5:w>640?3:2,ci=Array.from({length:n},()=>[]);list.forEach((t,i)=>ci[i%n].push(t));
+  const w=grid.clientWidth||innerWidth,n=w>1100?6:w>640?3:2,ci=Array.from({length:n},()=>[]);list.forEach((t,i)=>ci[i%n].push(t));
   const cols=ci.map((arr,c)=>{const col=el('div',{className:'tcol'}),tr=el('div',{className:'ttrack'}),ar=COLAR[c%COLAR.length];
-   const fill=arr.length&&arr.length<6?[...arr,...arr,...arr].slice(0,Math.max(6,arr.length)):arr;
+   const fill=arr.length?Array.from({length:Math.max(10,arr.length)},(_,k)=>arr[k%arr.length]):arr;
    fill.forEach((t,i)=>tr.append(trendCard(t,i*n+c,openTrend,false,ar[i%ar.length])));
    fill.forEach((t,i)=>{const d=trendCard(t,i*n+c,openTrend,false,ar[i%ar.length]);d.setAttribute('aria-hidden','true');d.tabIndex=-1;tr.append(d)});
-   col.append(tr);grid.append(col);return{tr,spd:COLSPD[c%COLSPD.length]}});
-  requestAnimationFrame(()=>cols.forEach(({tr,spd},i)=>{const h=tr.scrollHeight/2||800;tr.style.setProperty('--d',Math.round(h/spd)+'s');tr.style.setProperty('--o',(-((i*37)%100)/100*h/spd).toFixed(1)+'s')}))};
+   col.append(tr);grid.append(col);return{tr,dur:COLDUR[c%COLDUR.length]}});
+  cols.forEach(({tr,dur},i)=>{tr.style.setProperty('--d',dur+'s');tr.style.setProperty('--o',(-((i*37)%100)/100*dur).toFixed(1)+'s')})};
  let rt=0,lw=innerWidth;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(!grid.isConnected)return;if(Math.abs(innerWidth-lw)>60){lw=innerWidth;draw()}},200)});
  const cats=[...new Set(items.map(t=>t.category).filter(Boolean))];
- if(cats.length>1)['',...cats].forEach(c=>{const b=el('button',{type:'button',className:'uchip'+(c===cat?' on':''),textContent:c||'Все'});b.onclick=()=>{cat=c;chips.querySelectorAll('.uchip').forEach(x=>x.classList.toggle('on',x===b));draw()};chips.append(b)});
+ const buildPop=()=>{pop.textContent='';const sec=(h,cls)=>{const x=el('section',{},el('h4',{textContent:h})),g=el('div',{className:'tpg'+(cls?' '+cls:'')});x.append(g);pop.append(x);return g};
+  const g1=sec('Порядок');SORTS.forEach(([k,t])=>{const b=el('button',{type:'button',className:k===sort?'on':'',textContent:t,'aria-pressed':String(k===sort)});b.onclick=()=>{sort=k;try{localStorage.setItem('gs.trends.sort',k)}catch(e){}buildPop();draw()};g1.append(b)});
+  if(cats.length>0){const g2=sec('Категории','tpcat');['',...cats].forEach(c=>{const b=el('button',{type:'button',className:c===cat?'on':'',textContent:c||'Все','aria-pressed':String(c===cat)});b.onclick=()=>{cat=c;label();buildPop();draw()};g2.append(b)})}};
+ buildPop();
  draw();
  // opened from the landing: /app#trends?open=<id>&act=apply|repeat (the landing keeps the card in sessionStorage 'gs.trend' for built-in examples)
  const qs=new URLSearchParams(location.hash.split('?')[1]||''),want=qs.get('open');
