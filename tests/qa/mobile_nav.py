@@ -34,7 +34,16 @@ with sync_playwright() as pw:
         page.goto('https://local.test/'+('app#profile' if name=='app' else ''))
         dock=page.locator('.gs-dock')
         def tap(key):
-            dock.locator(f'[data-slot="{key}"]').tap()
+            button = dock.locator(f'[data-slot="{key}"]')
+            try:
+                button.tap()
+            except Exception:
+                print("NAV HIT TEST", name, key, page.url, button.evaluate("""b=>{
+                  const r=b.getBoundingClientRect(), x=r.x+r.width/2,y=r.y+r.height/2;
+                  const info=e=>{const s=getComputedStyle(e),q=e.getBoundingClientRect();return {tag:e.tagName,id:e.id,cls:String(e.className),z:s.zIndex,pos:s.position,transform:s.transform,pointer:s.pointerEvents,rect:[q.x,q.y,q.width,q.height]}};
+                  return {body:document.body.className,view:document.body.dataset.activeView,viewport:[innerWidth,innerHeight],button:info(b),dock:info(b.parentElement),stack:document.elementsFromPoint(x,y).slice(0,12).map(info)};
+                }"""), flush=True)
+                raise
         def active(slot):
             dock.locator(f'[data-slot="{slot}"][aria-current="page"]').wait_for()
         active('profile' if name=='app' else 'home')
