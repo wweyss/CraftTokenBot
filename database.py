@@ -1145,7 +1145,7 @@ class Database:
         return {**extra, "name": user["display_name"] or user["username"], "telegram_linked": user["telegram_id"] is not None,
                 "providers": list(ids), "email": email, "history_retention": user["history_retention"], "paid": balances["paid_credits"], "bonus": balances["bonus_credits"], "balance": balances["balance"]}
 
-    HISTORY_COLUMNS = "id, action, model_slot, actual_model, prompt, status, charged_credits, refunded, result, error, created_at"
+    HISTORY_COLUMNS = "id, action, model_slot, actual_model, prompt, status, charged_credits, refunded, result, error, created_at, trend_status"
 
     HISTORY_KINDS = ("text", "image", "video", "edit", "music", "voice")
 
@@ -1264,7 +1264,7 @@ class Database:
         except ValueError:
             return "missing", None
         async with self.engine.begin() as conn:
-            row = (await query(conn, f"SELECT {self.HISTORY_COLUMNS}, trend_status FROM generation_jobs WHERE user_id=:u AND id=CAST(:i AS UUID) "
+            row = (await query(conn, f"SELECT {self.HISTORY_COLUMNS} FROM generation_jobs WHERE user_id=:u AND id=CAST(:i AS UUID) "
                                      f"AND hidden_at IS NULL AND {self.MEDIA_ACTIONS_SQL} FOR UPDATE", u=user_id, i=str(generation_id))).mappings().one_or_none()
             if row is None:
                 return "missing", None

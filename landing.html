@@ -330,7 +330,7 @@ dialog#wish{width:min(420px,92vw);text-align:left}dialog#wish h2{padding-right:3
 #wish input{width:100%;box-sizing:border-box;margin:6px 0 8px;padding:12px 14px;border-radius:12px;font:inherit;font-size:15px;color:var(--text);background:rgba(255,255,255,.05);border:1px solid var(--line)}
 #wish input:focus{outline:none;border-color:var(--copper)}#wish-msg{min-height:1.4em;margin:0 0 10px;font-size:13px;color:var(--muted)}#wish-msg.ok{color:#10b981}#wish .btn{width:100%;justify-content:center}
 /* panorama */
-#tstage{position:relative;width:100vw;margin:26px 0 18px calc(50% - 50vw)}
+#tstage{position:relative;width:100%;margin:18px 0 8px}
 .tflow{position:relative;display:block;width:100%;overflow:hidden;margin:0;padding:26px 0;perspective:1400px;perspective-origin:50% 50%;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
 .tflow.drag{cursor:grabbing}.tflow:focus-visible{outline:2px solid rgba(245,158,11,.5);outline-offset:-2px}
 .ttrack{position:relative;display:flex;width:max-content;transform-style:preserve-3d;will-change:transform}
@@ -429,6 +429,21 @@ body.lv-out{opacity:0;transition:opacity .28s ease}
 *::-webkit-scrollbar{width:6px;height:6px}*::-webkit-scrollbar-track{background:transparent}
 *::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:6px}*::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.28)}*::-webkit-scrollbar-corner{background:transparent}
 @supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}}
+
+/* trends mosaic: seamless, gap 8 / radius 14, title only on hover */
+.tmosaic{display:grid;grid-template-columns:repeat(var(--cols,5),minmax(0,1fr));grid-auto-rows:var(--mh,clamp(120px,11vw,200px));gap:8px;margin:0 0 12px}
+.mc{position:relative;overflow:hidden;border-radius:14px;cursor:pointer;background:#17171c;isolation:isolate;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;content-visibility:auto}
+.mc .mm{position:absolute;inset:0;background:var(--g)}.mc .mm img,.mc .mm video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;-webkit-user-drag:none}
+.mc .mt{position:absolute;left:0;right:0;bottom:0;padding:34px 12px 11px;font-size:14px;font-weight:600;line-height:1.25;color:#fff;background:linear-gradient(to top,rgba(8,8,12,.82),transparent);opacity:0;transform:translateY(6px);transition:opacity .25s ease,transform .3s ease;pointer-events:none;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.mc:hover .mt,.mc:focus-visible .mt{opacity:1;transform:none}.mc:focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
+@media (hover:none){.mc .mt{opacity:1;transform:none}}
+.tmore{text-align:center;margin:6px 0 0}
+@media (max-width:700px){.tmosaic{--mh:clamp(96px,26vw,150px)}}
+@media (prefers-reduced-motion:reduce){.mc .mt{transition:none}}
+
+.abtn.tgs{background:rgba(34,158,217,.14);border:1px solid rgba(34,158,217,.45);color:inherit;font-size:15px;min-height:46px}.abtn.tgs svg{width:24px;height:24px}
+#bot-panel{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}#bot-panel[hidden]{display:none}#bot-panel h3{margin:0}#bot-go{display:flex;justify-content:center;width:100%;font-size:17px;padding:14px 18px}
+#bot-code{font:700 34px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.14em;color:var(--copper2)}#bot-qr{width:176px;height:176px;border-radius:12px;overflow:hidden;background:#fff}#bot-qr svg{width:100%;height:100%;display:block}
 </style>
 </head>
 <body>
@@ -437,7 +452,7 @@ body.lv-out{opacity:0;transition:opacity .28s ease}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-gcoin" viewBox="0 0 24 24"><defs><linearGradient id="gc-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset=".55" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient><linearGradient id="gc-b" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FDE68A"/><stop offset=".5" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient></defs><circle cx="12" cy="12" r="11.2" fill="url(#gc-a)" stroke="#92400E" stroke-width=".6"/><circle cx="12" cy="12" r="9.6" fill="none" stroke="url(#gc-b)" stroke-width="1.1"/><circle cx="12" cy="12" r="8.3" fill="url(#gc-a)" stroke="#FDE68A" stroke-width=".4" stroke-opacity=".7"/><polygon points="12.00,6.60 13.41,10.06 17.14,10.33 14.28,12.74 15.17,16.37 12.00,14.40 8.83,16.37 9.72,12.74 6.86,10.33 10.59,10.06" fill="#FEF3C7" stroke="#B45309" stroke-width=".5" stroke-linejoin="round"/><polygon points="12,12 12.00,6.60 13.41,10.06" fill="#92400E" opacity=".28"/><polygon points="12,12 17.14,10.33 14.28,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 15.17,16.37 12.00,14.40" fill="#92400E" opacity=".28"/><polygon points="12,12 8.83,16.37 9.72,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 6.86,10.33 10.59,10.06" fill="#92400E" opacity=".28"/><path d="M5.2 8.6A8.3 8.3 0 0 1 12 3.7c-3.2.9-5.4 2.9-6.8 4.9Z" fill="#fff" opacity=".45"/><ellipse cx="8.2" cy="6.6" rx="2.6" ry="1.2" transform="rotate(-35 8.2 6.6)" fill="#fff" opacity=".35"/></symbol></svg>
 <header id="top" class="authwait"><div class="wrap bar">
  <a class="logo" href="/" aria-label="GPT Studio — на главную"><span class="lg-mark"><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><defs><linearGradient id="lg-sp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBBF24"/><stop offset="1" stop-color="#EA580C"/></linearGradient></defs><rect x=".5" y=".5" width="27" height="27" rx="7.5" fill="#15151A" stroke="#F59E0B" stroke-opacity=".45"/><path fill="url(#lg-sp)" d="M14 5c.7 5.2 3.8 8.3 9 9-5.2.7-8.3 3.8-9 9-.7-5.2-3.8-8.3-9-9 5.2-.7 8.3-3.8 9-9z"/></svg></span><span class="lg-t"><span class="lg-g">GPT</span> <span class="lg-s">Studio</span></span></a>
- <nav id="nav" aria-label="Разделы"><div class="dd" id="dd"><button class="ddb" type="button" id="ddb" aria-haspopup="true" aria-expanded="false" aria-controls="ddm">Инструменты <svg class="car chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button><div class="ddm" id="ddm" role="menu" aria-label="Инструменты"><a role="menuitem" href="/app?mode=chat"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ddt"><b>Текст и код</b><small>Чат с Claude, GPT и другими, код и тексты</small></span><span class="ddp">от 1 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=images"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg></span><span class="ddt"><b>Картинки</b><small>Генерация и стили, пачки по 1/2/4 фото</small></span><span class="ddp">от 3 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=video"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="M16 10l5-3v10l-5-3z"/></svg></span><span class="ddt"><b>Видео</b><small>Ролики из текста или стартового кадра</small></span><span class="ddp">от 18 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=music"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span><span class="ddt"><b>Музыка</b><small>Песни и мелодии по описанию</small></span><span class="ddp">от 4 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=voice"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span class="ddt"><b>Голос</b><small>Озвучка текста диктором и клонирование голоса</small></span><span class="ddp">от 1 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=editor"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></span><span class="ddt"><b>Редактор фото</b><small>Фон, качество, стиль, реставрация</small></span><span class="ddp">от 4 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a></div></div><div class="dd" id="dd2"><button class="ddb" type="button" id="ddb2" aria-haspopup="true" aria-expanded="false" aria-controls="ddm2">Нейросети <svg class="car chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button><div class="ddm ddmega" id="ddm2" role="menu" aria-label="Нейросети"><div class="mgempty">Загружаем нейросети…</div></div></div><a href="#trends">Тренды 🔥 <span class="newb">NEW</span></a><a href="#pricing">Цены</a></nav>
+ <nav id="nav" aria-label="Разделы"><div class="dd" id="dd"><button class="ddb" type="button" id="ddb" aria-haspopup="true" aria-expanded="false" aria-controls="ddm">Инструменты <svg class="car chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button><div class="ddm" id="ddm" role="menu" aria-label="Инструменты"><a role="menuitem" href="/app?mode=chat"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ddt"><b>Текст и код</b><small>Чат с Claude, GPT и другими, код и тексты</small></span><span class="ddp">от 1 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=images"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg></span><span class="ddt"><b>Картинки</b><small>Генерация и стили, пачки по 1/2/4 фото</small></span><span class="ddp">от 3 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=video"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="M16 10l5-3v10l-5-3z"/></svg></span><span class="ddt"><b>Видео</b><small>Ролики из текста или стартового кадра</small></span><span class="ddp">от 18 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=music"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span><span class="ddt"><b>Музыка</b><small>Песни и мелодии по описанию</small></span><span class="ddp">от 4 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=voice"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span class="ddt"><b>Голос</b><small>Озвучка текста диктором и клонирование голоса</small></span><span class="ddp">от 1 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=editor"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></span><span class="ddt"><b>Редактор фото</b><small>Фон, качество, стиль, реставрация</small></span><span class="ddp">от 4 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a></div></div><div class="dd" id="dd2"><button class="ddb" type="button" id="ddb2" aria-haspopup="true" aria-expanded="false" aria-controls="ddm2">Нейросети <svg class="car chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button><div class="ddm ddmega" id="ddm2" role="menu" aria-label="Нейросети"><div class="mgempty">Загружаем нейросети…</div></div></div><a href="#trends">Тренды</a><a href="#pricing">Цены</a></nav>
  <span class="sp"></span>
  <div class="acct" id="acct" hidden><div class="balwrap"><a class="acc-bal" id="bal" href="/app#wallet" aria-label="Основной баланс — пополнить"><span id="bal-n">—</span><svg class="coin" role="img" aria-label="монетки"><use href="#i-gcoin"/></svg><span class="car" aria-hidden="true">▾</span></a>
   <div class="bpop"><div><span>Основной баланс:</span><b><span id="bp-paid">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div><span>Бонусный баланс:</span><b><span id="bp-bonus">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div><a class="linkbtn" href="/app#bonus">Что за бонусы?</a></div><a class="bp-top" href="/app#wallet">Пополнить баланс</a></div></div>
@@ -477,7 +492,7 @@ body.lv-out{opacity:0;transition:opacity .28s ease}
 
 <section id="trends"><div class="wrap">
  <h2 class="reveal">Тренды и примеры работ</h2><p class="lead reveal">Нажмите на карточку — откроется просмотр с промптом и действиями. Результат зависит от нейросети и запроса.</p>
- <div id="tstage"><div class="tflow" id="trends-flow" aria-label="Примеры работ — лента: листайте или перетаскивайте"></div><button class="tarr l" type="button" data-dir="l" aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button class="tarr r" type="button" data-dir="r" aria-label="Вперёд"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+ <div id="tstage"><div class="tmosaic" id="trends-flow" role="list" aria-label="Примеры работ"></div><p class="tmore"><a class="linkbtn" href="/app#trends">Смотреть все тренды →</a></p></div>
 </div></section>
 
 <section id="features"><div class="wrap">
@@ -546,14 +561,15 @@ body.lv-out{opacity:0;transition:opacity .28s ease}
 <dialog id="auth" aria-modal="true" aria-labelledby="auth-title">
  <button id="auth-x" type="button" aria-label="Закрыть">✕</button>
  <h2 id="auth-title">Вход в GPT Studio</h2>
- <p class="sub">Выберите удобный способ входа, чтобы сохранить баланс и историю генераций</p>
- <a class="abtn tg" id="tg-btn" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#fff"/><path fill="#229ED9" d="M5.4 11.9l11.5-4.4c.5-.2 1 .1.8.9l-2 9.2c-.1.7-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2-.1-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.1-.9z"/></svg><span class="lbl" id="tg-label">Войти через Telegram</span></a>
- <div class="or">или</div>
+ <p class="sub">Входите без VPN: Яндекс ID, Google или почта. Баланс и история сохранятся на аккаунте.</p>
  <div class="astack" id="auth-methods">
-  <a class="abtn" id="ya-btn" href="#" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#FC3F1D"/><path fill="#fff" d="M13.6 18.5h2.2V5.5h-3.2c-3 0-4.5 1.5-4.5 3.8 0 1.8.9 2.9 2.5 4l-2.8 5.2h2.4l2.9-5.6-1-.6c-1.2-.8-1.8-1.5-1.8-2.9 0-1.2.8-2 2.3-2h1z"/></svg><span>Яндекс ID</span><span class="soon">Скоро</span></a>
-  <a class="abtn" id="g-btn" href="#" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.27-2.09 3.57-5.17 3.57-8.81z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3A7.17 7.17 0 0 1 12 19.27a7.2 7.2 0 0 1-6.76-4.97H1.24v3.09A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.24 14.3a7.2 7.2 0 0 1 0-4.6V6.61H1.24a12 12 0 0 0 0 10.78l4-3.09z"/><path fill="#EA4335" d="M12 4.73c1.76 0 3.34.61 4.59 1.8l3.43-3.43A11.5 11.5 0 0 0 12 0 12 12 0 0 0 1.24 6.61l4 3.09A7.2 7.2 0 0 1 12 4.73z"/></svg><span>Google</span><span class="soon">Скоро</span></a>
-  <button class="abtn" id="em-btn" type="button" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="3" fill="#F59E0B"/><path d="M3.5 7.5l8.5 6 8.5-6" fill="none" stroke="#fff7e0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Войти по Email</span><span class="soon">Скоро</span></button>
+  <a class="abtn" id="ya-btn" href="#" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#FC3F1D"/><path fill="#fff" d="M13.6 18.5h2.2V5.5h-3.2c-3 0-4.5 1.5-4.5 3.8 0 1.8.9 2.9 2.5 4l-2.8 5.2h2.4l2.9-5.6-1-.6c-1.2-.8-1.8-1.5-1.8-2.9 0-1.2.8-2 2.3-2h1z"/></svg><span>Яндекс ID</span></a>
+  <a class="abtn" id="g-btn" href="#" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.27-2.09 3.57-5.17 3.57-8.81z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3A7.17 7.17 0 0 1 12 19.27a7.2 7.2 0 0 1-6.76-4.97H1.24v3.09A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.24 14.3a7.2 7.2 0 0 1 0-4.6V6.61H1.24a12 12 0 0 0 0 10.78l4-3.09z"/><path fill="#EA4335" d="M12 4.73c1.76 0 3.34.61 4.59 1.8l3.43-3.43A11.5 11.5 0 0 0 12 0 12 12 0 0 0 1.24 6.61l4 3.09A7.2 7.2 0 0 1 12 4.73z"/></svg><span>Google</span></a>
+  <button class="abtn" id="em-btn" type="button" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="3" fill="#F59E0B"/><path d="M3.5 7.5l8.5 6 8.5-6" fill="none" stroke="#fff7e0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Войти по Email</span></button>
  </div>
+ <div class="or" id="tg-or">Telegram (если доступен)</div>
+ <a class="abtn tgs" id="tg-btn" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#fff"/><path fill="#229ED9" d="M5.4 11.9l11.5-4.4c.5-.2 1 .1.8.9l-2 9.2c-.1.7-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2-.1-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.1-.9z"/></svg><span class="lbl" id="tg-label">Telegram — код или QR через бота</span></a>
+ <div id="bot-panel" hidden><h3 id="bot-title">Вход через Telegram</h3><a class="btn main" id="bot-go" href="#" target="_blank" rel="noopener">Открыть бота @CraftToken_bot →</a><div id="bot-code" aria-live="polite"></div><p class="sub">Нажмите Start в боте или отправьте ему этот код (или команду /code). Код действует 5 минут.</p><div id="bot-qr"></div><div class="err" id="bot-st" role="status"></div><button class="btn" id="bot-back" type="button">← Другие способы входа</button></div>
  <form id="email-form" hidden>
   <label>E-mail<span class="ewrap"><input id="email" type="email" autocomplete="email" required><button class="esend" id="email-resend" type="button">Отправить код →</button></span></label>
   <label id="code-label" hidden>Код из письма<input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
@@ -675,7 +691,7 @@ function drawMega(){const box=document.getElementById('ddm2');if(!box)return;box
  const all=document.createElement('a');all.className='mgall';all.href='/app?tab=models';all.textContent='Все нейросети →';all.onclick=()=>{const dd=document.getElementById('dd2');if(dd){dd.classList.remove('open');const bt=document.getElementById('ddb2');if(bt)bt.setAttribute('aria-expanded','false')}};foot.append(wb,all);box.append(cols,foot);
  wb.onclick=()=>{const dd=document.getElementById('dd2');if(dd){dd.classList.remove('open');document.getElementById('ddb2').setAttribute('aria-expanded','false')}document.getElementById('wish').showModal();document.getElementById('wish-in').focus()}}
 fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{allItems=(d.items||[]).filter(i=>!i.bot_only&&!(i.group&&i.seconds>(((d.items||[]).filter(z=>z.group===i.group).map(z=>z.seconds).sort((x,y)=>x-y))[0])));drawGrid();drawMega()}).catch(()=>{const m=document.getElementById('ddm2');if(m)m.innerHTML='<a class="mgall" href="/app">Открыть кабинет →</a>'});
-// «Не нашли подходящую нейросеть?»: the wish goes to the admins through /api/web/support
+// «Не нашли подходящую нейросеть?»: the wish is kept on the server through /api/web/support
 (()=>{const dlg=document.getElementById('wish'),f=document.getElementById('wish-form'),inp=document.getElementById('wish-in'),msg=document.getElementById('wish-msg'),go=document.getElementById('wish-go');if(!dlg||!f)return;
  document.getElementById('wish-x').onclick=()=>dlg.close();dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
  f.onsubmit=async e=>{e.preventDefault();const t=inp.value.trim();msg.className='';if(t.length<2){msg.textContent='Введите название нейросети.';return}go.disabled=true;msg.textContent='';
@@ -803,58 +819,38 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   g.onclick=e=>{e.stopPropagation();openTrend(t,b)};b.append(g);
   if(!(t.sz&&t.sz.includes('cmp'))){b.style.cursor='pointer';b.onclick=()=>openTrend(t,b)}return b}
 
- const FLOW_ORDER=['restore','poster','interior','product','cinema','logo','copy','bgremove','anim'];
- // full-width 3D panorama: a JS-driven track (auto-drift, paused on hover / focus / drag, swipe, glass arrows); the edge cards turn toward the centre
+ // «Тренды и примеры работ»: a dense seamless mosaic (gap 8, radius 14). The grid is packed so that every row is full: 4 rows on desktop, 5 on phones —
+ // no cut-off second row, no model badge, only a title on hover; a click opens the full-screen viewer (the repeat button lives there)
  const flow=document.getElementById('trends-flow');
- if(flow){let order=FLOW_ORDER.map(id=>HERO_AND_TRENDS_SHOWCASE.find(t=>t.id===id)).filter(Boolean);
-  const track=document.createElement('div');track.className='ttrack';flow.append(track);
-  const mkTfl=n=>{const tr=document.createElement('div');tr.className='tfl';order.forEach(t=>tr.append(card(t,n)));if(n){tr.setAttribute('aria-hidden','true');tr.querySelectorAll('input,button').forEach(i=>{i.tabIndex=-1})}return tr};
-  track.append(mkTfl(0));
-  const SPEED=34,TILT=6;let x=0,loopW=0,target=null,dragging=false,hold=false,vis=true,last=0,geo=[],W=0;
-  const measure=()=>{W=flow.clientWidth;loopW=track.firstElementChild.offsetWidth;if(!loopW||!W)return;
-   while(track.children.length*loopW<W+2*loopW)track.append(mkTfl(1));
-   const offX=c=>{let l=0,e=c;while(e&&e!==track){l+=e.offsetLeft;e=e.offsetParent}return l};
-   geo=[...track.querySelectorAll('.tc')].map(c=>({c,m:offX(c)+c.offsetWidth/2}))};
-  const paint=()=>{track.style.transform='translate3d('+x.toFixed(2)+'px,0,0)';const half=W/2;
-   for(const g of geo){const rel=(g.m+x-half)/half;if(rel<-1.4||rel>1.4){if(g.on){g.c.style.setProperty('--ry','0deg');g.on=false}continue}
-    const r=Math.max(-1,Math.min(1,rel)),v=(-r*Math.abs(r)*TILT).toFixed(2)+'deg';g.on=true;g.c.style.setProperty('--ry',v)}};
-  const wrap=()=>{if(!loopW)return;while(x<=-loopW){x+=loopW;if(target!==null)target+=loopW}while(x>0){x-=loopW;if(target!==null)target-=loopW}};
-  const tick=t=>{requestAnimationFrame(tick);const dt=Math.min(64,t-last||16);last=t;if(!loopW||!vis||document.hidden)return;
-   if(target!==null){x+=(target-x)*Math.min(1,dt/130);if(Math.abs(target-x)<.4){x=target;target=null}}
-   else if(!dragging&&!hold&&!rm.matches)x-=SPEED*dt/1000;
-   wrap();paint()};
-  measure();requestAnimationFrame(tick);
-  // approved user works from the server go first; any error is ignored and the base showcase stays
-  fetch('/api/public/trends',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{
-   if(!d||!d.ok||!Array.isArray(d.items))return;
-   userWorks(d)}).catch(()=>{});
-  const userWorks=d=>{
-   const GR=['linear-gradient(145deg,#312e81,#7c3aed 60%,#f0abfc)','linear-gradient(150deg,#7c2d12,#ea580c 60%,#fbbf24)','linear-gradient(150deg,#134e4a,#0f766e 60%,#99f6e4)'];
-   const sv=d.items.slice(0,48).map((it,i)=>{const kind=['image','video','music'].includes(it.kind)?it.kind:'image',mode=['image','video','music','text'].includes(it.mode)?it.mode:kind,prompt=String(it.prompt||''),url=String(it.media_url||'');
-    if(!url.startsWith('/api/public/trends/'))return null;
-    return{id:'srv'+String(it.id),sz:kind==='video'?'w2':(i%3===1?'h2':''),title:String(it.title||'').trim()||prompt.slice(0,40),model:String(it.model||''),mode,label:String(it.label||it.model||''),g:GR[i%3],prompt,media:null,srv:{kind,url}}}).filter(Boolean);
-   if(!sv.length)return;base0=order;userCards=sv;rebuild()};
-  // cards of the admin catalog («🛡 Админка» → Тренды) replace the built-in ones; an empty / unreachable catalog keeps the built-in set
-  let base0=order,userCards=[],adminCards=[];
-  const rebuild=()=>{order=[...userCards,...(adminCards.length?adminCards:base0)];track.replaceChildren(mkTfl(0));x=0;target=null;measure();paint()};
-  fetch('/api/public/site-trends?placement=trend',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{
+ if(flow){const FLOW_ORDER=['restore','poster','interior','product','cinema','logo','bgremove','anim'];
+  let base0=FLOW_ORDER.map(id=>HERO_AND_TRENDS_SHOWCASE.find(t=>t.id===id)).filter(Boolean),live=[];
+  const GR=['linear-gradient(145deg,#312e81,#7c3aed 60%,#f0abfc)','linear-gradient(150deg,#7c2d12,#ea580c 60%,#fbbf24)','linear-gradient(150deg,#134e4a,#0f766e 60%,#99f6e4)'];
+  const mcard=(t,w,h)=>{const b=document.createElement('div');b.className='mc';b.style.gridColumn='span '+w;b.style.gridRow='span '+h;b.setAttribute('role','button');b.tabIndex=0;b.setAttribute('aria-label','Открыть: '+t.title);b.setAttribute('draggable','false');
+   const m=document.createElement('div');m.className='mm';m.style.setProperty('--g',t.g||GR[0]);b.append(m);
+   const sv=t.srv;
+   if(sv&&sv.kind==='video'){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.setAttribute('draggable','false');v.src=sv.url;m.append(v);b.onmouseenter=()=>v.play().catch(()=>{});b.onmouseleave=()=>v.pause()}
+   else if(sv&&sv.url){const im=document.createElement('img');im.setAttribute('draggable','false');im.loading='lazy';im.decoding='async';im.alt=t.title;im.src=sv.url;m.append(im)}
+   const tt=document.createElement('span');tt.className='mt';tt.textContent=t.title;b.append(tt);
+   b.onclick=()=>openTrend(t,b);b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openTrend(t,b)}};return b};
+  // fill a cols x rows board completely: each free cell takes the biggest shape that still fits (2x1, 1x2, 1x1)
+  const pack=()=>{const W=flow.clientWidth||1200,cols=W>=1400?6:W>=1000?5:W>=700?4:3,rows=W<700?5:4,src=live.length?live:base0;if(!src.length)return;
+   const free=Array.from({length:rows},()=>new Array(cols).fill(true)),out=[];let n=0;
+   for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){if(!free[r][c])continue;
+    const right=c+1<cols&&free[r][c+1],down=r+1<rows&&free[r+1][c],roll=(n*7+3)%5;let w=1,h=1;
+    if(roll===0&&right&&down&&c+1<cols&&free[r+1][c+1]){w=2;h=2}else if(roll<=2&&down)h=2;else if(roll===3&&right)w=2;
+    for(let i=0;i<h;i++)for(let j=0;j<w;j++)free[r+i][c+j]=false;out.push([src[n%src.length],w,h]);n++}
+   flow.style.setProperty('--cols',cols);flow.style.setProperty('--rows',rows);flow.replaceChildren(...out.map(([t,w,h])=>mcard(t,w,h)))};
+  let tm=0,lastW=0;const repack=()=>{clearTimeout(tm);tm=setTimeout(()=>{const w=flow.clientWidth;if(Math.abs(w-lastW)>40){lastW=w;pack()}},150)};
+  pack();lastW=flow.clientWidth;new ResizeObserver(repack).observe(flow);
+  // one stream: official cards + approved works of users; an empty / unreachable catalog keeps the built-in examples
+  fetch('/api/public/trends-feed?sort=popular',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{
    if(!d||!d.ok||!Array.isArray(d.items)||!d.items.length)return;
-   const GR=['linear-gradient(145deg,#312e81,#7c3aed 60%,#f0abfc)','linear-gradient(150deg,#7c2d12,#ea580c 60%,#fbbf24)','linear-gradient(150deg,#134e4a,#0f766e 60%,#99f6e4)'];
-   const mix=a=>{const r=a.slice();for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]]}return r};
-  const seen=new Set();adminCards=mix(d.items).filter(it=>{const k=String(it.id);if(seen.has(k))return false;seen.add(k);return true}).slice(0,200).map((it,i)=>{const ba=it.kind==='before_after'&&it.before_url,url=String(it.media_url||'');if(!url.startsWith('/api/public/site-trends/'))return null;
-    const mode=['image','video','music'].includes(it.mode)?it.mode:'image';
-    return{id:'adm'+it.id,sz:ba?'w2 cmp':it.kind==='video'?'w2':(i%3===1?'h2':''),title:String(it.title||''),model:String(it.model||''),mode,label:String(it.badge||it.label||''),g:GR[i%3],prompt:String(it.prompt||''),media:null,
-     srv:{kind:it.kind==='video'?'video':'image',url},srvBefore:ba?String(it.before_url):null}}).filter(Boolean);
-   if(adminCards.length)rebuild()}).catch(()=>{});
-  new ResizeObserver(()=>{const w=flow.clientWidth;if(w!==W){measure();paint()}}).observe(flow);
-  if('IntersectionObserver' in window)new IntersectionObserver(es=>{vis=es[0].isIntersecting}).observe(flow);
-  flow.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')hold=true});flow.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hold=false});
-  flow.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))hold=true});flow.addEventListener('focusout',()=>{hold=false});
-  // native scroll only: no drag / swipe handling on the track (arrows and keys still step)
-  let moved=false;
-  const step=dir=>{const s=Math.max(240,Math.min(W*.6,720));target=(target===null?x:target)+dir*s};
-  document.querySelectorAll('#tstage .tarr').forEach(b=>b.addEventListener('click',()=>step(b.dataset.dir==='l'?1:-1)));
-  flow.setAttribute('tabindex','0');flow.addEventListener('keydown',e=>{if(e.target!==flow)return;if(e.key==='ArrowLeft'){e.preventDefault();step(1)}else if(e.key==='ArrowRight'){e.preventDefault();step(-1)}})}
+   const seen=new Set(),mix=a=>{const r=a.slice();for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]]}return r};
+   live=mix(d.items).filter(it=>{const k=String(it.id);if(seen.has(k))return false;seen.add(k);return true}).slice(0,200).map((it,i)=>{const ba=it.kind==='before_after'&&it.before_url,url=String(it.media_url||''),user=it.source==='user';
+    if(!url.startsWith(user?'/api/public/trends/':'/api/public/site-trends/'))return null;
+    const kind=it.kind==='video'?'video':'image',mode=['image','video','music'].includes(it.mode)?it.mode:kind;
+    return{id:(user?'srv':'adm')+String(user?it.gid||String(it.id).replace(/^u:/,''):it.id),title:String(it.title||'').trim()||String(it.prompt||'').slice(0,40),model:String(it.model||''),mode,label:String(it.badge||it.label||''),g:GR[i%3],prompt:String(it.prompt||''),srv:{kind,url},srvBefore:ba?String(it.before_url):null}}).filter(Boolean);
+   if(live.length)pack()}).catch(()=>{})}
  // levitating backdrop: GPU transforms only, paused when tab hidden, static on reduced motion
  const bg=document.getElementById('hbg');if(bg){
  // floating cards: every slot cross-fades to the next example (opacity + transform, ~0.8 s); paused on hover / hidden tab, a click repeats the request in the Studio
@@ -876,7 +872,7 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
  const step=()=>{if(hover||!vis||document.hidden||rm.matches||!slots.length)return;const f=slots[turn++%slots.length],t=nextItem();if(t&&f.cur!==t)swap(f,t)};
  const start=()=>{clearInterval(rot);if(!rm.matches&&pool.length>slots.length)rot=setInterval(step,small.matches?7000:6000)};
  start();
- // photos / videos managed by the admins («🛡 Админка» → Летающие карточки); an empty / unreachable list keeps the built-in cards
+ // photos / videos from the managed catalog; an empty / unreachable list keeps the built-in cards
  fetch('/api/public/site-trends?placement=hero',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{
   if(!d||!d.ok||!Array.isArray(d.items)||!d.items.length)return;
   const GR=['linear-gradient(145deg,#312e81,#7c3aed 60%,#f0abfc)','linear-gradient(150deg,#7c2d12,#ea580c 60%,#fbbf24)','linear-gradient(150deg,#134e4a,#0f766e 60%,#99f6e4)'];
@@ -914,27 +910,66 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
  async function logout(){await api('/api/auth/logout',{method:'POST',body:'{}'});await refresh()}
  window.gsAuth.logout=logout;
  async function refresh(){const d=await api('/api/auth/me');csrf=d.csrf||'';showUser(d.user||null);return d.user||null}
- async function tgStart(){stopTg();const msg=$('auth-msg'),d=await api('/api/auth/telegram/start',{method:'POST',body:'{}'});
-  if(!d.ok){msg.textContent=d.error||'Ошибка';return}
-  $('tg-btn').href=d.link;const until=Date.now()+600000;
-  tgTimer=setInterval(async()=>{if(!$('tg-btn').classList.contains('wait'))return;
-   if(Date.now()>until){stopTg();setLabel('Войти через Telegram');$('tg-btn').classList.remove('wait');$('tg-btn').href='#';msg.textContent='Код устарел. Начните заново.';return}
-   const r=await api('/api/auth/telegram/verify',{method:'POST',body:'{}'});
-   if(r.status===409){stopTg();msg.textContent=r.error;return}
-   if(r.ok&&!r.pending){stopTg();msg.textContent='Готово.';await done()}else if(!r.ok){stopTg();msg.textContent=r.error||'Ошибка'}},2500)}
+// local QR encoder (byte mode, error correction L, versions 1-6): no network, no library
+function qrMatrix(text){
+ const data=[...new TextEncoder().encode(text)],T=[null,[19,7,1],[34,10,1],[55,15,1],[80,20,1],[108,26,1],[136,18,2]],AL=[0,[],[6,18],[6,22],[6,26],[6,30],[6,34]];
+ let ver=1;while(ver<=6&&data.length>T[ver][0]-2)ver++;if(ver>6)return null;
+ const [dcw,ecl,nb]=T[ver],size=17+4*ver,bits=[],put=(v,n)=>{for(let i=n-1;i>=0;i--)bits.push((v>>>i)&1)};
+ put(4,4);put(data.length,8);data.forEach(b=>put(b,8));put(0,Math.min(4,dcw*8-bits.length));while(bits.length%8)bits.push(0);
+ for(let p=0xEC;bits.length<dcw*8;p^=0xEC^0x11)put(p,8);
+ const cw=[];for(let i=0;i<bits.length;i+=8){let v=0;for(let j=0;j<8;j++)v=v<<1|bits[i+j];cw.push(v)}
+ const EXP=new Array(512),LOG=new Array(256);{let x=1;for(let i=0;i<255;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&256)x^=0x11D}for(let i=255;i<512;i++)EXP[i]=EXP[i-255]}
+ const mul=(a,b)=>a&&b?EXP[LOG[a]+LOG[b]]:0;
+ let gen=[1];for(let i=0;i<ecl;i++){const n=new Array(gen.length+1).fill(0);gen.forEach((c,j)=>{n[j]^=c;n[j+1]^=mul(c,EXP[i])});gen=n}
+ const per=dcw/nb,blocks=[],ecs=[];for(let b=0;b<nb;b++){const d=cw.slice(b*per,(b+1)*per),res=new Array(ecl).fill(0);
+  d.forEach(x=>{const f=x^res.shift();res.push(0);for(let i=0;i<ecl;i++)res[i]^=mul(gen[i+1],f)});blocks.push(d);ecs.push(res)}
+ const all=[];for(let i=0;i<per;i++)blocks.forEach(b=>all.push(b[i]));for(let i=0;i<ecl;i++)ecs.forEach(b=>all.push(b[i]));
+ const M=Array.from({length:size},()=>new Array(size).fill(false)),F=Array.from({length:size},()=>new Array(size).fill(false));
+ const setF=(x,y,d)=>{if(x>=0&&y>=0&&x<size&&y<size){M[y][x]=d;F[y][x]=true}};
+ for(let i=0;i<size;i++){setF(6,i,i%2===0);setF(i,6,i%2===0)}
+ const finder=(x,y)=>{for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const d=Math.max(Math.abs(dx),Math.abs(dy));setF(x+dx,y+dy,d!==2&&d!==4)}};
+ finder(3,3);finder(size-4,3);finder(3,size-4);
+ const ap=AL[ver];ap.forEach((a,i)=>ap.forEach((b,j)=>{if((i===0&&j===0)||(i===0&&j===ap.length-1)||(i===ap.length-1&&j===0))return;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)setF(a+dx,b+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1)}));
+ const fmt=mask=>{const d=(1<<3)|mask;let r=d;for(let i=0;i<10;i++)r=(r<<1)^((r>>>9)*0x537);const b=((d<<10)|r)^0x5412,g=i=>((b>>>i)&1)===1;
+  for(let i=0;i<=5;i++)setF(8,i,g(i));setF(8,7,g(6));setF(8,8,g(7));setF(7,8,g(8));for(let i=9;i<15;i++)setF(14-i,8,g(i));
+  for(let i=0;i<8;i++)setF(size-1-i,8,g(i));for(let i=8;i<15;i++)setF(8,size-15+i,g(i));setF(8,size-8,true)};
+ fmt(0);
+ let k=0;const total=all.length*8;for(let right=size-1;right>=1;right-=2){if(right===6)right=5;for(let v=0;v<size;v++)for(let j=0;j<2;j++){const x=right-j,y=((right+1)&2)===0?size-1-v:v;if(!F[y][x]&&k<total){M[y][x]=((all[k>>>3]>>>(7-(k&7)))&1)===1;k++}}}
+ const MASK=[(x,y)=>(x+y)%2===0,(x,y)=>y%2===0,(x,y)=>x%3===0,(x,y)=>(x+y)%3===0,(x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2===0,(x,y)=>x*y%2+x*y%3===0,(x,y)=>(x*y%2+x*y%3)%2===0,(x,y)=>((x+y)%2+x*y%3)%2===0];
+ const apply=m=>{for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(!F[y][x]&&MASK[m](x,y))M[y][x]=!M[y][x]};
+ const pen=()=>{let p=0;for(let y=0;y<size;y++){let run=1;for(let x=1;x<size;x++){if(M[y][x]===M[y][x-1])run++;else{if(run>=5)p+=run-2;run=1}}if(run>=5)p+=run-2}
+  for(let x=0;x<size;x++){let run=1;for(let y=1;y<size;y++){if(M[y][x]===M[y-1][x])run++;else{if(run>=5)p+=run-2;run=1}}if(run>=5)p+=run-2}
+  for(let y=0;y<size-1;y++)for(let x=0;x<size-1;x++)if(M[y][x]===M[y][x+1]&&M[y][x]===M[y+1][x]&&M[y][x]===M[y+1][x+1])p+=3;
+  let dark=0;M.forEach(r=>r.forEach(c=>{if(c)dark++}));p+=Math.floor(Math.abs(dark*20-size*size*10)/(size*size))*10;return p};
+ let best=0,bp=1e9;for(let m=0;m<8;m++){apply(m);fmt(m);const p=pen();if(p<bp){bp=p;best=m}apply(m)}
+ apply(best);fmt(best);return M}
+function qrSvg(text){const M=qrMatrix(text);if(!M)return '';const n=M.length,q=2;let d='';M.forEach((r,y)=>r.forEach((c,x)=>{if(c)d+='M'+(x+q)+' '+(y+q)+'h1v1h-1z'}));
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(n+2*q)+' '+(n+2*q)+'" shape-rendering="crispEdges" role="img" aria-label="QR-код для входа через Telegram"><rect width="100%" height="100%" fill="#fff"/><path d="'+d+'" fill="#000"/></svg>'}
+
+ // Telegram through the bot: a 6-digit code (5 min), the deep link and a local QR code; polling until the bot confirms the sender
+ async function tgStart(){stopTg();const st=$('bot-st'),d=await api('/api/auth/telegram-bot-login/start',{method:'POST',body:'{}'});
+  if(!d.ok){$('auth-msg').textContent=d.error||'Не удалось начать вход через Telegram.';return}
+  $('auth-methods').hidden=true;$('tg-btn').hidden=true;$('tg-or').hidden=true;$('email-form').hidden=true;$('bot-panel').hidden=false;st.textContent='Ожидаем подтверждение в Telegram…';
+  $('bot-go').href=d.link;$('bot-go').textContent='Открыть бота @'+(d.bot||'CraftToken_bot')+' →';$('bot-code').textContent=d.code.slice(0,3)+' '+d.code.slice(3);$('bot-qr').innerHTML=qrSvg(d.link);
+  const until=Date.now()+d.expires_in*1000;
+  tgTimer=setInterval(async()=>{if(Date.now()>until){stopTg();st.textContent='Код устарел. Вернитесь назад и начните заново.';return}
+   const r=await api('/api/auth/telegram-bot-login/status');
+   if(r.ok&&!r.pending){stopTg();st.textContent='Готово.';await done()}else if(!r.ok&&r.status!==0){stopTg();st.textContent=r.error||'Не удалось подтвердить вход.'}},2000)}
+ function backToMethods(){stopTg();$('bot-panel').hidden=true;$('auth-methods').hidden=false;$('tg-btn').hidden=!methods.telegram;$('tg-or').hidden=!methods.telegram}
  async function done(){$('auth').close();const u=await refresh();if(u)location.href=goTo}
  async function openAuth(){opener=document.activeElement;const d=await api('/api/auth/methods');const m=methods=d.methods||{};
-  const tg=$('tg-btn');tg.href='#';tg.classList.remove('wait');$('tg-label').textContent='Войти через Telegram';tg.hidden=!m.telegram;document.querySelector('#auth .or').hidden=!m.telegram;
-  setSoon($('ya-btn'),!m.yandex);$('ya-btn').href=m.yandex?'/api/auth/yandex/start':'#';setSoon($('g-btn'),!m.google);$('g-btn').href=m.google?'/api/auth/google/start':'#';setSoon($('em-btn'),!m.email);$('email-form').hidden=true;
+  stopTg();$('bot-panel').hidden=true;$('auth-methods').hidden=false;
+  const tg=$('tg-btn');tg.href='#';tg.hidden=!m.telegram;$('tg-or').hidden=!m.telegram;
+  ['ya-btn','g-btn','em-btn'].forEach(id=>$(id).setAttribute('aria-disabled','false'));$('ya-btn').href='/api/auth/yandex/start';$('g-btn').href='/api/auth/google/start';$('email-form').hidden=true;
   $('auth-msg').textContent=(m.email||m.yandex||m.google||m.telegram)?'':'Вход на сайте временно недоступен. Попробуйте позже.';
-  $('auth').showModal();if(m.telegram)tgStart()}
+  $('auth').showModal()}
  $('login-link').onclick=()=>window.gsAuth.open('/app');
  $('cta-main').addEventListener('click',e=>{if(!window.gsAuth.user){e.preventDefault();window.gsAuth.open('/app')}});
- $('tg-btn').onclick=e=>{const b=$('tg-btn');if(b.getAttribute('href')==='#'){e.preventDefault();if(methods.telegram)tgStart();return}
-  b.classList.add('wait');setLabel('⏳ Ожидаем подтверждение в Telegram...')};
- $('ya-btn').onclick=e=>{if($('ya-btn').getAttribute('aria-disabled')==='true')e.preventDefault()};
- $('g-btn').onclick=e=>{if($('g-btn').getAttribute('aria-disabled')==='true')e.preventDefault()};
- $('em-btn').onclick=()=>{if($('em-btn').getAttribute('aria-disabled')==='true')return;$('email-form').hidden=false;$('email').focus()};
+ $('tg-btn').onclick=e=>{e.preventDefault();tgStart()};$('bot-back').onclick=backToMethods;
+ // a method the server has not configured is explained instead of redirecting into an error page
+ $('ya-btn').onclick=e=>{if(!methods.yandex){e.preventDefault();$('auth-msg').textContent='Вход через Яндекс ID пока не настроен. Войдите по почте или через Google.'}};
+ $('g-btn').onclick=e=>{if(!methods.google){e.preventDefault();$('auth-msg').textContent='Вход через Google пока не настроен. Войдите по почте или через Яндекс ID.'}};
+ $('em-btn').onclick=()=>{if(!methods.email){$('auth-msg').textContent='Вход по почте временно недоступен.';return}$('email-form').hidden=false;$('email').focus()};
  $('auth-x').onclick=()=>$('auth').close();
  $('auth').addEventListener('click',e=>{if(e.target===$('auth'))$('auth').close()});
  $('auth').addEventListener('close',()=>{stopTg();if(opener&&opener.focus)opener.focus()});
@@ -987,7 +1022,7 @@ const btn=document.createElement('button');btn.type='button';btn.className='gbtn
  if(typeof matchMedia!=='function'||!document.body||!document.createElement)return;
  const KEY='gptstudio_snow_enabled',B=document.body,mq=matchMedia('(prefers-reduced-motion: reduce)');
  B.setAttribute('data-holiday','new-year');
- let on;try{const v=localStorage.getItem(KEY);on=v===null?!mq.matches:v==='1'}catch(e){on=!mq.matches}
+ let on;try{const v=localStorage.getItem(KEY);on=v==='1'}catch(e){on=false}
  const nyIcon=sh=>{const N='http://www.w3.org/2000/svg',s=document.createElementNS(N,'svg');s.setAttribute('viewBox','0 0 24 24');for(const [n,a] of sh){const e=document.createElementNS(N,n);for(const q in a)e.setAttribute(q,a[q]);s.append(e)}return s};
  let cv=null,ctx=null,raf=0,fl=[],W=0,H=0,last=0;
  const MAX=70;

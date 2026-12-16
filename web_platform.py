@@ -233,7 +233,7 @@ def public_job(row):
     ready = row["status"] == "succeeded"
     return {"id": str(row["id"]), "action": row["action"], "model": row["model_slot"], "model_name": model_title(row["model_slot"]), "prompt": row["prompt"][:3000],
             "status": "needs_review" if row["status"] == "reconciliation" and row.get("error") == "needs_review" else row["status"],
-            "provider": "fal.ai" if getattr(mc.ALL.get(row["model_slot"]), "provider", "") == "fal" or getattr(mc.ALL.get(row["model_slot"]), "kind", "") in ("music", "voice") else "OpenRouter", "credits": row["charged_credits"], "refunded": bool(row["refunded"]),
+            "provider": "fal.ai" if getattr(mc.ALL.get(row["model_slot"]), "provider", "") == "fal" or getattr(mc.ALL.get(row["model_slot"]), "kind", "") in ("music", "voice") else "OpenRouter", "credits": row["charged_credits"], "refunded": bool(row["refunded"]), "trend": row.get("trend_status") or "none",
             "created_at": row["created_at"].isoformat(), "files": files if ready else [],
             "text": result.get("text") if ready else None,
             "reasoning": result.get("reasoning") if ready and isinstance(result.get("reasoning"), str) else None,
@@ -342,7 +342,8 @@ class WebPlatform(AdminMixin):
             return reply(200, {"ok": True, "user": None, "enhance_prices": self.enhance_price_map()})
         profile = await self.db.account_profile(uid)
         if isinstance(profile, dict):
-            profile = {**profile, "is_admin": await self.is_admin(uid)}  # display only: every admin endpoint re-checks on the server
+            staff = await self.is_admin(uid)  # display only: every admin endpoint re-checks on the server
+            profile = {**profile, "is_admin": staff, "web_label": web_label(uid), **({"panel": "/api/admin/panel-bundle"} if staff else {})}
         return reply(200, {"ok": True, "user": profile, "enhance_prices": self.enhance_price_map(), "csrf": wa.csrf_token(token, self.config.session_secret)})
 
     AVATAR_TTL = 3600

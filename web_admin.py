@@ -85,6 +85,7 @@ class AdminMixin:
             users = [r for r in await self.db.list_user_publications(200) if self.work_file(r)[0]]
         except Exception:
             users = []
+        viewer, _ = await self.session(request)
         items = []
         for r in site:
             it = self.site_item(r)
@@ -94,14 +95,14 @@ class AdminMixin:
         for r in users:
             it = self.trend_public(r)
             it.update(source="user", id="u:" + it["id"], gid=it["id"], created_at=r["created_at"].isoformat(), stars=0,
-                      category=classify(r["prompt"]), description="", badge="", official=False)
+                      category=classify(r["prompt"]), description="", badge="", official=False, mine=viewer is not None and int(r["user_id"]) == int(viewer))
             items.append(it)
         if sort == "new":
             items.sort(key=lambda i: i["created_at"], reverse=True)
         else:
             items.sort(key=lambda i: i["created_at"], reverse=True)  # stable: newest first inside equal popularity
             items.sort(key=lambda i: -int(i.get("stars") or 0))
-        return web.json_response({"ok": True, "items": items[:400]}, headers={"Cache-Control": "public, max-age=60"})
+        return web.json_response({"ok": True, "items": items[:400]}, headers={"Cache-Control": "private, max-age=30"})
 
     async def trend_unpublish(self, request):
         """The author takes an own approved work out of Trends (approved -> none)."""
