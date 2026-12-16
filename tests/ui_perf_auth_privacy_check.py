@@ -180,6 +180,8 @@ def run(args):
             rad = page.evaluate("() => getComputedStyle(document.querySelector('.tmc')).borderRadius")
             if gap != "8px" or rad != "14px":
                 fail(tag, f"gap {gap} / radius {rad}")
+            if page.locator(".tmc .ccb").count() > 1 or page.locator(".tmc .cc-badge, .tmc .cc-logo").count():
+                fail(tag, "trend cards carry hover buttons / badges besides the author's «•••» menu")
             if page.locator(".tmc >> text=Повторить").count():
                 fail(tag, "«Повторить» is visible on a card")
             if not page.locator(".tsort .vseg-b").all_inner_texts() == ["Популярные ⭐", "Новые"]:

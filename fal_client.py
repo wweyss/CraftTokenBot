@@ -255,6 +255,82 @@ def file_url(payload, key):
     return url if isinstance(url, str) and urlsplit(url).scheme == "https" else None
 
 
+STORAGE_INITIATE = "https://rest.alpha.fal.ai/storage/upload/initiate"
+STORAGE_HOSTS = ("fal.media", "fal.run", "fal.ai")
+URL_FIELDS = ("image_url", "start_image_url", "first_frame_image", "tail_image_url")   # str fields that carry a reference photo
+URL_LIST_FIELDS = ("image_urls",)                                                       # list fields that carry reference photos
+_EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+
+
+def _decode_data_uri(value):
+    import base64
+    head, _, raw = value.partition(";base64,")
+    mime = head[5:]
+    if not value.startswith("data:image/") or mime not in _EXT:
+        raise ValueError("not an image data URI")
+    return base64.b64decode(raw, validate=True), mime
+
+
+async def upload_to_fal_storage(data_uri_or_bytes, fal_key, mime="image/jpeg", session=None) -> str:
+    """fal.ai REST upload: POST /storage/upload/initiate -> PUT upload_url -> clean HTTPS file_url. Raises AIError on any failure."""
+    try:
+        if isinstance(data_uri_or_bytes, str):
+            data, mime = _decode_data_uri(data_uri_or_bytes)
+        else:
+            data = bytes(data_uri_or_bytes)
+    except (ValueError, TypeError):
+        raise AIError("Не удалось загрузить фото.") from None
+    if not data or mime not in _EXT or not fal_key:
+        raise AIError("Не удалось загрузить фото.")
+    own = session is None
+    session = session or _session(120)
+    try:
+        async with session.post(STORAGE_INITIATE, proxy=proxy_url(), allow_redirects=False, headers={"Authorization": f"Key {fal_key}"},
+                                json={"content_type": mime, "file_name": f"ref.{_EXT[mime]}"}) as r:
+            if r.status != 200:
+                raise AIError("Не удалось загрузить фото.")
+            info = await r.json()
+        upload_url, file_url = info.get("upload_url"), info.get("file_url")
+        for u in (upload_url, file_url):
+            host = urlsplit(u).hostname if isinstance(u, str) and u.startswith("https://") else None
+            if not host or not any(host == h or host.endswith("." + h) for h in STORAGE_HOSTS + ("storage.googleapis.com",)):
+                raise AIError("Не удалось загрузить фото.")
+        async with session.put(upload_url, proxy=proxy_url(), allow_redirects=False, data=data, headers={"Content-Type": mime}) as r:
+            if r.status not in (200, 201, 204):
+                raise AIError("Не удалось загрузить фото.")
+        return file_url
+    except (aiohttp.ClientError, TimeoutError, ValueError, TypeError):
+        raise AIError("Не удалось загрузить фото.") from None
+    finally:
+        if own:
+            await session.close()
+
+
+async def externalize_references(body: dict, session=None) -> dict:
+    """Replace every data:image URI of the request body by a fal.storage HTTPS URL. If the storage is unavailable the data URI is kept
+    (fal accepts it for these fields), so the paid job is never blocked by the upload."""
+    if not any(isinstance(body.get(k), str) and body[k].startswith("data:image/") for k in URL_FIELDS) and not any(
+            isinstance(body.get(k), list) for k in URL_LIST_FIELDS):
+        return body
+    out = dict(body)
+
+    async def one(value):
+        if not (isinstance(value, str) and value.startswith("data:image/")):
+            return value
+        try:
+            return await upload_to_fal_storage(value, api_key(), session=session)
+        except AIError:
+            log.warning("fal.storage upload failed: the data URI is sent instead")
+            return value
+    for k in URL_FIELDS:
+        if k in out:
+            out[k] = await one(out[k])
+    for k in URL_LIST_FIELDS:
+        if isinstance(out.get(k), list):
+            out[k] = [await one(v) for v in out[k]]
+    return out
+
+
 async def run(endpoint: str, body: dict, output_key: str, label: str, *, deadline: float | None = None,
               interval: float | None = None, on_request=None, resume: str | None = None, to_disk: bool = False) -> tuple[bytes, dict]:
     """Queue a job, wait for it and download payload[output_key].url -> (file bytes, result payload).
@@ -274,6 +350,7 @@ async def run(endpoint: str, body: dict, output_key: str, label: str, *, deadlin
                 request_id = str(resume)
                 status_url, result_url = _fallback_urls(endpoint, request_id)
             else:
+                body = await externalize_references(body, session)  # photos go to fal.storage first (free, no job yet)
                 request_id, status_url, result_url = await with_retry(lambda: _submit(session, endpoint, body), attempts=3)
                 if on_request is not None:
                     await on_request(request_id)

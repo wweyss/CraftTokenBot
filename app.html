@@ -2177,9 +2177,10 @@ function ccMenu(anchor,items,onClose){document.querySelectorAll('.cc-menu').forE
  document.body.append(m);const r=anchor.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight;
  m.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';m.style.top=Math.max(8,Math.min(innerHeight-h-8,r.bottom+6))+'px';
  setTimeout(()=>document.addEventListener('pointerdown',away,true),0);document.addEventListener('keydown',key,true);window.addEventListener('scroll',close,true)}
-function cardChrome(c,o){const logo=el('span',{className:'cc-logo',title:o.modelName||''},logoBadge(o.modelKey)),col=el('div',{className:'cc-col'});
+function cardChrome(c,o){const logo=el('span',{className:'cc-logo',title:o.modelName||''},logoBadge(o.modelKey)),col=el('div',{className:'cc-col'}),more=ccBtn('more','Ещё',b=>{c.classList.add('cc-open');ccMenu(b,o.menu,()=>c.classList.remove('cc-open'))});
+ if(o.menuOnly){c.append(el('div',{className:'cc-col'},more));return}// Trends: only the «•••» menu (author / staff); the title is the card's own hover caption
  if(o.onDownload)col.append(ccBtn('download','Скачать',o.onDownload));
- col.append(ccBtn('use',o.useTitle||'Взять за основу / Использовать стиль',o.onUse),ccBtn('more','Ещё',b=>{c.classList.add('cc-open');ccMenu(b,o.menu,()=>c.classList.remove('cc-open'))}));
+ col.append(ccBtn('use',o.useTitle||'Взять за основу / Использовать стиль',o.onUse),more);
  c.append(logo,col,el('span',{className:'cc-badge',textContent:(o.modelName||'')+(typeof o.stars==='number'?' ⭐ '+o.stars:'')}));
  if(o.tap)c.addEventListener('click',e=>{if(!matchMedia('(hover:none)').matches||c.classList.contains('tap')||c.classList.contains('lselmode')||e.target.closest('.cc-col,.cc-menu'))return;
   e.stopImmediatePropagation();e.preventDefault();document.querySelectorAll('.lcell.tap').forEach(x=>x.classList.remove('tap'));c.classList.add('tap')})}
@@ -2224,7 +2225,7 @@ function trendCard(t,i,onOpen,plain){const c=el('article',{className:'tmc',role:
   if('IntersectionObserver' in window)tvo().observe(v);else v.play().catch(()=>{})}
  else if(t.media_url){const im=el('img',{src:t.media_url,alt:t.title,loading:'lazy',decoding:'async'});im.setAttribute('draggable','false');im.onload=()=>{if(im.naturalWidth)w.style.aspectRatio=im.naturalWidth+'/'+im.naturalHeight};w.append(im)}
  if(!plain&&t.kind==='before_after'&&t.media_url&&t.before_url)trendCompare(w,t);
- c.append(w,el('div',{className:'tov'},el('b',{textContent:t.title})));cardChrome(c,trendChrome(t,c));
+ c.append(w,el('div',{className:'tov'},el('b',{textContent:t.title})));{const ch=trendChrome(t,c);if(plain)cardChrome(c,ch);else if((t.source==='user'&&t.mine)||(PNL.cardMenu&&state.user&&state.user.panel))cardChrome(c,{...ch,menuOnly:true})}
  const touch=matchMedia('(hover:none)');
  c.onclick=e=>{if(e.target.closest('.cc-col,.cc-menu'))return;if(touch.matches&&!c.classList.contains('tap')){document.querySelectorAll('.tmc.tap').forEach(x=>x.classList.remove('tap'));c.classList.add('tap');return}onOpen(t,c)};
  c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOpen(t,c)}};return c}
