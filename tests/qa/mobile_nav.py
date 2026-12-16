@@ -13,7 +13,7 @@ with sync_playwright() as pw:
         page.on('pageerror', lambda e: errors.append(str(e)))
         def respond(route):
             path = route.request.url.split('?')[0].removeprefix('https://local.test/')
-            file = {'':name+'.html','gs-mobile.js':'docs/gs-mobile.js','themes.css':'themes.css','app':'app.html'}.get(path)
+            file = {'':name+'.html','gs-mobile.js':'docs/gs-mobile.js','gs-studio.js':'docs/gs-studio.js','themes.css':'themes.css','app':'app.html'}.get(path)
             if file:
                 return route.fulfill(path=root/file)
             if not path.startswith('api/'):
@@ -27,7 +27,7 @@ with sync_playwright() as pw:
                 data['items']=[dict(id=i,kind='image',title='Фото '+str(i),prompt='Пример',model='banana3',media_url=f'/api/public/site-trends/{i}/media') for i in range(1,14)]
             route.fulfill(json=data)
         page.route('**/*',respond)
-        page.add_init_script("sessionStorage.setItem('gs_adblock_hint_closed','1')")
+        page.add_init_script("localStorage.setItem('gptstudio_onboarding_done','1');sessionStorage.setItem('gs_adblock_hint_closed','1')")
         page.goto('https://local.test/'+('app#profile' if name=='app' else ''))
         dock=page.locator('.gs-dock')
         def tap(key):

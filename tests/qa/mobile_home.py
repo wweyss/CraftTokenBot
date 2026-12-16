@@ -13,6 +13,7 @@ with sync_playwright() as pw:
    u=r.request.url
    if u=='https://local.test/':return r.fulfill(path=root/file,content_type='text/html')
    if '/gs-mobile.js' in u:return r.fulfill(path=root/'docs/gs-mobile.js',content_type='application/javascript')
+   if '/gs-studio.js' in u:return r.fulfill(path=root/'docs/gs-studio.js',content_type='application/javascript')
    if '/themes.css' in u:return r.fulfill(path=root/'themes.css',content_type='text/css')
    if '/media' in u:return r.fulfill(body='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="200"><rect width="100%" height="100%" fill="#872343"/></svg>',content_type='image/svg+xml')
    items=[dict(id=i,kind='image',mode='image',title=['Зимний Old Money','Под дождём','В объективе папарацци','Ты в мире GTA VI','Снежная история','Карточка MOTION'][i-1],prompt='Пример '*180,model='banana3',label='Nano Banana 3',media_url='/api/public/site-trends/'+str(i)+'/media') for i in range(1,7)]

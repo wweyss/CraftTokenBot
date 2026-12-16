@@ -1,0 +1,80 @@
+"""Offline Playwright tests. Run with repository root and path to Chromium."""
+import sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+root = Path(sys.argv[1])
+catalog = [('banana3', 'Nano Banana 3', 'image'), ('gpt_image','GPT Image 2','image'),
+           ('wan','HappyWan','video'), ('veo','Veo','video'), ('primary','DeepSeek','text')]
+items = [dict(key=k, name=n, kind=t, price=i+3, seconds=5 if t=='video' else 0)
+         for i,(k,n,t) in enumerate(catalog)]
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=sys.argv[2], args=['--no-sandbox'])
+    for mini in (True,False):
+        page = browser.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+        page.set_default_timeout(2300)
+        errors,posts=[],[]
+        page.on('pageerror',lambda e: errors.append(str(e)))
+        def respond(route):
+            path = route.request.url.split('?')[0].removeprefix('https://local.test/')
+            file = {'miniapp':'index.html','app':'app.html','gs-mobile.js':'docs/gs-mobile.js','gs-studio.js':'docs/gs-studio.js','themes.css':'themes.css'}.get(path)
+            if file:
+                return route.fulfill(path=root/file)
+            if route.request.method=='POST':
+                if path=='api/web/theme-event':return route.fulfill(json={'ok':True})
+                posts.append(path)
+                return route.abort()
+            if not path.startswith('api/'):
+                return route.abort()
+            data={'ok':True,'items':[]}
+            if path=='api/auth/me':
+                data['user']={'name':'Tester','id':42,'paid':500}
+            if path=='api/miniapp/catalog':
+                data.update(items=items,c=[[x['key'],x['price'],0] for x in items])
+            route.fulfill(json=data)
+        page.route('**/*',respond)
+        page.add_init_script("localStorage.setItem('gptstudio_onboarding_done','1');sessionStorage.setItem('gs_adblock_hint_closed','1');localStorage.setItem('gs_theme','burgundy')")
+        page.goto('https://local.test/'+('miniapp' if mini else 'app#images'))
+        loc=page.locator
+        def tap(s):
+            loc(s).first.tap()
+        if mini:
+            tap('.gs-dock [data-slot=studio]')
+        loc('.gs-options:visible').wait_for()
+        ta=loc('#prompt' if mini else '.ubody textarea')
+        ta.fill('Портрет на берегу моря')
+        ta.blur()
+        tap('.gs-options:visible')
+        if mini:
+            tap('[data-count="2"]')
+        else:
+            tap('.gs-sheet .pcount .ibtn')
+            tap('.gs-sheet [data-v="2"]')
+        tap('.gs-done')
+        assert '2' in loc('.gs-options:visible').inner_text()
+        tap('#gen-select-pick .mpbtn' if mini else '#st-model')
+        loc('.gs-sheet[open]').wait_for()
+        tap('.gs-sheet .mpo:nth-child(2)' if mini else '.gs-sheet .frow:has-text("GPT Image 2")')
+        loc('.gs-sheet').wait_for(state='detached')
+        assert 'GPT Image 2' in loc('#gen-select-pick .mpbtn' if mini else '#st-model').inner_text()
+        assert '2' in loc('.gs-options:visible').inner_text()
+        assert ta.input_value()=='Портрет на берегу моря'
+        if mini:
+            tap('#studio-tabs [data-tool=video]')
+        else:
+            page.evaluate("location.hash='video'")
+            page.wait_for_url('**/app#video')
+        tap('.gs-options:visible')
+        if mini:
+            tap('[data-dur="20"]')
+        page.keyboard.press('Escape')
+        loc('.gs-sheet').wait_for(state='detached')
+        tap('.gs-options:visible')
+        page.set_viewport_size({'width':1100,'height':800})
+        loc('.gs-sheet').wait_for(state='detached')
+        assert not loc('.gs-options:visible').count()
+        assert loc('#dur-row' if mini else '.ucomposer .pp2 .ibtn').first.is_visible()
+        assert not errors,errors
+        assert not posts,posts
+        print('ok',mini)
+        page.close()
