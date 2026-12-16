@@ -90,9 +90,14 @@ class AdminMixin:
         except Exception:
             users = []
         viewer, _ = await self.session(request)
+        try:
+            liked = await self.db.liked_site_trend_ids(viewer) if viewer is not None else set()
+        except Exception:
+            liked = set()
         items = []
         for r in site:
             it = self.site_item(r)
+            it["liked"] = int(r["id"]) in liked
             it.update(source="official", created_at=r["created_at"].isoformat(), stars=it.get("stars", 0), author="")
             it["category"] = it.get("category") or classify(it.get("prompt"))
             items.append(it)

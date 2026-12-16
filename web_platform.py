@@ -1373,7 +1373,8 @@ class WebPlatform(AdminMixin):
                 "label": model_title(row["model"]) if spec else (row["badge"] or ""), "official": bool(row["official"]),
                 "mime": row["media_mime"], "media_url": f"/api/public/site-trends/{row['id']}/media?v={stamp}",
                 "sort_order": row["sort_order"], "in_trends": self.in_place(row, "trend"), "in_hero": self.in_place(row, "hero"),
-                "refs": int(row.get("reference_count") or 0), "ref_id": row.get("ref_id") or "", "stars": int(row.get("uses") or 0)}
+                "refs": int(row.get("reference_count") or 0), "ref_id": row.get("ref_id") or "", "stars": int(row.get("uses") or 0),
+                "likes_count": int(row.get("likes_count") or 0)}
         if row.get("before_key"):
             item["before_url"] = f"/api/public/site-trends/{row['id']}/media?part=before&v={stamp}"
         if admin:
@@ -1735,6 +1736,21 @@ class WebPlatform(AdminMixin):
             return reply(404, {"ok": False, "error": "Не найдено."})
         return reply(200, {"ok": True, "counted": await self.db.use_site_trend(uid, tid)})
 
+    async def site_trend_like(self, request):
+        """Toggle the signed-in user's like on a published card (guests keep their likes in localStorage only)."""
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        tid = request.match_info["tid"]
+        if not tid.isdigit() or len(tid) > 18:
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        result = await self.db.toggle_site_trend_like(uid, tid)
+        if result is None:
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        return reply(200, {"ok": True, "liked": result[0], "likes_count": result[1]})
+
     async def admin_error_reports(self, request):
         uid, denied = await self.admin_gate(request, False)
         if denied:
@@ -2046,6 +2062,7 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/web/admin/trend-submissions/{gid}/media", self.admin_submission_media)
         add("POST", "/api/web/admin/trend-submissions/{gid}", self.admin_submission_decide)
         add("POST", "/api/web/site-trends/{tid}/use", self.site_trend_use)
+        add("POST", "/api/web/trends/{tid}/like", self.site_trend_like)
         add("GET", "/api/web/admin/theme-stats", self.admin_theme_stats)
         add("POST", "/api/web/admin/theme-split", self.admin_theme_split)
         add("POST", "/api/web/admin/bg-glow", self.admin_bg_glow)
