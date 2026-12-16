@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ui_app_themes_trial_check as base  # noqa: E402
 
-THEMES = ("default", "indigo", "luxury", "emerald", "sapphire", "ruby", "orchid", "platinum")
+THEMES = ("default", "indigo", "burgundy", "emerald", "sapphire", "ruby", "orchid", "platinum")
 LONG = "Фотореалистичный портрет космонавта на закате, мягкий свет, глубокая резкость, детальная кожа, кинематографичная цветокоррекция, " * 3
 NOTES = [{"id": 3, "kind": "generation_done", "title": "Генерация завершена", "body": "Nano Banana 3", "link": "#library", "ref": "j1", "at": "2026-12-16T10:00:00+00:00", "read": False},
          {"id": 2, "kind": "bonus", "title": "Начислено 50 бонусных монеток", "body": "Бонус за привязку Telegram", "link": "#wallet", "ref": None, "at": "2026-12-16T09:00:00+00:00", "read": False},
@@ -87,7 +87,7 @@ def run(args):
             page.wait_for_selector(".lcell.lpend", timeout=8000)
             # logo: 28 px mark in the sidebar (desktop) / header (mobile)
             box = page.evaluate("() => { const s = document.querySelector(w => 0) ; return 0 }") if False else None
-            sel = ".sbrand .lg-mark svg" if w >= 900 else "header.top .logo .lg-mark svg"
+            sel = "header.top .logo .lg-mark svg"
             r = page.evaluate("(s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [b.width, b.height]; }", sel)
             if not r or r[0] < 20 or r[1] < 20:
                 fail(tag, f"logo mark not visible {r}")

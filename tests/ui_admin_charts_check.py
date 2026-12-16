@@ -26,7 +26,7 @@ def finance():
 
 def themes():
     t = lambda v, r, p: {"views": v, "switches": 3, "registrations": r, "paid_users": p, "revenue_rub": p * 499}
-    return {"ok": True, "auto_split": False, "totals": {"default": t(1000, 80, 10), "indigo": t(500, 50, 7), "luxury": t(400, 0, 0)}, "days": []}
+    return {"ok": True, "auto_split": False, "totals": {"default": t(1000, 80, 10), "indigo": t(500, 50, 7), "burgundy": t(400, 0, 0)}, "days": []}
 
 
 class H(base_check.Handler):
@@ -80,7 +80,7 @@ def run(args):
                 page.screenshot(path=os.path.join(args.shots, f"{tag}-fin.png"), full_page=True)
             page.click(".vseg-b[data-id=themes]")
             page.wait_for_selector(".admtt table", timeout=5000)
-            if page.locator(".admtt tbody tr").count() != 3:
+            if page.locator(".admtt tbody tr").count() != 8 or "Бургунди" not in page.inner_text(".admtt tbody"):
                 failures.append(f"{tag}: theme rows")
             if "8.0%" not in page.locator(".admtt").inner_text():
                 failures.append(f"{tag}: conversion not shown")

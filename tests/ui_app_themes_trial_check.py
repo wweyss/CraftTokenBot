@@ -160,7 +160,7 @@ def run(args):
             if page.evaluate("() => document.documentElement.getAttribute('data-theme')") != "default":
                 fail("default theme attribute")
             names = page.locator(".thsw button").all_inner_texts()
-            if names != ["Классика", "Индиго", "Warm Luxury", "Изумруд", "Сапфир", "Рубин", "Орхидея", "Платина"]:
+            if names != ["Классика", "Индиго", "Бургунди", "Изумруд", "Сапфир", "Рубин", "Орхидея", "Платина"]:
                 fail(f"theme switcher labels {names}")
             vid = page.evaluate("() => localStorage.getItem('gs_vid')")
             if not vid or len(vid) < 12:
@@ -172,16 +172,16 @@ def run(args):
                 if len(json.dumps(e)) > 512 or set(e) != {"visitor_id", "theme", "event"}:
                     fail(f"bad event payload {e}")
             bgs = {}
-            for t, label in (("indigo", "Индиго"), ("luxury", "Warm Luxury"), ("default", "Классика")):
+            for t, label in (("indigo", "Индиго"), ("burgundy", "Бургунди"), ("default", "Классика")):
                 page.click(f".thsw button:has-text('{label}')")
                 page.wait_for_timeout(150)
                 if page.evaluate("() => document.documentElement.getAttribute('data-theme')") != t or page.evaluate("() => localStorage.getItem('gs_theme')") != t:
                     fail(f"switch to {t}")
                 bgs[t] = page.evaluate("() => getComputedStyle(document.body).backgroundColor")
                 snap(f"profile-{t}")
-            if bgs["luxury"] != "rgb(11, 10, 9)" or bgs["indigo"] == bgs["default"]:
+            if bgs["burgundy"] != "rgb(13, 6, 9)" or bgs["indigo"] == bgs["default"]:
                 fail(f"theme backgrounds {bgs}")
-            if not any(e.get("event") == "switch" and e.get("theme") == "luxury" for e in EVENTS):
+            if not any(e.get("event") == "switch" and e.get("theme") == "burgundy" for e in EVENTS):
                 fail("no switch event")
             noscroll("profile")
             # referral + Telegram card + badge in the profile
@@ -223,7 +223,7 @@ def run(args):
             p2.goto(base + "/app#profile")
             p2.wait_for_selector(".thsw button")
             p2.wait_for_timeout(400)
-            if p2.evaluate("() => localStorage.getItem('gs_theme')") not in ("default", "indigo", "luxury", "emerald", "sapphire", "ruby", "orchid", "platinum"):
+            if p2.evaluate("() => localStorage.getItem('gs_theme')") not in ("default", "indigo", "burgundy", "emerald", "sapphire", "ruby", "orchid", "platinum"):
                 fail("auto_split did not store a theme")
             ctx2.close()
             STATE["auto_split"] = False
@@ -353,26 +353,33 @@ def run(args):
             # ---- Studio start: blurred showcase + glass card, 4 navigation buttons, toggle, «Текст» pill
             reset()
             goto(base + "/app#studio")
-            page.evaluate("() => { try{localStorage.removeItem('gs.st.bgoff');localStorage.removeItem('gs.st.chat')}catch(e){}; route() }")
+            page.evaluate("() => { try{['gs.st.bgoff','gs.st.chat','gs.st.gen','gs.st.bg'].forEach(k=>localStorage.removeItem(k))}catch(e){}; route() }")
             page.wait_for_selector(".uwel:not([hidden])", timeout=8000)
             page.wait_for_selector(".lshow.bgblur:not([hidden]) .tmc", timeout=8000)
-            info = page.evaluate("""() => { const w=document.querySelector('.uwel'); return {h:w.querySelector('h1').textContent, p:w.querySelector('p').textContent,
+            info = page.evaluate("""() => { const w=document.querySelector('.uwel'); return {h:w.querySelector('h1').textContent, mark:!!w.querySelector('.uwel-mark svg'),
               q:[...w.querySelectorAll('.uq')].map(b=>b.textContent), f:getComputedStyle(document.querySelector('.lshow.bgblur')).filter,
-              sel:document.querySelector('.umodes [aria-selected=true]').textContent, tog:document.querySelector('.ustog').textContent} }""")
-            if info["h"] != "GPT Studio" or info["q"] != ["Изучить тренды", "Редактор фото", "Видео-студия", "Моя библиотека"] or "blur(8px)" not in info["f"]:
+              pos:getComputedStyle(document.querySelector('.lshow.bgblur')).position,
+              sel:document.querySelector('.umodes [aria-selected=true]').textContent, seg:[...document.querySelectorAll('.ubgseg button')].map(b=>b.textContent)} }""")
+            if info["h"] != "Ваша студия" or not info["mark"] or info["q"] != ["Создать картинку", "Снять видео", "Редактор фото"] or "blur(8px)" not in info["f"] or info["pos"] != "fixed":
                 fail(f"studio start {info}")
-            if info["sel"] != "Текст" or info["tog"] != "Скрыть фон":
-                fail(f"studio pill/toggle {info}")
+            if info["sel"] != "Текст" or info["seg"] != ["Тренды", "Чистый фон"]:
+                fail(f"studio pill/bg switch {info}")
             snap("studio-start")
             noscroll("studio start")
-            page.click(".ustog")
+            page.click(".uexplore")
             page.wait_for_timeout(300)
-            if page.locator(".lshow").count() or page.evaluate("() => localStorage.getItem('gs.st.bgoff')") != "1":
-                fail("hide background")
+            if page.locator(".uwel:not([hidden])").count() or not page.locator(".ustage.unblur").count() or not page.locator("button:has-text('Вернуть карточку'):visible").count():
+                fail("explore trends button")
+            page.click("button:has-text('Вернуть карточку')")
+            page.wait_for_selector(".uwel:not([hidden])", timeout=3000)
+            page.click(".ubgseg button:has-text('Чистый фон')")
+            page.wait_for_timeout(300)
+            if page.locator(".lshow").count() or page.evaluate("() => localStorage.getItem('gs.st.bg')") != "clean":
+                fail("clean background")
             snap("studio-start-nobg")
-            page.click(".ustog")
+            page.click(".ubgseg button:has-text('Тренды')")
             page.wait_for_selector(".lshow.bgblur", timeout=5000)
-            page.click(".uq:has-text('Видео-студия')")
+            page.click(".uq:has-text('Снять видео')")
             page.wait_for_timeout(300)
             if page.evaluate("() => location.hash") != "#video":
                 fail("video-studio button")
