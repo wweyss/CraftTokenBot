@@ -474,7 +474,17 @@ body.lv-out{opacity:0;transition:opacity .28s ease}
 /* themes: override tokens; default = the original look */
 
 /* trends carousel: slow auto-scrolling strip, pauses on hover, the title plate slides up from the bottom */
-/* panoramic canvas: 4 rows of cards drifting right-to-left (WAAPI, GPU transforms, eased stop on hover) + a scroll-linked diagonal shift of the whole canvas */
+/* trends wall: tall vertical masonry, columns drift up at depth-based speeds, whole wall pauses on hover */
+#tstage #trends-flow{position:relative;display:block;width:100vw;height:185vh;max-height:1950px;margin:0 0 12px calc(50% - 50vw);padding:0;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 8%,#000 92%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0%,#000 8%,#000 92%,transparent 100%);-webkit-mask-composite:source-over;mask-composite:add}
+#tstage #trends-flow::after{display:none}
+.twall{display:flex;gap:8px;height:100%;padding:0 8px;box-sizing:border-box}
+.tcol{flex:1 1 0;min-width:0;overflow:hidden}
+.ttrack{display:flex;flex-direction:column;gap:8px;padding-bottom:8px;will-change:transform;transform:translate3d(0,0,0);animation:twup var(--d,90s) linear var(--o,0s) infinite}
+@keyframes twup{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-50%,0)}}
+.twall:hover .ttrack,.twall:focus-within .ttrack,.twall.off .ttrack{animation-play-state:paused}
+.ttrack .mc{flex:none;width:100%;border-radius:14px;border:0;content-visibility:visible}
+@media (prefers-reduced-motion:reduce){.ttrack{animation:none}#tstage #trends-flow{overflow-y:auto}}
+/* panoramic canvas (legacy, unused): 4 rows of cards drifting right-to-left (WAAPI, GPU transforms, eased stop on hover) + a scroll-linked diagonal shift of the whole canvas */
 #tstage{position:relative}
 #tstage .tmosaic{position:relative;display:block;width:100vw;margin:0 0 12px calc(50% - 50vw);overflow:hidden;padding:0;--rh:clamp(130px,12vw,230px);-webkit-mask-image:linear-gradient(180deg,transparent,#000 4%,#000 96%,transparent),linear-gradient(to right,transparent 0%,#000 7%,#000 93%,transparent 100%);-webkit-mask-composite:source-in;mask-image:linear-gradient(180deg,transparent,#000 4%,#000 96%,transparent),linear-gradient(to right,transparent 0%,#000 7%,#000 93%,transparent 100%);mask-composite:intersect}
 #tstage .tmosaic::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;background:linear-gradient(to right,rgba(8,9,13,.55),transparent 9%,transparent 91%,rgba(8,9,13,.55))}
@@ -555,7 +565,7 @@ details.fq.on summary::after{transform:rotate(135deg)}
 
 <section id="trends"><div class="wrap">
  <h2 class="reveal" style="text-align:center;margin-bottom:24px">Тренды</h2>
- <div id="tstage"><button type="button" class="tarr l" id="tarr-l" aria-label="Прокрутить назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="tarr r" id="tarr-r" aria-label="Прокрутить вперёд"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><div class="tmosaic" id="trends-flow" role="list" aria-label="Примеры работ"></div><p class="tmore"><a class="linkbtn" href="/app#trends">Смотреть все тренды →</a></p></div>
+ <div id="tstage"><div class="tmosaic" id="trends-flow" role="list" aria-label="Примеры работ"></div><p class="tmore"><a class="linkbtn" href="/app#trends">Смотреть все тренды →</a></p></div>
 </div></section>
 
 <section class="flag" id="models"><div class="wrap"><h2 class="reveal">Нейросети в одном окне</h2><p class="lead reveal">Выберите модель — откроется студия с уже выбранной нейросетью.</p>
@@ -929,33 +939,21 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
     b.addEventListener('pointerup',end);b.addEventListener('pointercancel',end)}
    const tt=document.createElement('span');tt.className='mt';tt.textContent=t.title;if(t.desc){const sm=document.createElement('small');sm.textContent=t.desc;tt.append(sm)}b.append(tt);
    b.onclick=()=>{if(b._drag){b._drag=false;return}openTrend(t,b)};b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openTrend(t,b)}};return b};
-  // panoramic canvas: 4 rows (3 on phones) of cards drift right-to-left on the GPU; a card keeps the real aspect of its picture (no cropping, odd collages are letterboxed)
-  const ARS=[1.25,.8,1.6,1,.9,1.45,1.15,.75];let ci=0,tracks=[],raf=0,io=null;
-  const fitAr=(b,w,h)=>{if(!w||!h)return;let r=w/h,fit=false;if(r<.6||r>2.3){fit=true;r=Math.min(2.3,Math.max(.6,r))}[b,b.twin].forEach(n=>{if(n){n.style.setProperty('--ar',r.toFixed(3));n.classList.toggle('fit',fit)}})};
-  const kick=()=>{if(raf)return;const step=()=>{raf=0;let busy=false;tracks.forEach(t=>{const d=t.tgt-t.rate;if(Math.abs(d)>.004){t.rate+=d*.11;busy=true}else t.rate=t.tgt;try{t.anim.playbackRate=t.rate<.004?0:t.rate}catch(e){}});if(busy)raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step)};
-  const pack=()=>{const src=live.length?live:base0;if(!src.length)return;const rows=matchMedia('(max-width:700px)').matches?3:4,per=Math.max(10,Math.min(14,src.length*2)),stride=Math.max(1,Math.floor(src.length/rows)); // rows start far apart so the same picture never sits above/below itself
-   const pan=document.createElement('div');pan.className='tpan';tracks=[];if(io){io.disconnect();io=null}
-   const SPEED=[1,.78,1.18,.9];
-   for(let r=0;r<rows;r++){const items=[];for(let i=0;i<per;i++)items.push(src[(r*stride+i)%src.length]);
-    const row=document.createElement('div');row.className='trow';const tr=document.createElement('div');tr.className='mtrack';
-    const orig=items.map(t=>{const b=mcard(t,1,1);b.style.gridColumn=b.style.gridRow='';b.style.setProperty('--ar',ARS[(ci++)%ARS.length]);return b}),
-     twin=items.map((t,i)=>{const b=mcard(t,1,1);b.style.gridColumn=b.style.gridRow='';b.style.setProperty('--ar',orig[i].style.getPropertyValue('--ar'));b.setAttribute('aria-hidden','true');b.tabIndex=-1;orig[i].twin=b;return b});
-    tr.append(...orig,...twin);row.append(tr);pan.append(row);
-    const o={el:tr,rate:1,tgt:1,anim:null};tracks.push(o);
-    const dur=Math.round(per*9*SPEED[r%4]*1000);
-    if(!rm.matches&&tr.animate){o.anim=tr.animate([{transform:'translate3d(0,0,0)'},{transform:'translate3d(-50%,0,0)'}],{duration:dur,iterations:Infinity,easing:'linear'});o.anim.currentTime=Math.random()*dur}
-    tr.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest&&e.target.closest('.mc')){o.tgt=0;kick()}});
-    tr.addEventListener('pointerout',e=>{if(e.pointerType==='mouse'&&!(e.relatedTarget&&e.relatedTarget.closest&&e.relatedTarget.closest('.mc'))){o.tgt=1;kick()}});
-    tr.addEventListener('focusin',()=>{o.tgt=0;kick()});tr.addEventListener('focusout',()=>{o.tgt=1;kick()})}
-   flow.replaceChildren(pan);
-   // scroll-linked diagonal shift (left + down while the page scrolls down), writes two CSS variables only
-   let tk=0;const upd=()=>{tk=0;if(rm.matches)return;const r=flow.getBoundingClientRect(),vh=innerHeight||800,p=Math.max(-1.5,Math.min(1.5,((r.top+r.height/2)-vh/2)/vh));pan.style.setProperty('--px',(p*110).toFixed(1)+'px');pan.style.setProperty('--py',(-p*46).toFixed(1)+'px')};
-   if(!flow._sc){flow._sc=1;addEventListener('scroll',()=>{if(!tk)tk=requestAnimationFrame(()=>flow._upd&&flow._upd())},{passive:true})}flow._upd=()=>{tk=0;upd()};upd();
-   if('IntersectionObserver' in window){io=new IntersectionObserver(es=>{es.forEach(e=>tracks.forEach(t=>{if(t.anim)e.isIntersecting?t.anim.play():t.anim.pause()}))});io.observe(flow)}};
-  const nudge=dir=>{if(!tracks.length)return;if(!tracks[0].anim){flow.scrollBy({left:dir*flow.clientWidth*.4,behavior:'smooth'});return}
-   const t0=performance.now(),dur=520,start=tracks.map(o=>{const d=o.anim.effect.getTiming().duration;return{o,d,from:o.anim.currentTime||0}});
-   const run=now=>{const k=Math.min(1,(now-t0)/dur),e=1-Math.pow(1-k,3);start.forEach(({o,d,from})=>{try{o.anim.currentTime=(((from+dir*d*.14*e)%d)+d)%d}catch(x){}});if(k<1)requestAnimationFrame(run)};requestAnimationFrame(run)};
-  const al=document.getElementById('tarr-l'),ar=document.getElementById('tarr-r');if(al)al.onclick=()=>nudge(-1);if(ar)ar.onclick=()=>nudge(1);
+  // vertical masonry wall: columns drift upward on the GPU; taller cards = slower column (foreground), compact cards = faster (background); the whole wall pauses on hover
+  const COLAR=[[.78,.9,.72],[1.3,1.1,1.5],[.7,.82,.76],[1.5,1.25,1.15],[.85,.72,.95],[1.2,1.45,1.05]],COLSPD=[26,52,22,58,30,48];let io=null,ci=0;
+  const fitAr=()=>{};
+  const colsNow=()=>{const w=flow.clientWidth||innerWidth;return w>1200?6:w>900?5:w>560?3:2};
+  const pack=()=>{const src=live.length?live:base0;if(!src.length)return;const n=colsNow(),per=Math.max(6,Math.min(9,src.length)),stride=Math.max(1,Math.floor(src.length/n));
+   if(io){io.disconnect();io=null}
+   const wall=document.createElement('div');wall.className='twall';const cols=[];
+   for(let c=0;c<n;c++){const col=document.createElement('div');col.className='tcol';const tr=document.createElement('div');tr.className='ttrack';
+    const ar=COLAR[c%COLAR.length],items=[];for(let i=0;i<per;i++)items.push([src[(c*stride+i)%src.length],ar[i%ar.length]]);
+    const mk=(t,a,twin)=>{const b=mcard(t,1,1);b.style.gridColumn=b.style.gridRow='';b.style.aspectRatio=String(a);if(twin){b.setAttribute('aria-hidden','true');b.tabIndex=-1}return b};
+    tr.append(...items.map(([t,a])=>mk(t,a,false)),...items.map(([t,a])=>mk(t,a,true)));col.append(tr);wall.append(col);cols.push({tr,spd:COLSPD[c%COLSPD.length]})}
+   flow.replaceChildren(wall);
+   // duration = half the track height / speed, so every column keeps its own constant px/s
+   requestAnimationFrame(()=>cols.forEach(({tr,spd},i)=>{const h=tr.scrollHeight/2||800;tr.style.setProperty('--d',Math.round(h/spd)+'s');tr.style.setProperty('--o',(-((i*37)%100)/100*h/spd).toFixed(1)+'s')}));
+   if('IntersectionObserver' in window){io=new IntersectionObserver(es=>es.forEach(e=>wall.classList.toggle('off',!e.isIntersecting)));io.observe(flow)}};
   let tm=0,lastW=0;const repack=()=>{clearTimeout(tm);tm=setTimeout(()=>{const w=flow.clientWidth;if(Math.abs(w-lastW)>40){lastW=w;pack()}},150)};
   addEventListener('resize',repack);
   pack();

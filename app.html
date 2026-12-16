@@ -463,6 +463,7 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
 .ucomp .uright .mpick{max-width:min(210px,52vw)}.ucomp .uright .mpbtn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .usend{width:36px;height:36px;min-width:36px;font-size:18px;flex:none}
 .uprow{width:100%;margin:6px auto 0}
+.uprow .uprill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:rgba(16,18,26,.72);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.08);color:rgba(255,255,255,.9)}.uprow .uprill .ulen{color:rgba(255,255,255,.7)}.uprow .uprill .ulen.near{color:var(--copper2)}.uprow .uprill .ulen.over{color:#ff8d8d}.uprow .uprill .uprice{color:#fff}
 .pcount{white-space:nowrap}
 .ufeed .bgrid,.bgrid{display:grid;gap:6px;grid-template-columns:repeat(2,1fr)}.bgrid.b2{grid-template-columns:repeat(2,1fr)}.bgrid.b1{grid-template-columns:1fr}
 .bcell{position:relative;border-radius:12px;overflow:hidden;background:#111;aspect-ratio:1/1}.bcell img{width:100%;height:100%;object-fit:cover;display:block}
@@ -1153,15 +1154,15 @@ body.collapsed .ustage.bgon>.lshow.bgblur,body.collapsed .ustage.bgon::before{le
 .lib:has(.lempty) .lempty{left:var(--side)}body.collapsed .lib:has(.lempty) .lempty{left:var(--side-c)}
 @media (max-width:899px){.ustage.bgon>.lshow.bgblur,.ustage.bgon::before,body.collapsed .ustage.bgon>.lshow.bgblur,body.collapsed .ustage.bgon::before{left:0}.lib:has(.lempty) .lempty,body.collapsed .lib:has(.lempty) .lempty{left:0}}
 /* bento / masonry rhythm: standard, tall (row x2) and wide (col x2) tiles, dense flow */
-.lib .lgrid:not(.lview-list),body[data-active-view=trends] .tmas{display:grid;column-count:auto;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));grid-auto-rows:170px;grid-auto-flow:dense;gap:14px;margin-top:0}
+.lib .lgrid:not(.lview-list),body[data-active-view=trends] .tmas:not(.twall){display:grid;column-count:auto;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));grid-auto-rows:170px;grid-auto-flow:dense;gap:14px;margin-top:0}
 .lib .lgrid:not(.lview-list)>*:not(.lcell){grid-column:1/-1}
 .lib .lgrid:not(.lview-list) .lcell,body.libmode .lib .lgrid:not(.lview-list) .lcell,.lib .lgrid:not(.lview-list) .lcell.lbatch{min-height:0;height:100%;aspect-ratio:auto;border-radius:16px;overflow:hidden;border:0;background:#141416}
 .lib .lgrid:not(.lview-list) .lcell.lbatch .bgrid{height:100%}
-body[data-active-view=trends] .tmas .tmc{margin:0;height:100%;border-radius:16px;overflow:hidden;break-inside:auto}
-body[data-active-view=trends] .tmas .tmw{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto!important}
-.lib .lgrid:not(.lview-list)>.lcell:nth-child(9n+1),body[data-active-view=trends] .tmas>.tmc:nth-child(9n+1),.lib .lgrid:not(.lview-list)>.lcell:nth-child(9n+8),body[data-active-view=trends] .tmas>.tmc:nth-child(9n+8){grid-row:span 2}
-.lib .lgrid:not(.lview-list)>.lcell:nth-child(9n+5),body[data-active-view=trends] .tmas>.tmc:nth-child(9n+5){grid-column:span 2}
-@media (max-width:640px){.lib .lgrid:not(.lview-list),body[data-active-view=trends] .tmas{grid-template-columns:repeat(2,1fr);grid-auto-rows:150px;gap:10px}}
+body[data-active-view=trends] .tmas:not(.twall) .tmc{margin:0;height:100%;border-radius:16px;overflow:hidden;break-inside:auto}
+body[data-active-view=trends] .tmas:not(.twall) .tmw{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto!important}
+.lib .lgrid:not(.lview-list)>.lcell:nth-child(9n+1),body[data-active-view=trends] .tmas:not(.twall)>.tmc:nth-child(9n+1),.lib .lgrid:not(.lview-list)>.lcell:nth-child(9n+8),body[data-active-view=trends] .tmas:not(.twall)>.tmc:nth-child(9n+8){grid-row:span 2}
+.lib .lgrid:not(.lview-list)>.lcell:nth-child(9n+5),body[data-active-view=trends] .tmas:not(.twall)>.tmc:nth-child(9n+5){grid-column:span 2}
+@media (max-width:640px){.lib .lgrid:not(.lview-list),body[data-active-view=trends] .tmas:not(.twall){grid-template-columns:repeat(2,1fr);grid-auto-rows:150px;gap:10px}}
 /* view toggle */
 .vtog{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
 .vtog-b{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;padding:6px 12px;border-radius:999px;cursor:pointer;height:auto}
@@ -1234,6 +1235,15 @@ body.collapsed .ureopen:not([hidden]){left:calc(var(--side-c) + (100vw - var(--s
 .cvgrid[data-count="2"] .cvframe img,.cvgrid[data-count="2"] .cvframe video{max-height:calc(100vh - 230px);border-radius:14px}
 .cvgrid[data-count="3"] .cvframe img,.cvgrid[data-count="3"] .cvframe video,.cvgrid[data-count="4"] .cvframe img,.cvgrid[data-count="4"] .cvframe video{max-height:calc((100vh - 245px)/2);border-radius:12px}
 @media (max-width:640px){.cvgrid[data-count="1"] .cvframe img,.cvgrid[data-count="1"] .cvframe video{min-height:0}.cvgrid[data-count="2"]{grid-template-columns:1fr}}
+/* «Тренды»: vertical masonry wall, columns drift up at depth-based speeds (taller cards = slower), the whole wall pauses on hover */
+body[data-active-view=trends] .tmas.twall{display:flex;column-count:auto;gap:8px;height:calc(100vh - 140px);min-height:360px;margin-top:10px;padding:0;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 8%,#000 92%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0%,#000 8%,#000 92%,transparent 100%)}
+.twall .tcol{flex:1 1 0;min-width:0;overflow:hidden}
+.twall .ttrack{display:flex;flex-direction:column;gap:8px;padding-bottom:8px;will-change:transform;transform:translate3d(0,0,0);animation:twup var(--d,90s) linear var(--o,0s) infinite}
+@keyframes twup{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-50%,0)}}
+.twall:hover .ttrack,.twall:focus-within .ttrack,.twall.off .ttrack{animation-play-state:paused}
+body[data-active-view=trends] .twall .tmc{flex:none;margin:0;border-radius:14px;height:auto;break-inside:auto}
+body[data-active-view=trends] .twall .tmc:hover{transform:translateZ(0)}
+@media (prefers-reduced-motion:reduce){.twall .ttrack{animation:none}body[data-active-view=trends] .tmas.twall{overflow-y:auto}}
 </style>
 <link rel="stylesheet" href="/themes.css">
 </head>
@@ -1994,7 +2004,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    lh.textContent='';lh.append(el('span',{textContent:'Текст длиннее лимита режима «'+lenName(cur)+'» ('+LEN_MAX[cur]+' знаков). Для такого текста подойдёт «'+need[1]+'» (до '+LEN_MAX[need[0]]+').'}),b)}}
  const mic=voiceBtn(ta);
  const mp=k==='voice'?Object.assign(el('span',{className:'vmp'}),{refresh(){}}):k==='editor'?modelPicker({id:'st-model',pill:true,up:true,...pickOpts}):familyPicker({id:'st-model',k,...pickOpts});
- const price=el('div',{className:'uprow'},pl,pv,cnt);
+ const price=el('div',{className:'uprow'},el('span',{className:'uprill'},pl,pv,cnt));
  ucomp.append(...head,el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,pills,el('div',{className:'uright'},mp,mic,go)),...(lh?[lh]:[]),note);
  const memo=el('div',{className:'refmemo',role:'note',hidden:true,textContent:'Загружайте только свои фото или материалы, на использование которых у вас есть разрешение. Входные фото автоматически удаляются сразу после генерации.'});
  const tr0=k==='images'&&trialOn()&&models.some(x=>x.key===state.user.trial.model)?el('div',{className:'trialhint',role:'status'},'🎁 1 бесплатная пробная генерация · '+(state.user.trial.model_name||(models.find(x=>x.key===state.user.trial.model)||{}).name||'')+' · с водяным знаком'):null;
@@ -2557,13 +2567,14 @@ function trendCompare(w,t){w.textContent='';w.classList.add('tcmp');w.style.aspe
  const up=()=>{drag=false};w.addEventListener('pointerup',up);w.addEventListener('pointercancel',up);w.addEventListener('dragstart',e=>e.preventDefault());
  w.addEventListener('click',e=>{if(e.target===r||e.target.closest('.cbar'))e.stopPropagation()},true)}
 const TASPECT=['4/5','1/1','3/4','5/6','4/3'];
-function trendCard(t,i,onOpen,plain){const c=el('article',{className:'tmc',role:'listitem',tabIndex:0,'aria-label':t.title});
+function trendCard(t,i,onOpen,plain,fixAr){const c=el('article',{className:'tmc',role:'listitem',tabIndex:0,'aria-label':t.title});
  const w=el('div',{className:'tmw'});if(!t.media_url)w.style.aspectRatio=TASPECT[i%TASPECT.length];if(t.g||!t.media_url)w.style.background=t.g||'#17171c';
 
- if(t.kind==='video'&&t.media_url){const v=el('video',{src:t.media_url,muted:true,loop:true,playsInline:true,preload:'metadata','aria-hidden':'true'});v.muted=true;v.setAttribute('draggable','false');v.onloadedmetadata=()=>{if(v.videoWidth){w.style.aspectRatio=v.videoWidth+'/'+v.videoHeight}};w.append(v);
+ if(t.kind==='video'&&t.media_url){const v=el('video',{src:t.media_url,muted:true,loop:true,playsInline:true,preload:'metadata','aria-hidden':'true'});v.muted=true;v.setAttribute('draggable','false');v.onloadedmetadata=()=>{if(v.videoWidth&&!fixAr){w.style.aspectRatio=v.videoWidth+'/'+v.videoHeight}};w.append(v);
   if(fastQ()){}else if('IntersectionObserver' in window)tvo().observe(v);else v.play().catch(()=>{})}
- else if(t.media_url){const im=el('img',{src:t.media_url,alt:t.title,loading:'lazy',decoding:'async'});im.setAttribute('draggable','false');im.onload=()=>{if(im.naturalWidth)w.style.aspectRatio=im.naturalWidth+'/'+im.naturalHeight};w.append(im)}
+ else if(t.media_url){const im=el('img',{src:t.media_url,alt:t.title,loading:'lazy',decoding:'async'});im.setAttribute('draggable','false');im.onload=()=>{if(im.naturalWidth&&!fixAr)w.style.aspectRatio=im.naturalWidth+'/'+im.naturalHeight};w.append(im)}
  if(!plain&&t.kind==='before_after'&&t.media_url&&t.before_url)trendCompare(w,t);
+ if(fixAr)w.style.aspectRatio=fixAr;
  c.append(w,el('div',{className:'tov'},el('b',{textContent:t.title})));{const ch=trendChrome(t,c);if(plain)cardChrome(c,ch);else if((t.source==='user'&&t.mine)||(PNL.cardMenu&&state.user&&state.user.panel))cardChrome(c,{...ch,menuOnly:true})}
  const touch=matchMedia('(hover:none)');
  c.onclick=e=>{if(e.target.closest('.cc-col,.cc-menu'))return;if(touch.matches&&!c.classList.contains('tap')){document.querySelectorAll('.tmc.tap').forEach(x=>x.classList.remove('tap'));c.classList.add('tap');return}onOpen(t,c)};
@@ -2596,7 +2607,7 @@ async function suggestTrend(){if(!state.user){openAuth();return}
  works.forEach(j=>{const f=j.files.find(x=>/^(image|video)\//.test(x.mime)),i=j.files.indexOf(f);
   const b=el('button',{type:'button',className:'sugi','aria-label':'Предложить: '+String(j.prompt||'').slice(0,60)},f.mime.startsWith('video/')?el('video',{src:dlUrl(j,1,i),muted:true,preload:'metadata'}):el('img',{src:dlUrl(j,1,i),alt:'',loading:'lazy'}),el('span',{textContent:jobModel(j)}));
   b.onclick=async()=>{b.disabled=true;const r=await api('/api/history/'+j.id+'/trend',{method:'POST',body:'{}'});toast(r.ok?(r.message||'Отправлено на проверку'):(r.error||'Не удалось отправить.'));if(r.ok)dlg.close();else b.disabled=false};grid.append(b)})}
-async function trendsView(v){const grid=el('div',{className:'tmas fadein',role:'list'}),chips=el('div',{className:'tchips'}),bar=el('div',{className:'tbar'}),sorter=el('div',{className:'vseg tsort',role:'group','aria-label':'Сортировка трендов'});
+async function trendsView(v){const grid=el('div',{className:'tmas twall fadein',role:'list'}),chips=el('div',{className:'tchips'}),bar=el('div',{className:'tbar'}),sorter=el('div',{className:'vseg tsort',role:'group','aria-label':'Сортировка трендов'});
  const sug=el('button',{type:'button',className:'btn sm tsug',textContent:'+ Предложить свой тренд'});sug.onclick=suggestTrend;
  let sort='popular',cat='',items=[];try{sort=localStorage.getItem('gs.trends.sort')==='new'?'new':'popular'}catch(e){}
  [['popular','Популярные ⭐'],['new','Новые']].forEach(([k,t])=>{const b=el('button',{type:'button',className:'vseg-b'+(k===sort?' on':''),textContent:t});b.onclick=()=>{sort=k;try{localStorage.setItem('gs.trends.sort',k)}catch(e){}sorter.querySelectorAll('.vseg-b').forEach(x=>x.classList.toggle('on',x===b));draw()};sorter.append(b)});
@@ -2606,7 +2617,16 @@ async function trendsView(v){const grid=el('div',{className:'tmas fadein',role:'
   if(d&&d.ok&&Array.isArray(d.items))items=d.items.filter(t=>/^\/api\/public\/(site-trends|trends)\//.test(String(t.media_url||'')))}catch(e){}
  if(!items.length)items=TREND_FALLBACK;
  const ordered=()=>{const a=items.filter(t=>!cat||t.category===cat);return sort==='new'?a.slice().sort((x,y)=>String(y.created_at||'').localeCompare(String(x.created_at||''))):a.slice().sort((x,y)=>(y.stars||0)-(x.stars||0))};
- const draw=()=>{if(_tvo)_tvo.disconnect();grid.textContent='';ordered().forEach((t,i)=>grid.append(trendCard(t,i,openTrend)))};
+ const COLAR=[['4/5','3/4','4/5'],['1/1','5/6','1/1'],['2/3','3/4','2/3'],['4/3','1/1','5/4'],['3/4','4/5','2/3'],['5/4','1/1','4/3']],COLSPD=[24,50,22,56,28,46];
+ const draw=()=>{if(_tvo)_tvo.disconnect();grid.textContent='';const list=ordered();if(!list.length)return;
+  const w=grid.clientWidth||innerWidth,n=w>1300?6:w>1000?5:w>640?3:2,ci=Array.from({length:n},()=>[]);list.forEach((t,i)=>ci[i%n].push(t));
+  const cols=ci.map((arr,c)=>{const col=el('div',{className:'tcol'}),tr=el('div',{className:'ttrack'}),ar=COLAR[c%COLAR.length];
+   const fill=arr.length&&arr.length<6?[...arr,...arr,...arr].slice(0,Math.max(6,arr.length)):arr;
+   fill.forEach((t,i)=>tr.append(trendCard(t,i*n+c,openTrend,false,ar[i%ar.length])));
+   fill.forEach((t,i)=>{const d=trendCard(t,i*n+c,openTrend,false,ar[i%ar.length]);d.setAttribute('aria-hidden','true');d.tabIndex=-1;tr.append(d)});
+   col.append(tr);grid.append(col);return{tr,spd:COLSPD[c%COLSPD.length]}});
+  requestAnimationFrame(()=>cols.forEach(({tr,spd},i)=>{const h=tr.scrollHeight/2||800;tr.style.setProperty('--d',Math.round(h/spd)+'s');tr.style.setProperty('--o',(-((i*37)%100)/100*h/spd).toFixed(1)+'s')}))};
+ let rt=0,lw=innerWidth;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(!grid.isConnected)return;if(Math.abs(innerWidth-lw)>60){lw=innerWidth;draw()}},200)});
  const cats=[...new Set(items.map(t=>t.category).filter(Boolean))];
  if(cats.length>1)['',...cats].forEach(c=>{const b=el('button',{type:'button',className:'uchip'+(c===cat?' on':''),textContent:c||'Все'});b.onclick=()=>{cat=c;chips.querySelectorAll('.uchip').forEach(x=>x.classList.toggle('on',x===b));draw()};chips.append(b)});
  draw();
