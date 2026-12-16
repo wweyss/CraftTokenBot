@@ -2748,7 +2748,7 @@ function trendsDrift(grid){const reduce=matchMedia('(prefers-reduced-motion:redu
  const measure=()=>{C.forEach((c,i)=>{c.half=c.tr.scrollHeight/2||1;if(c.pos==null)c.pos=((i*37)%100)/100*c.half;c.spd=c.half/c.dur});const m=C.reduce((a,c)=>a+c.spd,0)/(C.length||1)||1;C.forEach(c=>c.k=c.spd/m)};
  const frame=now=>{raf=0;if(!grid.isConnected){C=[];return}const dt=Math.min(.064,(now-(last||now))/1000);last=now;
   auto+=((over||touch?0:1)-auto)*Math.min(1,dt*6);
-  let d=pend*.2;if(Math.abs(pend)<.4)d=pend;pend-=d;
+  const damping=1-Math.pow(1-.12,dt*60);let d=pend*damping;if(Math.abs(pend)<.05)d=pend;pend-=d;
   C.forEach(c=>{c.pos=(((c.pos+c.spd*dt*auto+d*c.k)%c.half)+c.half)%c.half;c.tr.style.transform='translate3d(0,'+(-c.pos).toFixed(2)+'px,0)'});
   raf=requestAnimationFrame(frame)};
  const kick=()=>{if(!raf&&C.length&&!reduce){last=0;raf=requestAnimationFrame(frame)}};
@@ -2757,7 +2757,7 @@ function trendsDrift(grid){const reduce=matchMedia('(prefers-reduced-motion:redu
  grid.addEventListener('focusin',()=>{over=true});grid.addEventListener('focusout',()=>{over=false});
  grid.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||reduce)return;touch=true;tid=e.pointerId;ty=e.clientY;tv=0;tt=e.timeStamp;drag=0});
  grid.addEventListener('pointermove',e=>{if(!touch||e.pointerId!==tid)return;const dy=ty-e.clientY;ty=e.clientY;drag+=Math.abs(dy);pend+=dy;const dtm=Math.max(1,e.timeStamp-tt);tt=e.timeStamp;tv=.7*tv+.3*(dy/dtm)});
- const end=e=>{if(!touch||e.pointerId!==tid)return;touch=false;tid=null;pend+=tv*220};
+ const end=e=>{if(!touch||e.pointerId!==tid)return;touch=false;tid=null;if(e.type==='pointerup'&&e.timeStamp-tt<100)pend+=tv*220;tv=0};
  grid.addEventListener('pointerup',end);grid.addEventListener('pointercancel',end);
  grid.addEventListener('click',e=>{if(drag>8){e.stopPropagation();e.preventDefault();drag=0}},true);
  return{set(cols){C=cols.map(({tr,dur})=>({tr,dur,pos:null}));pend=0;clearTimeout(tm);if(reduce)return;requestAnimationFrame(()=>{measure();kick()});tm=setTimeout(measure,700)}}}
