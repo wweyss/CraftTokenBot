@@ -1875,18 +1875,22 @@ class WebPlatform(AdminMixin):
         uid, _ = await self.session(request)
         if uid is None:
             return reply(401, {"ok": False, "error": "Войдите, чтобы скачать результат."})
-        row = await self.db.get_generation(uid, request.match_info["gid"])
-        files = ((row or {}).get("result") or {}).get("files") or []
         try:
             index = int(request.query.get("i", "0"))
-            entry = files[index] if row and row["status"] == "succeeded" and 0 <= index < len(files) else None
-        except (ValueError, IndexError):
-            entry = None
+        except ValueError:
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        return await self.account_file(uid, request.match_info["gid"], index, preview=request.query.get("preview") == "1")
+
+    async def account_file(self, uid, gid, index, *, preview):
+        """Shared by authenticated web and Telegram library reads, including trial watermarking."""
+        row = await self.db.get_generation(uid, gid)
+        files = ((row or {}).get("result") or {}).get("files") or []
+        entry = files[index] if row and row["status"] == "succeeded" and 0 <= index < len(files) else None
         path = wa.safe_result_path(self.config.storage_path, entry.get("key")) if entry and self.config.storage_path else None
         if not path or not os.path.isfile(path):
             return reply(404, {"ok": False, "error": "Не найдено."})
         mime = entry.get("mime") if entry.get("mime") in ("image/png", "image/jpeg", "image/webp", "video/mp4", "audio/mpeg", "audio/wav") else "application/octet-stream"
-        disposition = "inline" if request.query.get("preview") == "1" and mime != "application/octet-stream" else "attachment"
+        disposition = "inline" if preview and mime != "application/octet-stream" else "attachment"
         kind = {"image": "image", "video": "video", "music": "music"}.get(MEDIA_MIMES.get(mime), "file")
         if getattr(mc.ALL.get(row["model_slot"]), "kind", None) == "voice":
             kind = "voice"

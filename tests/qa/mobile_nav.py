@@ -1,0 +1,107 @@
+"""Offline check: python tests/qa/mobile_nav.py . /path/to/chromium"""
+import sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+root = Path(sys.argv[1])
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=sys.argv[2], args=['--no-sandbox'])
+    for name in ['index', 'landing', 'app']:
+        page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
+        page.set_default_timeout(3000)
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        def respond(route):
+            path = route.request.url.split('?')[0].removeprefix('https://local.test/')
+            file = {'':name+'.html','gs-library.js':'docs/gs-library.js','gs-mobile.js':'docs/gs-mobile.js','gs-studio.js':'docs/gs-studio.js','themes.css':'themes.css','app':'app.html'}.get(path)
+            if file:
+                return route.fulfill(path=root/file)
+            if not path.startswith('api/'):
+                return route.abort()
+            if path.endswith('/media'):
+                return route.fulfill(body='<svg xmlns="http://www.w3.org/2000/svg" width="100" height="140"/>',content_type='image/svg+xml')
+            data = {'ok': True, 'items': []}
+            if path=='api/miniapp/catalog':
+                data['items']=[dict(key='banana3',name='Nano Banana 3',kind='image',price=13),
+                               dict(key='veo',name='Veo',kind='video',price=90)]
+            if path=='api/auth/me':
+                data['user']={'name':'Tester','id':42,'paid':5}
+            if path=='api/public/site-trends':
+                data['items']=[dict(id=i,kind='image',title='Фото '+str(i),prompt='Пример',model='banana3',media_url=f'/api/public/site-trends/{i}/media') for i in range(1,14)]
+            route.fulfill(json=data)
+        page.route('**/*',respond)
+        page.add_init_script("localStorage.setItem('gptstudio_onboarding_done','1');sessionStorage.setItem('gs_adblock_hint_closed','1')")
+        page.goto('https://local.test/'+('app#profile' if name=='app' else ''))
+        dock=page.locator('.gs-dock')
+        def tap(key):
+            button = dock.locator(f'[data-slot="{key}"]')
+            try:
+                button.tap()
+            except Exception:
+                print("NAV HIT TEST", name, key, page.url, button.evaluate("""b=>{
+                  const r=b.getBoundingClientRect(), x=r.x+r.width/2,y=r.y+r.height/2;
+                  const info=e=>{const s=getComputedStyle(e),q=e.getBoundingClientRect();return {tag:e.tagName,id:e.id,cls:String(e.className),z:s.zIndex,pos:s.position,transform:s.transform,pointer:s.pointerEvents,rect:[q.x,q.y,q.width,q.height]}};
+                  return {body:document.body.className,view:document.body.dataset.activeView,viewport:[innerWidth,innerHeight],button:info(b),dock:info(b.parentElement),stack:document.elementsFromPoint(x,y).slice(0,12).map(info)};
+                }"""), flush=True)
+                raise
+        def active(slot):
+            dock.locator(f'[data-slot="{slot}"][aria-current="page"]').wait_for()
+        active('profile' if name=='app' else 'home')
+        for w in (320,390,899,900,390):
+            page.set_viewport_size({'width':w,'height':844})
+            if w==900:
+                dock.wait_for(state='hidden')
+            else:
+                dock.wait_for()
+                assert dock.locator('button').count()==5
+                assert dock.evaluate('d=>[...d.children].every(b=>b.offsetHeight>=44&&b.offsetWidth>=44&&b.scrollWidth<=b.offsetWidth+1)')
+        if name=='index':
+            tap('trends')
+            active('trends')
+            gallery=page.locator('#view-trends')
+            gallery.locator('.tiles .card').last.wait_for()
+            assert gallery.locator('.tiles .card').count()==13
+            gallery.locator('select').select_option(index=1)
+            gallery.locator('.card').first.tap()
+            gallery.locator('dialog .close').tap()
+            gallery.get_by_text('Нейросети →').tap()
+            assert page.locator('#view-models').is_visible()
+            for slot in ('studio','history','profile','home'):
+                tap(slot)
+                active(slot)
+                assert page.locator('#view-'+slot).is_visible()
+            tap('trends')
+            page.set_viewport_size({'width':960,'height':800})
+            page.locator('.bottom [data-view=models]').wait_for()
+            assert page.locator('#view-home').is_visible()
+        else:
+            for slot, dest in [('trends','trends'),('history','library'),('studio','studio'),('profile','profile')]:
+                tap(slot)
+                page.wait_for_url('**/app#'+dest)
+                active(slot)
+        if name=='app':
+            page.locator('.gs-catalog-link').tap()
+            page.wait_for_url('**/app#models')
+            page.locator('.gbody input[type=search]').fill('Banana')
+            assert page.locator('.fcard').count()==1
+            assert 'Nano Banana' in page.locator('.fcard').inner_text()
+            for w in (320,390,899):
+                page.set_viewport_size({'width':w,'height':844})
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+        if name=='landing':
+            page.route('**/api/auth/me',lambda route:route.fulfill(json={'ok':True,'user':None}))
+            page.goto('https://local.test/')
+            tap('profile')
+            page.locator('#auth[open]').wait_for()
+            assert page.url=='https://local.test/'
+        if name=='index':
+            page.route('**/api/public/site-trends?placement=trend',lambda route:route.fulfill(status=503),times=1)
+            page.set_viewport_size({'width':390,'height':844})
+            page.reload()
+            tap('trends')
+            gallery.get_by_text('Повторить загрузку').tap()
+            gallery.locator('.tiles .card').last.wait_for()
+            assert gallery.locator('.tiles .card').count()==13
+        print(name, errors)
+        assert not errors
+        page.close()
