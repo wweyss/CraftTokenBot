@@ -12,55 +12,9 @@
   const base = document.querySelector(
     mini ? '#view-home > .hero' : 'main > .hero',
   )
-  if (!base) return
+  const workspace = !!document.querySelector('main#view') && !base
+  if (!base && !workspace) return
   const mobile = matchMedia('(max-width:899px)')
-  const host = document.createElement('gs-mobile')
-  const styles = document.createElement('style')
-  styles.textContent = `
-gs-mobile{display:none}
-@media(max-width:899px){
-gs-mobile{display:block;width:100%;max-width:560px;margin:0 auto}
-main>.gs-replaced,#view-home>.gs-replaced{display:none!important}
-main>gs-mobile{padding:10px 8px 0;box-sizing:border-box}
-#view-home>gs-mobile{margin-bottom:20px}
-body:has(#view-home>gs-mobile){background:#10090d!important;--accent:#f65b89;--mint:#ff94b3}
-.shell:has(gs-mobile) .header{display:flex;justify-content:center;min-height:44px;padding:0;gap:0}
-.shell:has(gs-mobile) .header .balancechip,.shell:has(gs-mobile) .brand small{display:none!important}
-.shell:has(gs-mobile) .header .brand{flex:0 0 auto;min-height:44px}
-.shell:has(gs-mobile) .brand .mark{display:flex;background:none;border:0;color:#ff7097;box-shadow:none;width:29px;height:29px}
-.shell:has(gs-mobile) .brand .mark::before{display:none!important}
-main>gs-mobile[data-live]~#trends:not(:target){display:none!important}
-.shell:has(gs-mobile) .mark svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.75}
-.shell:has(gs-mobile) .brand strong{font-size:20px}
-.shell:has(gs-mobile) .pagehead .ny-snow-btn{width:44px;height:44px;margin-top:8px}
-.shell:has(gs-mobile)~nav.bottom{background:#180f14}
-.shell:has(gs-mobile)~nav.bottom button:is([aria-current=page],.create){color:#ff7097;background:#391322;border-radius:16px}
-main:has(>gs-mobile)>gs-mobile{margin-top:0}
-
-}
-`
-  document.head.append(styles)
-  const el = host.attachShadow({ mode: 'open' }),
-    $ = (sel) => el.querySelector(sel)
-  const keys = ['text', 'image', 'video', 'music', 'edit'],
-    names = ['Чат', 'Фото', 'Видео', 'Музыка', 'Правка']
-  const fields = {
-    text: 'text-prompt',
-    image: 'prompt',
-    video: 'prompt',
-    edit: 'edit-prompt',
-  }
-  let key = 'image',
-    items = [],
-    drafts = {},
-    loaded = false
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)'),
-    pref = { lite: false }
-  let stopped = false,
-    seen = false,
-    anim = null,
-    offset = 0
-
   const paths = [
     'M3 10 12 3 21 10V21H15V14H9V21H3Z',
     'M12 2C14 9 7 9 8 14Q5 13 5 10C-2 26 25 26 20 11L17 6Q17 10 14 11Q16 5 12 2Z',
@@ -91,6 +45,171 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     'M3 7H7M11 7H21M3 17H13M17 17H21M7 5H11V9H7ZM13 15H17V19H13Z',
   )
   paths.push('M8 5V19M16 5V19', 'M6 4L19 12L6 20Z', 'M6 4V20L2 16M18 20V4L22 8')
+  // Preserve Telegram's original navigation if the layout switches to desktop.
+  function installDock() {
+    const original = mini ? document.querySelector('nav.bottom') : null
+    const saved = original ? [...original.childNodes] : []
+    const dock = original || document.createElement('div')
+    const css = document.createElement('style')
+    css.textContent = `
+@media (max-width:899px){
+ body.gs-docked{--dock-safe:max(env(safe-area-inset-bottom,0px),var(--tg-content-safe-area-inset-bottom,0px));--dock-h:calc(68px + var(--dock-safe))}
+ body.gs-docked:not(.gs-mini){padding-bottom:var(--dock-h)}
+ body.gs-docked.studiomode #view{height:calc(100dvh - 72px - var(--dock-h))}
+ body.gs-docked .libdock{bottom:calc(10px + var(--dock-h))}
+ body.gs-docked[data-active-view=trends] .tmas.twall{height:calc(100dvh - 140px - var(--dock-h))}
+ body.gs-docked .gs-dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:0;box-sizing:border-box;position:fixed;inset:auto auto 0 50%;transform:translateX(-50%);width:min(100%,560px);height:var(--dock-h);background:#180f14;border:1px solid #402630;border-bottom:none;border-radius:20px 20px 0 0;padding:6px 4px calc(6px + var(--dock-safe));z-index:24;box-shadow:0 -4px 18px #09040847}
+ body.gs-docked .gs-dock>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;min-width:0;width:100%;height:54px;border:none;color:#d4bdc8;background:none;box-shadow:none;font:500 clamp(11px,3vw,13px)/1.15 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;border-radius:15px}
+ body.gs-docked .gs-dock>button[aria-current=page]{color:#ff81a5;background:#3c1826;box-shadow:none}
+ body.gs-docked .gs-dock>button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+ body.gs-docked .gs-dock>button[data-slot=studio] svg{width:44px;height:44px;padding:10px;box-sizing:border-box;margin-top:-20px;background:linear-gradient(130deg,#ef5486,#ad1549);color:white;border-radius:16px;box-shadow:0 3px 14px #b71d5055}
+ body.gs-docked .gs-dock>button:focus-visible{outline:2px solid #ff93b2}
+ body.gs-docked:is(.drawer,.gated,[data-active-view=boot]) .gs-dock,body.gs-docked:has(dialog[open]) .gs-dock{visibility:hidden}
+ body.gs-docked .genbar{bottom:var(--dock-h)}
+ body.gs-docked .toast{bottom:calc(12px + var(--dock-h))}
+}
+@media (max-width:899px) and (max-height:520px){
+ body.gs-docked:has(textarea:focus,input:focus,[contenteditable=true]:focus){--dock-h:0px}
+ body.gs-docked:has(textarea:focus,input:focus,[contenteditable=true]:focus) .gs-dock{display:none}
+}`
+    document.head.append(css)
+    const slots = ['home', 'trends', 'studio', 'history', 'profile']
+    const labels = [
+      'Главная',
+      'Тренды',
+      'Создать',
+      mini ? 'Черновики' : 'История',
+      'Профиль',
+    ]
+    const targets = [
+      '/',
+      '/app#trends',
+      '/app#studio',
+      '/app#library',
+      '/app#profile',
+    ]
+    function mark() {
+      const hash = location.hash.slice(1).split('?')[0]
+      const current = mini
+        ? view === 'topup'
+          ? 'profile'
+          : view
+        : !workspace
+          ? 'home'
+          : ['library', 'history'].includes(hash)
+            ? 'history'
+            : hash === 'trends'
+              ? 'trends'
+              : ['profile', 'wallet', 'topup', 'bonus'].includes(hash)
+                ? 'profile'
+                : 'studio'
+      dock.querySelectorAll('[data-slot]').forEach((b) => {
+        if (b.dataset.slot === current) b.setAttribute('aria-current', 'page')
+        else b.removeAttribute('aria-current')
+      })
+    }
+    function visit(i) {
+      if (!workspace && i === 0) {
+        window.scrollTo(0, 0)
+        return
+      }
+      if (!workspace && window.gsAuth && !window.gsAuth.user) {
+        window.gsAuth.open(targets[i])
+        return
+      }
+      if (workspace && i > 0) {
+        const hash = targets[i].slice(4)
+        if (location.hash === hash) window.scrollTo(0, 0)
+        else location.hash = hash
+      } else location.assign(targets[i])
+    }
+    function layout() {
+      if (!mobile.matches) {
+        if (!dock.classList.contains('gs-dock')) return
+        if (mini) {
+          if (view === 'trends') showView('home')
+          dock.replaceChildren(...saved)
+          showView(view)
+        } else dock.remove()
+        dock.classList.remove('gs-dock')
+        document.body.classList.remove('gs-docked', 'gs-mini')
+        return
+      }
+      document.body.classList.add('gs-docked')
+      if (mini) document.body.classList.add('gs-mini')
+      else {
+        dock.setAttribute('role', 'navigation')
+        dock.setAttribute('aria-label', 'Главная навигация')
+        document.body.append(dock)
+      }
+      dock.classList.add('gs-dock')
+      dock.replaceChildren(
+        ...slots.map((slot, i) => {
+          const b = document.createElement('button')
+          b.type = 'button'
+          b.dataset.slot = slot
+          b.innerHTML = ic(i)
+          b.append(labels[i])
+          if (mini) b.dataset.view = slot
+          else b.onclick = () => visit(i)
+          return b
+        }),
+      )
+      mark()
+    }
+    mobile.addEventListener('change', layout)
+    if (workspace) window.addEventListener('hashchange', mark)
+    layout()
+  }
+  if (workspace) {
+    installDock()
+    return
+  }
+  const host = document.createElement('gs-mobile')
+  const styles = document.createElement('style')
+  styles.textContent = `
+gs-mobile{display:none}
+@media(max-width:899px){
+gs-mobile{display:block;width:100%;max-width:560px;margin:0 auto}
+main>.gs-replaced,#view-home>.gs-replaced{display:none!important}
+main>gs-mobile{padding:10px 8px 0;box-sizing:border-box}
+#view-home>gs-mobile{margin-bottom:20px}
+body:has(#view-home>gs-mobile){background:#10090d!important;--accent:#f65b89;--mint:#ff94b3}
+.shell:has(gs-mobile) .header{display:flex;justify-content:center;min-height:44px;padding:0;gap:0}
+.shell:has(gs-mobile) .header .balancechip,.shell:has(gs-mobile) .brand small{display:none!important}
+.shell:has(gs-mobile) .header .brand{flex:0 0 auto;min-height:44px}
+.shell:has(gs-mobile) .brand .mark{display:flex;background:none;border:0;color:#ff7097;box-shadow:none;width:29px;height:29px}
+.shell:has(gs-mobile) .brand .mark::before{display:none!important}
+main>gs-mobile[data-live]~#trends:not(:target){display:none!important}
+.shell:has(gs-mobile) .mark svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.75}
+.shell:has(gs-mobile) .brand strong{font-size:20px}
+.shell:has(gs-mobile) .pagehead .ny-snow-btn{width:44px;height:44px;margin-top:8px}
+main:has(>gs-mobile)>gs-mobile{margin-top:0}
+
+}
+`
+  document.head.append(styles)
+  const el = host.attachShadow({ mode: 'open' }),
+    $ = (sel) => el.querySelector(sel)
+  const keys = ['text', 'image', 'video', 'music', 'edit'],
+    names = ['Чат', 'Фото', 'Видео', 'Музыка', 'Правка']
+  const fields = {
+    text: 'text-prompt',
+    image: 'prompt',
+    video: 'prompt',
+    edit: 'edit-prompt',
+  }
+  let key = 'image',
+    items = [],
+    drafts = {},
+    loaded = false
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)'),
+    pref = { lite: false }
+  let stopped = false,
+    seen = false,
+    anim = null,
+    offset = 0
+
   function sync() {
     if (!anim) return
     if (
@@ -360,6 +479,10 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     }
     const input = document.getElementById(fields[k])
     const fail = (text) => {
+      if (view === 'trends') {
+        showToast(text)
+        return
+      }
       notice.textContent = text
       notice.scrollIntoView({ block: 'nearest' })
     }
@@ -396,7 +519,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     }
   }
   $('.go').onclick = () => launch(null)
-  function preview(t) {
+  function preview(t, container = el) {
     if (!mini) {
       launch(t)
       return
@@ -433,16 +556,61 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       dialog.remove()
       sync()
     }
-    el.append(dialog)
+    container.append(dialog)
     dialog.showModal()
     sync()
   }
-  function draw() {
-    stopBelt()
-    io.disconnect()
-    seen = false
+  // The gallery uses the same validated feed, modal and model checks as Home.
+  let gallery = null
+  function installGallery() {
+    const section = document.createElement('section')
+    section.className = 'view'
+    section.id = 'view-trends'
+    section.hidden = true
+    gallery = section.attachShadow({ mode: 'open' })
+    gallery.append($('style').cloneNode(true))
+    const panel = document.createElement('div')
+    panel.innerHTML = `<style>
+      :host([hidden]){display:none!important}
+      .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+      .tiles .card{width:100%;margin:0;cursor:pointer}
+      .tiles .card img{display:block}
+      .row button{color:#ff9aba}
+      .row select{max-width:100%}
+      .tiles .card span{font-size:clamp(13px,3.8cqw,16px)}
+    </style><div class="row"><h2>Тренды</h2><button type="button">Нейросети →</button></div>
+    <div class="row"><select aria-label="Сортировка трендов"><option>Подборка</option><option>По названию</option><option>По нейросети</option></select><span role="status">Загрузка…</span></div>
+    <div class="tiles"></div><button hidden class="go" type="button">Повторить загрузку</button>`
+    gallery.append(panel)
+    panel.querySelector('button').onclick = () => showView('models')
+    panel.querySelector('select').onchange = fillGallery
+    panel.querySelector('.go').onclick = () => {
+      loaded = false
+      panel.querySelector('.go').hidden = true
+      panel.querySelector('[role=status]').textContent = 'Загрузка…'
+      mount()
+    }
+    panel.querySelector('.tiles').onclick = (e) => {
+      const card = e.target.closest('[data-id]')
+      const trend = card && items.find((t) => t.id === card.dataset.id)
+      if (trend) preview(trend, gallery)
+    }
+    document.getElementById('view-home').after(section)
+    views.push('trends')
+  }
+  function fillGallery() {
+    if (!gallery) return
+    gallery.querySelector('[role=status]').textContent = items.length
+      ? 'Фото · ' + items.length
+      : 'Нет доступных фото'
+    gallery.querySelector('.go').hidden = !!items.length
+    const grid = gallery.querySelector('.tiles')
+    grid.replaceChildren()
+    addCards(grid, sortedItems(gallery.querySelector('select')))
+  }
+  function sortedItems(select) {
     const list = items.slice(),
-      sort = $('select').selectedIndex
+      sort = select.selectedIndex
     if (sort)
       list.sort((a, b) =>
         a[sort === 1 ? 'title' : 'badge'].localeCompare(
@@ -450,9 +618,10 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
           'ru',
         ),
       )
-    const group = document.createElement('div')
-    group.className = 'group'
-    for (const t of list.slice(0, 10)) {
+    return list
+  }
+  function addCards(group, list) {
+    for (const t of list) {
       const card = document.createElement('button'),
         img = new Image(),
         label = document.createElement('span')
@@ -467,12 +636,20 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       card.append(img, label)
       group.append(card)
     }
+  }
+  function draw() {
+    stopBelt()
+    io.disconnect()
+    seen = false
+    const group = document.createElement('div')
+    group.className = 'group'
+    addCards(group, sortedItems($('select')).slice(0, 10))
     const r = $('.ribbon'),
       belt = $('.belt')
     belt.replaceChildren(group)
-    $('.feed').hidden = !list.length
-    if (!mini) host.toggleAttribute('data-live', !!list.length)
-    if (!list.length) return
+    $('.feed').hidden = !items.length
+    if (!mini) host.toggleAttribute('data-live', !!items.length)
+    if (!items.length) return
     pref.lite =
       group.offsetWidth <= r.clientWidth ||
       document.documentElement.classList.contains('gs-lite')
@@ -552,8 +729,12 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       if (mobile.matches) draw()
     } catch {
       /* The quick form remains available offline. */
+    } finally {
+      fillGallery()
     }
   }
+  if (mini) installGallery()
+  installDock()
   choose('image')
   mobile.addEventListener('change', mount)
   mount()
