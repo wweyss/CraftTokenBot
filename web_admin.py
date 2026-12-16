@@ -9,6 +9,7 @@ import re
 from aiohttp import web
 
 import models_catalog as mc
+from cbr_rate import get_usd_rub
 
 PANEL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "admin_panel.js")
 MSK = dt.timezone(dt.timedelta(hours=3))
@@ -219,17 +220,10 @@ class AdminMixin:
         total = await self.db.day_totals(dt.datetime(2020, 1, 1, tzinfo=dt.timezone.utc), dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1))
         sums = self.provider_sums(total["models"])
         return web.json_response({"ok": True, "today": summary, "all_time": {**sums, "spent_credits": total["spent_credits"],
-                                  "margin_usd": round(total["spent_credits"] * 0.5 / self.usd_rate() - sums["total_usd"], 4)}},
+                                  "margin_usd": round(total["spent_credits"] * 0.5 / float(await get_usd_rub()) - sums["total_usd"], 4)}},
                                  headers={"Cache-Control": "no-store"})
 
     # ----------------------------------------------------------------- shared helpers
-    @staticmethod
-    def usd_rate():
-        try:
-            return max(1.0, float(os.getenv("USD_RUB_RATE", "90") or 90))
-        except ValueError:
-            return 90.0
-
     @staticmethod
     def provider_of(model):
         spec = mc.ALL.get(model)
@@ -251,6 +245,6 @@ class AdminMixin:
         totals = await self.db.day_totals(start, start + dt.timedelta(days=1))
         sums = self.provider_sums(totals["models"])
         income_rub = totals["topup_stars"] * float(os.getenv("STAR_RUB_RATE", "1.5") or 1.5)
-        revenue_usd = totals["spent_credits"] * 0.5 / self.usd_rate()  # a coin is worth ~0.50 RUB net (pricing.NET_RUB_PER_CREDIT)
+        revenue_usd = totals["spent_credits"] * 0.5 / float(await get_usd_rub())  # a coin is worth ~0.50 RUB net (pricing.NET_RUB_PER_CREDIT)
         return {"day": start.date().isoformat(), "topup_stars": totals["topup_stars"], "topup_rub": round(income_rub, 2),
                 "spent_credits": totals["spent_credits"], **sums, "margin_usd": round(revenue_usd - sums["total_usd"], 4)}

@@ -197,6 +197,21 @@ class CostAndBudgetTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((sums["openrouter_usd"], sums["fal_usd"], sums["estimated_usd"], sums["total_usd"]), (1.0, 2.5, 2.5, 3.5))
 
 
+class MarginRateTests(unittest.IsolatedAsyncioTestCase):
+    async def test_margin_uses_the_cbr_rate(self):
+        from decimal import Decimal
+        from web_admin import AdminMixin
+
+        async def day_totals(start, end):
+            return {"topup_credits": 0, "topup_stars": 0, "spent_credits": 1000, "models": [("openai/gpt-image-2", 1.0, 0.0)]}
+        m = AdminMixin()
+        m.db = SimpleNamespace(day_totals=day_totals)
+        with mock.patch("web_admin.get_usd_rub", mock.AsyncMock(return_value=Decimal("100"))):
+            d = await m.daily_report_data(dt.datetime(2026, 12, 16, 12, tzinfo=dt.timezone.utc))
+        self.assertEqual(d["margin_usd"], 4.0)  # 1000 coins x 0.5 RUB / 100 RUB per USD - $1 spent
+        self.assertFalse(hasattr(AdminMixin, "usd_rate"))
+
+
 class LimitTests(unittest.IsolatedAsyncioTestCase):
     def stub(self, settings=None, exempt=False, tg=None):
         async def get_settings(*keys):
