@@ -1268,6 +1268,13 @@ body[data-active-view=trends] .tmas.twall{padding-inline:24px;box-sizing:border-
 @media (max-width:640px){.lib .lgrid,body[data-active-view=trends] .tmas,body[data-active-view=trends] .tmas.twall{padding-inline:12px}}
 .ppop,.bpop,.ddm{background:rgba(13,15,22,.94)!important;-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%)}
 .cvmodel{color:var(--grad-1,var(--ga))}
+/* chat skeleton + wider assistant messages */
+.chsk{display:grid;gap:14px;padding:12px 0}.chsk-m{display:grid;gap:8px;width:min(620px,82%);padding:16px;border-radius:16px;background:rgba(16,18,26,.6);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.08)}.chsk-m.r{margin-left:auto;width:min(380px,60%)}
+.chsk-m i,.chsk-m b{display:block;height:12px;border-radius:6px;background:linear-gradient(100deg,rgba(255,255,255,.06) 30%,rgba(255,255,255,.16) 50%,rgba(255,255,255,.06) 70%);background-size:200% 100%;animation:chshim 1.2s linear infinite}.chsk-m i{width:30%}.chsk-m b:last-child{width:70%}
+@keyframes chshim{from{background-position:200% 0}to{background-position:-200% 0}}@media (prefers-reduced-motion:reduce){.chsk-m i,.chsk-m b{animation:none}}
+.chmore{display:block;margin:0 auto 12px}
+body[data-active-view^="chat"] .cwrap .msg.ai,body[data-active-view^="chat"] .cwrap .msg:not(.user){max-width:min(1240px,100%)}
+body[data-active-view^="chat"] .cwrap .msg.ai .mbody,body[data-active-view^="chat"] .cwrap .msg:not(.user) .mbody{max-width:min(1240px,100%)}
 </style>
 <link rel="stylesheet" href="/themes.css">
 </head>
@@ -2134,7 +2141,17 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   const go2=el('button',{type:'button',className:'btn main wstart',textContent:'Начать общение'});go2.onclick=start;
   wrapF.append(el('div',{className:'welcome'},el('div',{className:'wglow','aria-hidden':'true'}),greeting(),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards,go2))};
  const divider=mk=>el('div',{className:'mdiv',role:'separator'},el('span',{textContent:'Переключено на нейросеть: '+(modelName(mk)||mk)}));
- const show=items=>{wrapF.textContent='';lastModel='';if(!items.length)welcome(false);else{intro(false);items.forEach(m=>{if(m.model&&lastModel&&m.model!==lastModel)wrapF.append(divider(m.model));if(m.model)lastModel=m.model;wrapF.append(bubble(m.role,m.content,false,m.model,{at:m.created_at,mid:m.id,canCont:m===items[items.length-1]&&m.role==='assistant'&&!!m.model,onContinue:()=>submit(CONT,m.model)}))})}down()};
+ const CHUNK=30;
+ const build=(items,from,to,prev)=>{const fr=document.createDocumentFragment();let lm=prev||'';for(let i=from;i<to;i++){const m=items[i];if(m.model&&lm&&m.model!==lm)fr.append(divider(m.model));if(m.model)lm=m.model;
+   fr.append(bubble(m.role,m.content,false,m.model,{at:m.created_at,mid:m.id,canCont:i===items.length-1&&m.role==='assistant'&&!!m.model,onContinue:()=>submit(CONT,m.model)}))}return{fr,lm}};
+ // the skeleton stays on screen for the first frame; the heavy Markdown / tables of the latest 30 messages are mounted in the next frame, older ones on demand
+ const show=items=>{if(!items.length){welcome(false);down();return}
+  requestAnimationFrame(()=>{if(!wrapF.isConnected)return;wrapF.textContent='';lastModel='';intro(false);
+   const start=Math.max(0,items.length-CHUNK),r=build(items,start,items.length,start?items[start-1].model:'');lastModel=r.lm;
+   if(start){const more=el('button',{type:'button',className:'btn sm chmore',textContent:'Показать ранние сообщения'});
+    let top=start;more.onclick=()=>{const sc=wide.matches?main:stage,h0=sc.scrollHeight,t0=sc.scrollTop,from=Math.max(0,top-CHUNK*2),e=build(items,from,top,from?'':'');more.after(e.fr);top=from;if(!from)more.remove();sc.scrollTop=t0+(sc.scrollHeight-h0)};
+     wrapF.append(more)}
+   wrapF.append(r.fr);down()})};
  ctx.onModel=()=>{};
  const typing=()=>el('div',{className:'msg ai'},el('span',{className:'mav',textContent:'✦'}),el('div',{className:'mbody'},el('span',{className:'typing','aria-label':'Печатает'},el('i'),el('i'),el('i'))));
  const loadMsgs=async id=>{const r=await api('/api/web/dialogs/'+id+'/messages');if(run!==chatRun)return;if(r.ok)show(r.items||[]);else say(r.error||'Не удалось загрузить чат.')};
@@ -2160,6 +2177,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  {const old=$('side-chats');if(old)old.remove();const sd=$('side');sd.insertBefore(side,sd.querySelector('.gap'));document.body.classList.add('inchat')}
  const hb=el('button',{type:'button',className:'btn sm hbchats',textContent:'🗂 Мои чаты'});hb.onclick=()=>{document.body.classList.add('drawer');$('side-toggle').setAttribute('aria-expanded','true')};
  main.append(el('div',{className:'uhead'},el('span',{className:'csp'}),hb),wrapF);stage.append(main);
+ if(state.user)wrapF.append(chatSkeleton());
  openList();
  const waitJob=async(id,t,mk)=>{const until=Date.now()+300000;let delay=1500;
   while(run===chatRun&&Date.now()<until){await new Promise(r=>setTimeout(r,delay));if(run!==chatRun)return;if(document.hidden){delay=4000;continue}delay=2000;let r;try{r=await api('/api/miniapp/history/'+id)}catch(e){continue}const j=r.item;if(!j)continue;
@@ -2881,6 +2899,7 @@ function bubble(role,text,err,mk,opt){const ai=role!=='user',b=el('div',{classNa
  const av=ai?el('span',{className:'mav mono'},...(mk&&modelItem(mk)?[logoBadge(mk).firstChild?logoBadge(mk):'✦']:['✦'])):(state.user?el('span',{className:'mav useri'},avatarEl(state.user)):el('span',{className:'mav',textContent:'Я'}));
  return el('div',{className:'msg '+(ai?'ai':'user')+(err?' err':''),'data-mid':opt.mid||''},av,b)}
 function modeRedirect(){try{const t=new URLSearchParams(location.search).get('tab');if(t==='models'&&!location.hash)history.replaceState(null,'','/app#models');const m=new URLSearchParams(location.search).get('mode');if(m&&!location.hash&&['chat','images','video','music','voice','editor'].includes(m))history.replaceState(null,'','/app#'+m)}catch(e){}}
+function chatSkeleton(){const w=el('div',{className:'chsk','aria-hidden':'true'});for(let i=0;i<4;i++)w.append(el('div',{className:'chsk-m'+(i%2?' r':'')},el('i'),el('b'),el('b')));return w}
 async function route(){libEmbed=false;chatHooks=null;hideSel();{const sc=$('side-chats');if(sc)sc.remove();document.body.classList.remove('inchat')}modeRedirect();stopFeed();stopTg();chatSendFn=null;chatRun++;let k=(location.hash.slice(1).split('?')[0])||'studio';const qs=new URLSearchParams(location.hash.split('?')[1]||'');
  state.textStart=(k==='home'||k==='studio'||k==='')&&!uiFlag('gs.st.chat');if(k==='home'||k==='studio')k=state.lastKey||'images';if(k==='history')k='library';
  let wallet=false;if(k==='topup'||k==='wallet'){wallet=true;k=state.lastKey||'images';history.replaceState(null,'','#'+k)}
