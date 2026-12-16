@@ -58,7 +58,7 @@
  body.gs-docked.studiomode #view{height:calc(100dvh - 72px - var(--dock-h))}
  body.gs-docked .libdock{bottom:calc(10px + var(--dock-h))}
  body.gs-docked[data-active-view=trends] .tmas.twall{height:calc(100dvh - 140px - var(--dock-h))}
- body.gs-docked .gs-dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:0;box-sizing:border-box;position:fixed;inset:auto auto 0 50%;transform:translateX(-50%);width:min(100%,560px);height:var(--dock-h);background:#180f14;border:1px solid #402630;border-bottom:none;border-radius:20px 20px 0 0;padding:6px 4px calc(6px + var(--dock-safe));z-index:24;box-shadow:0 -4px 18px #09040847}
+ body.gs-docked .gs-dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:0;box-sizing:border-box;position:fixed;inset:auto auto 0 50%;transform:translateX(-50%);width:min(100%,560px);height:var(--dock-h);background:#180f14;border:1px solid #402630;border-bottom:none;border-radius:20px 20px 0 0;padding:6px 4px calc(6px + var(--dock-safe));z-index:100;box-shadow:0 -4px 18px #09040847}
  body.gs-docked .gs-dock>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;min-width:0;width:100%;height:54px;border:none;color:#d4bdc8;background:none;box-shadow:none;font:500 clamp(11px,3vw,13px)/1.15 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;border-radius:15px}
  body.gs-docked .gs-dock>button[aria-current=page]{color:#ff81a5;background:#3c1826;box-shadow:none}
  body.gs-docked .gs-dock>button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
