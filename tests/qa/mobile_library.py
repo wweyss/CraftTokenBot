@@ -81,6 +81,7 @@ with sync_playwright() as pw:
         assert page.input_value('#prompt').startswith('Ночной Владивосток')
         check('studio')
     page.set_viewport_size({'width':950,'height':844})
+    page.locator('[data-filter=ready]').wait_for(state='detached')
     assert not page.locator('[data-filter=ready]').count()
     print(errors,unexpected)
     assert not errors and not unexpected
