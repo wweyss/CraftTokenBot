@@ -51,6 +51,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, open(os.path.join(ROOT, "app.html"), "rb").read(), "text/html; charset=utf-8")
         if path.split("?")[0] in ("/landing", "/landing.html"):
             return self.send(200, open(os.path.join(ROOT, "landing.html"), "rb").read(), "text/html; charset=utf-8")
+        if path.split("?")[0] in ("/themes.css", "/favicon.svg"):
+            name = path.split("?")[0].lstrip("/")
+            return self.send(200, open(os.path.join(ROOT, name), "rb").read(), "text/css" if name.endswith(".css") else "image/svg+xml")
         if "/media" in path:
             return self.send(200, PNG, "image/png")
         if path.startswith("/api/admin/panel-bundle"):
@@ -141,22 +144,19 @@ def run(args):
 
             # ---- 2. calm Studio start
             page.goto(base + "/app#images")
-            page.evaluate("() => { try{localStorage.removeItem('gs.st.trends');localStorage.removeItem('gs.st.chat')}catch(e){}; route() }")
+            page.evaluate("() => { try{localStorage.removeItem('gs.st.bgoff')}catch(e){}; route() }")
             page.wait_for_selector(".uwel:not([hidden])", timeout=5000)
-            if page.locator(".lshow").count() or not page.locator(".ustop .ustog").count() == 2:
-                fail(tag, "Studio start must hide the showcase and show two switches")
-            quick = page.locator(".uquick .uq").all_inner_texts()
-            if quick != ["Текст", "Изображение", "Видео", "Редактор фото"]:
-                fail(tag, f"quick buttons {quick}")
+            if not page.locator(".lshow").count():
+                fail(tag, "Studio start must show the blurred trends showcase by default")
             bg = page.evaluate("() => getComputedStyle(document.querySelector('.umodes')).backgroundColor")
             if "12, 14, 20" not in bg:
                 fail(tag, f"mode pill background {bg}")
             snap("studio-start")
-            page.click(".ustog >> text=Витрина трендов")
-            page.wait_for_selector(".lshow", timeout=5000)
-            if page.evaluate("() => localStorage.getItem('gs.st.trends')") != "1":
-                fail(tag, "the showcase switch was not saved")
-            page.evaluate("() => { localStorage.removeItem('gs.st.trends'); route() }")
+            page.click(".ustog >> text=Скрыть фон")
+            page.wait_for_function("() => !document.querySelector('.lshow')", timeout=5000)
+            if page.evaluate("() => localStorage.getItem('gs.st.bgoff')") != "1":
+                fail(tag, "the hide-background switch was not saved")
+            page.evaluate("() => { localStorage.removeItem('gs.st.bgoff'); route() }")
 
             # ---- 3. paste of a screenshot becomes a photo reference
             page.goto(base + "/app#images")

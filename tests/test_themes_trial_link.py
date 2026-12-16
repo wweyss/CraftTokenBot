@@ -40,7 +40,7 @@ class StarRateTests(unittest.TestCase):
 
     def test_constants_of_the_migration_and_bonus(self):
         self.assertEqual(database.TELEGRAM_LINK_BONUS, database.WELCOME_BONUS)  # reuses the existing welcome-bonus sum, no new amount
-        self.assertEqual(database.THEMES, ("default", "indigo", "luxury"))
+        self.assertEqual(database.THEMES, ("default", "indigo", "luxury", "emerald", "sapphire", "ruby", "orchid", "platinum"))
 
 
 class WatermarkTests(unittest.TestCase):
@@ -63,6 +63,45 @@ class WatermarkTests(unittest.TestCase):
             self.assertEqual(watermark.apply(buf.getvalue(), mime)[1], mime)
         with self.assertRaises(ValueError):
             watermark.apply(b"x", "video/mp4")
+
+
+class AceStepAndCsvTests(AdminTrendCase):
+    def test_ace_step_is_back_next_to_the_others(self):
+        import models_catalog as mc
+        import music_provider
+        ace = mc.ALL["ace_step"]
+        self.assertEqual((ace.model, ace.provider, ace.kind), ("fal-ai/ace-step", "fal", "music"))
+        self.assertEqual([k for k in ("suno", "ace_step", "minimax_music") if k in mc.ALL], ["suno", "ace_step", "minimax_music"])
+        _, custom, body = music_provider.music_request_body("ace_step", "pop", "la la")
+        self.assertEqual((custom, body), (True, {"tags": "pop", "lyrics": "la la", "duration": 60}))
+        _, custom, body = music_provider.music_request_body("ace_step", "lo-fi", "")
+        self.assertEqual((custom, body["lyrics"], "instrumental" in body["tags"]), (False, "[instrumental]", True))
+        with self.assertRaises(Exception):
+            music_provider.music_request_body("ace_step", "x" * 501)
+        with mock.patch.dict(os.environ, {"FAL_KEY": "k"}, clear=True):  # one FAL_KEY enables ACE-Step and MiniMax, Suno needs its own key
+            self.assertTrue(music_provider.model_enabled("ace_step") and music_provider.model_enabled("minimax_music"))
+            self.assertFalse(music_provider.model_enabled("suno"))
+
+    async def test_finance_csv_is_admin_only_bom_and_safe(self):
+        import datetime as dt
+
+        async def rows(a, b):
+            return [(dt.date.today(), "fal-ai/ace-step", 0.5, 40), (dt.date.today(), "=cmd|x", 0.1, 1)]
+        self.db.finance_rows = rows
+        with mock.patch.dict(os.environ, ADMIN), mock.patch("web_admin.get_usd_rub", mock.AsyncMock(return_value=Decimal("100"))):
+            self.db.tg[self.uid] = 5
+            self.assertEqual((await self.client.get("/api/admin/finance-report.csv")).status, 404)
+            self.db.tg[self.uid] = 777
+            r = await self.client.get("/api/admin/finance-report.csv")
+            raw = await r.read()
+            self.assertEqual((r.status, r.headers["Content-Type"]), (200, "text/csv; charset=utf-8"))
+            self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
+            text = raw.decode("utf-8-sig")
+            self.assertIn("Выручка, ₽", text)
+            self.assertIn("ACE-Step;fal.ai;40;0.5000;50.00", text)
+            self.assertNotIn(";=cmd", text)                                  # spreadsheet formula injection is neutralised
+            self.assertEqual((await self.client.get("/api/admin/finance-report.csv?from=2026-12-10&to=2026-01-01")).status, 400)
+            self.assertEqual((await self.client.get("/api/admin/finance-report.csv?from=bad")).status, 400)
 
 
 class ThemeCase(AdminTrendCase):
@@ -153,7 +192,7 @@ class ThemeEventTests(ThemeCase):
         with mock.patch.dict(os.environ, ADMIN):
             self.db.tg[self.uid] = 777
             d = await (await self.client.get("/api/admin/theme-stats?days=30")).json()
-        self.assertEqual(set(d["totals"]), {"default", "indigo", "luxury"})
+        self.assertEqual(set(d["totals"]), set(database.THEMES))
         ind = d["totals"]["indigo"]
         self.assertEqual((ind["views"], ind["registrations"], ind["paid_users"], ind["revenue_rub"]), (10, 3, 1, 499.5))
         self.assertEqual((ind["reg_rate"], ind["pay_rate"]), (0.3, 0.3333))

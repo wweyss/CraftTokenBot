@@ -9,10 +9,11 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash) || /[?&](data|tok|sig)
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>GPT Studio — все нейросети в одной платформе</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Montserrat:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Andika:wght@400;700&display=swap&subset=cyrillic,latin">
 <script>try{var r=new URLSearchParams(location.search).get('ref');if(r&&/^(?:WEB-)?[0-9]{1,15}$/i.test(r)){r=r.toUpperCase();localStorage.setItem('gs_ref',r);document.cookie='gs_ref='+r+'; max-age=2592000; path=/; SameSite=Lax; Secure'}}catch(e){}</script>
-<script>/* theme before first paint: ?theme= > localStorage gs_theme > default (shared with app.html) */(function(){var d=document.documentElement,t='default';try{var T=['default','indigo','luxury'],q=new URLSearchParams(location.search).get('theme'),s=null;try{s=localStorage.getItem('gs_theme')}catch(e){}if(q&&T.indexOf(q)>-1){t=q;try{localStorage.setItem('gs_theme',q)}catch(e){}}else if(s&&T.indexOf(s)>-1)t=s}catch(e){}d.setAttribute('data-theme',t)})();</script>
+<script>/* theme before first paint: ?theme= > localStorage gs_theme > default (shared with app.html) */(function(){var d=document.documentElement,t='default';try{var T=['default','indigo','luxury','emerald','sapphire','ruby','orchid','platinum'],q=new URLSearchParams(location.search).get('theme'),s=null;try{s=localStorage.getItem('gs_theme')}catch(e){}if(q&&T.indexOf(q)>-1){t=q;try{localStorage.setItem('gs_theme',q)}catch(e){}}else if(s&&T.indexOf(s)>-1)t=s}catch(e){}d.setAttribute('data-theme',t)})();</script>
+<script>try{if(localStorage.getItem('gs_lite')==='1')document.documentElement.classList.add('gs-lite')}catch(e){}</script>
 <script>try{var f=localStorage.getItem('gs.font');if(localStorage.getItem('gs.dys')==='1')f='dys';if(f==='montserrat'||f==='dys')document.documentElement.setAttribute('data-font',f)}catch(e){}</script>
 <meta name="description" content="GPT Studio: AI-чат, генерация изображений и видео, редактор фото в одном кабинете. Единый баланс монеток, прозрачные цены.">
 <meta property="og:title" content="GPT Studio — все нейросети. Одна платформа.">
@@ -27,9 +28,8 @@ a{color:inherit;text-decoration:none}
 header{position:sticky;top:0;z-index:20;background:var(--hdr);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
 .bar{display:flex;align-items:center;gap:28px;height:72px}
 .logo{display:inline-flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.01em;font-size:23px;color:#F4F4F5;white-space:nowrap;transition:transform .2s ease}.logo:hover{transform:translateY(-1px)}
-.lg-mark{position:relative;width:36px;height:36px;flex:none;border-radius:10px;overflow:hidden;box-shadow:0 0 16px rgba(var(--ac),.2);transition:box-shadow .3s ease}.lg-mark svg{display:block;width:36px;height:36px}
-.lg-mark::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:45%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.4),transparent);transform:translateX(-160%) skewX(-18deg);animation:shimmer 5s ease-in-out infinite;pointer-events:none}
-.logo:hover .lg-mark,.logo:focus-visible .lg-mark{box-shadow:0 0 28px rgba(var(--ac),.55)}
+.lg-mark{position:relative;width:32px;height:32px;flex:none;filter:drop-shadow(0 0 8px rgba(var(--ac),.35));transition:filter .3s ease}.lg-mark svg{display:block;width:32px;height:32px}
+.logo:hover .lg-mark,.logo:focus-visible .lg-mark{filter:drop-shadow(0 0 14px rgba(var(--ac),.7))}
 .lg-g{color:#F4F4F5}.lg-s{background:linear-gradient(135deg,var(--ac-hi),var(--ac-lo));-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
 @keyframes shimmer{0%,70%{transform:translateX(-160%) skewX(-18deg)}100%{transform:translateX(420%) skewX(-18deg)}}
 [hidden]{display:none!important}
@@ -179,6 +179,11 @@ body[data-holiday="new-year"]{--ny-snow:#f4f8ff;--ny-glow:rgba(160,205,255,.55)}
 .ny-snow-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ny-snow-btn:hover,.ny-snow-btn:focus-visible{border-color:var(--ny-glow);background:rgba(160,205,255,.14);box-shadow:0 0 10px rgba(160,205,255,.25)}
 .ny-snow-btn[aria-pressed=false]{color:#6b7280;opacity:.7}
+.gs-lite *,.gs-lite *::before,.gs-lite *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.perfbar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:10001;display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;max-width:min(640px,calc(100vw - 24px));padding:10px 16px;border-radius:18px;border:1px solid rgba(255,255,255,.18);background:rgba(24,24,28,.78);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#f4f4f5;font-size:13px;line-height:1.4;box-shadow:0 8px 28px rgba(0,0,0,.4)}
+.perfbar[hidden]{display:none}.perfbar button{font:inherit;font-size:13px;cursor:pointer;border-radius:999px;padding:6px 14px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff}
+.perfbar button.go{background:rgba(var(--ac,120,140,255),.35)}.perfbar button:hover{background:rgba(255,255,255,.18)}
+#lite-back{color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px}#lite-back[hidden]{display:none}
 #ny-snow-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999}
 /* === NEW YEAR THEME END === */
 /* hero levitating backdrop + trends showcase */
@@ -388,6 +393,8 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 .hbg.paused .fc{animation-play-state:paused}
 .hbg .fc{pointer-events:auto;cursor:pointer;transition:opacity .4s cubic-bezier(.22,1,.36,1),filter .4s cubic-bezier(.22,1,.36,1)}
 .hbg .fc:hover{opacity:.92;filter:none;animation-play-state:paused;z-index:2}
+.hbg .fc .tt,.hbg .fc .tm{opacity:0;transform:translateY(6px);transition:opacity .35s ease,transform .35s ease}.hbg .fc:hover .tt,.hbg .fc:hover .tm,.hbg .fc:focus-visible .tt,.hbg .fc:focus-visible .tm{opacity:1;transform:none}
+.hbg .fc::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.62));opacity:0;transition:opacity .35s ease;pointer-events:none}.hbg .fc:hover::after{opacity:1}
 .hbg .fc .fl{position:absolute;inset:0;opacity:0;transform:scale(1.07) translate3d(0,8px,0);transition:opacity .8s cubic-bezier(.22,1,.36,1),transform .8s cubic-bezier(.22,1,.36,1);will-change:opacity,transform}
 .hbg .fc .fl.in{opacity:1;transform:none}.hbg .fc .fl.out{opacity:0;transform:scale(.94) translate3d(0,-6px,0)}
 @media(prefers-reduced-motion:reduce){.hbg .fc .fl{transition:none}}
@@ -463,25 +470,38 @@ body.lv-out{opacity:0;transition:opacity .28s ease}
 .thsw button:hover{border-color:rgba(var(--ac),.6)}.thsw button[aria-checked=true]{border-color:rgba(var(--ac),.9);background:rgba(var(--ac),.18);color:var(--ac-hi)}
 @media (max-width:560px){.fextra{flex-direction:column;align-items:stretch}.thsw{justify-content:flex-start}}
 /* themes: override tokens; default = the original look */
-html[data-theme=indigo]{--bg:#0a0b14;--hdr:rgba(10,11,20,.78);--panel:#12131f;--line:#25263a;--text:#eef0ff;--muted:#9a9cb8;--copper:#7c6cf0;--copper2:#a99dff;--ac:129,140,248;--ac-hi-rgb:165,180,252;--ac-hi:#A5B4FC;--ac-mid:#818CF8;--ac-lo:#7C3AED;--cu:124,108,240;--on-ac:#0c0b24;--mc-bg:#14152a}
-html[data-theme=indigo] body::before{content:"";position:fixed;left:50%;top:-38vh;width:150vw;height:62vh;transform:translateX(-50%);border-radius:50%;background:radial-gradient(ellipse at 50% 100%,rgba(129,140,248,.34),rgba(124,58,237,.14) 45%,transparent 70%);filter:blur(30px);pointer-events:none;z-index:-1}
-html[data-theme=indigo] .aur{filter:hue-rotate(205deg);opacity:.35}
-html[data-theme=indigo] .bpop{background:linear-gradient(160deg,#1c1b3a,#101024)}
-html[data-theme=luxury]{--bg:#0B0A09;--hdr:rgba(11,10,9,.8);--panel:#14120f;--line:#2a2620;--text:#f6efe4;--muted:#a89d8d;--copper:#C87544;--copper2:#E5B869;--ac:229,184,105;--ac-hi-rgb:240,206,143;--ac-hi:#F0CE8F;--ac-mid:#E5B869;--ac-lo:#C87544;--cu:200,117,68;--on-ac:#1a1006;--mc-bg:#181510}
-html[data-theme=luxury] .aur{opacity:.55}
-html[data-theme=luxury] .bpop{background:linear-gradient(160deg,#2a1d10,#14100b)}
-html[data-theme=luxury] .hero h1 em,html[data-theme=luxury] .lg-s{background-image:linear-gradient(180deg,#F0CE8F 0%,#C87544 100%)}
 </style>
+<link rel="stylesheet" href="/themes.css">
 </head>
 <body>
 <div class="aur" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="a4"></i></div>
 <div class="spot" id="spot" aria-hidden="true"></div>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-gcoin" viewBox="0 0 24 24"><defs><linearGradient id="gc-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset=".55" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient><linearGradient id="gc-b" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FDE68A"/><stop offset=".5" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient></defs><circle cx="12" cy="12" r="11.2" fill="url(#gc-a)" stroke="#92400E" stroke-width=".6"/><circle cx="12" cy="12" r="9.6" fill="none" stroke="url(#gc-b)" stroke-width="1.1"/><circle cx="12" cy="12" r="8.3" fill="url(#gc-a)" stroke="#FDE68A" stroke-width=".4" stroke-opacity=".7"/><polygon points="12.00,6.60 13.41,10.06 17.14,10.33 14.28,12.74 15.17,16.37 12.00,14.40 8.83,16.37 9.72,12.74 6.86,10.33 10.59,10.06" fill="#FEF3C7" stroke="#B45309" stroke-width=".5" stroke-linejoin="round"/><polygon points="12,12 12.00,6.60 13.41,10.06" fill="#92400E" opacity=".28"/><polygon points="12,12 17.14,10.33 14.28,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 15.17,16.37 12.00,14.40" fill="#92400E" opacity=".28"/><polygon points="12,12 8.83,16.37 9.72,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 6.86,10.33 10.59,10.06" fill="#92400E" opacity=".28"/><path d="M5.2 8.6A8.3 8.3 0 0 1 12 3.7c-3.2.9-5.4 2.9-6.8 4.9Z" fill="#fff" opacity=".45"/><ellipse cx="8.2" cy="6.6" rx="2.6" ry="1.2" transform="rotate(-35 8.2 6.6)" fill="#fff" opacity=".35"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="bg-gem" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#4285F4"/><stop offset=".55" stop-color="#9B72CB"/><stop offset="1" stop-color="#D96570"/></linearGradient>
+<linearGradient id="bg-veo" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#34A853"/><stop offset=".5" stop-color="#4285F4"/><stop offset="1" stop-color="#EA4335"/></linearGradient>
+<linearGradient id="bg-kl" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1ED8A5"/><stop offset="1" stop-color="#2F6BFF"/></linearGradient>
+<linearGradient id="bg-mm" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#F23F5D"/><stop offset="1" stop-color="#FF8A3D"/></linearGradient>
+<linearGradient id="bg-qw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6F6BFF"/><stop offset="1" stop-color="#9B59F6"/></linearGradient>
+</defs>
+<symbol id="b-openai" viewBox="0 0 24 24"><path fill="#10A37F" d="M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9A6.07 6.07 0 0 0 4.98 4.18a5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 5.98 5.98 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.51 2.9A5.98 5.98 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.21 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.07zM13.26 22.43a4.48 4.48 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .39-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.49 4.5zM3.6 18.3a4.47 4.47 0 0 1-.53-3.01l.14.09 4.78 2.76a.77.77 0 0 0 .78 0l5.84-3.37v2.33a.08.08 0 0 1-.03.06L9.74 19.95a4.5 4.5 0 0 1-6.14-1.65zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97V11.6a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0L3.99 14a4.5 4.5 0 0 1-1.65-6.1zm16.6 3.86-5.83-3.39 2.02-1.16a.08.08 0 0 1 .07 0l4.83 2.79a4.49 4.49 0 0 1-.68 8.1v-5.68a.79.79 0 0 0-.41-.66zm2.01-3.02-.14-.09-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.66zM8.31 12.86 6.29 11.7a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.8.8 0 0 0-.39.68zm1.1-2.37 2.6-1.5 2.6 1.5v3l-2.6 1.5-2.6-1.5z"/></symbol>
+<symbol id="b-claude" viewBox="0 0 24 24"><g stroke="#D97757" stroke-width="2.3" stroke-linecap="round"><path d="M12 2.5v6M12 15.5v6M2.5 12h6M15.5 12h6M5.3 5.3l4.2 4.2M14.5 14.5l4.2 4.2M18.7 5.3l-4.2 4.2M9.5 14.5l-4.2 4.2"/></g></symbol>
+<symbol id="b-gemini" viewBox="0 0 24 24"><path fill="url(#bg-gem)" d="M12 1.5c.5 5.9 4.6 10 10.5 10.5-5.9.5-10 4.6-10.5 10.5C11.5 16.6 7.4 12.5 1.5 12 7.4 11.5 11.5 7.4 12 1.5z"/></symbol>
+<symbol id="b-veo" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="4.5" fill="none" stroke="url(#bg-veo)" stroke-width="2"/><path fill="url(#bg-veo)" d="M10 8.7v6.6c0 .5.5.8.9.5l5.2-3.3a.6.6 0 0 0 0-1l-5.2-3.3c-.4-.3-.9 0-.9.5z"/></symbol>
+<symbol id="b-deepseek" viewBox="0 0 24 24"><path fill="#4D6BFE" d="M22 6.3c-.3-.1-.4.1-.6.3-.1.1-.1.2-.2.3-.5.6-1.1.9-1.9.9-1.1-.1-2.1.2-3 1.1-.2-1.1-.7-1.8-1.6-2.3-.5-.2-1-.5-1.3-1-.2-.3-.3-.6-.4-.9 0-.1-.1-.2-.2-.2-.2 0-.3.1-.3.2-.3.5-.4 1.1-.4 1.6 0 1.7.8 3 2.2 3.9.2.1.2.2.1.4-.1.3-.2.6-.3.9 0 .2-.1.2-.3.1-.9-.4-1.7-1-2.4-1.7-1.2-1.1-2.2-2.4-3.5-3.4-.3-.2-.6-.4-.9-.6-1.3-1.3.2-2.3.5-2.4.4-.1.1-.8-1-.8-1.2 0-2.2.4-3.5.9-.2.1-.4.1-.6.1-1.1-.2-2.2-.3-3.3-.2-2.4.3-4.4 1.4-5.8 3.4C.5 10.5.2 12.9.6 15.4c.5 2.6 1.8 4.8 3.9 6.4 2.1 1.7 4.6 2.5 7.3 2.4 1.6-.1 3.4-.3 5.5-2.2.5.2 1.1.4 2.1.5.8.1 1.6 0 2.2-.1.9-.2.9-1 .6-1.1-2.3-1.1-1.8-1-2.3-1.4 1.2-1.5 3.1-3.1 3.8-8.2.1-.4.1-.8.1-1.2 0-.2 0-.3.3-.3.7-.1 1.4-.3 2-.7 1.8-1 2.5-2.7 2.7-4.7 0-.3 0-.6-.4-.8z"/></symbol>
+<symbol id="b-qwen" viewBox="0 0 24 24"><path fill="none" stroke="url(#bg-qw)" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5zM12 12l8.2-4.75M12 12v9.5M12 12L3.8 7.25"/></symbol>
+<symbol id="b-flux" viewBox="0 0 24 24"><g fill="none" stroke="#E4E4E7" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 19.5L12 4.5l8.5 15"/><path d="M8 19.5l4-7 4 7"/></g></symbol>
+<symbol id="b-seedream" viewBox="0 0 24 24"><g fill="none" stroke-width="2.6" stroke-linecap="round"><path d="M3 14c3 0 3-6 6-6s3 6 6 6 3-6 6-6" stroke="#3CC8E8"/><path d="M3 20c3 0 3-4 6-4s3 4 6 4 3-4 6-4" stroke="#FF4D6D"/></g></symbol>
+<symbol id="b-kling" viewBox="0 0 24 24"><path fill="none" stroke="url(#bg-kl)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M6 4v16M18.5 4.5L9 12.5l9.5 7"/></symbol>
+<symbol id="b-suno" viewBox="0 0 24 24"><g stroke="#F4F4F5" stroke-width="2.4" stroke-linecap="round"><path d="M5 10v5M9 6v12M13 3.5v14M17 8v8M20.5 11v3"/></g></symbol>
+<symbol id="b-eleven" viewBox="0 0 24 24"><g stroke="#E4E4E7" stroke-width="3" stroke-linecap="round"><path d="M9 4.5v15M15 4.5v15"/></g></symbol>
+<symbol id="b-minimax" viewBox="0 0 24 24"><path fill="none" stroke="url(#bg-mm)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M3.5 18V9.5a3.2 3.2 0 0 1 6.4 0V18M9.9 9.5a3.2 3.2 0 0 1 6.4 0V18M20.5 18V6"/></symbol>
+<symbol id="b-acestep" viewBox="0 0 24 24"><g fill="none" stroke="#A78BFA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></g></symbol>
+<symbol id="i-gcoin"viewBox="0 0 24 24"><defs><linearGradient id="gc-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset=".55" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient><linearGradient id="gc-b" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FDE68A"/><stop offset=".5" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient></defs><circle cx="12" cy="12" r="11.2" fill="url(#gc-a)" stroke="#92400E" stroke-width=".6"/><circle cx="12" cy="12" r="9.6" fill="none" stroke="url(#gc-b)" stroke-width="1.1"/><circle cx="12" cy="12" r="8.3" fill="url(#gc-a)" stroke="#FDE68A" stroke-width=".4" stroke-opacity=".7"/><polygon points="12.00,6.60 13.41,10.06 17.14,10.33 14.28,12.74 15.17,16.37 12.00,14.40 8.83,16.37 9.72,12.74 6.86,10.33 10.59,10.06" fill="#FEF3C7" stroke="#B45309" stroke-width=".5" stroke-linejoin="round"/><polygon points="12,12 12.00,6.60 13.41,10.06" fill="#92400E" opacity=".28"/><polygon points="12,12 17.14,10.33 14.28,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 15.17,16.37 12.00,14.40" fill="#92400E" opacity=".28"/><polygon points="12,12 8.83,16.37 9.72,12.74" fill="#92400E" opacity=".28"/><polygon points="12,12 6.86,10.33 10.59,10.06" fill="#92400E" opacity=".28"/><path d="M5.2 8.6A8.3 8.3 0 0 1 12 3.7c-3.2.9-5.4 2.9-6.8 4.9Z" fill="#fff" opacity=".45"/><ellipse cx="8.2" cy="6.6" rx="2.6" ry="1.2" transform="rotate(-35 8.2 6.6)" fill="#fff" opacity=".35"/></symbol></svg>
 <header id="top" class="authwait"><div class="wrap bar">
- <a class="logo" href="/" aria-label="GPT Studio — на главную"><span class="lg-mark"><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><defs><linearGradient id="lg-sp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBBF24"/><stop offset="1" stop-color="#EA580C"/></linearGradient></defs><rect x=".5" y=".5" width="27" height="27" rx="7.5" fill="#15151A" stroke="#F59E0B" stroke-opacity=".45"/><path fill="url(#lg-sp)" d="M14 5c.7 5.2 3.8 8.3 9 9-5.2.7-8.3 3.8-9 9-.7-5.2-3.8-8.3-9-9 5.2-.7 8.3-3.8 9-9z"/></svg></span><span class="lg-t"><span class="lg-g">GPT</span> <span class="lg-s">Studio</span></span></a>
+ <a class="logo" href="/" aria-label="GPT Studio — на главную"><span class="lg-mark"><svg class="lgsvg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false"><path class="lgf1" d="M2.98,8.52 L16.00,1.03 L16.00,5.99 L7.30,11.05Z M16.00,1.03 L29.02,8.52 L24.59,11.05 L16.00,5.99Z"/><path class="lgf2" d="M2.98,8.52 L7.30,11.05 L7.30,20.95 L2.98,23.54Z M2.98,23.54 L7.30,20.95 L16.00,25.85 L16.00,31.02Z M16.00,31.02 L16.00,25.85 L24.64,20.95 L29.02,23.54Z"/><path class="lgs" d="M16.00,1.03 L29.02,8.52 L29.02,23.54 L16.00,31.02 L2.98,23.54 L2.98,8.52Z M16.00,1.03 L16.00,5.99 L24.59,11.05 L29.02,8.52 M2.98,8.52 L7.30,11.05 L16.00,5.99 M7.30,11.05 L7.30,20.95 L2.98,23.54 M7.30,20.95 L16.00,25.85 L16.00,31.02 M16.00,25.85 L24.64,20.95 L29.02,23.54 M24.64,20.95 L24.64,16.00 L16.00,11.05 L11.57,13.47 L11.57,18.42 L16.00,20.95 M16.00,16.00 L20.43,18.42 L16.00,20.95Z"/></svg></span><span class="lg-t"><span class="lg-g">GPT</span> <span class="lg-s">Studio</span></span></a>
  <nav id="nav" aria-label="Разделы"><div class="dd" id="dd"><button class="ddb" type="button" id="ddb" aria-haspopup="true" aria-expanded="false" aria-controls="ddm">Инструменты <svg class="car chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button><div class="ddm" id="ddm" role="menu" aria-label="Инструменты"><a role="menuitem" href="/app?mode=chat"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="ddt"><b>Текст и код</b><small>Чат с Claude, GPT и другими, код и тексты</small></span><span class="ddp">от 1 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=images"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg></span><span class="ddt"><b>Картинки</b><small>Генерация и стили, пачки по 1/2/4 фото</small></span><span class="ddp">от 3 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=video"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="M16 10l5-3v10l-5-3z"/></svg></span><span class="ddt"><b>Видео</b><small>Ролики из текста или стартового кадра</small></span><span class="ddp">от 18 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=music"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span><span class="ddt"><b>Музыка</b><small>Песни и мелодии по описанию</small></span><span class="ddp">от 4 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=voice"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span class="ddt"><b>Голос</b><small>Озвучка текста диктором и клонирование голоса</small></span><span class="ddp">от 1 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a><a role="menuitem" href="/app?mode=editor"><span class="ddi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></span><span class="ddt"><b>Редактор фото</b><small>Фон, качество, стиль, реставрация</small></span><span class="ddp">от 4 <svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></span></a></div></div><div class="dd" id="dd2"><button class="ddb" type="button" id="ddb2" aria-haspopup="true" aria-expanded="false" aria-controls="ddm2">Нейросети <svg class="car chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button><div class="ddm ddmega" id="ddm2" role="menu" aria-label="Нейросети"><div class="mgempty">Загружаем нейросети…</div></div></div><a href="#trends">Тренды</a><a href="#pricing">Цены</a></nav>
  <span class="sp"></span>
- <div class="acct" id="acct" hidden><div class="balwrap"><a class="acc-bal" id="bal" href="/app#wallet" aria-label="Основной баланс — пополнить"><span id="bal-n">—</span><svg class="coin" role="img" aria-label="монетки"><use href="#i-gcoin"/></svg><span class="car" aria-hidden="true">▾</span></a>
+ <div class="acct" id="acct" hidden><div class="ncwrap" id="nc-wrap"><button type="button" class="ncbell" id="nc-bell" aria-haspopup="true" aria-expanded="false" aria-label="Уведомления"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="ncbadge" id="nc-badge" hidden>0</span></button><div class="ncpanel" id="nc-panel" hidden role="dialog" aria-label="Центр уведомлений"></div></div><div class="balwrap"><a class="acc-bal" id="bal" href="/app#wallet" aria-label="Основной баланс — пополнить"><span id="bal-n">—</span><svg class="coin" role="img" aria-label="монетки"><use href="#i-gcoin"/></svg><span class="car" aria-hidden="true">▾</span></a>
   <div class="bpop"><div><span>Основной баланс:</span><b><span id="bp-paid">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div><span>Бонусный баланс:</span><b><span id="bp-bonus">0</span><svg class="coin" aria-hidden="true"><use href="#i-gcoin"/></svg></b></div><div><a class="linkbtn" href="/app#bonus">Что за бонусы?</a></div><a class="bp-top" href="/app#wallet">Пополнить баланс</a></div></div>
   <span class="acc-sep" aria-hidden="true"></span><a class="pchip" id="pchip" href="/app#profile" hidden aria-haspopup="true" aria-expanded="false"></a><div class="ppop" id="ppop" hidden role="menu" aria-label="Профиль"></div></div>
  <button class="btn" type="button" id="login-link">Войти</button>
@@ -516,7 +536,7 @@ html[data-theme=luxury] .hero h1 em,html[data-theme=luxury] .lg-s{background-ima
   <button type="button" class="mtile" data-model="banana3" data-mode="image" data-icon="banana"><span class="mi"></span><span class="mt"><b><span class="nm">Nano Banana 3</span><span class="mbi rec" title="Выбор GPT Studio" role="img" data-crown></span><span class="mbi new">NEW</span></b><small>Фотореализм и ретушь изображений</small></span></button>
   <button type="button" class="mtile" data-model="primary" data-mode="text" data-icon="deepseek"><span class="mi"></span><span class="mt"><b><span class="nm">DeepSeek V4</span></b><small>Быстрый код, логика и переписка</small></span></button>
   <button type="button" class="mtile" data-model="sonnet55" data-mode="text" data-icon="anthropic"><span class="mi"></span><span class="mt"><b><span class="nm">Claude Sonnet 5.5</span></b><small>Сильный русский язык, тексты и редактура</small></span></button>
-  <button type="button" class="mtile" data-model="veo" data-mode="video" data-icon="google"><span class="mi"></span><span class="mt"><b><span class="nm">Veo 3.1 Lite</span><span class="mbi new" title="Новинка">NEW</span></b><small>Кинематографичные видео со звуком</small></span></button>
+  <button type="button" class="mtile" data-model="veo" data-mode="video" data-icon="veo"><span class="mi"></span><span class="mt"><b><span class="nm">Veo 3.1 Lite</span><span class="mbi new" title="Новинка">NEW</span></b><small>Кинематографичные видео со звуком</small></span></button>
 </div>
  <h3 class="mshead">Поддерживаемые нейросети</h3>
  <ul class="mshow" id="mshow" aria-label="Нейросети"></ul>
@@ -580,8 +600,9 @@ html[data-theme=luxury] .hero h1 em,html[data-theme=luxury] .lg-s{background-ima
  </div>
  <div class="fextra">
   <a class="tgcard" id="tg-card" href="https://t.me/CraftToken_bot" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#229ED9"/><path fill="#fff" d="M5.4 11.9l11.5-4.4c.5-.2 1 .1.8.9l-2 9.2c-.1.7-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2-.1-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.1-.9z"/></svg><span><b>Открыть в Telegram · Mini App и Бот →</b><small>Удобно пользоваться прямо в Telegram — единый баланс и история</small></span></a>
-  <div class="thsw" id="thsw" role="radiogroup" aria-label="Тема оформления"><span class="fslb">Тема</span><button type="button" role="radio" data-t="default">Классика</button><button type="button" role="radio" data-t="indigo">Индиго-минимализм</button><button type="button" role="radio" data-t="luxury">Warm Luxury</button></div>
+  <div class="thsw" id="thsw" role="radiogroup" aria-label="Тема оформления"><span class="fslb">Тема</span><button type="button" role="radio" data-t="default" style="--sw:#ff9e44"><i class="sw"></i>Классика</button><button type="button" role="radio" data-t="indigo" style="--sw:#8B5CF6"><i class="sw"></i>Индиго</button><button type="button" role="radio" data-t="luxury" style="--sw:#E5B869"><i class="sw"></i>Warm Luxury</button><button type="button" role="radio" data-t="emerald" style="--sw:#10B981"><i class="sw"></i>Изумруд</button><button type="button" role="radio" data-t="sapphire" style="--sw:#4F8CFF"><i class="sw"></i>Сапфир</button><button type="button" role="radio" data-t="ruby" style="--sw:#E8344E"><i class="sw"></i>Рубин</button><button type="button" role="radio" data-t="orchid" style="--sw:#F06BB5"><i class="sw"></i>Орхидея</button><button type="button" role="radio" data-t="platinum" style="--sw:#C9D6DF"><i class="sw"></i>Платина</button></div>
  </div>
+ <p class="flegal"><a id="lite-back" href="#" hidden>Вернуть эффекты</a></p>
  <p class="flegal">GPT Studio. Юридические документы находятся в подготовке; реквизиты продавца будут добавлены владельцем сервиса.</p></div></footer>
 <dialog id="wish" aria-modal="true" aria-labelledby="wish-title">
  <button id="wish-x" type="button" aria-label="Закрыть">✕</button>
@@ -632,16 +653,25 @@ const TOOL_ICONS={
 };
 function toolIcon(k){return '<svg '+SVG_ATTR+'>'+(TOOL_ICONS[k]||TOOL_ICONS.prompt)+'</svg>'}
 const PROVIDER_ICONS={
+ openai:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-openai"/></svg>',
+ anthropic:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-claude"/></svg>',
+ google:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-gemini"/></svg>',
+ gemini:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-gemini"/></svg>',
+ veo:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-veo"/></svg>',
+ deepseek:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-deepseek"/></svg>',
+ qwen:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-qwen"/></svg>',
+ wan:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-qwen"/></svg>',
+ flux:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-flux"/></svg>',
+ bytedance:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-seedream"/></svg>',
+ seedream:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-seedream"/></svg>',
+ kling:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-kling"/></svg>',
+ suno:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-suno"/></svg>',
+ eleven:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-eleven"/></svg>',
+ minimax:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-minimax"/></svg>',
+ acestep:'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#b-acestep"/></svg>',
 astra:'<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="astg" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#7DD3FC"/><stop offset=".55" stop-color="#A78BFA"/><stop offset="1" stop-color="#F0ABFC"/></linearGradient></defs><path fill="url(#astg)" d="M12 1.5l2.4 8.1 8.1 2.4-8.1 2.4-2.4 8.1-2.4-8.1L1.5 12l8.1-2.4z"/><circle cx="12" cy="12" r="1.7" fill="#0b0b12"/></svg>',
- openai:'<svg viewBox="0 0 24 24" fill="#10A37F" aria-hidden="true"><path d="M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9A6.07 6.07 0 0 0 4.98 4.18a5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 5.98 5.98 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.51 2.9A5.98 5.98 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.21 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.07zM13.26 22.43a4.48 4.48 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .39-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.49 4.5zM3.6 18.3a4.47 4.47 0 0 1-.53-3.01l.14.09 4.78 2.76a.77.77 0 0 0 .78 0l5.84-3.37v2.33a.08.08 0 0 1-.03.06L9.74 19.95a4.5 4.5 0 0 1-6.14-1.65zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97V11.6a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0L3.99 14a4.5 4.5 0 0 1-1.65-6.1zm16.6 3.86-5.83-3.39 2.02-1.16a.08.08 0 0 1 .07 0l4.83 2.79a4.49 4.49 0 0 1-.68 8.1v-5.68a.79.79 0 0 0-.41-.66zm2.01-3.02-.14-.09-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.66zM8.31 12.86 6.29 11.7a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.8.8 0 0 0-.39.68zm1.1-2.37 2.6-1.5 2.6 1.5v3l-2.6 1.5-2.6-1.5z"/></svg>',
- anthropic:'<svg viewBox="0 0 24 24" fill="#D97757" aria-hidden="true"><path d="M13.8 3.5h-3.5L3.5 20.5H7l1.5-3.9h7L17 20.5h3.5zM9.6 13.7 12 7.4l2.4 6.3z"/></svg>',
- google:'<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="pg-g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#4285F4"/><stop offset=".55" stop-color="#9B72CB"/><stop offset="1" stop-color="#D96570"/></linearGradient></defs><path fill="url(#pg-g)" d="M12 1.5c.5 5.9 4.6 10 10.5 10.5-5.9.5-10 4.6-10.5 10.5C11.5 16.6 7.4 12.5 1.5 12 7.4 11.5 11.5 7.4 12 1.5z"/></svg>',
  banana:'<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="bng" x1="3" y1="4" x2="21" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FDE047"/><stop offset="1" stop-color="#F59E0B"/></linearGradient></defs><path fill="url(#bng)" stroke="#A16207" stroke-width="1.1" stroke-linejoin="round" d="M3.2 7c1-.9 2.3-.5 2.7.6 1.5 4.4 4.9 7.5 9.6 8 1.1.1 2.1-.1 3.1-.5.7-.3 1.3.4 1 1.1-1.5 3-4.7 4.4-8.1 3.9C5.5 19.4 1.9 14.6 2.7 8.9c.1-.7.2-1.5.5-1.9z"/><path d="M3.2 7 4.4 5" stroke="#A16207" stroke-width="1.5" stroke-linecap="round"/><path fill="#fff" d="M18.5 2.5l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z"/></svg>',
- deepseek:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4D6BFE" d="M22 6.3c-.3-.1-.4.1-.6.3-.1.1-.1.2-.2.3-.5.6-1.1.9-1.9.9-1.1-.1-2.1.2-3 1.1-.2-1.1-.7-1.8-1.6-2.3-.5-.2-1-.5-1.3-1-.2-.3-.3-.6-.4-.9 0-.1-.1-.2-.2-.2-.2 0-.3.1-.3.2-.3.5-.4 1.1-.4 1.6 0 1.7.8 3 2.2 3.9.2.1.2.2.1.4-.1.3-.2.6-.3.9 0 .2-.1.2-.3.1-.9-.4-1.7-1-2.4-1.7-1.2-1.1-2.2-2.4-3.5-3.4-.3-.2-.6-.4-.9-.6-1.3-1.3.2-2.3.5-2.4.4-.1.1-.8-1-.8-1.2 0-2.2.4-3.5.9-.2.1-.4.1-.6.1-1.1-.2-2.2-.3-3.3-.2-2.4.3-4.4 1.4-5.8 3.4C.5 10.5.2 12.9.6 15.4c.5 2.6 1.8 4.8 3.9 6.4 2.1 1.7 4.6 2.5 7.3 2.4 1.6-.1 3.4-.3 5.5-2.2.5.2 1.1.4 2.1.5.8.1 1.6 0 2.2-.1.9-.2.9-1 .6-1.1-2.3-1.1-1.8-1-2.3-1.4 1.2-1.5 3.1-3.1 3.8-8.2.1-.4.1-.8.1-1.2 0-.2 0-.3.3-.3.7-.1 1.4-.3 2-.7 1.8-1 2.5-2.7 2.7-4.7 0-.3 0-.6-.4-.8z"/></svg>',
- bytedance:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M3 15c3 0 3-6 6-6s3 6 6 6 3-6 6-6" stroke="#3CC8E8"/><path d="M3 20c3 0 3-4 6-4s3 4 6 4 3-4 6-4" stroke="#FF4D6D" opacity=".9"/></svg>',
  grok:'<svg viewBox="0 0 24 24" fill="#E4E4E7" aria-hidden="true"><path d="M3.5 3.5h3.7l5 6.9 6.1-6.9h2.2l-7.3 8.3 7.6 8.7h-3.7l-5.3-7.3-6.4 7.3H3.4l7.6-8.6z"/></svg>',
- minimax:'<svg viewBox="0 0 24 24" fill="none" stroke="#F43F5E" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 14V10M7.5 17V7M12 20V4M16.5 17V7M21 14v-4"/></svg>',
- wan:'<svg viewBox="0 0 24 24" fill="none" stroke="#8B5CF6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6l3.3 11.5L12 9l5.2 8.5L20.5 6"/></svg>',
  telegram:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#229ED9"/><path fill="#fff" d="M5.4 11.9l11.5-4.4c.5-.2 1 .1.8.9l-2 9.2c-.1.7-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2-.1-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.1-.9z"/></svg>',
  yandex:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#FC3F1D"/><path fill="#fff" d="M13.6 18.5h2.2V5.5h-3.2c-3 0-4.5 1.5-4.5 3.8 0 1.8.9 2.9 2.5 4l-2.8 5.2h2.4l2.9-5.6-1-.6c-1.2-.8-1.8-1.5-1.8-2.9 0-1.2.8-2 2.3-2h1z"/></svg>',
  gsign:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.27-2.09 3.57-5.17 3.57-8.81z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3A7.17 7.17 0 0 1 12 19.27a7.2 7.2 0 0 1-6.76-4.97H1.24v3.09A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.24 14.3a7.2 7.2 0 0 1 0-4.6V6.61H1.24a12 12 0 0 0 0 10.78l4-3.09z"/><path fill="#EA4335" d="M12 4.73c1.76 0 3.34.61 4.59 1.8l3.43-3.43A11.5 11.5 0 0 0 12 0 12 12 0 0 0 1.24 6.61l4 3.09A7.2 7.2 0 0 1 12 4.73z"/></svg>',
@@ -649,8 +679,8 @@ astra:'<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="ast
  voice:'<svg viewBox="0 0 24 24" fill="none" stroke="#F472B6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
  default:'<svg viewBox="0 0 24 24" fill="#FBBF24" aria-hidden="true"><path d="M12 3c.7 5 4 8.3 9 9-5 .7-8.3 4-9 9-.7-5-4-8.3-9-9 5-.7 8.3-4 9-9z"/></svg>'
 };
-const BRAND_PROVIDER={voice:'voice',openai:'openai',anthropic:'anthropic',google:'google',deepseek:'deepseek',bytedance:'bytedance',grok:'grok',qwen:'wan',camera:'minimax',minimax:'minimax'};
-const KEY_PROVIDER=[[/^(gpt|openai)/,'openai'],[/^(claude|haiku|sonnet|opus)/,'anthropic'],[/^nano/,'banana'],[/^(gemini|flux|veo)/,'google'],[/^(deepseek|r1)/,'deepseek'],[/^seed/,'bytedance'],[/^grok/,'grok'],[/^(hailuo|minimax)/,'minimax'],[/^wan/,'wan']];
+const BRAND_PROVIDER={voice:'voice',openai:'openai',anthropic:'anthropic',google:'google',deepseek:'deepseek',bytedance:'bytedance',grok:'grok',qwen:'qwen',camera:'minimax',minimax:'minimax'};
+const KEY_PROVIDER=[[/^(gpt|openai)/,'openai'],[/^(claude|haiku|sonnet|opus)/,'anthropic'],[/^nano/,'banana'],[/^gemini/,'gemini'],[/^flux/,'flux'],[/^veo/,'veo'],[/^kling/,'kling'],[/^suno/,'suno'],[/^ace/,'acestep'],[/^seedream/,'seedream'],[/^(deepseek|r1)/,'deepseek'],[/^seed/,'bytedance'],[/^grok/,'grok'],[/^(hailuo|minimax)/,'minimax'],[/^wan/,'wan']];
 function providerKey(i){if(i.key==='astra')return 'astra';if(/^Nano Banana/.test(String(i.name||'')))return 'banana';if(/^nano/.test(String(i.key||'')))return 'banana';return BRAND_PROVIDER[i.brand]||(KEY_PROVIDER.find(([r])=>r.test(String(i.key||'')))||[])[1]||'default'}
 const CAT_LABEL={text:'Текст',image:'Фото',video:'Видео',edit:'Редактор',music:'Музыка',voice:'Голос'};
 const KIND_TOOL={text:'chat',image:'image',video:'video',edit:'editor',music:'music',voice:'voice'};
@@ -927,7 +957,7 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
   const go='/app?from=hero#'+SEC[mode];if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(go);return}location.href=go});})();
 // models showcase: calm static chips; each one opens the Studio with the model preselected (or scrolls to its capability)
 (()=>{const U=document.getElementById('mshow');if(!U)return;
- const L=[['openai','GPT','chat','gpt4o'],['anthropic','Claude','chat','sonnet55'],['deepseek','DeepSeek','chat','primary'],['google','Gemini','images','gemini_image'],['banana','Nano Banana Pro','images','banana_pro'],['default','Flux','images','flux31'],['google','Veo 3.1','video','veo'],['default','Kling','video','kling_5'],['bytedance','Seedance','video','seedance'],['default','Suno','music','suno'],['minimax','MiniMax Music','music','minimax_music'],['default','ElevenLabs','voice','voice_tts']];
+ const L=[['openai','GPT','chat','gpt4o'],['anthropic','Claude','chat','sonnet55'],['deepseek','DeepSeek','chat','primary'],['qwen','Qwen','chat','qwen4_max'],['gemini','Gemini','images','gemini_image'],['banana','Nano Banana Pro','images','banana_pro'],['flux','Flux','images','flux31'],['seedream','Seedream','images','seedream'],['veo','Veo 3.1','video','veo'],['kling','Kling','video','kling_5'],['bytedance','Seedance','video','seedance'],['suno','Suno','music','suno'],['minimax','MiniMax Music','music','minimax_music'],['acestep','ACE-Step','music','ace_step'],['eleven','ElevenLabs','voice','voice_tts']];
  L.forEach(([k,t,mode,key])=>{const li=document.createElement('li'),a=document.createElement('a');a.className='mchip2';a.href='/app?mode='+mode+'&model='+encodeURIComponent(key);a.setAttribute('data-model',key);
   a.innerHTML=(PROVIDER_ICONS[k]||PROVIDER_ICONS.default);const x=document.createElement('span');x.textContent=t;a.append(x);li.append(a);U.append(li)})})();
 // ---- login modal (same endpoints as /app)
@@ -938,8 +968,22 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
  function setLabel(t){const l=$('tg-label');if(l.textContent===t)return;l.classList.add('sw');setTimeout(()=>{l.textContent=t;l.classList.remove('sw')},200)}
  function stopTg(){clearInterval(tgTimer);tgTimer=0}
  function setSoon(b,on){b.setAttribute('aria-disabled',on?'true':'false');const t=b.querySelector('.soon');if(t)t.hidden=!on}
+ // notification bell (same server history as the cabinet; null / undefined children never print as text)
+ (()=>{for(const P of [Element.prototype,DocumentFragment.prototype])for(const n of ['append','prepend']){const o=P[n];if(!o)continue;P[n]=function(...a){return o.apply(this,a.filter(x=>x!=null&&x!==false))}}})();
+ const NCI={generation_done:'✨',bonus:'🎁',trend_approved:'🌟',trend_rejected:'⚑',promo:'📣'};let ncItems=[],ncUnread=0,ncT=0;
+ const ncAge=v=>{const d=new Date(v);if(!v||isNaN(d))return '';const m=Math.max(0,Math.round((Date.now()-d)/60000));return m<1?'только что':m<60?m+' мин назад':m<1440?Math.floor(m/60)+' ч назад':d.toLocaleDateString('ru-RU')};
+ function ncPaint(){const b=$('nc-badge');b.hidden=!ncUnread;b.textContent=ncUnread>99?'99+':String(ncUnread);const pn=$('nc-panel');if(pn.hidden)return;pn.textContent='';
+  const h=document.createElement('div');h.className='nch';h.append(Object.assign(document.createElement('span'),{textContent:'Уведомления'}));pn.append(h);
+  if(!ncItems.length){pn.append(Object.assign(document.createElement('div'),{className:'ncempty',textContent:'Пока нет уведомлений.'}));return}
+  ncItems.forEach(x=>{const it=document.createElement('a');it.className='ncitem'+(x.read?'':' unread');it.href='/app'+(/^#[a-z]{2,20}$/.test(x.link||'')?x.link:'');
+   const ic=Object.assign(document.createElement('span'),{className:'ncic',textContent:NCI[x.kind]||'ℹ️'}),tx=document.createElement('span');tx.className='nctx';
+   tx.append(Object.assign(document.createElement('b'),{textContent:x.title||''}),x.body?Object.assign(document.createElement('span'),{className:'ncb',textContent:x.body}):null,Object.assign(document.createElement('time'),{textContent:ncAge(x.at)}));it.append(ic,tx);pn.append(it)})}
+ async function ncPoll(){if(!window.gsAuth.user||document.hidden)return;const r=await api('/api/web/notifications');if(!r||!r.ok)return;ncItems=r.items||[];ncUnread=r.unread||0;ncPaint()}
+ function ncSync(u){$('nc-wrap').hidden=!u;if(!u){clearInterval(ncT);ncT=0;return}if(!ncT){ncPoll();ncT=setInterval(ncPoll,30000)}}
+ $('nc-bell').onclick=e=>{e.stopPropagation();const pn=$('nc-panel'),o=pn.hidden;pn.hidden=!o;$('nc-bell').setAttribute('aria-expanded',String(o));if(o){ncPaint();ncPoll().then(()=>{if(ncUnread)api('/api/web/notifications/read',{method:'POST',body:'{}'})})}};
+ document.addEventListener('click',e=>{const pn=$('nc-panel');if(!pn.hidden&&!e.target.closest('#nc-wrap')){pn.hidden=true;$('nc-bell').setAttribute('aria-expanded','false')}});
  function showUser(u){$('top').classList.remove('authwait');window.gsAuth.user=u;$('acct').hidden=!u;if(u){$('bal-n').textContent=String(u.paid??0);$('bp-paid').textContent=String(u.paid??0);$('bp-bonus').textContent=String(u.bonus??0)}
-  $('login-link').hidden=!!u;fillChip($('pchip'),u);$('cta-t').textContent=u?'В студию':'Начать создавать';$('cta-main').classList.toggle('guest',!u)}
+  $('login-link').hidden=!!u;fillChip($('pchip'),u);ncSync(u);$('cta-t').textContent=u?'В студию':'Начать создавать';$('cta-main').classList.toggle('guest',!u)}
  async function logout(){await api('/api/auth/logout',{method:'POST',body:'{}'});await refresh()}
  window.gsAuth.logout=logout;
  async function refresh(){const d=await api('/api/auth/me');csrf=d.csrf||'';try{const l=d.links||{},h=String(l.miniapp||l.bot||'');if(/^https:\/\/t\.me\//.test(h))document.getElementById('tg-card').href=h}catch(e){}showUser(d.user||null);return d.user||null}
@@ -1055,7 +1099,11 @@ const btn=document.createElement('button');btn.type='button';btn.className='gbtn
  if(typeof matchMedia!=='function'||!document.body||!document.createElement)return;
  const KEY='gptstudio_snow_enabled',B=document.body,mq=matchMedia('(prefers-reduced-motion: reduce)');
  B.setAttribute('data-holiday','new-year');
- let on=false;try{on=new URLSearchParams(location.search).get('snow')==='1'}catch(e){on=false}
+ const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+ let lite=lsGet('gs_lite')==='1',saved=lsGet(KEY);
+ const dflt=()=>!lite&&(saved==='1'||(saved!=='0'&&!mq.matches));
+ let on=dflt();
+ try{const q=new URLSearchParams(location.search).get('snow');if(q==='0'){on=false;lsSet(KEY,'0')}else if(q==='1'&&!lite){on=true;lsSet(KEY,'1')}}catch(e){}
  const nyIcon=sh=>{const N='http://www.w3.org/2000/svg',s=document.createElementNS(N,'svg');s.setAttribute('viewBox','0 0 24 24');for(const [n,a] of sh){const e=document.createElementNS(N,n);for(const q in a)e.setAttribute(q,a[q]);s.append(e)}return s};
  let cv=null,ctx=null,raf=0,fl=[],W=0,H=0,last=0;
  const MAX=70;
@@ -1065,12 +1113,13 @@ const btn=document.createElement('button');btn.type='button';btn.className='gbtn
   for(const f of fl){f.y+=f.v*dt;f.p+=.012*dt*f.s;f.x+=Math.sin(f.p)*.35*dt;if(f.y>H+8){Object.assign(f,mk(false))}if(f.x<-8)f.x=W+8;else if(f.x>W+8)f.x=-8;ctx.moveTo(f.x+f.r,f.y);ctx.arc(f.x,f.y,f.r,0,6.283)}
   ctx.fill()}
  function start(){if(raf||document.hidden)return;if(!cv){cv=document.createElement('canvas');cv.id='ny-snow-canvas';cv.setAttribute('aria-hidden','true');ctx=cv.getContext('2d');B.appendChild(cv)}
-  size();const n=Math.max(18,Math.min(MAX,Math.round(W*H/20000)));fl=Array.from({length:n},()=>mk(true));last=performance.now();raf=requestAnimationFrame(frame)}
+  size();const n=Math.max(18,Math.min(W<768?22:MAX,Math.round(W*H/20000)));fl=Array.from({length:n},()=>mk(true));last=performance.now();raf=requestAnimationFrame(frame)}
  function stop(){if(raf)cancelAnimationFrame(raf);raf=0;fl=[];if(cv){cv.remove();cv=null;ctx=null}}
  const btn=document.createElement('button');btn.type='button';btn.id='ny-snow-btn';btn.className='ny-snow-btn';
  btn.append(nyIcon([['path',{d:'M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5M3 10.5l3.7.9-.9 3.7M21 10.5l-3.7.9.9 3.7'}]]));btn.firstChild.setAttribute('aria-hidden','true');
  function apply(){B.setAttribute('data-snow',on?'on':'off');btn.setAttribute('aria-pressed',String(on));const t=on?'Выключить снег':'Включить снег';btn.title=t;btn.setAttribute('aria-label',t);if(on)start();else stop()}
- btn.addEventListener('click',()=>{on=!on;apply()});
+ btn.addEventListener('click',()=>{on=!on;lsSet(KEY,on?'1':'0');saved=on?'1':'0';apply()});
+ document.addEventListener('gs-lite-change',()=>{lite=lsGet('gs_lite')==='1';on=dflt();apply()});
  const host=document.getElementById('acct')||document.querySelector('.balancechip');
  if(host&&host.parentNode){if(host.classList.contains('balancechip'))btn.style.marginLeft='auto';host.parentNode.insertBefore(btn,host)}else document.body.appendChild(btn);
  addEventListener('resize',()=>{if(cv)size()});
@@ -1078,6 +1127,33 @@ const btn=document.createElement('button');btn.type='button';btn.className='gbtn
  apply();
 })();
 // === NEW YEAR THEME END ===
+// performance monitor + simplified mode (localStorage gs_lite=1, shared with app.html)
+(function(){
+ const H=document.documentElement,back=document.getElementById('lite-back');
+ const get=(s,k)=>{try{return s.getItem(k)}catch(e){return null}},set=(s,k,v)=>{try{s.setItem(k,v)}catch(e){}};
+ let bar=null,done=false;
+ const isLite=()=>get(localStorage,'gs_lite')==='1';
+ function sync(){H.classList.toggle('gs-lite',isLite());if(back)back.hidden=!isLite();document.dispatchEvent(new Event('gs-lite-change'))}
+ if(back){back.hidden=!isLite();back.addEventListener('click',e=>{e.preventDefault();try{localStorage.removeItem('gs_lite')}catch(x){}sync();watch()})}
+ function show(){if(bar)return;bar=document.createElement('div');bar.className='perfbar';bar.setAttribute('role','status');
+  const t=document.createElement('span');t.textContent='Замечено падение производительности. Перейти на упрощённый режим?';
+  const go=document.createElement('button');go.type='button';go.className='go';go.textContent='Перейти';
+  const no=document.createElement('button');no.type='button';no.textContent='Оставить';
+  go.onclick=()=>{set(localStorage,'gs_lite','1');sync();hide()};
+  no.onclick=()=>{set(sessionStorage,'gs_lite_dismissed','1');hide()};
+  bar.append(t,go,no);document.body.appendChild(bar)}
+ function hide(){done=true;if(bar){bar.remove();bar=null}}
+ function watch(){
+  if(isLite()||get(sessionStorage,'gs_lite_dismissed')==='1'||bar)return;done=false;
+  const t0=performance.now();let wStart=0,frames=0,low=0;
+  function tick(t){if(done||isLite())return;requestAnimationFrame(tick);
+   if(document.hidden||t-t0<2500){wStart=0;frames=0;low=0;return}
+   if(!wStart){wStart=t;frames=0;return}
+   frames++;const el=t-wStart;
+   if(el>=1000){const fps=frames*1000/el;wStart=t;frames=0;low=fps<38?low+1:0;if(low>=4){done=true;show()}}}
+  requestAnimationFrame(tick)}
+ watch();
+})();
 </script>
 <script>
 // === ADBLOCK NOTICE: a soft, dismissible hint (never blocks the studio) ===
@@ -1120,7 +1196,7 @@ const btn=document.createElement('button');btn.type='button';btn.className='gbtn
  document.addEventListener('click',()=>document.querySelectorAll('.fsw .fsl').forEach(x=>x.hidden=true))})();
 
 // theme switch (footer) + A/B auto-split + analytics beacons
-(()=>{const T=['default','indigo','luxury'],d=document.documentElement;
+(()=>{const T=['default','indigo','luxury','emerald','sapphire','ruby','orchid','platinum'],d=document.documentElement;
  const vid=(()=>{try{let v=localStorage.getItem('gs_vid');if(v&&/^[A-Za-z0-9_-]{12,32}$/.test(v))return v;v=Array.from({length:20},()=>'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-'[Math.floor(Math.random()*66)]).join('');localStorage.setItem('gs_vid',v);return v}catch(e){return 'v'+Date.now()}})();
  const send=body=>{try{const s=JSON.stringify(body);if(s.length>500)return;if(navigator.sendBeacon){const ok=navigator.sendBeacon('/api/web/theme-event',new Blob([s],{type:'application/json'}));if(ok)return}
    fetch('/api/web/theme-event',{method:'POST',headers:{'Content-Type':'application/json'},body:s,keepalive:true,credentials:'same-origin'}).catch(()=>{})}catch(e){}};
@@ -1131,7 +1207,7 @@ const btn=document.createElement('button');btn.type='button';btn.className='gbtn
  send({visitor_id:vid,theme:d.getAttribute('data-theme')||'default',event:'view'});
  (async()=>{try{let q=null,sv=null;try{q=new URLSearchParams(location.search).get('theme')}catch(e){}try{sv=localStorage.getItem('gs_theme')}catch(e){}
   if(q||sv)return;const r=await fetch('/api/public/theme-config',{credentials:'same-origin'});if(!r.ok)return;const j=await r.json();if(!j||!j.ok||!j.auto_split)return;
-  const t=T[Math.floor(Math.random()*3)];applyTheme(t);send({visitor_id:vid,theme:t,event:'view'})}catch(e){}})();
+  const t=T[Math.floor(Math.random()*T.length)];applyTheme(t);send({visitor_id:vid,theme:t,event:'view'})}catch(e){}})();
 })();
 </script>
 </body>

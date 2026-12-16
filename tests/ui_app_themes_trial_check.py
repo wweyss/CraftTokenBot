@@ -37,7 +37,8 @@ def catalog():
         d.update(kw)
         return d
     items = [it("primary", "text", "GPT Text", 2), it("flux", "image", "FLUX", 4, maxprompt=2000), it("banana3", "image", "Nano Banana 3", 9, maxprompt=2000),
-             it("suno", "music", "Suno", 12, ref=False), it("minimax_music", "music", "MiniMax Music", 8, ref=False),
+             it("suno", "music", "Suno", 12, ref=False), it("minimax_music", "music", "MiniMax Music", 8, ref=False), it("ace_step", "music", "ACE-Step", 3, ref=False),
+             it("veo", "video", "Veo 3", 90, brand="google", is_new=True), it("gpt5", "text", "GPT-5", 7, brand="openai", is_new=True), it("claude", "text", "Claude", 8, brand="anthropic", is_new=True), it("qw", "text", "Qwen", 2, brand="qwen", is_new=True),
              it("voice_tts", "voice", "Диктор", 3, ref=False, max_chars=2000, voices=[{"id": "v1", "name": "Анна", "hint": ""}]),
              it("wan", "video", "Wan", 20, ref=True), it("edit_speed", "edit", "Скорость", 5), it("edit_quality", "edit", "Качество", 9)]
     return {"ok": True, "items": items, "edit_presets": []}
@@ -78,6 +79,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         bare = path.split("?")[0]
         if bare in ("/", "/app", "/app.html"):
             return self.send(200, open(os.path.join(ROOT, "app.html"), "rb").read(), "text/html; charset=utf-8")
+        if bare in ("/themes.css", "/favicon.svg"):
+            return self.send(200, open(os.path.join(ROOT, bare.lstrip("/")), "rb").read(), "text/css" if bare.endswith(".css") else "image/svg+xml")
         if "/media" in path:
             return self.send(200, PNG, "image/png")
         if bare.startswith("/api/miniapp/history/") and "/download" in bare:
@@ -157,7 +160,7 @@ def run(args):
             if page.evaluate("() => document.documentElement.getAttribute('data-theme')") != "default":
                 fail("default theme attribute")
             names = page.locator(".thsw button").all_inner_texts()
-            if names != ["Классика", "Индиго-минимализм", "Warm Luxury"]:
+            if names != ["Классика", "Индиго", "Warm Luxury", "Изумруд", "Сапфир", "Рубин", "Орхидея", "Платина"]:
                 fail(f"theme switcher labels {names}")
             vid = page.evaluate("() => localStorage.getItem('gs_vid')")
             if not vid or len(vid) < 12:
@@ -169,7 +172,7 @@ def run(args):
                 if len(json.dumps(e)) > 512 or set(e) != {"visitor_id", "theme", "event"}:
                     fail(f"bad event payload {e}")
             bgs = {}
-            for t, label in (("indigo", "Индиго-минимализм"), ("luxury", "Warm Luxury"), ("default", "Классика")):
+            for t, label in (("indigo", "Индиго"), ("luxury", "Warm Luxury"), ("default", "Классика")):
                 page.click(f".thsw button:has-text('{label}')")
                 page.wait_for_timeout(150)
                 if page.evaluate("() => document.documentElement.getAttribute('data-theme')") != t or page.evaluate("() => localStorage.getItem('gs_theme')") != t:
@@ -220,7 +223,7 @@ def run(args):
             p2.goto(base + "/app#profile")
             p2.wait_for_selector(".thsw button")
             p2.wait_for_timeout(400)
-            if p2.evaluate("() => localStorage.getItem('gs_theme')") not in ("default", "indigo", "luxury"):
+            if p2.evaluate("() => localStorage.getItem('gs_theme')") not in ("default", "indigo", "luxury", "emerald", "sapphire", "ruby", "orchid", "platinum"):
                 fail("auto_split did not store a theme")
             ctx2.close()
             STATE["auto_split"] = False
@@ -328,6 +331,73 @@ def run(args):
                 if 'name="duration"' in body or "Поп" not in body or 'name="lyrics"' not in body or "minimax_music" not in body:
                     fail("music request body " + body[:300].replace("\r\n", "|"))
             noscroll("music")
+
+
+            # ---- ACE-Step in the music picker (lyrics cap 2000, no duration)
+            reset()
+            goto(base + "/app#music")
+            page.wait_for_selector(".mus", timeout=8000)
+            page.click(".mseg-b:has-text('Свой текст')")
+            page.click("#st-model")
+            page.click("[role=option]:has-text('ACE'), .mppanel :text('ACE')")
+            page.wait_for_timeout(200)
+            if page.locator(".ulyrics").get_attribute("maxlength") != "2000":
+                fail("ace_step lyrics cap")
+            GENERATE.clear()
+            page.fill("#st-prompt", "Быстрый бит")
+            page.press("#st-prompt", "Enter")
+            page.wait_for_timeout(500)
+            if not GENERATE or "ace_step" not in GENERATE[0] or 'name="duration"' in GENERATE[0]:
+                fail("ace_step request")
+
+            # ---- Studio start: blurred showcase + glass card, 4 navigation buttons, toggle, «Текст» pill
+            reset()
+            goto(base + "/app#studio")
+            page.evaluate("() => { try{localStorage.removeItem('gs.st.bgoff');localStorage.removeItem('gs.st.chat')}catch(e){}; route() }")
+            page.wait_for_selector(".uwel:not([hidden])", timeout=8000)
+            page.wait_for_selector(".lshow.bgblur:not([hidden]) .tmc", timeout=8000)
+            info = page.evaluate("""() => { const w=document.querySelector('.uwel'); return {h:w.querySelector('h1').textContent, p:w.querySelector('p').textContent,
+              q:[...w.querySelectorAll('.uq')].map(b=>b.textContent), f:getComputedStyle(document.querySelector('.lshow.bgblur')).filter,
+              sel:document.querySelector('.umodes [aria-selected=true]').textContent, tog:document.querySelector('.ustog').textContent} }""")
+            if info["h"] != "GPT Studio" or info["q"] != ["Изучить тренды", "Редактор фото", "Видео-студия", "Моя библиотека"] or "blur(8px)" not in info["f"]:
+                fail(f"studio start {info}")
+            if info["sel"] != "Текст" or info["tog"] != "Скрыть фон":
+                fail(f"studio pill/toggle {info}")
+            snap("studio-start")
+            noscroll("studio start")
+            page.click(".ustog")
+            page.wait_for_timeout(300)
+            if page.locator(".lshow").count() or page.evaluate("() => localStorage.getItem('gs.st.bgoff')") != "1":
+                fail("hide background")
+            snap("studio-start-nobg")
+            page.click(".ustog")
+            page.wait_for_selector(".lshow.bgblur", timeout=5000)
+            page.click(".uq:has-text('Видео-студия')")
+            page.wait_for_timeout(300)
+            if page.evaluate("() => location.hash") != "#video":
+                fail("video-studio button")
+            if page.evaluate("() => /GPT-Studio/.test(document.body.innerText)"):
+                fail("GPT-Studio hyphen in UI")
+
+            # ---- «Нейросети»: one exact price, version chip recomputes, NEW only on <=3 cards, brand icons present
+            goto(base + "/app#models")
+            page.wait_for_selector(".fcard", timeout=8000)
+            cards = page.evaluate("""() => [...document.querySelectorAll('.fcard')].map(c => ({new:c.querySelectorAll('.mbi.new').length, foot:c.querySelector('.mfoot').innerText, ic:(()=>{const r=c.querySelector('.pv svg').getBoundingClientRect();return r.width*r.height})()}))""")
+            if sum(c["new"] for c in cards) > 3:
+                fail(f"too many NEW badges {cards}")
+            if any("от" in c["foot"] or "Версий" in c["foot"] or c["ic"] < 100 for c in cards):
+                fail(f"model cards {cards}")
+            snap("models")
+            noscroll("models")
+            # ---- snow default on, simplified mode switch in the profile
+            goto(base + "/app#profile")
+            page.wait_for_selector(".thsw button", timeout=8000)
+            if page.evaluate("() => document.body.getAttribute('data-snow')") != "on":
+                fail("snow must be on by default")
+            page.click("button:has-text('Перейти на упрощённый режим')")
+            if page.evaluate("() => [localStorage.getItem('gs_lite'), document.body.classList.contains('lite'), document.body.getAttribute('data-snow')]") != ["1", True, "off"]:
+                fail("simplified mode")
+            page.evaluate("() => { localStorage.removeItem('gs_lite'); document.body.classList.remove('lite') }")
 
             # ---- trial + watermark
             reset(trial=True, balance=0)

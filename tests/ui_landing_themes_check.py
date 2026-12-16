@@ -62,7 +62,7 @@ def run(args):
         for w, h in ((1920, 1080), (1366, 768), (390, 844)):
             tag = f"{w}x{h}"
             colors = {}
-            for theme in ("default", "indigo", "luxury"):
+            for theme in ("default", "indigo", "luxury", "emerald", "sapphire", "ruby", "orchid", "platinum"):
                 ctx = browser.new_context(viewport={"width": w, "height": h})
                 ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}")
                 page = ctx.new_page()
@@ -84,8 +84,16 @@ def run(args):
                     fail(tag, f"no view beacon for {theme}: {STATE['events']}")
                 if page.evaluate("() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1"):
                     fail(tag, f"horizontal scroll in {theme}")
-                if page.locator("#ny-snow-canvas").count():
-                    fail(tag, "snow canvas is running by default")
+                if not page.locator("#ny-snow-canvas").count():
+                    fail(tag, "snow canvas is not running by default")
+                if not any(h.endswith("model=ace_step") for h in page.eval_on_selector_all("#mshow a", "els => els.map(e => e.getAttribute('href'))")):
+                    fail(tag, "ACE-Step chip missing")
+                blank = page.evaluate("""() => [...document.querySelectorAll('#mshow .mchip2, #mtiles .mi')].filter(e => {
+                    const s = e.querySelector('svg'); if (!s) return true; const b = s.getBoundingClientRect();
+                    const u = s.querySelector('use'); const t = u && document.querySelector(u.getAttribute('href'));
+                    return b.width < 10 || (u && (!t || !t.children.length)) || (!u && !s.children.length);}).map(e => e.textContent.trim().slice(0, 20))""")
+                if blank:
+                    fail(tag, f"blank brand icons: {blank}")
                 ty = page.evaluate("() => document.getElementById('trends').getBoundingClientRect().top")
                 my = page.evaluate("() => document.getElementById('models').getBoundingClientRect().top")
                 if not 0 < ty < my:
@@ -138,7 +146,7 @@ def run(args):
                 if errors:
                     fail(tag, f"{theme} console errors: {errors[:3]}")
                 ctx.close()
-            if len(set(colors.values())) != 3:
+            if len(set(colors.values())) != 8:
                 fail(tag, f"themes do not differ: {colors}")
             # A/B split: auto_split + nothing saved -> one of the three themes is stored; without it everyone gets default
             for split in (True, False):
@@ -149,11 +157,40 @@ def run(args):
                 page.wait_for_selector(".mc")
                 page.wait_for_timeout(700)
                 st = page.evaluate("() => localStorage.getItem('gs_theme')")
-                if split and (st not in ("default", "indigo", "luxury") or theme_of(page) != st):
+                if split and (st not in ("default", "indigo", "luxury", "emerald", "sapphire", "ruby", "orchid", "platinum") or theme_of(page) != st):
                     fail(tag, f"auto split did not assign a theme ({st})")
                 if not split and (theme_of(page) != "default" or st):
                     fail(tag, "without auto_split everyone must get default")
                 ctx.close()
+        # snow switches: ?snow=0 saved, gs_lite disables snow, FPS bar -> lite
+        ctx = browser.new_context(viewport={"width": 1366, "height": 768})
+        page = ctx.new_page()
+        page.goto(base + "/landing?snow=0")
+        page.wait_for_selector(".mc")
+        if page.locator("#ny-snow-canvas").count() or page.evaluate("() => localStorage.getItem('gptstudio_snow_enabled')") != "0":
+            fail("snow", "?snow=0 did not disable and save")
+        page.goto(base + "/landing")
+        page.wait_for_selector(".mc")
+        if page.locator("#ny-snow-canvas").count():
+            fail("snow", "saved snow=0 ignored")
+        ctx.close()
+        ctx = browser.new_context(viewport={"width": 390, "height": 844})
+        page = ctx.new_page()
+        page.add_init_script("""(() => { const r = window.requestAnimationFrame.bind(window);
+            window.requestAnimationFrame = f => r(t => { const e = performance.now() + 40; while (performance.now() < e); f(t); }); })()""")
+        page.goto(base + "/landing")
+        page.wait_for_selector(".mc")
+        page.wait_for_selector(".perfbar", timeout=20000)
+        page.screenshot(path=os.path.join(shots, "perfbar-390.png"))
+        page.click(".perfbar button.go")
+        if page.evaluate("() => localStorage.getItem('gs_lite')") != "1" or page.locator("#ny-snow-canvas").count() \
+                or not page.evaluate("() => document.documentElement.classList.contains('gs-lite')"):
+            fail("lite", "Перейти did not enable lite mode / stop snow")
+        page.reload()
+        page.wait_for_selector(".mc")
+        if page.locator("#ny-snow-canvas").count() or page.locator("#lite-back").is_hidden():
+            fail("lite", "lite not persisted or restore link hidden")
+        ctx.close()
         browser.close()
     server.shutdown()
     print(f"screenshots: {shots}")

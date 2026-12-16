@@ -137,7 +137,10 @@ async function adminLimits(box){const msg=el('div',{className:'muted',role:'stat
   el('label',{className:'chk2 wide'},off,el('span',{textContent:'Отключить часовой лимит для всех'})),
   el('div',{className:'pact'},el('button',{type:'button',className:'btn sm main',textContent:'Сохранить',onclick:()=>save({hourly_limit:+hl.value,topup_rub:+tr.value,daily_budget_usd:+bu.value,limit_disabled:off.checked})})),
   el('h3',{textContent:'Снять лимит у пользователя'}),F('Аккаунт',who),el('div',{className:'pact'},el('button',{type:'button',className:'btn sm main',textContent:'Снять лимит',onclick:()=>save({exempt_user:who.value,exempt_on:true})}),el('button',{type:'button',className:'btn sm',textContent:'Вернуть лимит',onclick:()=>save({exempt_user:who.value,exempt_on:false})})))}
-async function adminFinance(box){const out=el('div',{className:'admlist'}),msg=el('div',{className:'muted',role:'status',textContent:'Загрузка…'});box.append(msg,out);
+async function adminFinance(box){const out=el('div',{className:'admlist'}),msg=el('div',{className:'muted',role:'status',textContent:'Загрузка…'});
+ const iso=t=>new Date(t).toISOString().slice(0,10),from=el('input',{type:'date',value:iso(Date.now()-29*864e5),'aria-label':'С даты'}),to=el('input',{type:'date',value:iso(Date.now()),'aria-label':'По дату'});
+ const csv=el('button',{className:'btn',type:'button',textContent:'Скачать отчёт (CSV)'});csv.onclick=()=>{if(!from.value||!to.value||from.value>to.value){msg.textContent='Укажите корректный период.';return}location.href='/api/admin/finance-report.csv?from='+from.value+'&to='+to.value};
+ box.append(el('div',{className:'admtools'},el('span',{className:'muted',textContent:'Период:'}),from,to,csv),msg,out);
  const d=await adminCall('/api/admin/finance','GET');if(!d.ok){msg.textContent=d.error||'Не удалось загрузить.';return}msg.textContent='$ — фактический расход провайдеров по данным ответа; «оценка» — расчётная цена модели, когда провайдер не вернул стоимость.';
  const row=(t,x)=>out.append(el('div',{className:'card admrow'},el('div',{className:'admtx'},el('b',{textContent:t}),el('div',{className:'muted',textContent:'OpenRouter $'+x.openrouter_usd.toFixed(2)+' · fal.ai $'+x.fal_usd.toFixed(2)+' · всего $'+x.total_usd.toFixed(2)+(x.estimated_usd?' (из них оценка $'+x.estimated_usd.toFixed(2)+')':'')}),
   el('div',{className:'muted',textContent:'Списано монеток: '+x.spent_credits+' · расчётная маржа $'+x.margin_usd.toFixed(2)+(x.topup_stars!=null?' · поступления '+x.topup_stars+' ⭐ (~'+Math.round(x.topup_rub)+' ₽)':'')}))));
@@ -173,7 +176,7 @@ function admModelRank(models){const box=el('section',{className:'card admch'}),l
   const bar=el('div',{className:'tr',role:'img','aria-label':tip.replace(/\n/g,', ')},el('b',{style:'width:'+Math.max(1,(m.usd||0)/mx*100)+'%;background:'+c}));bar.title=tip;
   list.append(el('div',{className:'nm',textContent:m.name||m.model,title:m.name||m.model}),bar,el('div',{className:'vl',textContent:'$'+(m.usd||0).toFixed(2)+' · '+(m.credits||0)+' 🪙'}))});return box}
 // «Статистика тем оформления»: per-theme funnel + the A/B auto-split switch (server decides who sees which theme)
-const THEME_NAMES=[['default','Классика'],['indigo','Индиго-минимализм'],['luxury','Warm Luxury']];
+const THEME_NAMES=[['default','Классика'],['indigo','Индиго'],['luxury','Warm Luxury'],['emerald','Изумруд'],['sapphire','Сапфир'],['ruby','Рубин'],['orchid','Орхидея'],['platinum','Платина']];
 async function adminThemes(box){const msg=el('div',{className:'muted',role:'status',textContent:'Загрузка…'}),wrap=el('div',{className:'card admch'}),tb=el('div',{className:'admtt'});box.append(msg,wrap);
  const d=await adminCall('/api/admin/theme-stats','GET');if(!d.ok){msg.textContent=d.error||'Не удалось загрузить.';return}msg.textContent='';
  const pc=v=>(v*100).toFixed(1)+'%',tot=d.totals||{},rows=THEME_NAMES.map(([k,t])=>{const x=tot[k]||{},v=x.views||0,r=x.registrations||0,p=x.paid_users||0;

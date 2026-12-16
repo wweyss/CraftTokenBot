@@ -44,6 +44,7 @@ SAFE_ERROR = "Временный сбой на стороне нейросети
 ERROR_SAFETY = "Запрос отклонён фильтром безопасности нейросети — монетки возвращены на баланс"
 ERROR_REFERENCE = "Нейросеть не смогла обработать прикреплённое фото (попробуйте другой формат или размер) — монетки возвращены на баланс"
 ERROR_OVERLOAD = "Нейросеть перегружена и не успела ответить вовремя — монетки возвращены на баланс"
+TEXT_REASONS = ("Недостаточно монеток для ответа", "Модель вернула пустой ответ", "Выбранная модель недоступна", "GPTStudio не смог выполнить запрос", "Ответ сервиса слишком большой")
 RAW_SEP = "\n§ "   # jobs.error = "<user text>§ <raw provider reason>"; only the first part is ever shown to the user
 _SAFETY_RE = re.compile(r"safety|nsfw|content[_ ]?policy|policy[_ ]violation|moderat|flagged|sensitive|prohibited|filter|безопасн|фильтр|модерац", re.I)
 _REFERENCE_RE = re.compile(r"image[_ ]?(url|size|format|dimension)|unsupported|invalid image|file[_ ]?(size|format)|too large|aspect|reference|фото|формат|размер|изображени", re.I)
@@ -64,6 +65,9 @@ def classify_error(exc):
         return ERROR_OVERLOAD, tech
     if _REFERENCE_RE.search(haystack):
         return ERROR_REFERENCE, tech
+    if type(exc) is AIError and text.startswith(TEXT_REASONS):
+        # the chat's own safe, user-facing reasons (see ai_provider / main.text) are shown as they are instead of the generic stub
+        return text.rstrip(".") + ("" if "возвращен" in text else " — монетки возвращены на баланс"), tech
     return SAFE_ERROR, tech
 
 
@@ -287,6 +291,9 @@ class WebJobs:
         if getattr(spec, "provider", "") == "suno" and not mc.suno_enabled():
             return 503, {"ok": False, "error": "Suno временно недоступна. Выберите другую модель."}
         if getattr(spec, "kind", None) == "music":  # the model's own lyrics limit: nothing is stored or billed
+            style_cap = music_provider.STYLE_LIMIT.get(spec.key, 1000)
+            if len(prompt.strip()) > style_cap:
+                return 400, {"ok": False, "error": f"Описание стиля для «{spec.title}» — до {style_cap} символов."}
             cap = music_provider.LYRICS_LIMIT.get(spec.key, 600)
             if len((form.get("lyrics") or "").strip()) > cap:
                 return 400, {"ok": False, "error": f"Текст песни для «{spec.title}» — до {cap} символов.", "max_lyrics": cap}
@@ -876,6 +883,13 @@ class WebJobs:
     def _cleanup_inputs(self, params):
         self._drop_inputs(params.get("inputs", []))
 
+    async def _notify_done(self, job, label):
+        """«Generation finished» row for the notification bell (idempotent per job); never allowed to affect the settlement."""
+        try:
+            await self.db.add_notification(job["user_id"], "generation_done", "Генерация завершена", label, "#library", ref=str(job["id"]))
+        except Exception:
+            log.warning("generation notification was not saved", exc_info=True)
+
     async def _settle(self, job, stored, api=None):
         """Persist the outcome, then capture + 'succeeded' atomically. A failure here leaves a reconciliation job whose
         stored result is settled again later; the provider is never called twice."""
@@ -892,6 +906,8 @@ class WebJobs:
                     await self.db.save_exchange(job["user_id"], job["prompt"], stored["text"], kind="ai", model_slot=job["model_slot"])
                 except Exception:
                     log.warning("web chat context was not saved")
+            if charged is not None:
+                await self._notify_done(job, label)
             return charged is not None
         except Exception:
             log.exception("web job settlement failed; reconciliation")

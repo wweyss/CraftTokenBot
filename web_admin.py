@@ -231,6 +231,61 @@ class AdminMixin:
                                   "margin_usd": round(total["spent_credits"] * 0.5 / float(await get_usd_rub()) - sums["total_usd"], 4)}, **extra},
                                  headers={"Cache-Control": "no-store"})
 
+    async def admin_finance_csv(self, request):
+        """GET /api/admin/finance-report.csv?from=YYYY-MM-DD&to=YYYY-MM-DD (default: last 30 Moscow days, at most 366): per day revenue (RUB),
+        coins spent, provider USD / RUB at the CBR rate, estimated margin, then a per-model summary. UTF-8 with BOM for Excel."""
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        import csv
+        import io
+        today = dt.datetime.now(MSK).replace(hour=0, minute=0, second=0, microsecond=0)
+        try:
+            end = dt.datetime.strptime(request.query["to"], "%Y-%m-%d").replace(tzinfo=MSK) if request.query.get("to") else today
+            start = dt.datetime.strptime(request.query["from"], "%Y-%m-%d").replace(tzinfo=MSK) if request.query.get("from") else end - dt.timedelta(days=29)
+        except ValueError:
+            return web.json_response({"ok": False, "error": "Некорректная дата."}, status=400)
+        if start > end or (end - start).days > 365:
+            return web.json_response({"ok": False, "error": "Период: от 1 до 366 дней."}, status=400)
+        rate = float(await get_usd_rub())
+        rows = await self.db.finance_rows(start, end + dt.timedelta(days=1))
+        names = {}
+        for spec in mc.CATALOG:
+            names.setdefault(spec.model, spec.title)
+        days, models = {}, {}
+        for day, model, usd, credits in rows:
+            d = days.setdefault(day, {"or": 0.0, "fal": 0.0, "credits": 0})
+            d["fal" if self.provider_of(model) == "fal" else "or"] += usd
+            d["credits"] += credits
+            m = models.setdefault(model, {"usd": 0.0, "credits": 0})
+            m["usd"] += usd
+            m["credits"] += credits
+
+        def cell(value):  # spreadsheet formula injection guard for text from the catalog / provider
+            value = str(value)
+            return "'" + value if value and value[0] in "=+-@\t\r" else value
+        out = io.StringIO()
+        w = csv.writer(out, delimiter=";", lineterminator="\r\n")
+        w.writerow(["Дата", "Выручка, ₽", "Списано монеток", "OpenRouter, $", "fal.ai, $", "Расходы всего, $", "Расходы всего, ₽", "Маржа, ₽", "Курс ЦБ USD/RUB"])
+        n = (end - start).days + 1
+        for i in range(n):
+            day = (start + dt.timedelta(days=i)).date()
+            d = days.get(day, {"or": 0.0, "fal": 0.0, "credits": 0})
+            revenue = d["credits"] * 0.5
+            cost_usd = d["or"] + d["fal"]
+            w.writerow([day.isoformat(), f"{revenue:.2f}", d["credits"], f"{d['or']:.4f}", f"{d['fal']:.4f}", f"{cost_usd:.4f}", f"{cost_usd * rate:.2f}",
+                        f"{revenue - cost_usd * rate:.2f}", f"{rate:.4f}"])
+        w.writerow([])
+        w.writerow(["Модель", "Провайдер", "Списано монеток", "Расходы, $", "Расходы, ₽"])
+        for model, v in sorted(models.items(), key=lambda x: -x[1]["usd"]):
+            w.writerow([cell(names.get(model) or model), "fal.ai" if self.provider_of(model) == "fal" else "OpenRouter", v["credits"], f"{v['usd']:.4f}", f"{v['usd'] * rate:.2f}"])
+        w.writerow([])
+        w.writerow(["Выручка оценочная: монетка = 0,50 ₽ нетто; расходы по ledger (часть — оценки, не счета провайдеров)."])
+        body = "\ufeff" + out.getvalue()
+        await self.db.audit(uid, "finance_report_csv", "finance", {"from": start.date().isoformat(), "to": end.date().isoformat()})
+        return web.Response(body=body.encode("utf-8"), headers={"Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store",
+                            "Content-Disposition": f'attachment; filename="gptstudio_finance_{start.date()}_{end.date()}.csv"'})
+
     SERIES_DAYS, RANK_DAYS, RANK_TOP = 14, 30, 10
 
     async def finance_charts(self):

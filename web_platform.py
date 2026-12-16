@@ -1019,6 +1019,77 @@ class WebPlatform(AdminMixin):
             return reply(404, {"ok": False, "error": "Промпт не найден."})
         return reply(200, {"ok": True})
 
+    async def saved_prompt_category(self, request):
+        """Move a saved template to another section (chat / image / video / photo_editor); moderation re-checks it for visual sections."""
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы управлять промптами."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        try:
+            pid = int(request.match_info["pid"])
+        except ValueError:
+            return reply(400, {"ok": False, "error": "Некорректный промпт."})
+        category = (await self._json(request) or {}).get("category")
+        if category not in self.PROMPT_CATEGORIES:
+            return reply(400, {"ok": False, "error": "Неизвестная категория."})
+        if not await self.db.set_saved_prompt_category(uid, pid, category):
+            return reply(404, {"ok": False, "error": "Промпт не найден."})
+        return reply(200, {"ok": True, "category": category})
+
+    # ----------------------------------------------------------------- notification bell (history is kept per account)
+    @staticmethod
+    def notification_public(row):
+        return {"id": int(row["id"]), "kind": row["kind"], "title": row["title"], "body": row["body"], "link": row["link"],
+                "ref": row.get("ref"), "at": row["created_at"], "read": bool(row["read"])}
+
+    async def notifications(self, request):
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы видеть уведомления."})
+        rows, unread, promos = await self.db.list_notifications(uid)
+        return reply(200, {"ok": True, "items": [self.notification_public(r) for r in rows], "unread": unread, "promos": promos},
+                     headers={"Cache-Control": "no-store"})
+
+    async def notifications_read(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы видеть уведомления."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        data = await self._json(request) or {}
+        ids = data.get("ids")
+        if ids is not None and (not isinstance(ids, list) or len(ids) > 100 or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids)):
+            return reply(400, {"ok": False, "error": "Некорректный запрос."})
+        await self.db.mark_notifications_read(uid, ids)
+        return reply(200, {"ok": True})
+
+    async def notifications_settings(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы менять настройки."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        data = await self._json(request) or {}
+        if not isinstance(data.get("promos"), bool):
+            return reply(400, {"ok": False, "error": "Некорректное значение."})
+        await self.db.set_promo_consent(uid, data["promos"])
+        return reply(200, {"ok": True, "promos": data["promos"]})
+
+    async def admin_notifications_broadcast(self, request):
+        """Staff announcement: reaches only accounts that agreed to promotions / announcements in their profile."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        data = await self._json(request) or {}
+        title, body, link = data.get("title"), data.get("body", ""), data.get("link", "")
+        if (not isinstance(title, str) or not 3 <= len(title.strip()) <= 120 or not isinstance(body, str) or len(body) > 300
+                or not isinstance(link, str) or len(link) > 200 or (link and not re.fullmatch(r"#[a-z]{2,20}|/[A-Za-z0-9/_?=&#.-]{0,190}", link))):
+            return reply(400, {"ok": False, "error": "Заголовок 3–120 знаков, текст до 300, ссылка вида #library или /app."})
+        sent = await self.db.broadcast_promo(title.strip(), body.strip(), link)
+        await self.db.audit(uid, "notification_broadcast", "notifications", {"title": title.strip()[:60], "sent": sent})
+        return reply(200, {"ok": True, "sent": sent})
+
     # ----------------------------------------------------------------- prompt enhancer (1 credit, Reserve -> model -> Capture / Refund)
     ENHANCE_PRICE = 1  # default / floor when no daily price is configured
     ENHANCE_MODES = ("fast", "creative")
@@ -1929,6 +2000,11 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/prompts/saved", self.saved_prompts)
         add("POST", "/api/prompts/saved", self.saved_prompt_create)
         add("POST", "/api/prompts/saved/{pid}/delete", self.saved_prompt_delete)
+        add("POST", "/api/prompts/saved/{pid}/category", self.saved_prompt_category)
+        add("GET", "/api/web/notifications", self.notifications)
+        add("POST", "/api/web/notifications/read", self.notifications_read)
+        add("POST", "/api/web/notifications/settings", self.notifications_settings)
+        add("POST", "/api/web/admin/notifications/broadcast", self.admin_notifications_broadcast)
         add("POST", "/api/prompts/enhance", self.prompt_enhance)
         add("POST", "/api/history/{gid}/trend", self.trend_publish)
         add("POST", "/api/history/{gid}/share", self.share_create)
@@ -1964,6 +2040,7 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/admin/limits", self.admin_limits_get)
         add("POST", "/api/admin/limits", self.admin_limits_set)
         add("GET", "/api/admin/finance", self.admin_finance)
+        add("GET", "/api/admin/finance-report.csv", self.admin_finance_csv)
         add("GET", "/api/public/trends-feed", self.trends_feed)
         add("POST", "/api/history/{gid}/unpublish", self.trend_unpublish)
         add("*", "/api/admin/{tail:.*}", self.admin_not_found)

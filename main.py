@@ -1915,6 +1915,12 @@ class WebBackend:
         if budget:
             tokens_in = cc.SYSTEM_TOKENS + cc.history_tokens(plan.base) + cc.estimate_tokens(full_prompt) + 2000 * len(images or ())
             max_tokens = mc.completion_token_cap(q, cbr, int(budget), tokens_in) if q.rates else TEXT_MAX_TOKENS
+            if max_tokens < 1 and plan.base and not continue_last:
+                # The price ceiling was quoted for this prompt alone; a long dialog history must not turn a payable answer into a false
+                # «not enough coins»: answer without the older messages instead (the history stays saved, nothing extra is charged).
+                plan = cc.Plan([], None, False)
+                tokens_in = cc.SYSTEM_TOKENS + cc.estimate_tokens(full_prompt) + 2000 * len(images or ())
+                max_tokens = mc.completion_token_cap(q, cbr, int(budget), tokens_in)
             if max_tokens < 1:
                 raise AIError("Недостаточно монеток для ответа выбранной длины на такой запрос. Выберите длину «Средний» или «Длинный».")
         result = await generate_with_usage(ai_config, q.model, mode, plan.base, full_prompt, model_name=spec.title,

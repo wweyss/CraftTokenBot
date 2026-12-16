@@ -7,7 +7,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0029_themes_trial_link_bonus"
+SCHEMA_REVISION = "0030_opus_slot_notifications"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -17,7 +17,9 @@ AI_USER_LOCK_NS = 817263042
 WELCOME_BONUS = 50    # One-time welcome bonus (bonus_credits), claimed explicitly.
 STARTER_CT = WELCOME_BONUS
 TELEGRAM_LINK_BONUS = WELCOME_BONUS   # One-time bonus for linking Telegram to a web account: the existing welcome-bonus sum, paid once per telegram_id.
-THEMES = ("default", "indigo", "luxury")
+NOTIFICATION_KINDS = ("generation_done", "bonus", "trend_approved", "trend_rejected", "promo")
+NOTIFICATIONS_KEEP = 50   # newest rows returned to the bell; older ones are never shown
+THEMES = ("default", "indigo", "luxury", "emerald", "sapphire", "ruby", "orchid", "platinum")
 TRIAL_IP_LIMIT = 2    # free trials per IP hash per TRIAL_IP_DAYS
 TRIAL_IP_DAYS = 30
 TRIAL_PROVIDERS = ("telegram", "google", "yandex")   # only real, provider-verified identities may take the free trial (never e-mail)
@@ -162,6 +164,62 @@ class Database:
             """, a=amount, days=BONUS_TTL_DAYS, uid=user_id)
         await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason)",
                     uid=user_id, amount=amount, reason=reason)
+        await self._notify(conn, user_id, "bonus", f"Начислено {int(amount)} бонусных монеток", reason, "#wallet")
+
+    async def _notify(self, conn, user_id, kind, title, body="", link="", ref=None):
+        """Best-effort row for the notification bell, inside the caller's transaction but behind a SAVEPOINT: a notification problem
+        (missing table, bad data) can never roll back or block a balance / moderation change. `ref` makes the row idempotent."""
+        if kind not in NOTIFICATION_KINDS:
+            return False
+        try:
+            async with conn.begin_nested():
+                await query(conn, "INSERT INTO user_notifications(user_id, kind, title, body, link, ref) VALUES (:u, :k, :t, :b, :l, :r) "
+                                  "ON CONFLICT DO NOTHING", u=user_id, k=kind, t=str(title)[:120], b=str(body or "")[:300], l=str(link or "")[:200], r=ref)
+            return True
+        except Exception:
+            return False
+
+    async def add_notification(self, user_id, kind, title, body="", link="", ref=None):
+        async with self.engine.begin() as conn:
+            return await self._notify(conn, user_id, kind, title, body, link, ref)
+
+    async def list_notifications(self, user_id):
+        """-> (newest NOTIFICATIONS_KEEP rows, unread count, promo consent)."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT id, kind, title, body, link, ref, created_at, read_at FROM user_notifications WHERE user_id=:u "
+                                      "ORDER BY id DESC LIMIT :n", u=user_id, n=NOTIFICATIONS_KEEP)).mappings().all()
+            unread = (await query(conn, "SELECT count(*) FROM user_notifications WHERE user_id=:u AND read_at IS NULL", u=user_id)).scalar_one()
+            promos = (await query(conn, "SELECT promos FROM notification_settings WHERE user_id=:u", u=user_id)).scalar_one_or_none()
+        return ([{**r, "created_at": r["created_at"].isoformat(), "read": r["read_at"] is not None} for r in rows], int(unread), bool(promos))
+
+    async def mark_notifications_read(self, user_id, ids=None):
+        """ids=None marks every unread row of the account; otherwise only the listed ids (always scoped to the account)."""
+        async with self.engine.begin() as conn:
+            if ids is None:
+                res = await query(conn, "UPDATE user_notifications SET read_at=now() WHERE user_id=:u AND read_at IS NULL", u=user_id)
+            else:
+                res = await query(conn, "UPDATE user_notifications SET read_at=now() WHERE user_id=:u AND read_at IS NULL AND id = ANY(:ids)",
+                                  u=user_id, ids=[int(i) for i in ids])
+        return res.rowcount
+
+    async def set_promo_consent(self, user_id, enabled):
+        async with self.engine.begin() as conn:
+            await query(conn, "INSERT INTO notification_settings(user_id, promos) VALUES (:u, :p) "
+                              "ON CONFLICT (user_id) DO UPDATE SET promos=EXCLUDED.promos, updated_at=now()", u=user_id, p=bool(enabled))
+
+    async def broadcast_promo(self, title, body="", link=""):
+        """A promo / announcement for the bell of every account that agreed to receive them in the profile. Returns the number of accounts."""
+        async with self.engine.begin() as conn:
+            res = await query(conn, "INSERT INTO user_notifications(user_id, kind, title, body, link) "
+                                    "SELECT user_id, 'promo', :t, :b, :l FROM notification_settings WHERE promos",
+                              t=str(title)[:120], b=str(body or "")[:300], l=str(link or "")[:200])
+        return res.rowcount
+
+    async def set_saved_prompt_category(self, user_id, prompt_id, category):
+        async with self.engine.begin() as conn:
+            res = await query(conn, "UPDATE saved_prompts SET category=:c WHERE id=:id AND user_id=:uid AND deleted_at IS NULL",
+                              c=category, id=prompt_id, uid=user_id)
+        return res.rowcount > 0
 
     async def _revoke_bonus(self, conn, user_id, amount, reason):
         """Take back up to `amount` bonus credits (the expiring promotional part first); never below zero, once per `reason`.
@@ -1298,12 +1356,16 @@ class Database:
         except ValueError:
             return "missing"
         async with self.engine.begin() as conn:
-            status = (await query(conn, "SELECT trend_status FROM generation_jobs WHERE id=CAST(:i AS UUID) FOR UPDATE", i=str(generation_id))).scalar_one_or_none()
+            row = (await query(conn, "SELECT trend_status, user_id FROM generation_jobs WHERE id=CAST(:i AS UUID) FOR UPDATE", i=str(generation_id))).one_or_none()
+            status = row[0] if row else None
             if status is None or status == "none":
                 return "missing"
             if status != "pending":
                 return "done"
             await query(conn, "UPDATE generation_jobs SET trend_status=:s WHERE id=CAST(:i AS UUID)", s="approved" if approve else "rejected", i=str(generation_id))
+            await self._notify(conn, row[1], "trend_approved" if approve else "trend_rejected",
+                               "Работа опубликована в Трендах" if approve else "Публикация в Трендах отклонена",
+                               "Её увидят все посетители сайта." if approve else "Работа не прошла модерацию Трендов.", "#library", ref=f"trend:{generation_id}")
             return "ok"
 
     async def list_trends(self, limit=24):

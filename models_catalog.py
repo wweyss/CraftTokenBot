@@ -95,6 +95,9 @@ TEXT = (
     ModelSpec("fable52", "text", "anthropic/claude-fable-5.2", "Claude Fable 5.2", "flagship_text",
               "Claude Fable 5.2 — Топовый Claude для сложных задач", "✳", brand="anthropic", hint="топовый Claude",
               fallback_rates=("8", "40"), is_new=True, vision=True, reasoning="toggleable"),
+    ModelSpec("opus55", "text", "anthropic/claude-opus-5.5", "Claude Opus 5.5", "flagship_text",
+              "Claude Opus 5.5 — Самый глубокий Claude: сложный код, анализ и длинные тексты", "✳", brand="anthropic", hint="глубокий анализ и код",
+              reserves=("anthropic/claude-opus-4.5",), fallback_rates=("5", "25"), is_new=True, vision=True, reasoning="toggleable", web_only=True),  # fallback rates are an estimate: live OpenRouter prices win
     ModelSpec("sol62", "text", "openai/gpt-6.2-sol", "GPT Sol 6.2", "flagship_text",
               "OpenAI GPT Sol 6.2 — Мощный GPT по доступной цене", "GPT", brand="openai", hint="мощный GPT",
               fallback_rates=("2", "10"), is_new=True, vision=True, reasoning="toggleable"),
@@ -199,6 +202,7 @@ VIDEO = (
 )
 
 MINIMAX_MODEL = "fal-ai/minimax-music"
+ACE_MODEL = "fal-ai/ace-step"   # fast and cheap; ~$0.0002 per audio second (60 s slot ~ $0.012), estimate to re-check against invoices
 SUNO_MODEL = "suno/api"   # not a fal.ai endpoint: served by the Suno API gateway (SUNO_API_KEY / SUNO_API_BASE_URL)
 # Telegram-bot music slots (the browser studio has the unified suno / minimax_music models below).
 MUSIC = (
@@ -348,6 +352,8 @@ def ref_matrix() -> dict:
 MUSIC_WEB = (
     ModelSpec("suno", "music", SUNO_MODEL, "Suno", "music", "Suno — песня с вокалом: свой текст или автотекст, обложка", "♪",
               brand="music", hint="вокал, текст и обложка", fallback_usd=Decimal("0.06"), provider="suno", web_only=True, is_new=True, recommended=True),
+    ModelSpec("ace_step", "music", ACE_MODEL, "ACE-Step", "music", "ACE-Step — быстрый и доступный трек по стилю, с текстом песни или инструментал", "♪",
+              brand="music", hint="быстро и недорого", fallback_usd=Decimal("0.012"), provider="fal", web_only=True),
     ModelSpec("minimax_music", "music", MINIMAX_MODEL, "MiniMax Music", "music", "MiniMax Music — трек по описанию стиля, со своим текстом или инструментал", "♪",
               brand="music", hint="трек по стилю, текст по желанию", fallback_usd=Decimal("0.03"), provider="fal", web_only=True, is_new=True),
 )
