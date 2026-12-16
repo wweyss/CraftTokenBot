@@ -375,6 +375,25 @@ async def trend_decision(callback: types.CallbackQuery):
             pass
 
 
+@router.message(Command("legal"))
+async def legal_menu(message: types.Message):
+    await message.answer("Документы GPT Studio", reply_markup=types.InlineKeyboardMarkup(
+        inline_keyboard=[[types.InlineKeyboardButton(text=label, url="https://gptstudioai.ru/legal/" + key)]
+                         for key, label in (("offer", "Оферта"), ("privacy", "Конфиденциальность"),
+                                            ("terms", "Соглашение"), ("tariffs", "Тарифы и возвраты"),
+                                            ("requisites", "Реквизиты"))]))
+
+
+@router.message(Command("paysupport"))
+async def payment_support(message: types.Message):
+    import legal_docs
+    values, _, live, _ = legal_docs.snapshot()
+    contact = values["SUPPORT_EMAIL"] if live else "support@gptstudioai.ru"
+    await message.answer(f"По вопросам оплаты и возврата напишите на {contact}. "
+                         "Укажите дату, сумму и номер платежа. Не отправляйте пароли, коды и данные карты. "
+                         "Условия — https://gptstudioai.ru/legal/tariffs", parse_mode=None)
+
+
 @router.message(CommandStart())
 @router.message(Command("menu"))
 @router.message(F.text == HOME)
@@ -1036,7 +1055,7 @@ async def topup_menu(callback: types.CallbackQuery):
     await register(callback.from_user)
     await callback.answer()
     await callback.message.answer(
-        "💳 Пополнение основного баланса через Telegram Stars ⭐\nПакеты кредитов (CR) не сгорают и подходят для Claude Sonnet и фото.",
+        "💳 Пополнение основного баланса через Telegram Stars ⭐\nКупленные Монетки не сгорают.\nУсловия и возвраты — /legal. Помощь — /paysupport.",
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=[
             [types.InlineKeyboardButton(text=stars_label(p), callback_data=f"topup:buy:{p.key}")] for p in PACKAGES.values()
         ]))
@@ -1056,6 +1075,11 @@ async def topup_buy(callback: types.CallbackQuery):
 async def send_package_invoice(target, user_id, package):
     """Invoice whose terms (credits, price, currency) are frozen NOW in a payment intent: a tariff change before the user
     pays cannot alter what this payment buys."""
+    import legal_docs
+    _, _, live, digest = legal_docs.snapshot()
+    label = f"Редакция {digest[:12]}" if live else "Проекты документов"
+    await target.answer(f"{label} · Оплата в Telegram Stars.\nhttps://gptstudioai.ru/legal/offer"
+                        "\nhttps://gptstudioai.ru/legal/tariffs\nПомощь — /paysupport", parse_mode=None)
     intent = await db.create_payment_intent(user_id, "telegram_stars", package.key, package.credits, package.stars, CURRENCY)
     await target.answer_invoice(**invoice_kwargs(user_id, package, intent_payload(intent["id"])))
 
