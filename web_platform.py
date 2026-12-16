@@ -1097,6 +1097,22 @@ class WebPlatform(AdminMixin):
     ENHANCE_KINDS = ("image", "video")
     ENHANCE_MAX_INPUT = aa.WEB_MEDIA_PROMPT
     ENHANCE_TIMEOUT = 25  # seconds for the whole OpenRouter call
+    # Composer «Стили»: id -> modifier. The client appends the same text to the image prompt on generation (app.html STYLES, a test keeps
+    # them equal); here it only tells the enhancer which style the rewrite has to fit. Unknown ids are rejected.
+    ENHANCE_STYLES = {
+        "photoreal": "Фотореализм, студийный свет, высокая детализация, натуральная текстура кожи и материалов, резкий фокус, глубина резкости как у полнокадровой камеры",
+        "cinema": "Кинематографичный кадр, глубокая цветокоррекция, анаморфная оптика, драматичный контровой свет, широкоформатная композиция",
+        "anime": "Аниме-иллюстрация, чёткие линии, выразительные глаза, плоская заливка цветом с мягкими тенями, яркая палитра, детализированный фон в духе студийной анимации",
+        "render3d": "3D-рендер в стиле Pixar, мягкий свет, округлые формы, гладкие материалы, тёплая палитра, объёмные тени",
+        "watercolor": "Акварельная иллюстрация, мягкие переходы, прозрачные лессировки, расплывающиеся края пятен, фактура бумаги, светлая пастельная палитра",
+        "neon": "Неон и киберпанк, ночной город, яркое свечение вывесок, отражения на мокром асфальте, контраст розового и голубого",
+        "minimal": "Минимализм, чистая композиция, много воздуха, один акцент, спокойная ограниченная палитра, ровный мягкий свет",
+        "sovietretro": "Советское ретро-фото, плёночное зерно, выцветшие тёплые тона, 1970-е, мягкий фокус, лёгкая виньетка, бытовая атмосфера эпохи",
+        "interior": "Интерьерный рендер, архитектурная визуализация, мягкий дневной свет, реалистичные материалы, широкоугольный ракурс, выверенная перспектива",
+        "anim3d": "3D-анимация, выразительные персонажи, объёмный свет, яркие цвета, мягкая глубина резкости, кадр из полнометражного мультфильма",
+        "cyberpunk": "Киберпанк, неоновые огни, дождь, футуристичный мегаполис, голограммы, плотный туман, высокий контраст и холодные тени",
+        "film35": "Киноплёнка 35мм, зерно, винтажная цветокоррекция, кинематографичный кадр, мягкое halation вокруг светов, приглушённые чёрные",
+    }
 
     def enhance_price(self, mode):
         try:
@@ -1120,8 +1136,12 @@ class WebPlatform(AdminMixin):
             body = None
         prompt = body.get("prompt") if isinstance(body, dict) else None
         mode, kind = (body.get("mode"), body.get("kind")) if isinstance(body, dict) else (None, None)
+        style_id = body.get("style") if isinstance(body, dict) else None
+        if style_id in ("", None):
+            style_id = None
         if (not isinstance(prompt, str) or not prompt.strip() or len(prompt) > self.ENHANCE_MAX_INPUT
-                or mode not in self.ENHANCE_MODES or kind not in self.ENHANCE_KINDS):
+                or not isinstance(mode, str) or mode not in self.ENHANCE_MODES or not isinstance(kind, str) or kind not in self.ENHANCE_KINDS
+                or (style_id is not None and (not isinstance(style_id, str) or style_id not in self.ENHANCE_STYLES))):
             return reply(400, {"ok": False, "error": f"Опишите идею (до {self.ENHANCE_MAX_INPUT} символов) и выберите режим."})
         prompt = prompt.strip()
         price = self.enhance_price(mode)
@@ -1133,7 +1153,7 @@ class WebPlatform(AdminMixin):
         rid = body.get("request_id") if isinstance(body, dict) else None
         rid = rid if isinstance(rid, str) and re.fullmatch(r"[A-Za-z0-9_-]{8,64}", rid) else None
         if rid:
-            fingerprint = hashlib.sha256(json.dumps([mode, kind, prompt], ensure_ascii=False).encode()).hexdigest()
+            fingerprint = hashlib.sha256(json.dumps([mode, kind, prompt, style_id] if style_id else [mode, kind, prompt], ensure_ascii=False).encode()).hexdigest()
             state, saved = await self.db.enhance_claim(uid, rid, fingerprint)
             if state == "conflict":
                 return reply(409, {"ok": False, "error": "Этот запрос уже использован с другим текстом."})
@@ -1158,7 +1178,8 @@ class WebPlatform(AdminMixin):
             # reservation sweep. The refund is committed BEFORE the user is told that the credit is back.
             failure = None
             try:
-                text, api_usd, estimated, model = await asyncio.wait_for(self.enhancer(mode, kind, prompt), self.ENHANCE_TIMEOUT)
+                call = self.enhancer(mode, kind, prompt, style=self.ENHANCE_STYLES[style_id]) if style_id else self.enhancer(mode, kind, prompt)
+                text, api_usd, estimated, model = await asyncio.wait_for(call, self.ENHANCE_TIMEOUT)
                 if not isinstance(text, str) or not text.strip():
                     raise AIError("empty")
             except asyncio.CancelledError:

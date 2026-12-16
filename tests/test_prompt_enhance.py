@@ -298,3 +298,84 @@ class Migration0013(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EnhanceStyleTests(EnhanceCase):
+    """«Стили»: the optional style id reaches the enhancer; unknown ids are rejected before any charge."""
+
+    async def test_style_id_reaches_the_enhancer_as_server_text(self):
+        await self.login()
+        seen = []
+
+        async def enhancer(mode, kind, prompt, style=None):
+            seen.append((mode, kind, prompt, style))
+            return "Готовый промпт", "0.0004", False, "deepseek/deepseek-chat"
+        self.platform.enhancer = enhancer
+        with mock.patch("moderation.is_allowed", mock.AsyncMock(return_value=True)):
+            r = await self.post({"prompt": "кот", "mode": "creative", "kind": "image", "style": "cyberpunk"})
+        self.assertEqual(r.status, 200)
+        self.assertEqual(seen, [("creative", "image", "кот", self.platform.ENHANCE_STYLES["cyberpunk"])])
+
+    async def test_without_style_the_enhancer_is_called_as_before(self):
+        await self.login()
+        with mock.patch("moderation.is_allowed", mock.AsyncMock(return_value=True)):
+            r = await self.post({**self.GOOD, "style": ""})
+        self.assertEqual(r.status, 200)
+        self.assertEqual(self.seen, [("fast", "image", "кот на крыше")])
+
+    async def test_unknown_or_malformed_style_is_rejected_without_charge(self):
+        await self.login()
+        for bad in ("<script>", "CYBERPUNK", "x" * 500, 5, ["cyberpunk"], {"a": 1}):
+            self.assertEqual((await self.post({**self.GOOD, "style": bad})).status, 400, bad)
+        self.assertEqual((self.db.calls, self.seen), ([], []))
+
+    def test_server_style_modifiers_match_the_studio_table(self):
+        app = (ROOT / "app.html").read_text(encoding="utf-8")
+        for sid, modifier in self.platform.ENHANCE_STYLES.items():
+            self.assertIn(f"['{sid}',", app)
+            self.assertIn(modifier, app, sid)
+            self.assertTrue((ROOT / "static" / "styles" / f"{sid}.webp").is_file(), sid)
+        self.assertEqual(len(self.platform.ENHANCE_STYLES), 12)
+
+
+class WebEnhanceLiveLLMTests(unittest.IsolatedAsyncioTestCase):
+    """Both modes call the LLM with their own system instruction and temperature (no static template)."""
+
+    async def run_mode(self, mode, style=None):
+        import main
+        calls = []
+
+        async def fake(config, model, kind, context, prompt, **options):
+            calls.append((model, prompt, options))
+            return mock.Mock(text="ответ модели", usage={})
+        rates = (Decimal("0.000001"), Decimal("0.000002"), Decimal("0"), None, Decimal("0"))
+        with mock.patch.object(main, "ai_config", object()), mock.patch.object(main, "generate_with_usage", fake), \
+                mock.patch.object(main.openrouter_pricing, "get_catalog", mock.AsyncMock(return_value={})), \
+                mock.patch.object(main.openrouter_pricing, "ceiling", return_value=rates), \
+                mock.patch.object(main, "api_cost", return_value=(Decimal("0.0001"), False)):
+            out = await main.web_enhance(mode, "image", "кот", style) if style else await main.web_enhance(mode, "image", "кот")
+        return out, calls[0]
+
+    async def test_modes_differ_in_system_instruction_and_temperature(self):
+        (fast_out, _, _, _), (_, _, fast_opts) = await self.run_mode("fast")
+        (creative_out, _, _, _), (_, _, creative_opts) = await self.run_mode("creative")
+        self.assertEqual((fast_out, creative_out), ("ответ модели", "ответ модели"))
+        self.assertNotEqual(fast_opts["system"], creative_opts["system"])
+        self.assertLess(fast_opts["temperature"], creative_opts["temperature"])
+        self.assertTrue(0 <= fast_opts["temperature"] <= 2 and 0 <= creative_opts["temperature"] <= 2)
+
+    async def test_selected_style_is_part_of_the_system_instruction(self):
+        _, (_, prompt, opts) = await self.run_mode("fast", "Киберпанк, неоновые огни")
+        self.assertEqual(prompt, "кот")
+        self.assertIn("Киберпанк, неоновые огни", opts["system"])
+        _, (_, _, plain) = await self.run_mode("fast")
+        self.assertNotIn("визуальный стиль", plain["system"])
+
+    def test_temperature_is_clamped_in_the_request_body(self):
+        import ai_provider
+        cfg = ai_provider.AIConfig(api_key="k") if hasattr(ai_provider, "AIConfig") else None
+        if cfg is None:
+            self.skipTest("AIConfig unavailable")
+        body = ai_provider.request_body(cfg, "deepseek/deepseek-chat", "fast", [], "x", temperature=9)
+        self.assertEqual(body["temperature"], 2.0)
+        self.assertNotIn("temperature", ai_provider.request_body(cfg, "deepseek/deepseek-chat", "fast", [], "x"))

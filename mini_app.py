@@ -293,6 +293,7 @@ IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
 STATIC_FILES = {"/hero.webp": "hero.webp", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
 PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
 PREVIEW_NAME = re.compile(r"[a-z0-9_]{1,40}\.webp")
+STYLE_DIR = os.path.join("static", "styles")  # composer «Стили» thumbnails: <style id>.webp (scripts/generate_style_previews.py)
 log = logging.getLogger(__name__)
 
 
@@ -602,6 +603,13 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             raise web.HTTPNotFound()  # the page falls back to a themed placeholder
         return web.FileResponse(path, headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
+    async def style_file(request):
+        name = request.match_info["name"]
+        path = os.path.join(root, STYLE_DIR, name)
+        if not PREVIEW_NAME.fullmatch(name) or not os.path.isfile(path):
+            raise web.HTTPNotFound()
+        return web.FileResponse(path, headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
     async def health(request):
         return web.json_response({"ok": True})
 
@@ -791,6 +799,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     for path in STATIC_FILES:
         app.router.add_get(path, static_file)
     app.router.add_get("/static/trends/previews/{name}", preview_file)
+    app.router.add_get("/static/styles/{name}", style_file)
     app.router.add_get("/api/miniapp/catalog", public_catalog)
     app.router.add_post("/api/miniapp/generate", generate)
     app.router.add_post("/api/miniapp/profile", miniapp_profile)
