@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 import aiohttp
 
 from spool import Spooled
-from ai_provider import AIError, TransientError, UnknownOutcome, compress_reference, proxy_url, with_retry
+from ai_provider import AIError, TransientError, UnknownOutcome, compress_reference, proxy_url, public_https_url, with_retry
 
 QUEUE_URL = "https://queue.fal.run"
 QUEUE_HOST = "queue.fal.run"
@@ -194,7 +194,7 @@ def sweep_spool(max_age=3600):
 async def _download(session, url, label, *, to_disk=False):
     """Bytes of the provider file; with to_disk=True a Spooled temp file: chunks go straight to disk (no whole file in RAM),
     the free disk space is checked first and the temp file is removed on every failure."""
-    if not isinstance(url, str) or urlsplit(url).scheme != "https":
+    if not public_https_url(url):  # https + a public DNS name only (no IP literals / localhost / credentials): SSRF guard
         raise AIError(f"Сервис не вернул {label}. Попробуйте позже.")
     if to_disk:
         folder = spool_dir()

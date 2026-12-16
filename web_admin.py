@@ -254,8 +254,8 @@ class AdminMixin:
             names.setdefault(spec.model, spec.title)
         days, models = {}, {}
         for day, model, usd, credits in rows:
-            d = days.setdefault(day, {"or": 0.0, "fal": 0.0, "credits": 0})
-            d["fal" if self.provider_of(model) == "fal" else "or"] += usd
+            d = days.setdefault(day, {"or": 0.0, "fal": 0.0, "kie": 0.0, "credits": 0})
+            d[{"fal": "fal", "kie": "kie"}.get(self.provider_of(model), "or")] += usd
             d["credits"] += credits
             m = models.setdefault(model, {"usd": 0.0, "credits": 0})
             m["usd"] += usd
@@ -266,19 +266,19 @@ class AdminMixin:
             return "'" + value if value and value[0] in "=+-@\t\r" else value
         out = io.StringIO()
         w = csv.writer(out, delimiter=";", lineterminator="\r\n")
-        w.writerow(["Дата", "Выручка, ₽", "Списано монеток", "OpenRouter, $", "fal.ai, $", "Расходы всего, $", "Расходы всего, ₽", "Маржа, ₽", "Курс ЦБ USD/RUB"])
+        w.writerow(["Дата", "Выручка, ₽", "Списано монеток", "OpenRouter, $", "fal.ai, $", "Kie.ai, $", "Расходы всего, $", "Расходы всего, ₽", "Маржа, ₽", "Курс ЦБ USD/RUB"])
         n = (end - start).days + 1
         for i in range(n):
             day = (start + dt.timedelta(days=i)).date()
-            d = days.get(day, {"or": 0.0, "fal": 0.0, "credits": 0})
+            d = days.get(day, {"or": 0.0, "fal": 0.0, "kie": 0.0, "credits": 0})
             revenue = d["credits"] * 0.5
-            cost_usd = d["or"] + d["fal"]
-            w.writerow([day.isoformat(), f"{revenue:.2f}", d["credits"], f"{d['or']:.4f}", f"{d['fal']:.4f}", f"{cost_usd:.4f}", f"{cost_usd * rate:.2f}",
+            cost_usd = d["or"] + d["fal"] + d["kie"]
+            w.writerow([day.isoformat(), f"{revenue:.2f}", d["credits"], f"{d['or']:.4f}", f"{d['fal']:.4f}", f"{d['kie']:.4f}", f"{cost_usd:.4f}", f"{cost_usd * rate:.2f}",
                         f"{revenue - cost_usd * rate:.2f}", f"{rate:.4f}"])
         w.writerow([])
         w.writerow(["Модель", "Провайдер", "Списано монеток", "Расходы, $", "Расходы, ₽"])
         for model, v in sorted(models.items(), key=lambda x: -x[1]["usd"]):
-            w.writerow([cell(names.get(model) or model), "fal.ai" if self.provider_of(model) == "fal" else "OpenRouter", v["credits"], f"{v['usd']:.4f}", f"{v['usd'] * rate:.2f}"])
+            w.writerow([cell(names.get(model) or model), {"fal": "fal.ai", "kie": "Kie.ai"}.get(self.provider_of(model), "OpenRouter"), v["credits"], f"{v['usd']:.4f}", f"{v['usd'] * rate:.2f}"])
         w.writerow([])
         w.writerow(["Выручка оценочная: монетка = 0,50 ₽ нетто; расходы по ledger (часть — оценки, не счета провайдеров)."])
         body = "\ufeff" + out.getvalue()
@@ -295,22 +295,22 @@ class AdminMixin:
         today = now.replace(hour=0, minute=0, second=0, microsecond=0)
         rate = float(await get_usd_rub())
         rows = await self.db.finance_rows(today - dt.timedelta(days=self.RANK_DAYS - 1), today + dt.timedelta(days=1))
-        days = {(today - dt.timedelta(days=i)).date(): {"openrouter_usd": 0.0, "fal_usd": 0.0, "spent_credits": 0} for i in range(self.SERIES_DAYS - 1, -1, -1)}
+        days = {(today - dt.timedelta(days=i)).date(): {"openrouter_usd": 0.0, "fal_usd": 0.0, "kie_usd": 0.0, "spent_credits": 0} for i in range(self.SERIES_DAYS - 1, -1, -1)}
         by_model = {}
         names = {}
         for spec in mc.CATALOG:
             names.setdefault(spec.model, spec.title)
         for day, model, usd, credits in rows:
             if day in days:
-                days[day]["fal_usd" if self.provider_of(model) == "fal" else "openrouter_usd"] += usd
+                days[day][{"fal": "fal_usd", "kie": "kie_usd"}.get(self.provider_of(model), "openrouter_usd")] += usd
                 days[day]["spent_credits"] += credits
             item = by_model.setdefault(model, {"usd": 0.0, "credits": 0})
             item["usd"] += usd
             item["credits"] += credits
         series = []
         for day, v in days.items():
-            total = v["openrouter_usd"] + v["fal_usd"]
-            series.append({"day": day.isoformat(), "openrouter_usd": round(v["openrouter_usd"], 4), "fal_usd": round(v["fal_usd"], 4), "total_usd": round(total, 4),
+            total = v["openrouter_usd"] + v["fal_usd"] + v["kie_usd"]
+            series.append({"day": day.isoformat(), "openrouter_usd": round(v["openrouter_usd"], 4), "fal_usd": round(v["fal_usd"], 4), "kie_usd": round(v["kie_usd"], 4), "total_usd": round(total, 4),
                            "spent_credits": v["spent_credits"], "margin_usd": round(v["spent_credits"] * 0.5 / rate - total, 4)})
         ranked = sorted(((m, v) for m, v in by_model.items() if m != "—" and (v["usd"] > 0 or v["credits"] > 0)), key=lambda x: (-x[1]["usd"], -x[1]["credits"]))[:self.RANK_TOP]
         models = [{"model": m, "name": names.get(m) or str(m).split("/")[-1], "usd": round(v["usd"], 4), "credits": v["credits"],
@@ -321,16 +321,18 @@ class AdminMixin:
     @staticmethod
     def provider_of(model):
         spec = mc.ALL.get(model)
+        if spec is not None and getattr(spec, "provider", "") == "suno":
+            return "kie"  # Suno is served through Kie.ai
         if spec is not None and (getattr(spec, "provider", "") == "fal" or getattr(spec, "kind", "") in ("music", "voice")):
             return "fal"
         return "fal" if re.match(r"(fal-ai|kling|blackforestlabs|bytedance)/", str(model or "")) else "openrouter"
 
     def provider_sums(self, models):
-        out = {"openrouter_usd": 0.0, "fal_usd": 0.0, "estimated_usd": 0.0}
+        out = {"openrouter_usd": 0.0, "fal_usd": 0.0, "kie_usd": 0.0, "estimated_usd": 0.0}
         for model, usd, est in models:
-            out["fal_usd" if self.provider_of(model) == "fal" else "openrouter_usd"] += usd
+            out[{"fal": "fal_usd", "kie": "kie_usd"}.get(self.provider_of(model), "openrouter_usd")] += usd
             out["estimated_usd"] += est
-        out["total_usd"] = out["openrouter_usd"] + out["fal_usd"]
+        out["total_usd"] = out["openrouter_usd"] + out["fal_usd"] + out["kie_usd"]
         return {k: round(v, 4) for k, v in out.items()}
 
     async def daily_report_data(self, now_msk):

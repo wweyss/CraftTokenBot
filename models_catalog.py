@@ -203,7 +203,7 @@ VIDEO = (
 
 MINIMAX_MODEL = "fal-ai/minimax-music"
 ACE_MODEL = "fal-ai/ace-step"   # fast and cheap; ~$0.0002 per audio second (60 s slot ~ $0.012), estimate to re-check against invoices
-SUNO_MODEL = "suno/api"   # not a fal.ai endpoint: served by the Suno API gateway (SUNO_API_KEY / SUNO_API_BASE_URL)
+SUNO_MODEL = "suno/api"   # not a fal.ai endpoint: served by Kie.ai (KIE_API_KEY, legacy SUNO_API_KEY; base https://api.kie.ai)
 # Telegram-bot music slots (the browser studio has the unified suno / minimax_music models below).
 MUSIC = (
     ModelSpec("song", "music", SUNO_MODEL, "Песня со словами", "music", "Suno • Готовый трек с вокалом по стихам или теме", "♪", brand="music", hint="трек с вокалом", fallback_usd=Decimal("0.06"), provider="suno", bot_only=True),
@@ -444,7 +444,7 @@ def fal_enabled() -> bool:
 
 
 def suno_enabled() -> bool:
-    return bool(os.getenv("SUNO_API_KEY", "").strip())
+    return bool((os.getenv("KIE_API_KEY") or os.getenv("SUNO_API_KEY") or "").strip())  # Suno is served through Kie.ai
 
 
 def needs_fal(spec) -> bool:

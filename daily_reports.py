@@ -34,7 +34,7 @@ async def check_budget(platform, notify, now=None):
                 if kind == "budget100":
                     await platform.db.claim_daily_alert(now.date(), "budget80")
                 await notify(f"⚠️ Расход провайдеров за сегодня ${spent:.2f} — {percent}% дневного бюджета ${budget:.2f} "
-                             f"(OpenRouter ${data['openrouter_usd']:.2f}, fal.ai ${data['fal_usd']:.2f}).")
+                             f"(OpenRouter ${data['openrouter_usd']:.2f}, fal.ai ${data['fal_usd']:.2f}, Kie.ai ${data.get('kie_usd', 0):.2f}).")
                 return percent
             return None
     return None
@@ -42,7 +42,7 @@ async def check_budget(platform, notify, now=None):
 
 def summary_text(d):
     return (f"📊 Итоги дня {d['day']} (МСК)\n💳 Поступления: {d['topup_stars']} ⭐ (~{d['topup_rub']:.0f} ₽)\n🪙 Списано монеток: {d['spent_credits']}\n"
-            f"🔌 Расход провайдеров: ${d['total_usd']:.2f} (OpenRouter ${d['openrouter_usd']:.2f} + fal.ai ${d['fal_usd']:.2f}"
+            f"🔌 Расход провайдеров: ${d['total_usd']:.2f} (OpenRouter ${d['openrouter_usd']:.2f} + fal.ai ${d['fal_usd']:.2f} + Kie.ai ${d.get('kie_usd', 0):.2f}"
             + (f", из них оценка ${d['estimated_usd']:.2f}" if d["estimated_usd"] else "") + f")\n📈 Расчётная маржа: ${d['margin_usd']:.2f}")
 
 

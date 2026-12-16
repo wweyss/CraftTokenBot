@@ -251,7 +251,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
 class MusicTests(unittest.TestCase):
     def test_bodies(self):
         _, custom, song = music_provider.music_request_body("suno", "pop", "la la")
-        self.assertEqual((custom, song["style"], song["lyrics"]), (True, "pop", "la la"))
+        self.assertEqual((custom, song["style"], song["prompt"]), (True, "pop", "la la"))
         _, _, beat = music_provider.music_request_body("minimax_music", "lo-fi")
         self.assertIn("[inst]", beat["prompt"])
         for bad in (("x", "a"), ("suno", ""), ("suno", "a" * 1001)):

@@ -1953,7 +1953,13 @@ class WebPlatform(AdminMixin):
         uid, denied = await self.admin_gate(request, True)
         if denied:
             return denied
-        data = await self._json(request) or {}
+        data = await self._json(request)
+        if data is None and (request.content_length or 0) <= 2048:  # tolerate a missing / wrong Content-Type from older cached admin scripts
+            try:
+                data = await request.json()
+            except ValueError:
+                data = None
+        data = data if isinstance(data, dict) else {}
         if not isinstance(data.get("enabled"), bool):
             return reply(400, {"ok": False, "error": "Некорректное значение."})
         await self.db.set_setting("theme_auto_split", "1" if data["enabled"] else "0")
