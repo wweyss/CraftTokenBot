@@ -1337,6 +1337,23 @@ footer.legal{background:rgba(8,10,15,.96);-webkit-backdrop-filter:blur(20px);bac
  #ppop .pm-refc{padding:5px 9px;font-size:12px}
  #ppop .pm-refd{padding:3px 2px;font-size:12px}
 }
+
+/* Keep chat actions reachable in the compact desktop rail. */
+.sc-mini{display:none}
+@media(min-width:900px){
+ body.inchat aside:not(:hover):not(:has(a:focus-visible)) .sidechats{display:flex!important}
+ body.inchat aside:not(:hover):not(:has(a:focus-visible)):not(:has(.sc-open)):not(:focus-within) .sidechats>:not(.sc-mini){display:none}
+ body.inchat aside:not(:hover):not(:has(a:focus-visible)):not(:has(.sc-open)):not(:focus-within) .sc-mini{display:flex;flex-direction:column;gap:6px;align-items:center}
+ body.inchat aside:has(.sc-open),body.inchat aside:focus-within{width:256px}
+ body.inchat aside:has(.sc-open) a .lb,body.inchat aside:focus-within a .lb{opacity:1;transform:none;pointer-events:auto}
+ .sc-mini button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:20px}
+ .sidechats .ditem{min-width:0;align-items:stretch;line-height:1.4;border-radius:12px}
+ .sidechats .ditem b,.sidechats .ditem span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+ .sidechats .ditem:hover{transform:none}
+ .sidechats .ditem.cur{background:rgba(var(--ac),.12);border-color:rgba(var(--ac),.35)}
+}
+.lcell:has(>.ltime)>.cc-badge{bottom:32px}
+.lcell>.ltime{max-width:calc(100% - 16px);white-space:nowrap}
 </style>
 <script defer src="/gs-mobile.js?v=2"></script>
 <script defer src="/gs-studio.js?v=1"></script>
@@ -2258,6 +2275,9 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   if(!r.ok){dItems=[];dNote=r.error||'Войдите, чтобы увидеть чаты.'}else{dNote='';dItems=r.items||[];dCur=r.current}drawList()};
  const newChat=async()=>{if(busy){say('Дождитесь ответа, затем начинайте новый чат.');return false}say('');const r=await api('/api/web/dialogs',{method:'POST',body:'{}'});if(!r.ok){say(r.error||'Не удалось создать чат.');return false}closeDr();wrapF.textContent='';lastModel='';welcome(true);openList();return true};
  nb.onclick=async()=>{if(await newChat())ta.focus()};
+ const mini=el('div',{className:'sc-mini'},el('button',{type:'button',title:'Новый чат','aria-label':'Новый чат',textContent:'+',onclick:()=>nb.click()}),el('button',{type:'button',title:'История чатов','aria-label':'История чатов',textContent:'↶',onclick:()=>{side.classList.toggle('sc-open');sq.focus()}}));
+ side.prepend(mini);
+
  {const old=$('side-chats');if(old)old.remove();const sd=$('side');sd.insertBefore(side,sd.querySelector('.gap'));document.body.classList.add('inchat')}
  const hb=el('button',{type:'button',className:'btn sm hbchats',textContent:'🗂 Мои чаты'});hb.onclick=()=>{document.body.classList.add('drawer');$('side-toggle').setAttribute('aria-expanded','true')};
  main.append(el('div',{className:'uhead'},el('span',{className:'csp'}),hb),wrapF);stage.append(main);
