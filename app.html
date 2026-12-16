@@ -463,6 +463,7 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
 .ucomp .uright .mpick{max-width:min(210px,52vw)}.ucomp .uright .mpbtn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .usend{width:36px;height:36px;min-width:36px;font-size:18px;flex:none}
 .uprow{width:100%;margin:6px auto 0}
+.uprow .uprill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:rgba(16,18,26,.72);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.08);color:rgba(255,255,255,.9)}.uprow .uprill .ulen{color:rgba(255,255,255,.7)}.uprow .uprill .ulen.near{color:var(--copper2)}.uprow .uprill .ulen.over{color:#ff8d8d}.uprow .uprill .uprice{color:#fff}
 .pcount{white-space:nowrap}
 .ufeed .bgrid,.bgrid{display:grid;gap:6px;grid-template-columns:repeat(2,1fr)}.bgrid.b2{grid-template-columns:repeat(2,1fr)}.bgrid.b1{grid-template-columns:1fr}
 .bcell{position:relative;border-radius:12px;overflow:hidden;background:#111;aspect-ratio:1/1}.bcell img{width:100%;height:100%;object-fit:cover;display:block}
@@ -2003,7 +2004,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    lh.textContent='';lh.append(el('span',{textContent:'Текст длиннее лимита режима «'+lenName(cur)+'» ('+LEN_MAX[cur]+' знаков). Для такого текста подойдёт «'+need[1]+'» (до '+LEN_MAX[need[0]]+').'}),b)}}
  const mic=voiceBtn(ta);
  const mp=k==='voice'?Object.assign(el('span',{className:'vmp'}),{refresh(){}}):k==='editor'?modelPicker({id:'st-model',pill:true,up:true,...pickOpts}):familyPicker({id:'st-model',k,...pickOpts});
- const price=el('div',{className:'uprow'},pl,pv,cnt);
+ const price=el('div',{className:'uprow'},el('span',{className:'uprill'},pl,pv,cnt));
  ucomp.append(...head,el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,pills,el('div',{className:'uright'},mp,mic,go)),...(lh?[lh]:[]),note);
  const memo=el('div',{className:'refmemo',role:'note',hidden:true,textContent:'Загружайте только свои фото или материалы, на использование которых у вас есть разрешение. Входные фото автоматически удаляются сразу после генерации.'});
  const tr0=k==='images'&&trialOn()&&models.some(x=>x.key===state.user.trial.model)?el('div',{className:'trialhint',role:'status'},'🎁 1 бесплатная пробная генерация · '+(state.user.trial.model_name||(models.find(x=>x.key===state.user.trial.model)||{}).name||'')+' · с водяным знаком'):null;
