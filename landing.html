@@ -542,6 +542,11 @@ details.fq.on summary::after{transform:rotate(135deg)}
  .mc .mt{padding-bottom:48px}
  .bar{gap:clamp(8px,1.5vw,28px)}
 }
+
+#ppop .pm-theme{display:flex;flex-direction:column;gap:6px}
+#ppop .pm-theme-toggle{width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;padding:7px 10px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+#ppop .pm-theme [hidden]{display:none!important}
+@media(min-width:900px){#ppop .pm-ref{margin:3px 0;padding:6px 9px;gap:4px;width:100%;box-sizing:border-box}#ppop .pm-ref b{font-size:12.5px;line-height:1.3}#ppop .pm-refa{gap:5px;flex-wrap:wrap}#ppop .pm-refc{padding:5px 9px;font-size:12px}#ppop .pm-refd{padding:3px 2px;font-size:12px}}
 </style>
 <link rel="stylesheet" href="/themes.css">
 <script defer src="/gs-mobile.js?v=2"></script>
@@ -1193,7 +1198,7 @@ function gsNote(title,body){let st=document.querySelector('.ncstack');if(!st){st
   const fr=mk2('div','pm-prow');fr.append(mk2('span',null,'Шрифт'));const fg=mk2('span','pm-fg');fg.setAttribute('role','radiogroup');fg.setAttribute('aria-label','Шрифт');
   const fdraw=()=>{fg.textContent='';FN.forEach(([k,n])=>{const b=mk2('button','pm-fb','Aa');b.type='button';b.title=n;b.setAttribute('role','radio');b.setAttribute('aria-label',n);b.setAttribute('aria-checked',String(k===cf()));b.style.fontFamily='"'+n+'",sans-serif';
    b.onclick=e=>{e.stopPropagation();if(k==='roboto')document.documentElement.removeAttribute('data-font');else document.documentElement.setAttribute('data-font',k);try{localStorage.setItem('gs.font',k);localStorage.setItem('gs.dys','0')}catch(x){}fdraw()};fg.append(b)})};fdraw();fr.append(fg);
-  const tr=mk2('div','pm-prow');tr.append(mk2('span',null,'Тема'));if(window.gsTheme)tr.append(window.gsTheme.dots());
+  const tr=mk2('div','pm-prow pm-theme');if(window.gsTheme){const dots=window.gsTheme.dots(),toggle=mk2('button','pm-theme-toggle','Тема оформления ▾');toggle.type='button';toggle.setAttribute('aria-expanded','false');dots.hidden=true;toggle.onclick=e=>{e.stopPropagation();dots.hidden=!dots.hidden;toggle.setAttribute('aria-expanded',String(!dots.hidden));toggle.textContent='Тема оформления '+(dots.hidden?'▾':'▴')};tr.append(toggle,dots)}
   m.append(card,mk2('div','pm-sec','Счёт списания'),bal,top,item(IC.link,'Привязать аккаунт',()=>{location.href='/app#profile'}),...(tg?[tg]:[]),...(ref?[ref]:[]),fr,tr,help,item(IC.out,'Выйти',()=>{close();window.gsAuth.logout()}));
   m.hidden=false;chip.setAttribute('aria-expanded','true')});
  document.addEventListener('click',e=>{if(!e.target.closest('#ppop,#pchip'))close()});
