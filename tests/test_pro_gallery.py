@@ -15,7 +15,7 @@ def app_faq():
 
 class ProGalleryTests(unittest.TestCase):
     def test_sidebar_has_faq_instead_of_topup(self):
-        self.assertIn("const BOTTOM=[['faq','support','❓ FAQ']];", APP)
+        self.assertIn("const BOTTOM=[['faq','support','Вопросы и ответы']];", APP)
         self.assertNotIn("['wallet','wallet','Пополнить']", APP)
 
     def test_faq_has_eight_answers_in_sync_with_the_landing(self):

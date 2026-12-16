@@ -2,10 +2,12 @@
 import os
 from dataclasses import dataclass
 
+import cbr_rate
+import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0028_support_limits_alerts"
+SCHEMA_REVISION = "0030_opus_slot_notifications"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -14,6 +16,13 @@ AI_QUOTA_LOCK = 817263041
 AI_USER_LOCK_NS = 817263042
 WELCOME_BONUS = 50    # One-time welcome bonus (bonus_credits), claimed explicitly.
 STARTER_CT = WELCOME_BONUS
+TELEGRAM_LINK_BONUS = WELCOME_BONUS   # One-time bonus for linking Telegram to a web account: the existing welcome-bonus sum, paid once per telegram_id.
+NOTIFICATION_KINDS = ("generation_done", "bonus", "trend_approved", "trend_rejected", "promo")
+NOTIFICATIONS_KEEP = 50   # newest rows returned to the bell; older ones are never shown
+THEMES = ("default", "indigo", "luxury", "emerald", "sapphire", "ruby", "orchid", "platinum")
+TRIAL_IP_LIMIT = 2    # free trials per IP hash per TRIAL_IP_DAYS
+TRIAL_IP_DAYS = 30
+TRIAL_PROVIDERS = ("telegram", "google", "yandex")   # only real, provider-verified identities may take the free trial (never e-mail)
 REFERRAL_BONUS = 20   # Per side, paid after the invitee's first successful payment.
 BONUS_TTL_DAYS = 30   # Lifetime of promotional bonus_credits (referral / top-up). Welcome and gift bonuses never expire.
 
@@ -155,6 +164,62 @@ class Database:
             """, a=amount, days=BONUS_TTL_DAYS, uid=user_id)
         await query(conn, "INSERT INTO ledger(user_id, amount, reason) VALUES (:uid, :amount, :reason)",
                     uid=user_id, amount=amount, reason=reason)
+        await self._notify(conn, user_id, "bonus", f"Начислено {int(amount)} бонусных монеток", reason, "#wallet")
+
+    async def _notify(self, conn, user_id, kind, title, body="", link="", ref=None):
+        """Best-effort row for the notification bell, inside the caller's transaction but behind a SAVEPOINT: a notification problem
+        (missing table, bad data) can never roll back or block a balance / moderation change. `ref` makes the row idempotent."""
+        if kind not in NOTIFICATION_KINDS:
+            return False
+        try:
+            async with conn.begin_nested():
+                await query(conn, "INSERT INTO user_notifications(user_id, kind, title, body, link, ref) VALUES (:u, :k, :t, :b, :l, :r) "
+                                  "ON CONFLICT DO NOTHING", u=user_id, k=kind, t=str(title)[:120], b=str(body or "")[:300], l=str(link or "")[:200], r=ref)
+            return True
+        except Exception:
+            return False
+
+    async def add_notification(self, user_id, kind, title, body="", link="", ref=None):
+        async with self.engine.begin() as conn:
+            return await self._notify(conn, user_id, kind, title, body, link, ref)
+
+    async def list_notifications(self, user_id):
+        """-> (newest NOTIFICATIONS_KEEP rows, unread count, promo consent)."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT id, kind, title, body, link, ref, created_at, read_at FROM user_notifications WHERE user_id=:u "
+                                      "ORDER BY id DESC LIMIT :n", u=user_id, n=NOTIFICATIONS_KEEP)).mappings().all()
+            unread = (await query(conn, "SELECT count(*) FROM user_notifications WHERE user_id=:u AND read_at IS NULL", u=user_id)).scalar_one()
+            promos = (await query(conn, "SELECT promos FROM notification_settings WHERE user_id=:u", u=user_id)).scalar_one_or_none()
+        return ([{**r, "created_at": r["created_at"].isoformat(), "read": r["read_at"] is not None} for r in rows], int(unread), bool(promos))
+
+    async def mark_notifications_read(self, user_id, ids=None):
+        """ids=None marks every unread row of the account; otherwise only the listed ids (always scoped to the account)."""
+        async with self.engine.begin() as conn:
+            if ids is None:
+                res = await query(conn, "UPDATE user_notifications SET read_at=now() WHERE user_id=:u AND read_at IS NULL", u=user_id)
+            else:
+                res = await query(conn, "UPDATE user_notifications SET read_at=now() WHERE user_id=:u AND read_at IS NULL AND id = ANY(:ids)",
+                                  u=user_id, ids=[int(i) for i in ids])
+        return res.rowcount
+
+    async def set_promo_consent(self, user_id, enabled):
+        async with self.engine.begin() as conn:
+            await query(conn, "INSERT INTO notification_settings(user_id, promos) VALUES (:u, :p) "
+                              "ON CONFLICT (user_id) DO UPDATE SET promos=EXCLUDED.promos, updated_at=now()", u=user_id, p=bool(enabled))
+
+    async def broadcast_promo(self, title, body="", link=""):
+        """A promo / announcement for the bell of every account that agreed to receive them in the profile. Returns the number of accounts."""
+        async with self.engine.begin() as conn:
+            res = await query(conn, "INSERT INTO user_notifications(user_id, kind, title, body, link) "
+                                    "SELECT user_id, 'promo', :t, :b, :l FROM notification_settings WHERE promos",
+                              t=str(title)[:120], b=str(body or "")[:300], l=str(link or "")[:200])
+        return res.rowcount
+
+    async def set_saved_prompt_category(self, user_id, prompt_id, category):
+        async with self.engine.begin() as conn:
+            res = await query(conn, "UPDATE saved_prompts SET category=:c WHERE id=:id AND user_id=:uid AND deleted_at IS NULL",
+                              c=category, id=prompt_id, uid=user_id)
+        return res.rowcount > 0
 
     async def _revoke_bonus(self, conn, user_id, amount, reason):
         """Take back up to `amount` bonus credits (the expiring promotional part first); never below zero, once per `reason`.
@@ -311,6 +376,8 @@ class Database:
             if referrer is not None:
                 await self._grant_bonus(conn, referrer, REFERRAL_BONUS, f"Бонус за приглашённого друга (ID {user_id})")
                 await self._grant_bonus(conn, user_id, REFERRAL_BONUS, "Бонус за первую оплату по приглашению")
+            rub = float(stars) * float(pricing.star_rub_rate(cbr_rate.last_known())) if currency == "XTR" else float(stars) / 100
+            await self._theme_payment(conn, user_id, rub)
             return PaymentResult(True, referrer)
 
     async def balances(self, user_id):
@@ -1289,12 +1356,16 @@ class Database:
         except ValueError:
             return "missing"
         async with self.engine.begin() as conn:
-            status = (await query(conn, "SELECT trend_status FROM generation_jobs WHERE id=CAST(:i AS UUID) FOR UPDATE", i=str(generation_id))).scalar_one_or_none()
+            row = (await query(conn, "SELECT trend_status, user_id FROM generation_jobs WHERE id=CAST(:i AS UUID) FOR UPDATE", i=str(generation_id))).one_or_none()
+            status = row[0] if row else None
             if status is None or status == "none":
                 return "missing"
             if status != "pending":
                 return "done"
             await query(conn, "UPDATE generation_jobs SET trend_status=:s WHERE id=CAST(:i AS UUID)", s="approved" if approve else "rejected", i=str(generation_id))
+            await self._notify(conn, row[1], "trend_approved" if approve else "trend_rejected",
+                               "Работа опубликована в Трендах" if approve else "Публикация в Трендах отклонена",
+                               "Её увидят все посетители сайта." if approve else "Работа не прошла модерацию Трендов.", "#library", ref=f"trend:{generation_id}")
             return "ok"
 
     async def list_trends(self, limit=24):
@@ -1452,7 +1523,7 @@ class Database:
     QUEUE_LIMIT = 50  # queued web jobs (PostgreSQL is the queue): new submissions are refused BEFORE credits are reserved
     MAX_ACTIVE_JOBS = max(1, int(os.getenv("MAX_USER_CONCURRENT_JOBS", "4") or 4)) if os.getenv("MAX_USER_CONCURRENT_JOBS", "4").strip().isdigit() else 4
 
-    async def create_job(self, user_id, job, amount, label, *, paid_only, budget=None):
+    async def create_job(self, user_id, job, amount, label, *, paid_only, budget=None, trial=False):
         """Atomically: idempotent job row + credit reservation. ('created'|'existing', row) | ('conflict'|'busy'|'funds', None).
         The same request id with the same fingerprint returns the same job; a different payload is a conflict."""
         import json
@@ -1472,10 +1543,13 @@ class Database:
             verdict = await self._budget_error(conn, user_id, amount, budget)
             if verdict:
                 return verdict, None
-            split = await self._spend(conn, user_id, amount, paid_only)
-            if split is None:
-                return "funds", None
-            ledger_id = await self._reserve_row(conn, user_id, amount, f"Резерв: {label}", split, (budget or {}).get("est_usd"))
+            if trial:  # the free trial never touches the wallet: no reservation row, nothing to capture or refund
+                split, ledger_id = (0, 0, 0, None), None
+            else:
+                split = await self._spend(conn, user_id, amount, paid_only)
+                if split is None:
+                    return "funds", None
+                ledger_id = await self._reserve_row(conn, user_id, amount, f"Резерв: {label}", split, (budget or {}).get("est_usd"))
             row = (await query(conn, f"""
                 INSERT INTO generation_jobs(id, user_id, request_id, fingerprint, source, action, model_slot, actual_model, prompt, params,
                                             reservation_ledger_id, reserved_paid, reserved_bonus, reserved_bonus_exp, reserved_bonus_exp_at)
@@ -1484,6 +1558,8 @@ class Database:
             """, id=job["id"], uid=user_id, rid=job["request_id"], fp=job["fingerprint"], action=job["action"], slot=job["model_slot"],
                                      actual=job.get("actual_model"), prompt=job["prompt"], params=json.dumps(job.get("params") or {}),
                                      lid=ledger_id, p=split[0], b=split[1], e=split[2], ea=split[3])).mappings().one()
+            if trial:
+                await query(conn, "UPDATE web_trials SET job_id=CAST(:j AS UUID), updated_at=now() WHERE user_id=:uid", j=job["id"], uid=user_id)
             return "created", dict(row)
 
     # ------------------------------------------------------------------ anti-abuse counters (read-only, from the ledger)
@@ -1571,9 +1647,13 @@ class Database:
                                      "WHERE id=CAST(:id AS UUID) FOR UPDATE", id=str(job["id"]))).mappings().one()
             if row["status"] not in ("running", "reconciliation") or row["charged_credits"] is not None or job["refunded"]:
                 return None
-            reservation = self.job_reservation(job)
-            charged = await self._capture(conn, job["user_id"], reservation, final, label, row["api_usd"], row["actual_model"],
-                                          paid_only, row["api_usd_estimated"])
+            if job.get("reservation_ledger_id") is None and (job.get("params") or {}).get("trial"):
+                charged = 0  # free trial: nothing was reserved, nothing is charged; the provider cost stays on the job row
+                await query(conn, "UPDATE web_trials SET status='used', updated_at=now() WHERE job_id=CAST(:id AS UUID)", id=str(job["id"]))
+            else:
+                reservation = self.job_reservation(job)
+                charged = await self._capture(conn, job["user_id"], reservation, final, label, row["api_usd"], row["actual_model"],
+                                              paid_only, row["api_usd_estimated"])
             await query(conn, "UPDATE generation_jobs SET status='succeeded', charged_credits=:c, updated_at=now() WHERE id=CAST(:id AS UUID)",
                         c=charged, id=str(job["id"]))
             return charged
@@ -1585,8 +1665,11 @@ class Database:
                                id=str(job["id"]))).mappings().one()
             if row["status"] in ("succeeded", "failed") or row["charged_credits"] is not None or row["refunded"]:
                 return False
-            await self._refund(conn, job["user_id"], self.job_reservation(job),
-                               f"Возврат: ошибка · {label}")
+            if job.get("reservation_ledger_id") is None and (job.get("params") or {}).get("trial"):
+                await query(conn, "UPDATE web_trials SET status='released', updated_at=now() WHERE job_id=CAST(:id AS UUID)", id=str(job["id"]))
+            else:
+                await self._refund(conn, job["user_id"], self.job_reservation(job),
+                                   f"Возврат: ошибка · {label}")
             await query(conn, "UPDATE generation_jobs SET status='failed', refunded=TRUE, error=:e, updated_at=now() WHERE id=CAST(:id AS UUID)",
                         e=error[:800], id=str(job["id"]))
             return True
@@ -1973,6 +2056,141 @@ class Database:
             await query(conn, "INSERT INTO app_settings(key, value) VALUES (:k, :v) ON CONFLICT (key) DO UPDATE SET value=:v, updated_at=now()",
                         k=str(key)[:64], v=str(value)[:200])
 
+    # ------------------------------------------------------------------ theme analytics (aggregated, anonymous)
+    async def theme_event(self, visitor_hash, theme, event):
+        """A view (once per visitor per day) or a manual switch of the colour theme. False for an unknown theme / event."""
+        if theme not in THEMES or event not in ("view", "switch"):
+            return False
+        column = "views" if event == "view" else "switches"
+        async with self.engine.begin() as conn:
+            if event == "view":
+                fresh = (await query(conn, "INSERT INTO theme_view_seen(day, visitor_hash, theme) VALUES (CURRENT_DATE, :v, :t) "
+                                           "ON CONFLICT DO NOTHING RETURNING 1", v=visitor_hash, t=theme)).scalar_one_or_none()
+                if fresh is None:
+                    return True
+            await query(conn, f"INSERT INTO theme_analytics(day, theme, {column}) VALUES (CURRENT_DATE, :t, 1) "
+                              f"ON CONFLICT (day, theme) DO UPDATE SET {column}=theme_analytics.{column}+1", t=theme)
+        return True
+
+    async def theme_user_active(self, user_id, theme):
+        """First time a signed-in account is seen under a theme: remember it; a brand-new account (< 2 days) counts as a registration."""
+        if theme not in THEMES:
+            return False
+        async with self.engine.begin() as conn:
+            fresh = (await query(conn, "INSERT INTO user_themes(user_id, theme) VALUES (:u, :t) ON CONFLICT DO NOTHING RETURNING 1",
+                                 u=user_id, t=theme)).scalar_one_or_none()
+            if fresh is None:
+                return False
+            recent = (await query(conn, "SELECT created_at > now() - interval '2 days' FROM users WHERE user_id=:u", u=user_id)).scalar_one_or_none()
+            if recent:
+                await query(conn, "INSERT INTO theme_analytics(day, theme, registrations) VALUES (CURRENT_DATE, :t, 1) "
+                                  "ON CONFLICT (day, theme) DO UPDATE SET registrations=theme_analytics.registrations+1", t=theme)
+        return True
+
+    async def _theme_payment(self, conn, user_id, rub):
+        """Attribute a successful payment to the account's theme: revenue every time, a paying user once. Never fails the payment."""
+        try:
+            async with conn.begin_nested():
+                row = (await query(conn, "SELECT theme, paid_counted FROM user_themes WHERE user_id=:u FOR UPDATE", u=user_id)).one_or_none()
+                if row is None:
+                    return
+                first = not row[1]
+                if first:
+                    await query(conn, "UPDATE user_themes SET paid_counted=TRUE WHERE user_id=:u", u=user_id)
+                await query(conn, "INSERT INTO theme_analytics(day, theme, paid_users, revenue_rub) VALUES (CURRENT_DATE, :t, :p, :r) "
+                                  "ON CONFLICT (day, theme) DO UPDATE SET paid_users=theme_analytics.paid_users+:p, "
+                                  "revenue_rub=theme_analytics.revenue_rub+:r", t=row[0], p=1 if first else 0, r=round(float(rub), 2))
+        except Exception:
+            import logging
+            logging.getLogger(__name__).warning("theme payment attribution failed")
+
+    async def theme_stats(self, days=30):
+        days = max(1, min(int(days), 365))
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT day, theme, views, switches, registrations, paid_users, revenue_rub FROM theme_analytics "
+                                      "WHERE day > CURRENT_DATE - CAST(:d AS INTEGER) ORDER BY day, theme", d=days)).mappings().all()
+        return [dict(r) for r in rows]
+
+    # ------------------------------------------------------------------ free watermarked trial
+    async def trial_identity(self, user_id):
+        """'provider:subject' of the account's real identity (Telegram, Google or Yandex), or None for an e-mail-only account."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT provider, provider_subject FROM auth_identities WHERE user_id=:u AND provider = ANY(:p)",
+                                u=user_id, p=list(TRIAL_PROVIDERS))).all()
+        rows = sorted(rows, key=lambda r: TRIAL_PROVIDERS.index(r[0]))
+        return f"{rows[0][0]}:{rows[0][1]}"[:200] if rows else None
+
+    async def has_paid(self, user_id):
+        """True once the account made any real payment (Stars or RUB): the watermark is off for such an account."""
+        async with self.engine.connect() as conn:
+            return bool((await query(conn, """
+                SELECT EXISTS(SELECT 1 FROM ledger WHERE user_id=:u AND charge_id IS NOT NULL AND amount > 0)
+                    OR EXISTS(SELECT 1 FROM payment_intents WHERE user_id=:u AND status='paid')
+            """, u=user_id)).scalar_one())
+
+    async def trial_available(self, user_id):
+        """The account may still take the free trial: real identity, nothing claimed for it, never paid (the IP cap is checked on claim)."""
+        key = await self.trial_identity(user_id)
+        if key is None or await self.has_paid(user_id):
+            return False
+        async with self.engine.connect() as conn:
+            return (await query(conn, """
+                SELECT NOT EXISTS(SELECT 1 FROM web_trials WHERE (user_id=:u OR identity_key=:k) AND status IN ('claimed','used')
+                                  AND (job_id IS NOT NULL OR updated_at > now() - interval '10 minutes'))
+            """, u=user_id, k=key)).scalar_one()
+
+    async def claim_trial(self, user_id, identity_key, ip_hash):
+        """Atomically take the one free trial. 'ok' | 'used' (this account / identity already used it) | 'ip' (too many on this IP)."""
+        async with self.engine.begin() as conn:
+            await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))", ns=AI_USER_LOCK_NS + 5, key=identity_key)
+            blocked = (await query(conn, """
+                SELECT 1 FROM web_trials WHERE (user_id=:u OR identity_key=:k) AND status IN ('claimed','used')
+                  AND (job_id IS NOT NULL OR updated_at > now() - interval '10 minutes') LIMIT 1
+            """, u=user_id, k=identity_key)).scalar_one_or_none()
+            if blocked:
+                return "used"
+            if ip_hash:
+                taken = (await query(conn, """
+                    SELECT COUNT(*) FROM web_trials WHERE ip_hash=:ip AND status IN ('claimed','used')
+                      AND created_at > now() - make_interval(days => :d)
+                """, ip=ip_hash, d=TRIAL_IP_DAYS)).scalar_one()
+                if taken >= TRIAL_IP_LIMIT:
+                    return "ip"
+            await query(conn, "DELETE FROM web_trials WHERE user_id=:u OR identity_key=:k", u=user_id, k=identity_key)  # only released / stale rows are left here
+            await query(conn, "INSERT INTO web_trials(user_id, identity_key, ip_hash) VALUES (:u, :k, :ip)", u=user_id, k=identity_key, ip=ip_hash)
+            return "ok"
+
+    async def release_trial(self, user_id):
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE web_trials SET status='released', updated_at=now() WHERE user_id=:u AND status='claimed' AND job_id IS NULL", u=user_id)
+
+    async def watermark_job(self, user_id):
+        """Id (str) of the account's free-trial job whose result carries the watermark, or None (no trial, or the account has paid)."""
+        async with self.engine.connect() as conn:
+            job = (await query(conn, "SELECT job_id FROM web_trials WHERE user_id=:u AND job_id IS NOT NULL AND status IN ('claimed','used')", u=user_id)).scalar_one_or_none()
+        return str(job) if job is not None and not await self.has_paid(user_id) else None
+
+    async def trial_work_marked(self, job_id):
+        """The job is a free-trial result whose author has not paid yet: its public / shared copy keeps the watermark."""
+        async with self.engine.connect() as conn:
+            owner = (await query(conn, "SELECT user_id FROM web_trials WHERE job_id=CAST(:j AS UUID) AND status IN ('claimed','used')", j=str(job_id))).scalar_one_or_none()
+        return owner is not None and not await self.has_paid(owner)
+
+    # ------------------------------------------------------------------ Telegram-link bonus (once per telegram id, ever)
+    async def grant_link_bonus(self, user_id, telegram_id):
+        """Pay TELEGRAM_LINK_BONUS (the welcome-bonus sum) for linking Telegram, exactly once per telegram_id. Returns the amount paid now, else 0."""
+        async with self.engine.begin() as conn:
+            fresh = (await query(conn, "INSERT INTO telegram_link_bonus(telegram_id, user_id, amount) VALUES (:t, :u, :a) ON CONFLICT DO NOTHING RETURNING 1",
+                                 t=int(telegram_id), u=user_id, a=TELEGRAM_LINK_BONUS)).scalar_one_or_none()
+            if fresh is None:
+                return 0
+            await self._grant_bonus(conn, user_id, TELEGRAM_LINK_BONUS, "Бонус за привязку Telegram", permanent=True)
+            return TELEGRAM_LINK_BONUS
+
+    async def link_bonus_taken(self, telegram_id):
+        async with self.engine.connect() as conn:
+            return (await query(conn, "SELECT 1 FROM telegram_link_bonus WHERE telegram_id=:t", t=int(telegram_id))).scalar_one_or_none() is not None
+
     async def exempt_user(self, user_id, admin_id=None, on=True):
         async with self.engine.begin() as conn:
             if on:
@@ -2006,6 +2224,19 @@ class Database:
         return {"topup_credits": int(top[0]), "topup_stars": int(top[1]), "spent_credits": int(spent),
                 "models": [(m, float(u), float(e)) for m, u, e in models]}
 
+    async def finance_rows(self, start, end):
+        """Per Moscow day and provider model: provider USD (real + estimated) and coins spent, for the admin charts."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT (created_at AT TIME ZONE 'Europe/Moscow')::date AS d, COALESCE(model, '—') AS model,
+                       COALESCE(SUM(api_usd), 0) AS usd,
+                       COALESCE(-SUM(amount) FILTER (WHERE amount < 0 AND settle_state IS DISTINCT FROM 'refunded' AND settle_state IS DISTINCT FROM 'reserved'
+                                                       AND reason NOT LIKE 'Сгорание%' AND reason NOT LIKE 'Отзыв%'), 0) AS credits
+                FROM ledger WHERE created_at >= :a AND created_at < :b AND (api_usd IS NOT NULL OR amount < 0)
+                GROUP BY 1, 2 ORDER BY 1
+            """, a=start, b=end)).all()
+        return [(r[0], r[1], float(r[2]), int(r[3])) for r in rows]
+
     async def claim_daily_alert(self, day, kind):
         """True exactly once per (day, kind): the latch that stops repeated alerts / summaries within the same day."""
         async with self.engine.begin() as conn:
@@ -2036,7 +2267,7 @@ class Database:
             tid = None
         if tid is not None and int(tid) in ids:
             return 0
-        return 0 if await self.limit_exempt(user_id, threshold, float(os.getenv("STAR_RUB_RATE", "1.5") or 1.5)) else base
+        return 0 if await self.limit_exempt(user_id, threshold, float(pricing.star_rub_rate(await cbr_rate.get_usd_rub()))) else base
 
     # ------------------------------------------------------------------ user publications in Trends
     async def list_user_publications(self, limit=200):

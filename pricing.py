@@ -1,11 +1,30 @@
 """Tokenomics V2 price formula (see docs/TOKENOMICS_V2.md). Pure functions, no I/O."""
 import math
+import os
 from decimal import Decimal
 
 SPREAD = Decimal("1.035")
 GATEWAY_FEE = Decimal("1.055")
 VOLATILITY_BUFFER = Decimal("1.15")
 NET_RUB_PER_CREDIT = Decimal("0.50")
+
+# One Telegram Star is worth about 0.013 USD to the seller; its RUB value follows the official CBR USD rate.
+STAR_USD = Decimal("0.013")
+
+
+def star_rub_rate(usd_rub) -> Decimal:
+    """RUB per Telegram Star = 0.013 * CBR USD/RUB. The STAR_RUB_RATE env variable is a manual override, honoured only
+    when it is explicitly set to a positive number."""
+    raw = (os.getenv("STAR_RUB_RATE") or "").strip()
+    if raw:
+        try:
+            value = Decimal(raw)
+            if value > 0:
+                return value
+        except ArithmeticError:
+            pass
+    return STAR_USD * Decimal(str(usd_rub))
+
 
 # Target margins per category; every credit price is derived from these on the fly.
 MARGINS = {

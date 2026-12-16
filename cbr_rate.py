@@ -77,3 +77,8 @@ async def get_usd_rub() -> Decimal:
     except Exception:
         log.warning("redis unavailable for CBR cache")
     return rate
+
+
+def last_known() -> Decimal:
+    """Synchronous best effort for code that cannot await: the last rate fetched by this process, else the fallback."""
+    return _memory["last"] or FALLBACK_RATE
