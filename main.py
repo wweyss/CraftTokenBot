@@ -388,7 +388,7 @@ async def legal_menu(message: types.Message):
 async def payment_support(message: types.Message):
     import legal_docs
     values, _, live, _ = legal_docs.snapshot()
-    contact = values["SUPPORT_EMAIL"] if live else "support@gptstudioai.ru"
+    contact = values["SUPPORT_EMAIL"] if live else "адрес поддержки из профиля GPT Studio"
     await message.answer(f"По вопросам оплаты и возврата напишите на {contact}. "
                          "Укажите дату, сумму и номер платежа. Не отправляйте пароли, коды и данные карты. "
                          "Условия — https://gptstudioai.ru/legal/tariffs", parse_mode=None)
