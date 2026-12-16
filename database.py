@@ -1831,12 +1831,23 @@ class Database:
                                          "WHERE user_id=:u AND idempotency_key=:k", u=user_id, k=idempotency_key)).mappings().one_or_none()
                 if old is not None:
                     return dict(old)
+            import legal_docs
+            import json
+            fields, effective, live, digest = legal_docs.snapshot()
+            if live:
+                await query(conn, """
+                    INSERT INTO legal_versions(digest, snapshot)
+                    VALUES (:digest, CAST(:snapshot AS JSONB)) ON CONFLICT DO NOTHING
+                """, digest=digest, snapshot=json.dumps(dict(templates=legal_docs.DOCS, fields=fields, effective=effective)))
             intent_id = str(uuid.uuid4())
             row = (await query(conn, """
                 INSERT INTO payment_intents(id, user_id, provider, package_key, credits, amount_minor, currency, status, idempotency_key)
                 VALUES (CAST(:i AS UUID), :u, :p, :pk, :c, :a, :cur, 'pending', :k)
                 RETURNING id, user_id, provider, package_key, credits, amount_minor, currency, status
             """, i=intent_id, u=user_id, p=provider, pk=package_key, c=credits, a=amount_minor, cur=currency, k=idempotency_key)).mappings().one()
+            if live:
+                await query(conn, "UPDATE payment_intents SET legal_digest=:d WHERE id=CAST(:i AS UUID)",
+                            d=digest, i=intent_id)
             return dict(row)
 
     async def payment_intent(self, intent_id):
