@@ -140,7 +140,7 @@ def reasoning_param(model: str, max_tokens: int, level: str = "low") -> dict:
     return {"effort": level}
 
 
-def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None, reasoning_mode: str | None = None, length: str | None = None, reasoning_effort: str | None = None):
+def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None, reasoning_mode: str | None = None, length: str | None = None, reasoning_effort: str | None = None, temperature: float | None = None):
     own = (f"Сейчас ты отвечаешь как модель «{model_name}». Если спросят, какая ты модель, назови это название. " if model_name else "")
     identity = (
         "Ты универсальный текстовый AI-ассистент в Telegram-сервисе GPT Studio. "
@@ -167,6 +167,8 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
         "stream": False,
         "usage": {"include": True},  # ask OpenRouter for the real usage.cost
     }
+    if temperature is not None:
+        body["temperature"] = max(0.0, min(float(temperature), 2.0))
     if reasoning_mode is not None:
         # Catalog-driven (OpenRouter `reasoning`): toggleable models think only when the user asked (effort "none" = off, so no hidden
         # thinking tokens are paid for); always_on models cannot be configured; "none" models are never sent the parameter.

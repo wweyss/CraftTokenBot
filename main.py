@@ -1772,13 +1772,16 @@ async def web_avatar(telegram_id):
 
 WEB_ENHANCE_MODELS = {"fast": "deepseek_flash", "creative": "sonnet55"}   # catalog defaults; «Быстро» is re-picked daily (enhance_pricing)
 WEB_ENHANCE_STYLE = {
-    "fast": "Режим «быстро»: строгая детализация без воды, 2–4 предложения. ",
-    "creative": "Режим «креативно»: художественно опиши свет, композицию, камеру и атмосферу. ",
+    "fast": ("Режим «быстро»: точная и экономная детализация без воды, 2–4 предложения; держись ровно того, что описал пользователь, "
+             "уточняй субъект, свет, ракурс и фон. "),
+    "creative": ("Режим «креативно»: смело и художественно переосмысли идею — выбери выразительную композицию, драматичный свет, "
+                 "необычный ракурс, настроение и цветовую палитру, добавь запоминающиеся детали, но сохрани главный замысел автора. "),
 }
+WEB_ENHANCE_TEMPERATURE = {"fast": 0.3, "creative": 0.95}   # «быстро» is precise and repeatable, «креативно» is bolder
 enhance_prices_ref = None   # the running EnhancePricing: the model behind each mode is the one its daily price was computed for
 
 
-async def web_enhance(mode, kind, prompt):
+async def web_enhance(mode, kind, prompt, style=None):
     """Light prompt rewrite for the browser: (text, api_usd, estimated, model). The caller bills the daily price of the mode."""
     if not ai_config:
         raise AIError("unavailable")
@@ -1793,7 +1796,10 @@ async def web_enhance(mode, kind, prompt):
             raise AIError("unavailable")
         model, rates, extra = q.model, q.rates, q.extra_usd
     system = WEB_ENHANCE_STYLE[mode] + ENHANCE_SYSTEM["photo" if kind == "image" else "video"]
-    result = await generate_with_usage(ai_config, model, "fast", [], prompt, system=system, max_tokens=500)
+    if style:  # the visual style the user picked in the composer: the rewrite must fit it (the style words are also added at generation)
+        system += f" Пользователь выбрал визуальный стиль: {style}. Выдержи промпт в этом стиле, не копируя описание стиля дословно."
+    result = await generate_with_usage(ai_config, model, "fast", [], prompt, system=system, max_tokens=500,
+                                       temperature=WEB_ENHANCE_TEMPERATURE[mode])
     if len(result.text) > MAX_MEDIA_PROMPT:
         raise AIError("too long")
     api_usd, estimated = api_cost(result.usage, rates, extra)
