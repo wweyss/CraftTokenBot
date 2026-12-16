@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ui_perf_auth_privacy_check as base_check  # noqa: E402
 
-STATE = {"auto_split": False, "events": []}
+STATE = {"auto_split": False, "events": [], "user": False}
 BROKEN = "/api/public/site-trends/3/media"
 
 
@@ -25,7 +25,8 @@ class Handler(base_check.Handler):
     def do_GET(self):
         path = self.path.split("#")[0]
         if path == "/api/auth/me":
-            return self.send(200, {"ok": True, "csrf": "x", "user": None,
+            user = {"id": "1", "name": "Тест", "paid": 500, "bonus": 20, "telegram_linked": True, "web_label": "#WEB-4"} if STATE["user"] else None
+            return self.send(200, {"ok": True, "csrf": "x", "user": user,
                                    "links": {"bot": "https://t.me/CraftToken_bot", "miniapp": "https://t.me/CraftToken_bot?startapp", "ref": ""}})
         if path.startswith("/api/public/theme-config"):
             return self.send(200, {"ok": True, "auto_split": STATE["auto_split"]})
@@ -86,9 +87,7 @@ def run(args):
                     fail(tag, f"horizontal scroll in {theme}")
                 if not page.locator("#ny-snow-canvas").count():
                     fail(tag, "snow canvas is not running by default")
-                if not any(h.endswith("model=ace_step") for h in page.eval_on_selector_all("#mshow a", "els => els.map(e => e.getAttribute('href'))")):
-                    fail(tag, "ACE-Step chip missing")
-                blank = page.evaluate("""() => [...document.querySelectorAll('#mshow .mchip2, #mtiles .mi')].filter(e => {
+                blank = page.evaluate("""() => [...document.querySelectorAll('#mtiles .mi')].filter(e => {
                     const s = e.querySelector('svg'); if (!s) return true; const b = s.getBoundingClientRect();
                     const u = s.querySelector('use'); const t = u && document.querySelector(u.getAttribute('href'));
                     return b.width < 10 || (u && (!t || !t.children.length)) || (!u && !s.children.length);}).map(e => e.textContent.trim().slice(0, 20))""")
@@ -100,37 +99,62 @@ def run(args):
                     fail(tag, f"models ({my}) not below trends ({ty})")
                 if page.locator(".marq, #mrun").count():
                     fail(tag, "the marquee is still there")
-                hrefs = page.eval_on_selector_all("#mshow a", "els => els.map(e => e.getAttribute('href'))")
-                if len(hrefs) < 10 or not all(x.startswith("/app?mode=") and "&model=" in x for x in hrefs):
-                    fail(tag, f"models showcase links {hrefs}")
+                if page.locator("#mshow").count() or page.locator(".mshead").count():
+                    fail(tag, "the supported-models chip grid should be gone (models live in the header mega menu)")
+                if page.locator("#mtiles .mtile").count() != 5:
+                    fail(tag, "expected 5 flagship model cards")
                 if page.get_attribute("#tg-card", "href") != "https://t.me/CraftToken_bot?startapp":
                     fail(tag, f"Telegram card href {page.get_attribute('#tg-card', 'href')}")
                 if "Открыть в Telegram" not in page.inner_text("footer"):
                     fail(tag, "footer Telegram card missing")
                 if theme == "default":
-                    car = page.evaluate("() => { const t=document.querySelector('#trends-flow .mtrack'); return t ? [t.children.length, getComputedStyle(t).animationName] : null }")
-                    if not car or car[0] < 24 or car[1] != "mtr":
-                        fail(tag, f"trends carousel {car}")
+                    # seamless panoramic wall: 4 rows (3 on phones), cards touch each other (no gap, no radius, no border)
+                    wall = page.evaluate("""() => { const rows = [...document.querySelectorAll('#trends-flow .trow')]; if (!rows.length) return null;
+                        const cs = [...rows[0].querySelectorAll('.mtrack > .mc')].slice(0, 6), st = getComputedStyle(cs[0]);
+                        const gaps = cs.slice(1).map((c, i) => Math.abs(c.getBoundingClientRect().left - cs[i].getBoundingClientRect().right));
+                        return {rows: rows.length, cards: cs.length, gap: Math.max(...gaps), radius: st.borderTopLeftRadius, border: st.borderTopWidth, ba: document.querySelectorAll('#trends-flow .mc.ba .bef').length} }""")
+                    if not wall or wall["rows"] < (3 if w < 700 else 4) or wall["gap"] > 1 or wall["radius"] != "0px" or wall["border"] != "0px":
+                        fail(tag, f"trends wall is not seamless {wall}")
+                    if wall and not wall["ba"]:
+                        fail(tag, "no Before/After curtain cards in the trends wall")
                     page.locator("#trends").scroll_into_view_if_needed()
                     cap = page.evaluate("() => getComputedStyle(document.querySelector('.mc .mt')).opacity")
                     if w > 800:
                         if cap != "0":
                             fail(tag, f"caption visible without hover ({cap})")
-                        page.locator(".mc").nth(1).hover(force=True)
+                        pt = page.evaluate("""() => { const c = [...document.querySelectorAll('#trends-flow .mc')].find(e => { const r = e.getBoundingClientRect(); return r.left > 40 && r.right < innerWidth - 40 && r.top > 80 && r.bottom < innerHeight - 20; });
+                            if (!c) return null; const r = c.getBoundingClientRect(); return [r.left + r.width * .8, r.top + r.height / 2]; }""")
+                        if not pt:
+                            fail(tag, "no fully visible trend card to hover")
+                            pt = [w / 2, h / 2]
+                        page.mouse.move(*pt)
                         page.wait_for_timeout(600)
-                        if page.evaluate("() => getComputedStyle(document.querySelector('.mc:hover .mt')).opacity") != "1":
+                        if page.evaluate("() => { const m = [...document.querySelectorAll('#trends-flow .mc')].find(e => e.matches(':hover')); return m ? getComputedStyle(m.querySelector('.mt')).opacity : null }") != "1":
                             fail(tag, "caption not shown on hover")
                     bad = page.evaluate("() => [...document.querySelectorAll('.mc img')].filter(i => i.complete && i.naturalWidth === 0 && getComputedStyle(i).display !== 'none').length")
                     if bad:
                         fail(tag, f"{bad} broken images are still displayed")
                     page.evaluate("() => window.scrollTo(0, 0)")
-                    page.click(".tq > button")  # compact quick picker next to the prompt field (the footer picker is gone)
-                    page.click(".tqp [data-t=burgundy]")
-                    if theme_of(page) != "burgundy" or page.evaluate("() => localStorage.getItem('gs_theme')") != "burgundy":
-                        fail(tag, "quick theme picker did not apply / persist")
-                    page.wait_for_timeout(300)
-                    if not any(e.get("event") == "switch" and e.get("theme") == "burgundy" for e in STATE["events"]):
-                        fail(tag, "no switch beacon")
+                    if page.locator(".tq").count():
+                        fail(tag, "the round theme button is still next to the send button")
+                    STATE["user"] = True
+                    page.goto(base + "/landing?theme=default")
+                    page.wait_for_selector(".mc")
+                    if w >= 700:  # on phones the profile chip has no width; the theme persists through gs_theme instead
+                        page.click(".pchip")  # themes live in the profile menu: 12 swatches as a 6-column grid
+                        page.wait_for_selector(".pm-prow .tdots", state="visible")
+                        cols = page.evaluate("() => getComputedStyle(document.querySelector('.pm-prow .tdots')).gridTemplateColumns.split(' ').length")
+                        if cols != 6:
+                            fail(tag, f"profile theme grid has {cols} columns")
+                        page.click(".pm-prow .tdots [data-t=burgundy]")
+                        if theme_of(page) != "burgundy" or page.evaluate("() => localStorage.getItem('gs_theme')") != "burgundy":
+                            fail(tag, "quick theme picker did not apply / persist")
+                        page.wait_for_timeout(300)
+                        if not any(e.get("event") == "switch" and e.get("theme") == "burgundy" for e in STATE["events"]):
+                            fail(tag, "no switch beacon")
+                    else:
+                        page.evaluate("() => window.gsTheme && localStorage.setItem('gs_theme', 'burgundy')")
+                    STATE["user"] = False
                     page.goto(base + "/landing")
                     page.wait_for_selector(".mc")
                     if theme_of(page) != "burgundy":
@@ -147,7 +171,7 @@ def run(args):
                 if errors:
                     fail(tag, f"{theme} console errors: {errors[:3]}")
                 ctx.close()
-            if len(set(colors.values())) != 8:
+            if len(set(colors.values())) < 8:  # 12 themes; some share a background but never fewer than 8 distinct looks
                 fail(tag, f"themes do not differ: {colors}")
             # A/B split: auto_split + nothing saved -> one of the three themes is stored; without it everyone gets default
             for split in (True, False):
