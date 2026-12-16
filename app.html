@@ -1145,6 +1145,71 @@ body.fullmode .tmas{padding:14px clamp(14px,2.2vw,28px) 160px;margin-top:0}
 
 .ustage.bgon{overflow-y:auto;overflow-x:hidden}
 @media (max-width:640px){.ustage.start .uwel{margin-top:6px;padding:16px 14px;gap:10px}.uwel-mark{width:44px;height:44px}.ustage.start .uwel h1{font-size:26px}.ustage.start .uwel p{display:none}.ustage.start .uq{padding:10px 8px;font-size:13px}.uexplore{padding:10px 24px;font-size:14px}}
+/* ===== layout polish: workspace-confined canvas, bento galleries, view toggle, compact toolbars, wide chat, pinned FAQ ===== */
+aside a[data-k=faq]{margin-top:auto;flex:none}
+.ustage.bgon>.lshow.bgblur,.ustage.bgon::before{top:72px;left:var(--side);right:0;bottom:0;width:auto;height:auto;inset:72px 0 0 var(--side)}
+body.collapsed .ustage.bgon>.lshow.bgblur,body.collapsed .ustage.bgon::before{left:var(--side-c)}
+.ustage.bgon>.lshow.bgblur .smas,.ustage.bgon>.lshow.bgblur .wbg-g{min-height:calc(100vh - 72px)}
+.lib:has(.lempty) .lempty{left:var(--side)}body.collapsed .lib:has(.lempty) .lempty{left:var(--side-c)}
+@media (max-width:899px){.ustage.bgon>.lshow.bgblur,.ustage.bgon::before,body.collapsed .ustage.bgon>.lshow.bgblur,body.collapsed .ustage.bgon::before{left:0}.lib:has(.lempty) .lempty,body.collapsed .lib:has(.lempty) .lempty{left:0}}
+/* bento / masonry rhythm: standard, tall (row x2) and wide (col x2) tiles, dense flow */
+.lib .lgrid:not(.lview-list),body[data-active-view=trends] .tmas{display:grid;column-count:auto;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));grid-auto-rows:170px;grid-auto-flow:dense;gap:14px;margin-top:0}
+.lib .lgrid:not(.lview-list)>*:not(.lcell){grid-column:1/-1}
+.lib .lgrid:not(.lview-list) .lcell,body.libmode .lib .lgrid:not(.lview-list) .lcell,.lib .lgrid:not(.lview-list) .lcell.lbatch{min-height:0;height:100%;aspect-ratio:auto;border-radius:16px;overflow:hidden;border:0;background:#141416}
+.lib .lgrid:not(.lview-list) .lcell.lbatch .bgrid{height:100%}
+body[data-active-view=trends] .tmas .tmc{margin:0;height:100%;border-radius:16px;overflow:hidden;break-inside:auto}
+body[data-active-view=trends] .tmas .tmw{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto!important}
+.lib .lgrid:not(.lview-list)>.lcell:nth-child(9n+1),body[data-active-view=trends] .tmas>.tmc:nth-child(9n+1),.lib .lgrid:not(.lview-list)>.lcell:nth-child(9n+8),body[data-active-view=trends] .tmas>.tmc:nth-child(9n+8){grid-row:span 2}
+.lib .lgrid:not(.lview-list)>.lcell:nth-child(9n+5),body[data-active-view=trends] .tmas>.tmc:nth-child(9n+5){grid-column:span 2}
+@media (max-width:640px){.lib .lgrid:not(.lview-list),body[data-active-view=trends] .tmas{grid-template-columns:repeat(2,1fr);grid-auto-rows:150px;gap:10px}}
+/* view toggle */
+.vtog{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.vtog-b{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;padding:6px 12px;border-radius:999px;cursor:pointer;height:auto}
+.vtog-b[aria-pressed=true]{background:rgba(255,255,255,.14);color:var(--text)}.vtog-b:hover{color:var(--text)}
+@media (max-width:640px){.vtog-b span{display:none}.vtog-b{padding:7px 10px}}
+/* library list view */
+.lrow{display:none}
+.lib .lgrid.lview-list{display:flex;flex-direction:column;gap:8px}
+.lib .lgrid.lview-list .lcell{display:flex;align-items:center;gap:14px;min-height:0;height:72px;aspect-ratio:auto;padding:6px 12px 6px 6px;border-radius:14px;overflow:hidden;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.lib .lgrid.lview-list .lcell>img,.lib .lgrid.lview-list .lcell>video,.lib .lgrid.lview-list .lcell>.lau,.lib .lgrid.lview-list .lcell>.lbatch,.lib .lgrid.lview-list .lcell .bgrid{position:static;flex:none;width:60px;height:60px;border-radius:10px;object-fit:cover;overflow:hidden}
+.lib .lgrid.lview-list .lcell.lbatch .bgrid{display:block}.lib .lgrid.lview-list .lcell.lbatch .bcell:not(:first-child){display:none}
+.lib .lgrid.lview-list .lcell>.ltxt,.lib .lgrid.lview-list .lcell>.ltime,.lib .lgrid.lview-list .lcell>.lov,.lib .lgrid.lview-list .lcell>.cc-logo{display:none}
+.lib .lgrid.lview-list .lrow{display:flex;flex:1;min-width:0;align-items:center;gap:14px;order:2}
+.lrt{flex:1;min-width:0;font-weight:500;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrm{flex:none;font-size:12px;padding:3px 10px;border-radius:999px;background:rgba(var(--ac),.14);border:1px solid rgba(var(--ac),.3);color:var(--ac-hi,var(--copper2));max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lrd{flex:none;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.lib .lgrid.lview-list .lcell>.cc-badge{display:none}
+.lib .lgrid.lview-list .lcell>.cc-col{position:static;order:3;flex:none;flex-direction:row;opacity:1;pointer-events:auto;transform:none}
+.lib .lgrid.lview-list .ccb{width:32px;height:32px}
+@media (max-width:640px){.lrm,.lrd{display:none}}
+/* templates: compact glass toolbar */
+.plib .ptb{display:flex;flex-wrap:nowrap;align-items:center;gap:10px;padding:10px 14px;border-radius:16px;background:rgba(18,20,28,.52);-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%);border:1px solid rgba(255,255,255,.12)}
+.plib .ptb .ptb-t{margin:0;font-size:20px;white-space:nowrap}.plib .ptb .csp{flex:1}
+.plib .ptb input[type=search]{flex:none;width:220px;min-width:0;height:38px;box-sizing:border-box;padding:0 14px}
+.plib .ptb .btn{white-space:nowrap;flex:none}
+@media (max-width:760px){.plib .ptb{flex-wrap:wrap}.plib .ptb input[type=search]{flex:1 1 140px;width:auto}}
+.pgrid{gap:14px}
+.pgrid.pview-list{grid-template-columns:1fr;gap:8px}.pgrid.pview-list .pcard{flex-direction:row;align-items:center;gap:14px;padding:10px 14px}
+.pgrid.pview-list .pcard .ph{flex:none;min-width:120px;max-width:220px}.pgrid.pview-list .pcard .pt{flex:1;-webkit-line-clamp:1;line-clamp:1}.pgrid.pview-list .pcard .pbar{flex:none;margin:0}
+@media (max-width:640px){.pgrid.pview-list .pcard{flex-wrap:wrap}}
+/* FAQ inside the app: centered */
+body[data-active-view=faq] main>h1,body[data-active-view=faq] main>.muted{text-align:center;margin-inline:auto}
+body[data-active-view=faq] .faq{margin-inline:auto;max-width:820px}
+/* wide chat stream and composer */
+@media (min-width:960px){
+ body[data-active-view^="chat"] :is(.chatgrid .cmain .cwrap,.ustage .cwrap,.uhead,.ucomposer,.ucomp,.dochint){max-width:min(1260px,calc(100vw - 110px))}
+ body[data-active-view^="chat"] .ucomposer{width:min(1260px,calc(100vw - 110px))}
+}
+/* collapsed Studio card: clickable glass «Свернуть», floating reopen pill, interactive scrollable background gallery */
+.ugenwrap{box-sizing:border-box;padding-bottom:120px}
+.uhide{border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--text);padding:6px 14px;font-weight:600;transition:background .2s,border-color .2s,transform .2s}
+.uhide:hover,.uhide:focus-visible{background:rgba(var(--ac),.2);border-color:rgba(var(--ac),.55);transform:translateY(-1px)}
+.ureopen:not([hidden]){position:fixed;top:84px;left:calc(var(--side) + (100vw - var(--side))/2);transform:translateX(-50%);z-index:30;padding:9px 18px;color:var(--text);font-weight:600;background:rgba(18,20,28,.72);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-color:rgba(255,255,255,.22);box-shadow:0 10px 28px rgba(0,0,0,.4)}
+body.collapsed .ureopen:not([hidden]){left:calc(var(--side-c) + (100vw - var(--side-c))/2)}
+@media (max-width:899px){.ureopen:not([hidden]),body.collapsed .ureopen:not([hidden]){left:50%}}
+.ustage.unblur>.lshow.bgblur{pointer-events:auto;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;z-index:2}
+.ustage.unblur>.lshow.bgblur *{pointer-events:auto}
+.ustage.unblur::before{pointer-events:none}
 </style>
 <link rel="stylesheet" href="/themes.css">
 </head>
@@ -1420,7 +1485,7 @@ function saveBtn(get,category){const b=el('button',{type:'button',className:'cbt
 function fillPrompt(k,text){const d=state.drafts[k]||(state.drafts[k]={prompt:'',model:'',preset:'',files:[]});d.prompt=text;
  if(location.hash==='#'+k){const ta=$('st-prompt');if(ta){ta.value=text;ta.dispatchEvent(new Event('input'));ta.focus();return}route()}else location.hash='#'+k}
 function promptLibrary({category,onInsert}){const root=el('div',{className:'plib'});let items=[],cat=category||'',q='';
- const list=el('div',{className:'pgrid'}),msg=el('div',{className:'muted',role:'status'});
+ const list=el('div',{className:'pgrid'+(!category&&viewMode('gs.view.tpl')==='list'?' pview-list':'')}),msg=el('div',{className:'muted',role:'status'});
  const draw=()=>{list.textContent='';const t=q.trim().toLowerCase();const shown=items.filter(p=>(!cat||p.category===cat)&&(!t||(p.title+' '+p.prompt_text).toLowerCase().includes(t)));
   if(!shown.length){list.append(el('div',{className:'note',textContent:items.length?'Ничего не найдено.':'Пока нет сохранённых шаблонов. Нажмите «Сохранить как шаблон» рядом с полем ввода или создайте новый.'}));return}
   shown.forEach(p=>{const norm=t=>String(t||'').replace(/[…\.\s]+$/,'').replace(/\s+/g,' ').trim().toLowerCase();const dup=!p.title||norm(p.prompt_text).startsWith(norm(p.title))||norm(p.title).startsWith(norm(p.prompt_text));
@@ -1442,8 +1507,7 @@ function promptLibrary({category,onInsert}){const root=el('div',{className:'plib
    list.append(el('div',{className:'pcard'},x,ask,el('div',{className:'ph'},dup?null:el('h3',{textContent:p.title}),catb,cmenu),el('p',{className:'pt'+(dup?' only':''),textContent:p.prompt_text}),
     el('div',{className:'pbar'},cp,el('div',{className:'pusewrap'},use,menu))))})};
  if(!window._umenuClose){window._umenuClose=true;document.addEventListener('click',()=>document.querySelectorAll('.umenu').forEach(m=>{m.hidden=true}))}
- const pills=el('div',{className:'sortbar',role:'group','aria-label':'Раздел'});
- if(!category)[['','Все'],...PCAT.map(([c,t])=>[c,t])].forEach(([c,t])=>{const b=el('button',{type:'button',textContent:t,'aria-pressed':String(c===cat)});b.onclick=()=>{cat=c;pills.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));draw()};pills.append(b)});
+ const catSel=el('select',{className:'lsort','aria-label':'Категория'},el('option',{value:'',textContent:'Все категории'}),...PCAT.map(([c,t])=>el('option',{value:c,textContent:t})));catSel.onchange=()=>{cat=catSel.value;draw()};
  const search=el('input',{type:'search',placeholder:'Поиск по шаблонам','aria-label':'Поиск по шаблонам',maxLength:100});search.oninput=()=>{q=search.value;draw()};
  const form=el('form',{className:'pnew',hidden:true});const nt=el('input',{type:'text',maxLength:120,placeholder:'Название (необязательно)','aria-label':'Название'});const nta=el('textarea',{maxLength:4000,placeholder:'Текст шаблона','aria-label':'Текст шаблона',style:'min-height:90px'});
  let ncat=category||'chat';const npills=el('div',{className:'sortbar',role:'group','aria-label':'Раздел нового промпта'});
@@ -1454,7 +1518,8 @@ function promptLibrary({category,onInsert}){const root=el('div',{className:'plib
   const r=await api('/api/prompts/saved',{method:'POST',body:JSON.stringify({title:nt.value,prompt_text:nta.value,category:ncat})});save.disabled=false;
   if(r.ok){nt.value='';nta.value='';form.hidden=true;await load()}else ferr.textContent=r.error||'Не удалось сохранить.'};
  const nb=el('button',{type:'button',className:'btn',textContent:'+ Новый шаблон'});nb.onclick=()=>{form.hidden=!form.hidden;if(!form.hidden)nta.focus()};
- root.append(el('div',{className:'ptop'},search,nb),pills,form,msg,list);
+ const ptb=el('div',{className:'ptop ptb'},...(category?[]:[el('h1',{className:'ptb-t',textContent:'Мои шаблоны'}),el('span',{className:'csp'})]),search,...(category?[]:[catSel,viewToggle('gs.view.tpl',m=>list.classList.toggle('pview-list',m==='list'))]),nb);
+ root.append(ptb,form,msg,list);
  async function load(){const r=await api('/api/prompts/saved'+(category?'?category='+category:''));
   if(r.status===401){list.textContent='';list.append(el('div',{className:'note',textContent:'Войдите, чтобы пользоваться личной библиотекой шаблонов.'}));nb.hidden=true;return}
   if(!r.ok){msg.textContent=r.error||'Не удалось загрузить шаблоны.';return}items=r.prompts||[];draw()}
@@ -1925,7 +1990,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    const seg=el('div',{className:'ubgseg',role:'group','aria-label':'Фон студии'});
    [['works','Мои работы'],['trends','Тренды'],['clean','Чистый фон']].filter(x=>gen||x[0]!=='works').forEach(([m,t])=>seg.append(el('button',{type:'button',textContent:t,'aria-pressed':String(bgm===m),onclick:()=>setBg(m)})));
    const plate=el('div',{className:'uplate'},el('button',{type:'button',textContent:'В Библиотеку →',onclick:()=>go('library')}),el('button',{type:'button',textContent:'В Тренды →',onclick:()=>go('trends')}));
-   const reopen=el('button',{type:'button',className:'ustog',textContent:'Вернуть карточку',hidden:true});
+   const reopen=el('button',{type:'button',className:'ustog ureopen',textContent:'Показать карточку',hidden:true});
    bar.append(el('span',{className:'csp'}),reopen,...(gen?[]:[seg]));
    stage.classList.add('start');stage.classList.toggle('bgon',!!ls);stage.classList.toggle('nochat',!sC);stage.classList.toggle('hasgen',gen);
    const back=el('button',{type:'button',className:'uback',textContent:'↩ Вернуть мой чат',hidden:true,onclick:()=>{setUiFlag('gs.st.chat',true);route()}});
@@ -2125,8 +2190,15 @@ function openLightbox(j,onHide,idx=0,nav){const dlg=el('dialog',{className:'pdlg
   dlg.append(mk(-1,'‹','prev'),mk(1,'›','next'));dlg.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();go(-1)}else if(e.key==='ArrowRight'){e.preventDefault();go(1)}})}
  show(cur);dlg.addEventListener('close',()=>dlg.remove());document.body.append(dlg);dlg.showModal()}
 const LBL={queued:'В очереди',running:'Создаётся',reconciliation:'Проверяем',needs_review:'На проверке',failed:'Ошибка'};
+function viewMode(key){try{return localStorage.getItem(key)==='list'?'list':'grid'}catch(e){return'grid'}}
+function viewToggle(key,onChange){let cur=viewMode(key);const w=el('div',{className:'vtog',role:'group','aria-label':'Вид'});
+ const mk=(m,t,svg)=>{const b=el('button',{type:'button',className:'vtog-b',title:t,'aria-pressed':String(m===cur),innerHTML:svg+'<span>'+t+'</span>'});b.onclick=()=>{if(cur===m)return;cur=m;try{localStorage.setItem(key,m)}catch(e){}w.querySelectorAll('.vtog-b').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));onChange(m)};w.append(b)};
+ mk('grid','Сетка','<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.4"/></svg>');
+ mk('list','Список','<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>');
+ return w}
 function libraryView(v){let tab='lib',q='',kind='',order='new',fold='';window._libKind='';const root=el('div',{className:'lib'});
- const grid=el('div',{className:'lgrid'}),more=el('div',{}),msg=el('div',{className:'muted',role:'status'});
+ const grid=el('div',{className:'lgrid'+(viewMode('gs.view.lib')==='list'?' lview-list':'')}),more=el('div',{}),msg=el('div',{className:'muted',role:'status'});
+ const vtog=viewToggle('gs.view.lib',m=>grid.classList.toggle('lview-list',m==='list'));
  const tabs=el('div',{className:'ltabs',role:'tablist','aria-label':'Раздел'});
  [['lib','Библиотека'],['trash','Корзина']].forEach(([t,l])=>{const b=el('button',{type:'button',role:'tab',className:'ltab',textContent:l,'aria-pressed':String(t===tab)});b.onclick=()=>{tab=t;tabs.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));selected.clear();selMode=false;selPill.hidden=t==='trash';sortSel.hidden=t==='trash';selUi();filt.hidden=t==='trash';drawFold();cap.hidden=true;reload()};tabs.append(b)});
  const filt=el('div',{className:'lfil',role:'group','aria-label':'Фильтр по типу'});
@@ -2156,6 +2228,7 @@ function libraryView(v){let tab='lib',q='',kind='',order='new',fold='';window._l
   else if(j.status!=='succeeded'){c.classList.add('lpend');c.append(el('span',{className:'st lst '+j.status,textContent:LBL[j.status]||j.status||''}),el('div',{className:'ltxt',textContent:(j.status==='failed'&&j.error)||j.prompt||j.text||''}))}
   else c.append(el('div',{className:'ltxt',textContent:j.text||j.prompt||''}));
   if(j.created_at)c.append(el('time',{className:'ltime',textContent:hhmm(j.created_at),dateTime:j.created_at}));
+  c.append(el('div',{className:'lrow'},el('b',{className:'lrt',textContent:(j.prompt||j.text||'Без названия').slice(0,160)}),el('span',{className:'lrm',textContent:jobModel(j)}),el('span',{className:'lrd',textContent:relative(j.created_at)})));
   {const w=wmBtn(j);if(w){w.classList.add('lwm');c.append(w)}}
   if(j.status!=='succeeded'&&!c.classList.contains('lpend'))c.append(el('span',{className:'st lst '+j.status,textContent:LBL[j.status]||j.status||''}));
   const ent={j,c};items.push(ent);if(selMode)c.classList.add('lselmode');const gone=()=>{c.remove();const n=items.indexOf(ent);if(n>=0)items.splice(n,1)};const open=()=>openLightbox(j,gone,0,{items,ent});
@@ -2187,7 +2260,7 @@ function libraryView(v){let tab='lib',q='',kind='',order='new',fold='';window._l
  bulkFold.onclick=()=>pickFolder([...selected].map(e=>'w:'+e.j.id),()=>{bulkOff.onclick();drawFold()});
  bulkHide.onclick=async()=>{bulkHide.disabled=true;let bad=0;for(const e of [...selected]){const r=await api('/api/history/'+e.j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){e.c.remove();const n=items.indexOf(e);if(n>=0)items.splice(n,1);selected.delete(e)}else bad++}bulkHide.disabled=false;selUi();toast(bad?'Не все работы удалось переместить.':'Перенесено в корзину')};
  selBar.append(selTxt,bulkHide,bulkFold,bulkOff);
- root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),sortSel,el('span',{className:'csp'}),selPill),filt,foldBox),msg,grid,more,selBar,cap);v.append(root);drawFold();selUi();reload()}
+ root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),sortSel,el('span',{className:'csp'}),vtog,selPill),filt,foldBox),msg,grid,more,selBar,cap);v.append(root);drawFold();selUi();reload()}
 // «Изменить / Оживить»: the photo becomes the reference of the library's studio capsule (images mode, a model that accepts references)
 function emptyLib(){const cloud=el('div',{className:'lcloud','aria-hidden':'true'}),small=matchMedia('(max-width:700px)').matches;
  // jittered grid over the whole background (centre left to the plate), cards repeat from the pool until every cell is covered: 50–100 cards
@@ -2709,7 +2782,7 @@ async function route(){libEmbed=false;chatHooks=null;hideSel();{const sc=$('side
  $('side').querySelectorAll('a').forEach(a=>{a.classList.toggle('active',a.dataset.k===sec[0]);a.setAttribute('aria-current',a.dataset.k===sec[0]?'page':'false')});
  document.body.classList.toggle('studiomode',!!KIND[k]);document.body.classList.remove('studiofloat');document.body.classList.toggle('libmode',k==='library');document.body.classList.toggle('fullmode',k==='library'||k==='models'||k==='trends');document.body.dataset.activeView=k==='chat'?'chat-welcome':KIND[k]?'studio':k;
  if(KIND[k]){if(k==='editor'&&qs.get('preset'))draftOf(k).preset=qs.get('preset');studioView(v,k)}
- else{if(k!=='library')v.append(el('h1',{textContent:sec[2]}));
+ else{if(k!=='library'&&k!=='prompts')v.append(el('h1',{textContent:sec[2]}));
   if(k==='prompts')v.append(promptLibrary({}));
   else if(k==='models'){const mc=modelCards(['text','image','video','music','voice','edit']);v.append(mc);const h1=v.querySelector(':scope>h1'),tabs=mc.children[0],srt=mc.children[1],bar=el('div',{className:'gbar'},h1,tabs,srt);v.prepend(bar);mc.classList.add('gbody')}
   else if(k==='library')libraryView(v);

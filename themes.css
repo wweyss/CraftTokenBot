@@ -14,7 +14,7 @@ html[data-theme=amethyst]{--bg:#100D17;--hdr:rgba(16,13,23,.8);--panel:#201A2C;-
 html[data-theme]:not([data-theme=default]) body{color:var(--text)}
 html[data-theme]:not([data-theme=default]) body::before{content:"";position:fixed;left:50%;top:-38vh;width:150vw;height:62vh;transform:translateX(-50%);border-radius:50%;background:radial-gradient(ellipse at 50% 100%,var(--glow),rgba(var(--ac),.14) 45%,transparent 70%);filter:blur(30px);pointer-events:none;z-index:-1}
 /* background glow: glowing 3D ribbons (default, light GPU SVG) or the classic cloud; the admin picks one for the whole site (html[data-glow]) */
-.rbn{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;mix-blend-mode:screen}
+.rbn{position:fixed;inset:0;width:100vw;height:100vh;margin:0;padding:0;contain:strict;z-index:-1;overflow:hidden;pointer-events:none;mix-blend-mode:screen}
 .rbn svg{position:absolute;inset:-4%;width:108%;height:108%;fill:none;stroke-linecap:round;will-change:transform;transform:translate3d(0,0,0)}
 .rbn-g{filter:blur(42px);opacity:.52;animation:rbdrift 46s ease-in-out infinite alternate}
 .rbn-e{filter:blur(1.2px);opacity:.34;animation:rbdrift 46s ease-in-out infinite alternate}.rbn-e path{stroke-width:2.2}
