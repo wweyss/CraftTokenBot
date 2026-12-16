@@ -22,12 +22,15 @@ import chat_context as cc
 import models_catalog as mc
 import moderation
 import fal_client
+import kie_client
 import music_provider
+import provider_routing
 import openrouter_pricing
 import daily_reports
 import openrouter_monitor
 import request_store
 import attachments
+from ai_provider import _image_from_bytes
 from ai_provider import (AIConfig, AIError, VideoUnsupported, close_markdown, edit_image, generate_image, generate_video,
                          generate_with_usage)
 from cbr_rate import get_usd_rub
@@ -1869,7 +1872,29 @@ class WebBackend:
             return await mc.quote(spec, refs=refs)  # reference photos are billed per input image by some providers (Seedream 5.5)
         return await (mc.quote(spec, chars=chars) if chars is not None else mc.quote(spec))
 
+    @staticmethod
+    def _slot(model):
+        return next((k for k, s in mc.ALL.items() if s.model == model), None)
+
+    async def _routed(self, kind, model, native, kie_call, usable):
+        """Native provider (OpenRouter / fal.ai) with an optional Kie.ai twin (KIE_MEDIA_MODELS). Both attempts belong to ONE job: the
+        caller reserved the coins once and captures / refunds once, so a fallback never charges twice."""
+        slot = self._slot(model)
+        if not (usable and slot and kie_client.media_route(slot)):
+            return await native()
+        first = "fal" if mc.is_fal_model(model) or fal_client.is_image_endpoint(model) else "openrouter"
+        result, _ = await provider_routing.run_chain(f"{kind}:{slot}", {first: native, "kie": lambda: kie_call(slot)}, first)
+        return result
+
     async def image(self, model, prompt, ratio, refs=None):
+        async def kie_call(slot):  # text-to-image only (references would need Kie file upload)
+            payload = {"prompt": prompt, "output_format": "png"}
+            if ratio in ("1:1", "4:5", "3:4", "4:3", "16:9", "9:16"):
+                payload["aspect_ratio"] = ratio
+            return _image_from_bytes(await kie_client.run_media(slot, payload, "изображение"))
+        return await self._routed("image", model, lambda: self._image_native(model, prompt, ratio, refs), kie_call, not refs)
+
+    async def _image_native(self, model, prompt, ratio, refs=None):
         if fal_client.is_image_endpoint(model):  # FLUX 3.1 / Seedream 5.5 / Kling Image (fal.ai): text-to-image, or the edit endpoint with references
             return await fal_client.generate_image(model, prompt, ratio, refs)
         if mc.is_fal_model(model):  # FLUX.1 Dev (fal.ai): text-to-image, or image-to-image when a reference photo is attached
@@ -1881,7 +1906,17 @@ class WebBackend:
 
     async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False, audio=False):
         sound = {"audio": True} if audio else {}
-        return await video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk, **sound)
+
+        async def kie_call(slot):  # text-to-video only; a task that is being resumed or has a start frame stays with its own provider
+            payload = {"prompt": prompt, "duration": str(duration)}
+            if resolution:
+                payload["resolution"] = resolution
+            if audio:
+                payload["generate_audio"] = True
+            data = await kie_client.run_media(slot, payload, "видео", to_disk=to_disk)
+            return fal_client.FalVideo(data)
+        return await self._routed("video", model, lambda: video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk, **sound),
+                                  kie_call, first_frame is None and resume is None)
 
     async def music(self, prompt, lyrics, duration=None, on_request=None, resume=None, to_disk=False, model="minimax_music"):
         return await music_provider.generate_music(prompt, lyrics, model, on_request=on_request, resume=resume, to_disk=to_disk)

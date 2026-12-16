@@ -83,6 +83,30 @@ def proxy_url() -> str | None:
     return value
 
 
+def public_https_url(url, suffixes=None) -> bool:
+    """SSRF guard for provider-supplied file links: https only, no credentials / odd ports, a real DNS name (never an IP literal,
+    localhost or an internal suffix); with `suffixes` the host must equal or be a subdomain of one of them."""
+    import ipaddress
+    if not isinstance(url, str) or len(url) > 2048:
+        return False
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower().rstrip(".")
+        port = parts.port
+    except ValueError:
+        return False
+    if parts.scheme != "https" or parts.username or parts.password or port not in (None, 443) or not host or "." not in host:
+        return False
+    try:
+        ipaddress.ip_address(host)
+        return False
+    except ValueError:
+        pass
+    if host == "localhost" or host.endswith((".local", ".localhost", ".internal", ".lan", ".home")):
+        return False
+    return not suffixes or any(host == x or host.endswith("." + x) for x in suffixes)
+
+
 def supports_reasoning(model: str) -> bool:
     return bool(REASONING_MODELS.match(model_id(model)))
 
@@ -207,14 +231,30 @@ def extract_reasoning(message) -> str:
 
 
 async def generate_with_usage(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, **options) -> TextResult:
-    return await with_retry(lambda: _generate_once(config, model, mode, context, prompt, **options))
+    try:
+        return await with_retry(lambda: _generate_once(config, model, mode, context, prompt, **options))
+    except TransientError as first:
+        # Reserve chat route through Kie.ai (KIE_API_KEY + KIE_CHAT_ROUTES): only after OpenRouter was overloaded / unreachable (never
+        # after UnknownOutcome, so one request is never paid twice). One answer -> one Capture by the caller.
+        import kie_client
+        kie_model = kie_client.chat_route(model)
+        if not kie_model:
+            raise
+        logging.getLogger(__name__).warning("chat fallback to the reserve provider")
+        kie_config = replace(config, api_key=kie_client.api_key(), providers=())
+        try:
+            return await _generate_once(kie_config, model, mode, context, prompt, url=f"{kie_client.base_url()}/{kie_model}/v1/chat/completions", **options)
+        except UnknownOutcome:
+            raise
+        except AIError:
+            raise first from None  # the user sees the original (already user-safe) message, never the reserve provider's
 
 
-async def _generate_once(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, **options) -> TextResult:
+async def _generate_once(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, url: str = URL, **options) -> TextResult:
     try:
         async with client_session(60) as session:
             async with session.post(
-                URL,
+                url,
                 proxy=proxy_url(),
                 headers=headers(config),
                 json=request_body(config, model, mode, context, prompt, **options),

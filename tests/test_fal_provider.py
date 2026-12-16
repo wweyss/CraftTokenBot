@@ -204,10 +204,10 @@ class RequestBodyTests(unittest.TestCase):
         self.assertIn("[inst]", inst["prompt"])
         _, custom, suno = music_provider.music_request_body("suno", "pop", "строка 1\nстрока 2")
         self.assertTrue(custom)
-        self.assertEqual((suno["customMode"], suno["instrumental"], suno["style"], suno["lyrics"]), (True, False, "pop", "строка 1\nстрока 2"))
+        self.assertEqual((suno["customMode"], suno["instrumental"], suno["style"], suno["prompt"]), (True, False, "pop", "строка 1\nстрока 2"))
         _, custom, auto = music_provider.music_request_body("suno", "pop ballad about the sea", "")
         self.assertFalse(custom)
-        self.assertEqual((auto["customMode"], auto["style"]), (False, "pop ballad about the sea"))
+        self.assertEqual((auto["customMode"], auto["prompt"]), (False, "pop ballad about the sea"))
         for bad in (("x", "a", ""), ("suno", "", ""), ("suno", "a" * 1001, ""), ("minimax_music", "x", "l" * 601), ("suno", "x", "l" * 3001)):
             with self.assertRaises(AIError, msg=bad):
                 music_provider.music_request_body(*bad)

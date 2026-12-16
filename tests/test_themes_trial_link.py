@@ -188,6 +188,21 @@ class ThemeEventTests(ThemeCase):
             self.assertEqual((r.status, (await r.json())["auto_split"]), (200, True))
         self.assertTrue((await (await self.client.get("/api/public/theme-config")).json())["auto_split"])
 
+    async def test_toggle_works_with_string_body_without_json_content_type(self):
+        """Regression: the admin script sent JSON.stringify(...) without Content-Type and got «Некорректное значение»."""
+        with mock.patch.dict(os.environ, ADMIN):
+            self.db.tg[self.uid] = 777
+            h = await self.hdr_csrf()
+            r = await self.client.post("/api/admin/theme-split", data='{"enabled": true}', headers={**h, "Content-Type": "text/plain"})
+            self.assertEqual((r.status, (await r.json())["auto_split"]), (200, True))
+            r = await self.client.post("/api/admin/theme-split", data='{"enabled": 1}', headers={**h, "Content-Type": "text/plain"})
+            self.assertEqual(r.status, 400)
+        self.assertEqual(len(database.THEMES), 8)
+        js = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "admin_panel.js"), encoding="utf-8").read()
+        self.assertIn("12.5% на каждую", js)
+        self.assertNotIn("33% / 33% / 33%", js)
+        self.assertIn("h['Content-Type']='application/json'", js)
+
     async def test_admin_stats_totals_and_conversions(self):
         with mock.patch.dict(os.environ, ADMIN):
             self.db.tg[self.uid] = 777

@@ -274,7 +274,7 @@ class StreamingDownloadTests(unittest.IsolatedAsyncioTestCase):
     async def test_download_streams_to_a_temp_file(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"FAL_SPOOL_DIR": d}):
-            got = await fal_client._download(self.session([b"abc", b"def"]), "https://x/y.mp4", "видео", to_disk=True)
+            got = await fal_client._download(self.session([b"abc", b"def"]), "https://cdn.example.com/y.mp4", "видео", to_disk=True)
             self.assertIsInstance(got, Spooled)
             self.assertEqual((got.size, got.read()), (6, b"abcdef"))
             got.cleanup()
@@ -286,7 +286,7 @@ class StreamingDownloadTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"FAL_SPOOL_DIR": d}), mock.patch.object(fal_client, "MAX_FILE", 4):
             for chunks, status in (([b"abc", b"de"], 200), ([], 200), ([b"a"], 500)):
                 with self.assertRaises(AIError):
-                    await fal_client._download(self.session(chunks, status), "https://x/y.mp4", "видео", to_disk=True)
+                    await fal_client._download(self.session(chunks, status), "https://cdn.example.com/y.mp4", "видео", to_disk=True)
             self.assertEqual(os.listdir(d), [])
 
     async def test_a_full_disk_refuses_before_downloading(self):
@@ -295,7 +295,7 @@ class StreamingDownloadTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"FAL_SPOOL_DIR": d}), \
                 mock.patch.object(fal_client.shutil, "disk_usage", lambda p: SimpleNamespace(free=1)):
             with self.assertRaises(AIError):
-                await fal_client._download(self.session([b"abc"]), "https://x/y.mp4", "видео", to_disk=True)
+                await fal_client._download(self.session([b"abc"]), "https://cdn.example.com/y.mp4", "видео", to_disk=True)
             self.assertEqual(os.listdir(d), [])
 
     async def test_spooled_file_is_moved_into_storage_without_a_copy_through_ram(self):
