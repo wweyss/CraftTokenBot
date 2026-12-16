@@ -271,7 +271,7 @@ def run(args):
               return {n:cs.length, rows:+rows, cols:+cols, cut:cs.filter(c=>c.getBoundingClientRect().bottom>r.bottom+1.5).length, gap:getComputedStyle(f).gap,
                       radius:getComputedStyle(cs[0]).borderRadius, ba:document.querySelectorAll('#trends .ba').length, badges:document.querySelectorAll('#trends .tmb').length,
                       repeat:f.innerText.includes('Повторить'), area:cs.reduce((a,c)=>{const b=c.getBoundingClientRect();return a+b.width*b.height},0)/(r.width*r.height)} }""")
-            want_rows = 5 if w < 700 else 4
+            want_rows = 7 if w < 700 else 6
             if geo["rows"] != want_rows or geo["cut"] or geo["gap"] != "8px" or geo["radius"] != "14px" or geo["ba"] or geo["badges"] or geo["repeat"] or geo["area"] < .9:
                 fail(tag, f"landing mosaic {geo}")
             page.locator(".mc").first.click()

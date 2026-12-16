@@ -513,10 +513,10 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
             if not browser or fields["model"] not in {s.key for s in (*VIDEO, *VIDEO_WEB, *VIDEO_LONG)}:
                 raise FormError("Неподдерживаемый параметр.")
             out["duration"] = parse_small_int(fields, "duration", VIDEO_DURATIONS)
-        if music:  # ACE-Step: style description (<=500) + optional lyrics (<=2000); duration is fixed by the slot
+        if music:  # Suno / MiniMax: style description (<=1000) + optional lyrics (<=3000; the model's own cap is checked in WebJobs); no duration
             lyrics = fields.get("lyrics", "").strip()
-            if len(prompt) > 500 or len(lyrics) > 2000:
-                raise FormError("Стиль музыки — до 500 символов, текст песни — до 2000.")
+            if len(prompt) > 1000 or len(lyrics) > 3000:
+                raise FormError("Стиль музыки — до 1000 символов, текст песни — до 3000.")
             out["lyrics"] = lyrics
         elif "lyrics" in fields:
             raise FormError("Текст песни доступен только для музыки.")
@@ -767,6 +767,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             form = validate_form(fields, images, browser=browser, docs=docs, samples=samples)
         except FormError as error:
             return reply(400, {"ok": False, "error": str(error)})
+        if browser:
+            form["_ip"] = client_ip(request)  # trial anti-abuse only (hashed before it is stored); never part of the request fingerprint
         try:
             status, body = await run(uid, form)
         except Exception:

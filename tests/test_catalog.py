@@ -90,11 +90,11 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s.model for s in mc.VIDEO], ["alibaba/happywan", "bytedance/seedance-2.5", "minimax/hailuo-3-max", "google/veo-3.1-lite"])
         self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.020", "0.020", "0.067", "0.100", "0.100", "0.134")])
         self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.25", "0.52", "0.25", "0.12")])
-        self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.05"), Decimal("0.035")])
+        self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.06"), Decimal("0.03")])
         self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.067")])
         self.assertEqual([s.model for s in mc.EDIT], ["google/gemini-3.1-flash-lite-image", "google/gemini-3-pro-image"])
         self.assertEqual(len(mc.TEXT) + len(mc.IMAGE) + len(mc.VIDEO), 24 + 2)
-        self.assertEqual(len(mc.ALL), 24 + 2 + 2 + 4 + 2 + 1 + 4 + 2 + 2 + 2 + 1 + 3 + 5)  # +5 (Grok Imagine Image 2.0; Kling 4.0 5/10 s; Grok Imagine Video 1.5 and Lite); +1 FLUX.1 Dev (fal.ai); 16 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (ACE-Step, Kling) + 2 ten-second long-video slots; + 4 fal.ai images (FLUX 3.1, FLUX 3.1 Fast, Seedream 5.5, Kling Image O3) + 2 OpenRouter videos (Seedance 2.5 Flash, Wan 3.0) + 2 voice modes
+        self.assertEqual(len(mc.ALL), 24 + 2 + 2 + 4 + 2 + 1 + 4 + 2 + 2 + 2 + 1 + 3 + 5)  # +5 (Grok Imagine Image 2.0; Kling 4.0 5/10 s; Grok Imagine Video 1.5 and Lite); +1 FLUX.1 Dev (fal.ai); 16 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (Suno, MiniMax, Kling) + 2 ten-second long-video slots; + 4 fal.ai images (FLUX 3.1, FLUX 3.1 Fast, Seedream 5.5, Kling Image O3) + 2 OpenRouter videos (Seedance 2.5 Flash, Wan 3.0) + 2 voice modes
         for removed in ("gemini", "gemini_pro", "qwen", "o3mini", "grok", "sonar", "flux_pro", "recraft", "kling"):
             self.assertNotIn(removed, mc.ALL)
         for s in (*mc.IMAGE, *mc.VIDEO, *mc.MUSIC, *mc.EDIT):
@@ -250,11 +250,11 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
 
 class MusicTests(unittest.TestCase):
     def test_bodies(self):
-        song = music_provider.music_request_body("song", "pop", "la la")
-        self.assertEqual((song["tags"], song["lyrics"]), ("pop", "la la"))
-        beat = music_provider.music_request_body("beat", "lo-fi")
-        self.assertIn("instrumental", beat["tags"])
-        for bad in (("x", "a"), ("song", ""), ("beat", "a" * 501)):
+        _, custom, song = music_provider.music_request_body("suno", "pop", "la la")
+        self.assertEqual((custom, song["style"], song["lyrics"]), (True, "pop", "la la"))
+        _, _, beat = music_provider.music_request_body("minimax_music", "lo-fi")
+        self.assertIn("[inst]", beat["prompt"])
+        for bad in (("x", "a"), ("suno", ""), ("suno", "a" * 1001)):
             with self.assertRaises(AIError):
                 music_provider.music_request_body(*bad)
 
@@ -263,6 +263,11 @@ class MusicTests(unittest.TestCase):
             self.assertFalse(music_provider.enabled())
         with patch.dict(os.environ, {"FAL_KEY": "k"}, clear=True):
             self.assertTrue(music_provider.enabled())
+            self.assertTrue(music_provider.model_enabled("minimax_music"))
+            self.assertFalse(music_provider.model_enabled("suno"))
+        with patch.dict(os.environ, {"SUNO_API_KEY": "s"}, clear=True):
+            self.assertTrue(music_provider.model_enabled("suno"))
+            self.assertFalse(music_provider.model_enabled("minimax_music"))
 
 
 class FakeDB:
@@ -344,7 +349,7 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("скоро", self.msg.answer.await_args.args[0].lower())
 
     async def test_music_success_sends_audio(self):
-        with patch.dict(os.environ, {"FAL_KEY": "k"}, clear=True), \
+        with patch.dict(os.environ, {"SUNO_API_KEY": "k"}, clear=True), \
              patch.object(main.music_provider, "generate_music", AsyncMock(return_value=music_provider.MusicResult(b"mp3"))):
             await main.run_music(self.msg, 1, "song", "pop\nla la")
         self.msg.answer_audio.assert_awaited_once()

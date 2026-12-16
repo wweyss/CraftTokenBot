@@ -198,14 +198,16 @@ VIDEO = (
               supports_portrait_refs=False),  # Google Veo blocks / refuses start frames with realistic people (personGeneration policy)
 )
 
-FAL_MODEL = "fal-ai/ace-step"
+MINIMAX_MODEL = "fal-ai/minimax-music"
+SUNO_MODEL = "suno/api"   # not a fal.ai endpoint: served by the Suno API gateway (SUNO_API_KEY / SUNO_API_BASE_URL)
+# Telegram-bot music slots (the browser studio has the unified suno / minimax_music models below).
 MUSIC = (
-    ModelSpec("song", "music", FAL_MODEL, "Песня со словами", "music", "ACE-Step Vocal • Готовый трек с вокалом по стихам или теме", "♪", brand="music", hint="трек с вокалом", fallback_usd=Decimal("0.05"), bot_only=True),
-    ModelSpec("beat", "music", FAL_MODEL, "Минус / Бит", "music", "ACE-Step Instrumental • Фоновая музыка и биты для Reels и видео", "♪", brand="music", hint="минус и биты", fallback_usd=Decimal("0.035"), bot_only=True),
+    ModelSpec("song", "music", SUNO_MODEL, "Песня со словами", "music", "Suno • Готовый трек с вокалом по стихам или теме", "♪", brand="music", hint="трек с вокалом", fallback_usd=Decimal("0.06"), provider="suno", bot_only=True),
+    ModelSpec("beat", "music", MINIMAX_MODEL, "Минус / Бит", "music", "MiniMax Music • Фоновая музыка и биты для Reels и видео", "♪", brand="music", hint="минус и биты", fallback_usd=Decimal("0.03"), provider="fal", bot_only=True),
 )
 
 # fal.ai models (FAL_KEY): browser studio only. One slot per duration; a duration pill switches between slots of a group.
-# USD figures are fal.ai list prices (ACE-Step ~$0.0002 per audio second; Kling 2.1 Standard $0.25 per 5 s + $0.05 per extra
+# USD figures are fal.ai list prices (Kling 2.1 Standard $0.25 per 5 s + $0.05 per extra
 # second): estimates that must be re-checked against real invoices; the credit price always includes the music/video margin.
 KLING_MODEL = "fal-ai/kling-video/v2.1/standard"
 VIDEO_WEB = (
@@ -341,13 +343,13 @@ def ref_matrix() -> dict:
     return {s.key: (ref_limit(s), s.supports_portrait_refs) for s in CATALOG if s.kind in ("image", "video", "edit")}
 
 
+# Music (browser studio): Suno (own lyrics or custom, cover art) and MiniMax Music (fal.ai). The USD figures are provider list-price
+# ESTIMATES (Suno gateway ~0.06 per generation, MiniMax Music ~0.03): re-check against real invoices; the credit price includes the music margin.
 MUSIC_WEB = (
-    ModelSpec("ace_30", "music", FAL_MODEL, "ACE-Step Music", "music", "ACE-Step Music — Трек по описанию стиля, с текстом песни или без", "♪",
-              brand="music", hint="трек 30 сек, текст песни по желанию", fallback_usd=Decimal("0.006"), duration=30, provider="fal",
-              group="ace", web_only=True, is_new=True),
-    ModelSpec("ace_60", "music", FAL_MODEL, "ACE-Step Music", "music", "ACE-Step Music — Трек по описанию стиля, с текстом песни или без", "♪",
-              brand="music", hint="трек 60 сек, текст песни по желанию", fallback_usd=Decimal("0.012"), duration=60, provider="fal",
-              group="ace", web_only=True, is_new=True),
+    ModelSpec("suno", "music", SUNO_MODEL, "Suno", "music", "Suno — песня с вокалом: свой текст или автотекст, обложка", "♪",
+              brand="music", hint="вокал, текст и обложка", fallback_usd=Decimal("0.06"), provider="suno", web_only=True, is_new=True, recommended=True),
+    ModelSpec("minimax_music", "music", MINIMAX_MODEL, "MiniMax Music", "music", "MiniMax Music — трек по описанию стиля, со своим текстом или инструментал", "♪",
+              brand="music", hint="трек по стилю, текст по желанию", fallback_usd=Decimal("0.03"), provider="fal", web_only=True, is_new=True),
 )
 # Voice section (fal.ai, browser studio only). Tariffs are the fal.ai list prices per 1000 input characters, checked on the model
 # pages on 2026-12-15: ElevenLabs Multilingual v2 $0.10 (text-to-speech, Russian included, preset voices);
@@ -435,9 +437,20 @@ def fal_enabled() -> bool:
     return bool(os.getenv("FAL_KEY", "").strip())
 
 
+def suno_enabled() -> bool:
+    return bool(os.getenv("SUNO_API_KEY", "").strip())
+
+
 def needs_fal(spec) -> bool:
-    """True for models served through fal.ai (they need FAL_KEY)."""
+    """True for models served through fal.ai (they need FAL_KEY); Suno is served by its own gateway (SUNO_API_KEY)."""
+    if spec.provider == "suno":
+        return False
     return spec.kind in ("music", "voice") or spec.provider == "fal"
+
+
+def provider_enabled(spec) -> bool:
+    """The backend of this media model is configured."""
+    return suno_enabled() if spec.provider == "suno" else fal_enabled()
 
 
 def is_fal_model(model: str) -> bool:
@@ -544,10 +557,10 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
             return Quote(spec, spec.model, Decimal(0), 0, available=False)
         usd = voice_cost_usd(count, spec.usd_per_1k)
         return Quote(spec, spec.model, usd, voice_price(count, spec.usd_per_1k, cbr), available=fal_enabled())
-    if spec.kind == "music" or spec.provider == "fal":
-        # fal.ai models: flat USD per generation; sellable only while FAL_KEY is configured (never swapped for another model)
+    if spec.kind == "music" or spec.provider in ("fal", "suno"):
+        # fal.ai / Suno models: flat USD per generation; sellable only while FAL_KEY is configured (never swapped for another model)
         usd = effective_usd(None, spec.fallback_usd) + ref_surcharge_usd(spec.ref_input_usd, refs)
-        return Quote(spec, spec.model, usd, fixed_price(usd, cbr, spec.category), available=fal_enabled())
+        return Quote(spec, spec.model, usd, fixed_price(usd, cbr, spec.category), available=provider_enabled(spec))
     if spec.kind == "text":
         # Text may fall back to a same-family reserve (shown to the user by name); media models are never swapped.
         model = openrouter_pricing.pick_model(catalog, spec.model, spec.reserves)
@@ -619,7 +632,7 @@ async def storefront() -> list[dict]:
             item.update(per1k=True, max_chars=spec.max_chars)  # price = reference price of 1000 characters; the exact one comes from /api/voice/quote
             if spec.key == "voice_tts":
                 item["voices"] = voice_public()
-        if spec.kind in ("music", "voice") and not music_on:
+        if spec.kind in ("music", "voice") and not (provider_enabled(spec) if spec.kind == "music" else music_on):
             item["soon"] = True
         elif not q.available:
             item["unavailable"] = True

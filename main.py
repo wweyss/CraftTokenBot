@@ -660,7 +660,7 @@ async def choose_music_mode(callback: types.CallbackQuery):
     if not spec:
         await callback.answer("Недоступно.", show_alert=True)
         return
-    if not music_provider.enabled():
+    if not music_provider.model_enabled("suno" if spec.key == "song" else "minimax_music"):
         await callback.answer("Музыка скоро появится.", show_alert=True)
         return
     await navigate(uid, "studio")
@@ -886,7 +886,8 @@ async def run_video(message: types.Message, uid: int, key: str, prompt: str, stu
 
 async def run_music(message: types.Message, uid: int, key: str, text: str):
     spec = mc.ALL[key]
-    if not music_provider.enabled():
+    engine = "suno" if key == "song" else "minimax_music"
+    if not music_provider.model_enabled(engine):
         await message.answer("Музыка скоро появится.", reply_markup=menu())
         return
     q = await mc.quote(spec)
@@ -896,7 +897,7 @@ async def run_music(message: types.Message, uid: int, key: str, text: str):
         await message.answer_audio(audio=types.BufferedInputFile(result.data, filename=result.filename),
                                    title=spec.title, caption="🎵 " + style[:200], reply_markup=menu())
     await run_paid(message, uid, q, f"Музыка · {spec.title}", "⏳ Сочиняю музыку…",
-                   lambda: music_provider.generate_music(key if key in ("song", "beat") else "track", style, lyrics, spec.duration if spec.group else music_provider.DEFAULT_DURATION), deliver, prompt=text, visual=False)
+                   lambda: music_provider.generate_music(style, lyrics if key == "song" else "", engine), deliver, prompt=text, visual=False)
 
 
 @router.message(F.photo)
@@ -1882,8 +1883,8 @@ class WebBackend:
         sound = {"audio": True} if audio else {}
         return await video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk, **sound)
 
-    async def music(self, prompt, lyrics, duration, on_request=None, resume=None, to_disk=False):
-        return await music_provider.generate_music("track", prompt, lyrics, duration, on_request=on_request, resume=resume, to_disk=to_disk)
+    async def music(self, prompt, lyrics, duration=None, on_request=None, resume=None, to_disk=False, model="minimax_music"):
+        return await music_provider.generate_music(prompt, lyrics, model, on_request=on_request, resume=resume, to_disk=to_disk)
 
     async def edit(self, model, system, photos):
         return await edit_image(ai_config, model, system, photos)

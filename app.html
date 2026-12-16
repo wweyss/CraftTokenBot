@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-theme="default">
 <head>
 <meta charset="utf-8">
 <script>
@@ -11,7 +11,8 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash)) { location.replace('/
 <title>GPT Studio — кабинет</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Montserrat:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Andika:wght@400;700&display=swap&subset=cyrillic,latin">
-<script>try{var r=new URLSearchParams(location.search).get('ref');if(r&&/^[0-9]{1,15}$/.test(r)){localStorage.setItem('gs_ref',r);document.cookie='gs_ref='+r+'; max-age=2592000; path=/; SameSite=Lax; Secure'}}catch(e){}</script>
+<script>try{var r=new URLSearchParams(location.search).get('ref');if(r&&/^(?:WEB-)?[0-9]{1,15}$/i.test(r)){r=r.toUpperCase();localStorage.setItem('gs_ref',r);document.cookie='gs_ref='+r+'; max-age=2592000; path=/; SameSite=Lax; Secure'}}catch(e){}</script>
+<script>/* theme before first paint: ?theme= > localStorage gs_theme > default (shared with landing.html) */(function(){var d=document.documentElement,t='default';try{var T=['default','indigo','luxury'],q=new URLSearchParams(location.search).get('theme'),s=null;try{s=localStorage.getItem('gs_theme')}catch(e){}if(q&&T.indexOf(q)>-1){t=q;try{localStorage.setItem('gs_theme',q)}catch(e){}}else if(s&&T.indexOf(s)>-1)t=s;else t=null}catch(e){}if(t)d.setAttribute('data-theme',t)})();</script>
 <script>try{var f=localStorage.getItem('gs.font');if(localStorage.getItem('gs.dys')==='1')f='dys';if(f==='montserrat'||f==='dys')document.documentElement.setAttribute('data-font',f)}catch(e){}</script>
 <style>
 :root{--bg:#0b0d10;--panel:#151518;--line:#26262a;--text:#f4efe9;--muted:#a39a90;--copper:#ff923f;--copper2:#ffb87f;--side:256px;--side-c:68px;--motion-fast:150ms;--motion-normal:240ms;--ease-premium:cubic-bezier(.22,1,.36,1)}
@@ -244,7 +245,7 @@ body:has(.lempty) #ny-snow-canvas{display:none}
 .tip{font-size:12.5px;line-height:1.45}.tip a{color:var(--copper2)}
 .soon{margin-top:16px;border:1px solid var(--line);border-radius:18px;padding:24px;background:linear-gradient(160deg,#1a140d,#100d09)}.soon h2{margin:10px 0 6px}.soonb{display:inline-block;font-size:12px;font-weight:700;color:#1a0f05;background:linear-gradient(135deg,var(--copper),var(--copper2));border-radius:999px;padding:3px 12px}
 /* === unified studio === */
-body{background:#0b0d10}
+body{background:var(--bg)}
 @keyframes drift{to{transform:translate3d(6vw,4vw,0)}}
 .card,.pcard,.fcard{box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
 .balwrap{position:relative;display:inline-flex}.balwrap .bpop{left:0}.balwrap:hover .bpop,.balwrap:focus-within .bpop{opacity:1;visibility:visible;transform:none;pointer-events:auto}
@@ -1000,6 +1001,84 @@ body.studiofloat .ufeed.cv{padding-bottom:230px}
 .botdlg,.botpanel{text-align:center}.botdlg{max-width:380px}.botpanel{display:flex;flex-direction:column;align-items:center;gap:8px}.botpanel h2{margin:0;font-size:20px}.botpanel .btn{width:100%}.botdlg .botgo{display:flex;justify-content:center;font-size:17px;padding:14px 18px;margin:8px 0}.botcode{font:700 34px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.14em;margin:8px 0;color:var(--copper2)}
 .botqr{width:176px;height:176px;margin:10px auto;border-radius:12px;overflow:hidden;background:#fff}.botqr svg{width:100%;height:100%;display:block}
 .refmemo{max-width:940px;margin:6px auto 0;padding:0 8px;font-size:12px;line-height:1.4;color:var(--muted);text-align:center}.refmemo[hidden]{display:none}
+/* ===== themes: tokens (default = the original look; same keys as landing.html) ===== */
+:root{--ac:245,158,11}
+html[data-theme=indigo]{--bg:#0a0b14;--panel:#12131f;--line:#25263a;--text:#eef0ff;--muted:#9a9cb8;--copper:#7c6cf0;--copper2:#a99dff;--ac:129,140,248;--g1:#7c6cf0;--g2:#a99dff;--on-ac:#0c0b24}
+html[data-theme=luxury]{--bg:#0B0A09;--panel:#14120f;--line:#2a2620;--text:#f6efe4;--muted:#a89d8d;--copper:#C87544;--copper2:#E5B869;--ac:229,184,105;--g1:#C87544;--g2:#E5B869;--on-ac:#1a1006}
+html:is([data-theme=indigo],[data-theme=luxury]) body{color:var(--text)}
+html[data-theme=indigo] body::before{content:"";position:fixed;left:50%;top:-38vh;width:150vw;height:62vh;transform:translateX(-50%);border-radius:50%;background:radial-gradient(ellipse at 50% 100%,rgba(129,140,248,.34),rgba(124,58,237,.14) 45%,transparent 70%);filter:blur(30px);pointer-events:none;z-index:-1}
+html[data-theme=indigo] .aur{filter:hue-rotate(205deg);opacity:.35}html[data-theme=luxury] .aur{filter:sepia(.5) saturate(.9);opacity:.5}
+html:is([data-theme=indigo],[data-theme=luxury]) .top{background:color-mix(in srgb,var(--bg) 82%,transparent)}
+html:is([data-theme=indigo],[data-theme=luxury]) :is(.lg-s){background:linear-gradient(135deg,var(--g2),var(--g1));-webkit-background-clip:text;background-clip:text}
+html:is([data-theme=indigo],[data-theme=luxury]) :is(.btn.main,.usend,.lpill.on,.lpill[aria-pressed=true],dialog.mdlg .btn.main,.pmodes button[aria-pressed=true],.sortbar button[aria-pressed=true],.plus){background:linear-gradient(135deg,var(--g1),var(--g2));color:var(--on-ac);box-shadow:0 8px 22px rgba(var(--ac),.28)}
+html:is([data-theme=indigo],[data-theme=luxury]) .lfil button[aria-pressed=true]{background:linear-gradient(135deg,var(--g1),var(--g2));color:var(--on-ac)}
+html:is([data-theme=indigo],[data-theme=luxury]) aside a.active{background:rgba(var(--ac),.12)}
+html:is([data-theme=indigo],[data-theme=luxury]) :is(.acc-bal:hover,.acc-bal:focus-visible,.acct .pchip:hover,.acct .pchip:focus-visible){background:rgba(var(--ac),.14)}
+html:is([data-theme=indigo],[data-theme=luxury]) :is(.pbox,.bpop,.ppop,dialog.mdlg){border-color:rgba(var(--ac),.38)}
+html:is([data-theme=indigo],[data-theme=luxury]) .pbox{background:linear-gradient(160deg,color-mix(in srgb,var(--g1) 14%,var(--panel)),var(--bg))}
+html[data-theme=indigo] .bpop{background:linear-gradient(160deg,#1c1b3a,#101024)}html[data-theme=luxury] .bpop{background:linear-gradient(160deg,#2a1d10,#14100b)}
+html:is([data-theme=indigo],[data-theme=luxury]) :is(.lg-mark){box-shadow:0 0 16px rgba(var(--ac),.25)}
+html:is([data-theme=indigo],[data-theme=luxury]) :is(.ibadge,.lempty-orb){color:var(--g2);border-color:rgba(var(--ac),.32)}
+html:is([data-theme=indigo],[data-theme=luxury]) :is(.btn.enh,.cat){border-color:rgba(var(--ac),.5);color:var(--g2)}
+html:is([data-theme=indigo],[data-theme=luxury]) :is(.ltab[aria-pressed=true]){box-shadow:0 4px 14px rgba(var(--ac),.2)}
+/* theme switcher */
+.thsw{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.thsw button{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:var(--text);border-radius:999px;padding:7px 14px;font:inherit;font-size:14px;transition:all .2s ease}
+.thsw button:hover{border-color:rgba(var(--ac),.6)}.thsw button[aria-checked=true]{border-color:rgba(var(--ac),.9);background:rgba(var(--ac),.18);color:var(--copper2)}
+/* ===== compact slide-out sidebar (desktop only; the mobile drawer is untouched) ===== */
+@media (min-width:900px){
+ :root{--side:64px;--side-c:64px}
+ aside{width:64px;padding:12px 8px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;transition:width .22s ease,box-shadow .22s ease}aside::-webkit-scrollbar{display:none}
+ aside:hover,aside:has(a:focus-visible){width:256px;box-shadow:16px 0 40px rgba(0,0,0,.5)}
+ aside a{padding:0 12px;gap:12px}
+ aside a .lb{opacity:0;transform:translateX(-6px);pointer-events:none;transition:opacity .16s ease,transform .22s ease}
+ aside:hover a .lb,aside:has(a:focus-visible) a .lb{opacity:1;transform:none;pointer-events:auto}
+ aside a.active::before{left:0}
+ aside:not(:hover):not(:has(a:focus-visible)) .sidechats{display:none!important}
+ main{max-width:calc(1440px + 256px)}
+}
+/* ===== Library: seamless mahjong cloud + glass control plate ===== */
+.lglass{position:sticky;top:84px;z-index:6;margin:0 0 12px;padding:10px 14px 6px;border-radius:22px;background:rgba(18,20,28,.52);-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%);border:1px solid rgba(255,255,255,.12);box-shadow:0 12px 34px rgba(0,0,0,.35)}
+.lglass .lbar{margin:0 0 8px}.lglass .lsrch{margin:0 0 8px}.lglass .lfil{margin:0 0 6px}.lglass .lfold{margin:0 0 6px}
+@media (max-width:899px){.lglass{top:80px}}
+.lib:has(.lempty) .lgrid{animation:none;padding-bottom:0}
+.lib:has(.lempty) .lempty{position:fixed;left:var(--side);right:0;top:72px;bottom:0;z-index:1;min-height:0;padding:96px 12px 12px;background:#0d0e13}
+@media (max-width:899px){.lib:has(.lempty) .lempty{left:0}}
+.lcloud::after{background:radial-gradient(ellipse 70% 60% at 50% 50%,rgba(10,11,16,.3),rgba(10,11,16,0) 50%,rgba(10,11,16,.4) 100%)}
+/* ===== music: mode switch, genre chips, player ===== */
+.mus{display:flex;flex-direction:column;gap:10px;margin:0 0 10px}
+.mseg{display:flex;gap:6px;flex-wrap:wrap}
+.mseg-b{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:var(--muted);border-radius:999px;padding:7px 14px;font-size:14px;transition:all .2s ease}
+.mseg-b:hover{color:var(--text);border-color:var(--copper)}.mseg-b[aria-checked=true]{color:#1a0f05;background:linear-gradient(135deg,var(--copper),var(--copper2));border-color:transparent;font-weight:600}
+html:is([data-theme=indigo],[data-theme=luxury]) .mseg-b[aria-checked=true]{color:var(--on-ac)}
+.mhint{font-size:13px;color:var(--muted)}
+.ulyr textarea{width:100%;min-height:110px;resize:vertical;box-sizing:border-box}
+.mcnt{margin-top:4px;text-align:right;font-size:12px;color:var(--muted)}.mcnt.near{color:var(--copper2)}
+.mtags{display:flex;gap:6px;flex-wrap:wrap}
+.mtag{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:var(--muted);border-radius:999px;padding:5px 12px;font-size:13px;transition:all .2s ease}
+.mtag:hover{color:var(--text);border-color:var(--copper)}.mtag[aria-pressed=true]{color:var(--copper2);border-color:var(--copper);background:rgba(var(--ac),.14)}
+.aplr{display:flex;gap:14px;align-items:center;width:100%;max-width:520px;margin:0 auto;padding:12px;border-radius:18px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);box-sizing:border-box;text-align:left}
+.ap-cover{position:relative;flex:none;width:96px;height:96px;border-radius:14px;overflow:hidden;display:grid;place-items:center;box-shadow:0 8px 22px rgba(0,0,0,.4)}.ap-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}.ap-note{font-size:34px;color:rgba(255,255,255,.85);text-shadow:0 2px 10px rgba(0,0,0,.4)}
+.ap-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}.ap-title{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ap-row{display:flex;align-items:center;gap:8px}.ap-t{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
+.ap-play{flex:none;width:38px;height:38px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;font-size:14px;background:linear-gradient(135deg,var(--copper),var(--copper2));color:#1a0f05}.ap-play:disabled{opacity:.4}
+html:is([data-theme=indigo],[data-theme=luxury]) .ap-play{color:var(--on-ac)}
+.aplr input[type=range]{accent-color:var(--copper);min-width:0;margin:0}.ap-seek{flex:1}.ap-vol{width:84px}
+.ap-mute,.ap-dl{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);border-radius:10px;width:34px;height:30px;padding:0;font-size:14px;color:var(--text)}.ap-dl{margin-left:auto}.ap-dl:hover,.ap-mute:hover{border-color:var(--copper)}
+.aplr.compact{flex-direction:column;align-items:stretch;padding:8px;gap:8px;max-width:none}.aplr.compact .ap-cover{width:100%;height:120px}.aplr.compact .ap-note{font-size:34px}.aplr.compact .ap-vol{display:none}.aplr.compact .ap-t{font-size:11px}
+.lau{justify-content:center}.lbox .lmedia .aplr{max-width:560px}.cvframe.cvaud .aplr{max-width:480px}
+@media (max-width:520px){.ap-cover{width:72px;height:72px}.ap-vol{display:none}.aplr{gap:10px}}
+/* ===== trial / watermark ===== */
+.trialhint{margin:0 auto 10px;max-width:760px;padding:9px 14px;border-radius:14px;font-size:14px;color:var(--copper2);background:rgba(var(--ac),.1);border:1px solid rgba(var(--ac),.4);text-align:center}
+.wmbtn{border-color:rgba(var(--ac),.5);color:var(--copper2)}
+.lcell .lwm{position:absolute;left:8px;right:8px;bottom:8px;z-index:3;background:rgba(12,13,18,.78);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.cvframe .cvwm{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:4;background:rgba(12,13,18,.78);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+/* ===== referral, Telegram bonus badge and the «open in Telegram» card ===== */
+.refcard .refrow{margin:8px 0}.refin{display:flex;gap:8px;margin-top:4px}.refin input{flex:1;min-width:0;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--text);border-radius:10px;padding:8px 12px;font:inherit;font-size:14px}
+.tgb{display:inline-flex;align-items:center;gap:3px;flex:none;margin-left:6px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.5;color:#2a1a02;background:linear-gradient(135deg,#FDE68A,#F59E0B);box-shadow:0 0 12px rgba(245,158,11,.4);white-space:nowrap}
+.pm-item .tgb{overflow:visible!important;text-overflow:clip!important}.tgb-line{margin:0 0 8px;display:flex;align-items:center}
+.tgcard{display:flex;align-items:center;gap:12px;margin:10px 0;padding:12px 14px;border-radius:16px;text-decoration:none;color:var(--text);background:linear-gradient(135deg,rgba(34,158,217,.18),rgba(34,158,217,.06));border:1px solid rgba(34,158,217,.4);transition:transform .2s ease,border-color .2s ease}
+.tgcard:hover{transform:translateY(-1px);border-color:rgba(34,158,217,.8)}.tgc-i{flex:none;width:34px;height:34px;display:inline-flex}.tgc-i svg{width:100%;height:100%}.tgc-t{min-width:0}.tgcard b{display:block;font-size:14px}.tgcard small{display:block;margin-top:2px;color:var(--muted);font-size:12.5px;line-height:1.35}
 </style>
 </head>
 <body data-mode="browser" data-active-view="boot">
@@ -1101,7 +1180,7 @@ function fillChip(chip,u){chip.textContent='';chip.hidden=!u;if(!u)return;const 
  const pv=document.createElement('span');pv.className='pp';pv.innerHTML=PROVIDER_ICONS[loginProvider(u)];chip.title='Личный кабинет';chip.append(avatarEl(u),nm,pv)}
 
 const SECTIONS=[['studio','home','Студия'],['chat','chat','Чат'],['library','history','Библиотека'],['models','models','Нейросети'],['prompts','bookmark','Мои шаблоны'],['music','music','Музыка'],['voice','voice','Голос']];
-const BOTTOM=[['faq','support','❓ FAQ']];const EXTRA_SEC=[['profile','profile','Профиль'],['support','support','Поддержка'],['trends','fire','Тренды']];
+const BOTTOM=[['faq','support','Вопросы и ответы']];const EXTRA_SEC=[['profile','profile','Профиль'],['support','support','Поддержка'],['trends','fire','Тренды']];
 const PNL={views:{},secs:[],cardMenu:null,lbActs:null,ready:null,loaded:false};
 const $=id=>document.getElementById(id);
 let state={sent:{},enhancePrices:{},user:null,csrf:'',methods:{},catalog:[],presets:[],pending:null,drafts:{}};
@@ -1132,7 +1211,7 @@ function paintBalanceExtra(u){const box=$('bp-extra');if(!box)return;box.textCon
  if(u&&u.reconciling>0)rows.push('На сверке: '+u.reconciling+' опер.');
  rows.forEach(t=>box.append(el('div',{textContent:t})));box.hidden=!rows.length}
 async function refresh(){const d=await api('/api/auth/me');if(d.status===0||d.status>=500)return; // network / server failure: keep the last known balance, never reset it to 0
- state.user=d.user||null;state.csrf=d.csrf||'';if(state.user&&state.user.panel)loadPanel(state.user.panel);if(d.enhance_prices)state.enhancePrices={...state.enhancePrices,...d.enhance_prices};
+ state.user=d.user||null;state.csrf=d.csrf||'';state.links=d.links||{};state.bonusCfg=d.bonus||{};if(state.user&&state.user.panel)loadPanel(state.user.panel);if(d.enhance_prices)state.enhancePrices={...state.enhancePrices,...d.enhance_prices};
  $('acct').hidden=!state.user;$('balance').textContent=state.user?String(state.user.paid??0):'—';$('bp-paid').textContent=state.user?String(state.user.paid??0):'0';$('bp-bonus').textContent=state.user?String(state.user.bonus??0):'0';paintBalanceExtra(state.user);
  $('login-btn').textContent='Войти';$('login-btn').hidden=!!state.user;fillChip($('pchip'),state.user)}
 $('bonus-info').onclick=e=>{e.preventDefault();openBonusInfo()};
@@ -1177,7 +1256,7 @@ function sortBar(onchange){const box=el('div',{className:'sortbar',role:'group',
   b.onclick=()=>{const nx=sortMode()===m?'':m;try{localStorage.setItem('gs.sort',nx)}catch(e){}box.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b&&nx===m)));onchange()};box.append(b)});return box}
 function jobModel(j){return j.model_name||modelName(j.model)||'нейросеть'}
 function modelName(k){const m=state.catalog.find(i=>i.key===k);return m?m.name:''}
-const TAGLINES={primary:'Сильный код и быстрая логика',haiku:'Быстрый и аккуратный Claude',r1:'Пошаговые рассуждения и математика',gpt4o:'Универсальный флагман для текстов',sonnet55:'Русский язык, код и редактура',astra:'Флагман для сложных задач',flux:'Быстрая генерация на каждый день',seedream:'Аниме и стилизация',gemini_image:'Фотореализм и текст на картинке',gpt_image:'Премиум-дизайн и точные детали',banana3:'Максимальный фотореализм',banana_pro:'Премиум-детализация и редактура',wan:'Быстрое видео за минуту',seedance:'Тренды, люди и движение',hailuo:'Кино и реалистичная физика',veo:'Кинематографичное качество',flux31:'Флагман FLUX: точные детали и референсы',flux31_fast:'Быстрый FLUX для черновиков и серий',seedream55:'Иллюстрации, стили и текст на картинке',kling_image:'Карточки товаров и рекламные кадры',seedance_flash:'Быстрый Seedance по тексту или кадру',wan3:'Динамика и работа камеры',voice_tts:'Диктор: живая русская речь',voice_clone:'Озвучка вашим голосом по образцу',kling_5:'Кино и стартовый кадр',kling_10:'Кино и стартовый кадр',ace_30:'Трек по описанию стиля',ace_60:'Трек по описанию стиля',edit_speed:'Быстрая правка и замена фона',edit_quality:'Максимум деталей и ретушь'};
+const TAGLINES={primary:'Сильный код и быстрая логика',haiku:'Быстрый и аккуратный Claude',r1:'Пошаговые рассуждения и математика',gpt4o:'Универсальный флагман для текстов',sonnet55:'Русский язык, код и редактура',astra:'Флагман для сложных задач',flux:'Быстрая генерация на каждый день',seedream:'Аниме и стилизация',gemini_image:'Фотореализм и текст на картинке',gpt_image:'Премиум-дизайн и точные детали',banana3:'Максимальный фотореализм',banana_pro:'Премиум-детализация и редактура',wan:'Быстрое видео за минуту',seedance:'Тренды, люди и движение',hailuo:'Кино и реалистичная физика',veo:'Кинематографичное качество',flux31:'Флагман FLUX: точные детали и референсы',flux31_fast:'Быстрый FLUX для черновиков и серий',seedream55:'Иллюстрации, стили и текст на картинке',kling_image:'Карточки товаров и рекламные кадры',seedance_flash:'Быстрый Seedance по тексту или кадру',wan3:'Динамика и работа камеры',voice_tts:'Диктор: живая русская речь',voice_clone:'Озвучка вашим голосом по образцу',kling_5:'Кино и стартовый кадр',kling_10:'Кино и стартовый кадр',suno:'Песни с вокалом и текстом, с обложкой',minimax_music:'Музыка и инструментал по описанию',edit_speed:'Быстрая правка и замена фона',edit_quality:'Максимум деталей и ретушь'};
 function tagline(m){return TAGLINES[m.key]||m.hint||''}
 function modelBlurb(i){const t=TAGLINES[i.key];if(t)return t;const d=String(i.desc||'').split(/\s[—•]\s/).slice(1).join(' — ').trim();return d||i.hint||''}
 // 44x44 example preview: themed gradient placeholder first, a real /static/trends/previews/<key>.webp fades in once it loads
@@ -1378,7 +1457,7 @@ function qrSvg(text){const M=qrMatrix(text);if(!M)return '';const n=M.length,q=2
 // Telegram through the bot: a 6-digit code (5 min), a deep link, a local QR code; the page polls until the bot confirms the sender
 let botDlg=null;
 function botUi(d,link,onBack){const status=el('div',{className:'muted',role:'status',textContent:'Ожидаем подтверждение в Telegram…'});
- const box=el('div',{className:'botpanel'},el('h2',{textContent:link?'Привязать Telegram':'Вход через Telegram'}),
+ const box=el('div',{className:'botpanel'},el('h2',{textContent:link?'Привязать Telegram':'Вход через Telegram'}),...(link&&tgBadge()?[el('div',{className:'tgb-line'},tgBadge(),el('span',{className:'muted',textContent:' разовый бонус за привязку'}))]:[]),
   el('a',{className:'btn main botgo',href:d.link,target:'_blank',rel:'noopener',textContent:'Открыть бота @'+(d.bot||'CraftToken_bot')+' →'}),
   el('div',{className:'botcode',textContent:d.code.slice(0,3)+' '+d.code.slice(3)}),
   el('p',{className:'muted',textContent:'Нажмите Start в боте или отправьте ему этот код (или команду /code '+d.code+'). Код действует 5 минут.'}),
@@ -1410,6 +1489,7 @@ async function afterLogin(){const had=state.pending;document.body.classList.remo
 async function loadCatalog(){const d=await fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():{}).catch(()=>({}));state.catalog=(d.items||[]).filter(i=>!i.bot_only);state.presets=d.edit_presets||[]}
 function notice(t){const n=$('st-note');if(n)n.textContent=t}
 // ---- studio
+const MUSIC_TAGS=['Поп','Рок','Хип-хоп','Электроника','Lo-fi','Джаз','Классика','Кино','Инструментал'];
 const KIND={chat:'text',images:'image',video:'video',music:'music',voice:'voice',editor:'edit'};const FEED_KIND={images:'image',video:'video',music:'music',voice:'voice',editor:'edit'};const ACTION={chat:'text_request',images:'generate',video:'generate',music:'generate',voice:'generate',editor:'photo_edit'};
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(b=>b.toString(36).padStart(2,'0')).join('')}
 function studioModels(k){return state.catalog.filter(i=>i.kind===KIND[k]&&!i.unavailable&&!i.soon)}
@@ -1575,6 +1655,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
   if(anim&&pv){ind.style.transition='none';set(pv.l,pv.w);void ind.offsetWidth;ind.style.transition='';requestAnimationFrame(()=>set(a.offsetLeft,a.offsetWidth))}else{ind.style.transition='none';set(a.offsetLeft,a.offsetWidth);void ind.offsetWidth;ind.style.transition=''}};
  requestAnimationFrame(()=>placeInd(true));window.addEventListener('resize',()=>{if(tabs.isConnected)placeInd(false)});
  if(!models.length){stage.append(el('div',{className:'note',textContent:'Нейросети временно недоступны.'}));comp.append(tabs);return}
+ if(k==='images'&&trialOn()&&!d.trialSet){d.trialSet=1;const tm=models.find(x=>x.key===state.user.trial.model);if(tm)d.model=tm.key}
  d.model=(currentModel(k)||models[0]).key;
  const ta=el('textarea',{id:'st-prompt',rows:1,maxLength:k==='chat'?LEN_MAX.long:(k==='music'?500:k==='voice'?((currentModel(k)||{}).max_chars||2000):MEDIA_MAX),placeholder:(k==='voice'&&(currentModel(k)||{}).key==='voice_clone')?'Текст для озвучки вашим голосом (до '+((currentModel(k)||{}).max_chars||300)+' символов)…':MODE_PH[mode],value:d.prompt,'aria-label':'Запрос'});
  const grow=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,220)+'px'};
@@ -1595,6 +1676,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
   if(!n){pv.append('— ',el('small',{className:'uenh',textContent:'введите текст · до '+(m.max_chars||0)+' симв.'}));return}
   pv.append('… ');const my=++vqSeq;clearTimeout(vqT);vqT=setTimeout(async()=>{let r=null;try{r=await fetch('/api/voice/quote?model='+encodeURIComponent(m.key)+'&chars='+n).then(x=>x.json())}catch(e){}
    if(my!==vqSeq||!pv.isConnected)return;pv.textContent='';if(r&&r.ok)pv.append(r.credits+' ',coin(),el('small',{className:'uenh',textContent:' · '+n+' симв. из '+r.max_chars}));else pv.append((r&&r.error)||'Не удалось рассчитать цену')},200);return}
+  if(k==='images'&&trialOn()&&state.user.trial.model===m.key){pl.textContent='Стоимость: ';pv.append('пробная · 0 ',coin());return}
   pl.textContent='Стоимость: ';const ep=(k==='images'||k==='video')?enhPrice(d):0;pv.append(unitPrice(k,d,m)*unitsOf(k,d,m)+ep+' ',coin());if(m.refprices&&k==='images'&&d.files.length)pv.append(el('small',{className:'uenh',textContent:' (в т.ч. фото-референсы +'+(unitPrice(k,d,m)-m.price)*unitsOf(k,d,m)+')'}));if(ep)pv.append(el('small',{className:'uenh',textContent:' (в т.ч. улучшение +'+ep+')'}))};
  let durP=null;
  const pickOpts={items:()=>pickList(k),get:()=>{const m=currentModel(k);return m&&m.group&&siblings(m).length?siblings(m)[0].key:(m||{}).key},set:x=>{const cur=currentModel(k),t=studioModels(k).find(i=>i.key===x)||cur,sib=siblings(t);const ten=k==='video'&&d.long?sib.find(z=>z.seconds===10):null;if(k==='video'&&d.long&&!ten)d.long=0;d.model=(ten||sib.find(z=>cur&&z.seconds===cur.seconds)||t).key;upd();if(durP)durP.refresh();if(ctx.onModel)ctx.onModel(x)}};
@@ -1645,13 +1727,23 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    up.append(el('div',{className:'urow'},th,addB),el('div',{className:'uhint',textContent:'Необязательно: видео начнётся с этого кадра. Без кадра — по тексту.'}),fi);head.push(up);ctx.onModel=ctx.warn;draw();
    durP=durationPill(d,k,()=>{upd();durP.refresh();mp.refresh()});pills.append(ratioPill(d,'video'),durP);}
   if(k==='music'){
-   durP=durationPill(d,k,()=>{upd();durP.refresh();mp.refresh()});
-   const lyr=el('textarea',{className:'ulyrics',rows:4,maxLength:2000,placeholder:'Текст песни (необязательно): куплеты и припев. Без текста получится инструментал.','aria-label':'Текст песни',value:d.lyrics||''});
-   const lw=el('div',{className:'uup ulyr',hidden:!d.lyricsOn},lyr);lyr.oninput=()=>{d.lyrics=lyr.value};
-   const lb=el('button',{type:'button',className:'ibtn',title:'Текст песни (Lyrics)'});
-   const lbl=()=>{lb.textContent=d.lyricsOn?'Текст песни ✓':'+ Текст песни (Lyrics)';lb.classList.toggle('on',!!d.lyricsOn);lb.setAttribute('aria-expanded',String(!!d.lyricsOn))};lbl();
-   lb.onclick=()=>{d.lyricsOn=!d.lyricsOn;lw.hidden=!d.lyricsOn;lbl();if(d.lyricsOn)lyr.focus()};
-   head.push(lw);pills.append(durP,lb)}
+   // music requests carry no duration; «Авто-текст» sends the prompt only, «Свой текст» adds lyrics (cap by model)
+   if(d.mmode!=='lyrics')d.mmode='auto';d.tags=Array.isArray(d.tags)?d.tags:[];
+   const capOf=()=>(currentModel(k)||{}).key==='minimax_music'?600:3000;
+   const mw=el('div',{className:'mus'});
+   const seg=el('div',{className:'mseg',role:'radiogroup','aria-label':'Режим текста песни'});
+   const lyr=el('textarea',{className:'ulyrics',rows:5,maxLength:capOf(),placeholder:'Вставьте текст песни: куплеты и припев.','aria-label':'Текст песни',value:d.lyrics||''});
+   const lcnt=el('div',{className:'mcnt','aria-live':'polite'}),hint=el('div',{className:'mhint',role:'note'});
+   const lw=el('div',{className:'ulyr',hidden:d.mmode!=='lyrics'},lyr,lcnt);
+   const syncLyr=()=>{const cap=capOf();lyr.maxLength=cap;if(lyr.value.length>cap){lyr.value=lyr.value.slice(0,cap);d.lyrics=lyr.value}lcnt.textContent=lyr.value.length+' / '+cap+' симв.';lcnt.classList.toggle('near',lyr.value.length>cap*.9);
+    const mini=(currentModel(k)||{}).key==='minimax_music';lw.hidden=d.mmode!=='lyrics';d.lyricsOn=d.mmode==='lyrics';
+    hint.textContent=d.mmode==='lyrics'?'Модель споёт ваш текст. Лимит для '+(mini?'MiniMax — 600':'Suno — 3000')+' символов.':(mini?'MiniMax в режиме авто-текста делает инструментальную композицию (без слов).':'Suno сам напишет слова и споёт их по вашему описанию.')};
+   [['auto','По описанию (Авто-текст)'],['lyrics','Свой текст песни (Custom Lyrics)']].forEach(([key,t])=>{const b=el('button',{type:'button',role:'radio',className:'mseg-b','aria-checked':String(d.mmode===key),textContent:t});b.dataset.m=key;
+    b.onclick=()=>{d.mmode=key;seg.querySelectorAll('.mseg-b').forEach(x=>x.setAttribute('aria-checked',String(x.dataset.m===key)));syncLyr();if(key==='lyrics')lyr.focus()};seg.append(b)});
+   lyr.oninput=()=>{d.lyrics=lyr.value;syncLyr()};
+   const tg=el('div',{className:'mtags',role:'group','aria-label':'Жанры и теги'});
+   MUSIC_TAGS.forEach(t=>{const b=el('button',{type:'button',className:'mtag',textContent:t,'aria-pressed':String(d.tags.includes(t))});b.onclick=()=>{const n=d.tags.indexOf(t);if(n>=0)d.tags.splice(n,1);else d.tags.push(t);b.setAttribute('aria-pressed',String(n<0))};tg.append(b)});
+   mw.append(seg,hint,lw,tg);syncLyr();head.push(mw);ctx.onModel=syncLyr}
   if(k==='voice'){
    const m0=currentModel(k),clone=m0.key==='voice_clone';
    const seg=el('div',{className:'vseg',role:'radiogroup','aria-label':'Режим озвучки'});
@@ -1694,7 +1786,8 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const price=el('div',{className:'uprow'},pl,pv,cnt);
  ucomp.append(...head,el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,pills,el('div',{className:'uright'},mp,mic,go)),...(lh?[lh]:[]),note);
  const memo=el('div',{className:'refmemo',role:'note',hidden:true,textContent:'Загружайте только свои фото или материалы, на использование которых у вас есть разрешение. Входные фото автоматически удаляются сразу после генерации.'});
- comp.append(tabs,...(docHint?[docHint]:[]),warn,ucomp,price,memo);
+ const tr0=k==='images'&&trialOn()&&models.some(x=>x.key===state.user.trial.model)?el('div',{className:'trialhint',role:'status'},'🎁 1 бесплатная пробная генерация · '+(state.user.trial.model_name||(models.find(x=>x.key===state.user.trial.model)||{}).name||'')+' · с водяным знаком'):null;
+ comp.append(tabs,...(tr0?[tr0]:[]),...(docHint?[docHint]:[]),warn,ucomp,price,memo);
  smoothCapsule(ucomp);
  ctx.syncPrice=upd;upd();ctx.warn();const syncSend=()=>{memo.hidden=!(d.files&&d.files.some(f=>/^image\//.test(f.type)));ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote));if(k==='chat')upd()};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend();if(chk)chk();if(k==='chat')upd();else lenSync()};grow();syncSend();if(chk)chk();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
  ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();comp.requestSubmit()}};
@@ -1718,10 +1811,10 @@ async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();con
  d.prompt=($('st-prompt')||{}).value??d.prompt;let text=d.prompt.trim();
  const pr=(state.presets||[]).find(p=>p.key===d.preset);
  if(k==='editor'){if(!d.files.length){notice('Добавьте 1–2 фото.');return}if((!pr||pr.needs_text)&&!text){notice(pr?'Опишите, что изменить.':'Опишите, что сделать с фото, или выберите сценарий.');return}}
- else if(!text){notice('Введите запрос.');return}
+ else if(!text&&!(k==='music'&&d.mmode==='lyrics'&&(d.tags||[]).length)){notice('Введите запрос.');return}
  if((k==='images'||k==='video')&&d.enhOn&&text!==d.enhDone){const orig0=text;const g=$('st-go');if(g)g.disabled=true;let r=null;try{r=await enhancePrompt(k,d,text,notice)}finally{if(g)g.disabled=false}if(!r)return;text=r.trim()||text;d.enhDone=text;d.prompt=text;const t0=$('st-prompt');if(t0){t0.value=text;t0.dispatchEvent(new Event('input'));showEnhanced(t0,orig0,text,d.enhMode)}try{await refresh()}catch(e){}}
  if(k==='images'&&d.style)text+='. Стиль: '+d.style;
- if(k==='music'&&text.length>500){notice('Описание стиля — до 500 символов.');return}
+ if(k==='music'){if(text.length>500){notice('Описание стиля — до 500 символов.');return}const tg=(d.tags||[]).filter(t=>!text.toLowerCase().includes(t.toLowerCase()));if(tg.length)text=(text?text+', ':'')+tg.join(', ')}
  if(k==='voice'){if(text.length>(m.max_chars||0)){notice('Текст озвучки — до '+m.max_chars+' символов.');return}if(m.key==='voice_clone'&&!d.sample){notice('Загрузите образец голоса (10–15 секунд, MP3 или WAV).');return}if(m.key==='voice_tts'&&!d.voice){notice('Выберите голос.');return}}
  if(text.length>MEDIA_MAX){notice('Запрос со стилем слишком длинный (до '+MEDIA_MAX+' знаков) — сократите текст.');return}
  if(k!=='chat'&&k!=='music'&&k!=='voice'&&m&&m.maxprompt&&text.length>m.maxprompt){notice('Для модели «'+m.name+'» запрос — до '+m.maxprompt+' знаков (сейчас '+text.length+'). Сократите текст или выберите другую модель.');return}
@@ -1732,11 +1825,11 @@ async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();con
  if(k==='images'||k==='editor')fd.append('count',String([1,2,4].includes(d.count)?d.count:1));
  if(k==='video'&&d.long&&m.seconds===10)fd.append('duration',String(d.long));
  if(k==='video'&&d.files[0])fd.append('images[]',d.files[0]);
- if(k==='music'&&d.lyricsOn&&(d.lyrics||'').trim())fd.append('lyrics',d.lyrics.trim());
+ if(k==='music'&&d.mmode==='lyrics'&&(d.lyrics||'').trim())fd.append('lyrics',d.lyrics.trim().slice(0,m.key==='minimax_music'?600:3000));
  if(k==='voice'){if(m.key==='voice_clone')fd.append('sample',d.sample);else fd.append('voice',d.voice||'')}
  const b=$('st-go');if(b){b.disabled=true;b.classList.remove('retry')}
  try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}
-  if(r.status===202){if(j.generation_id){cvTrack.add(String(j.generation_id));rememberSent(String(j.generation_id),{files:d.files.slice(),preset:d.preset,ratio:d.ratio,count:d.count})}d.rid=null;d.enhDone=null;d.prompt='';d.files=[];if(k==='music'){d.lyrics='';const ly=document.querySelector('.ulyrics');if(ly)ly.value=''}if(libEmbed){libEmbed=false;await refresh();location.hash='#'+k;return}if(k==='video')route();const ta=$('st-prompt');if(ta){ta.value='';ta.dispatchEvent(new Event('input'))}await refresh();await loadFeed();if(k==='editor')route()}
+  if(r.status===202){if(j.generation_id){cvTrack.add(String(j.generation_id));rememberSent(String(j.generation_id),{files:d.files.slice(),preset:d.preset,ratio:d.ratio,count:d.count})}d.rid=null;d.enhDone=null;d.prompt='';d.files=[];if(k==='music'){d.lyrics='';const ly=document.querySelector('.ulyrics');if(ly){ly.value='';ly.dispatchEvent(new Event('input'))}}if(libEmbed){libEmbed=false;await refresh();location.hash='#'+k;return}if(k==='video')route();const ta=$('st-prompt');if(ta){ta.value='';ta.dispatchEvent(new Event('input'))}await refresh();trialSync();await loadFeed();if(k==='editor')route()}
   else if(r.status===401){state.pending={k,model:m.key,price:m.price};openAuth()}
   else if(r.status===402){notice((j.error||'Недостаточно монеток.')+' Откройте баланс справа вверху и нажмите «Пополнить баланс».')}
   else notice(j.error||'Не удалось отправить запрос.')}
@@ -1881,12 +1974,12 @@ function batchGrid(j,onHide){const items=(j.files||[]).map((f,i)=>[f,i]).filter(
   cell.onclick=e=>{e.stopPropagation();if(!e.target.closest('.lov'))open()};cell.onkeydown=e=>{if(e.target===cell&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open()}};g.append(cell)});return g}
 function openLightbox(j,onHide,idx=0,nav){const dlg=el('dialog',{className:'pdlg lbox','aria-label':'Просмотр работы'});const files=j.files||[];let cur=Math.min(Math.max(0,idx),Math.max(0,files.length-1));
  const media=el('div',{className:'lmedia'});const dl=el('button',{type:'button',className:'btn sm main',textContent:'Скачать',onclick:()=>downloadWork(j,cur)});const anim=el('button',{type:'button',className:'btn sm',textContent:'Оживить в видео',onclick:()=>{dlg.close();animatePhoto(j,cur)}});
- const strip=files.length>1?el('div',{className:'sortbar',role:'group','aria-label':'Фото'}):null;
+ const strip=files.length>1&&!files.some(x=>x.mime.startsWith('audio/'))?el('div',{className:'sortbar',role:'group','aria-label':'Фото'}):null;
  const show=i=>{cur=i;const f=files[i];media.textContent='';
-  if(f&&f.mime.startsWith('image/'))media.append(el('img',{src:dlUrl(j,1,i),alt:'Результат'}));else if(f&&f.mime.startsWith('video/'))media.append(el('video',{src:dlUrl(j,1,i),controls:true,preload:'metadata'}));else if(f&&f.mime.startsWith('audio/'))media.append(el('audio',{src:dlUrl(j,1,i),controls:true}));
+  if(f&&f.mime.startsWith('image/'))media.append(el('img',{src:dlUrl(j,1,i),alt:'Результат'}));else if(f&&f.mime.startsWith('video/'))media.append(el('video',{src:dlUrl(j,1,i),controls:true,preload:'metadata'}));else if(f&&f.mime.startsWith('audio/'))media.append(audioPlayer(j,{preload:'metadata'}));
   dl.hidden=!f;anim.hidden=cpb.hidden=!(f&&f.mime.startsWith('image/'));if(strip)strip.querySelectorAll('button').forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)))};
  if(strip)files.forEach((f,i)=>strip.append(el('button',{type:'button',textContent:'Фото '+(i+1),'aria-pressed':'false',onclick:()=>show(i)})));
- const cpb=el('button',{type:'button',className:'btn sm',textContent:'Копировать фото',onclick:()=>copyPhoto(j,cur)});const act=el('div',{className:'pact'});act.append(dl,cpb,anim);
+ const cpb=el('button',{type:'button',className:'btn sm',textContent:'Копировать фото',onclick:()=>copyPhoto(j,cur)});const act=el('div',{className:'pact'});act.append(dl,cpb,anim);{const w=wmBtn(j);if(w)act.append(w)}
  if(isMedia(j))act.append(el('button',{type:'button',className:'btn sm',textContent:'🔗 Поделиться',onclick:()=>openShare(j)}),el('button',{type:'button',className:'btn sm',textContent:j.trend==='approved'?'Снять с публикации':'Опубликовать в Тренды',onclick:async()=>{if(j.trend!=='approved')return publishTrend(j);const r=await api('/api/history/'+j.id+'/unpublish',{method:'POST',body:'{}'});if(r.ok){j.trend='none';toast('Работа снята с публикации')}else toast(r.error||'Не удалось снять с публикации.')}}));
  act.append(el('button',{type:'button',className:'btn sm',textContent:'Копировать запрос',onclick:()=>copyPrompt(j.prompt)}),el('button',{type:'button',className:'btn sm',textContent:'Повторить запрос',onclick:()=>{dlg.close();usePrompt(j)}}));
  if(onHide)act.append(el('button',{type:'button',className:'btn sm',textContent:'В корзину',onclick:async()=>{const r=await api('/api/history/'+j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){dlg.close();onHide();toast('Перенесено в корзину')}else toast(r.error||'Не удалось переместить.')}}));
@@ -1923,9 +2016,10 @@ function libraryView(v){let tab='lib',q='',kind='',order='new',fold='';window._l
   const nimg=(j.files||[]).filter(x=>x.mime.startsWith('image/')).length;
   if(nimg>1){c.classList.add('lbatch','n'+nimg);c.append(batchGrid(j,()=>c.remove()))}
   else if(f&&f.mime.startsWith('image/'))c.append(el('img',{src:dlUrl(j,1),alt:'',loading:'lazy'}));else if(f&&f.mime.startsWith('video/'))c.append(el('video',{src:dlUrl(j,1)+'#t=0.1',muted:true,preload:'metadata'}));
-  else if(f&&f.mime.startsWith('audio/'))c.append(el('div',{className:'lau'},el('span',{className:'lnote','aria-hidden':'true',textContent:isVoice(j)?'🎙':'♪'}),el('div',{className:'ltxt',textContent:j.prompt}),el('audio',{src:dlUrl(j,1),controls:true,preload:'none','aria-label':isVoice(j)?'Озвучка':'Трек'})));
+  else if(f&&f.mime.startsWith('audio/'))c.append(el('div',{className:'lau'},audioPlayer(j,{compact:true,preload:'none'})));
   else c.append(el('div',{className:'ltxt',textContent:j.text||j.prompt}));
   if(j.created_at)c.append(el('time',{className:'ltime',textContent:hhmm(j.created_at),dateTime:j.created_at}));
+  {const w=wmBtn(j);if(w){w.classList.add('lwm');c.append(w)}}
   if(j.status!=='succeeded')c.append(el('span',{className:'st lst '+j.status,textContent:LBL[j.status]||j.status}));
   const ent={j,c};items.push(ent);if(selMode)c.classList.add('lselmode');const gone=()=>{c.remove();const n=items.indexOf(ent);if(n>=0)items.splice(n,1)};const open=()=>openLightbox(j,gone,0,{items,ent});
   if(nimg<=1){const isImg=f&&f.mime.startsWith('image/');
@@ -1935,7 +2029,7 @@ function libraryView(v){let tab='lib',q='',kind='',order='new',fold='';window._l
    cardChrome(c,{modelKey:j.model,modelName:jobModel(j),tap:true,onDownload:f?()=>downloadWork(j,0):null,onUse:edit,useTitle:isImg?'Взять за основу':'Повторить запрос',
     menu:[['Изменить / Редактировать',edit],...(isImg?[['Копировать фото',()=>copyPhoto(j,0)]]:[]),['В корзину',trash],...(isMedia(j)?[['Поделиться',()=>openShare(j)]]:[]),['Добавить в папку',()=>pickFolder(['w:'+j.id],drawFold)],['Выбрать',pick],['Скопировать промпт',()=>copyPrompt(j.prompt)],...(isMedia(j)?[j.trend==='approved'?['Снять с публикации',async()=>{if(!confirm('Снять работу с публикации в Трендах?'))return;const r=await api('/api/history/'+j.id+'/unpublish',{method:'POST',body:'{}'});if(r.ok){j.trend='none';toast('Работа снята с публикации')}else toast(r.error||'Не удалось снять с публикации.')}]:['Опубликовать в Тренды',()=>publishTrend(j)]]:[])]})}
   c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-label','Открыть предпросмотр');c.classList.add('lopen');
-  c.addEventListener('click',e=>{if(e.target.closest('.lov,.lmenu,.cc-col,.cc-menu,audio,button,a'))return;if(selMode||selected.size){const on=!selected.has(ent);on?selected.add(ent):selected.delete(ent);c.classList.toggle('lsel',on);selUi();return}open()});
+  c.addEventListener('click',e=>{if(e.target.closest('.lov,.lmenu,.cc-col,.cc-menu,audio,button,a,input,.aplr'))return;if(selMode||selected.size){const on=!selected.has(ent);on?selected.add(ent):selected.delete(ent);c.classList.toggle('lsel',on);selUi();return}open()});
   c.addEventListener('keydown',e=>{if(e.target===c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open()}});
   const vd=c.querySelector('video');if(vd){vd.muted=true;vd.loop=true;vd.playsInline=true;vd.setAttribute('playsinline','');const pl=()=>{const p=vd.play();if(p&&p.catch)p.catch(()=>{})};
    c.addEventListener('mouseenter',pl);c.addEventListener('mouseleave',()=>vd.pause());
@@ -1956,15 +2050,17 @@ function libraryView(v){let tab='lib',q='',kind='',order='new',fold='';window._l
  bulkFold.onclick=()=>pickFolder([...selected].map(e=>'w:'+e.j.id),()=>{bulkOff.onclick();drawFold()});
  bulkHide.onclick=async()=>{bulkHide.disabled=true;let bad=0;for(const e of [...selected]){const r=await api('/api/history/'+e.j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){e.c.remove();const n=items.indexOf(e);if(n>=0)items.splice(n,1);selected.delete(e)}else bad++}bulkHide.disabled=false;selUi();toast(bad?'Не все работы удалось переместить.':'Перенесено в корзину')};
  selBar.append(selTxt,bulkHide,bulkFold,bulkOff);
- root.append(el('div',{className:'lbar'},tabs,el('span',{className:'csp'}),selPill),el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),filt,foldBox,msg,grid,more,selBar,cap);v.append(root);drawFold();selUi();reload()}
+ root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,el('span',{className:'csp'}),selPill),el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),filt,foldBox),msg,grid,more,selBar,cap);v.append(root);drawFold();selUi();reload()}
 // «Изменить / Оживить»: the photo becomes the reference of the library's studio capsule (images mode, a model that accepts references)
 function emptyLib(){const cloud=el('div',{className:'lcloud','aria-hidden':'true'}),small=matchMedia('(max-width:700px)').matches;
  // jittered grid over the whole background (centre left to the plate), cards repeat from the pool until every cell is covered: 50–100 cards
- const cols=small?6:10,rows=small?11:8,seed=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)};
- const cells=[];for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const x=(c+.5)/cols*100,y=(r+.5)/rows*100;if(Math.abs(x-50)<(small?30:20)&&Math.abs(y-50)<(small?16:17))continue;cells.push([x,y])}
+ // seamless cloud: a jittered grid that extends past every edge; each card is ~1.9x the grid pitch (and ~2x its row pitch) so neighbours always overlap
+ const seed=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)},VW=Math.max(320,innerWidth-(small?0:64)),VH=Math.max(480,innerHeight-72);
+ const cols=small?4:8,cwp=100/cols*1.9,ch=cwp/100*VW*1.25,rows=Math.max(3,Math.ceil(VH/(ch/2.1)));
+ const cells=[];for(let r=-1;r<=rows;r++)for(let c=-1;c<=cols;c++)cells.push([(c+.5)/cols*100,(r+.5)/rows*100]);
  trendPool().then(all=>{let pool=shuffle(all.filter(t=>t.kind!=='video'&&t.media_url));const fill=document.createDocumentFragment(),G=['#be123c,#f97316','#312e81,#7c3aed','#134e4a,#0f766e','#78350f,#d97706','#1e3a8a,#38bdf8'];
   cells.forEach(([x,y],i)=>{const t=pool.length?pool[i%pool.length]:null,c=el('div',{className:'lcc'}),j=n=>seed(i*7+n);
-   c.style.cssText='--x:'+(x+(j(1)-.5)*5).toFixed(1)+'%;--y:'+(y+(j(2)-.5)*7).toFixed(1)+'%;--cw:'+((small?24:16.5)+j(3)*3).toFixed(1)+';--r:'+((j(4)-.5)*12).toFixed(1)+'deg;--s:'+(.85+j(5)*.25).toFixed(2)+';--z:'+(1+Math.floor(j(6)*5))+';--bl:'+(3+j(7)*2).toFixed(1)+'px';
+   c.style.cssText='--x:'+(x+(j(1)-.5)*(100/cols)*.3).toFixed(1)+'%;--y:'+(y+(j(2)-.5)*(100/rows)*.3).toFixed(1)+'%;--cw:'+(cwp*(1+j(3)*.12)).toFixed(1)+';--r:'+((j(4)-.5)*14).toFixed(1)+'deg;--s:'+(.95+j(5)*.25).toFixed(2)+';--z:'+(1+Math.floor(j(6)*5))+';--bl:'+(2.5+j(7)*2).toFixed(1)+'px';
    if(t)c.append(el('img',{src:t.media_url,alt:'',loading:'lazy',decoding:'async',draggable:false}));else c.style.background='linear-gradient(150deg,'+G[i%G.length]+')';fill.append(c)});cloud.append(fill)});
  const go=el('button',{type:'button',className:'btn main',textContent:'Создать в Студии →'}),tr=el('button',{type:'button',className:'btn lempty-tr',textContent:'Подхватить идею из Трендов →'});
  go.onclick=()=>{location.hash='#images'};
@@ -2034,13 +2130,13 @@ function cvFrame(j,i,f,close){const url=dlUrl(j,1,i),isImg=f.mime.startsWith('im
  const fr=el('div',{className:'cvframe',tabIndex:0});
  const fit=(w,h)=>{if(w>0&&h>0){fr.style.setProperty('--ar',String(w/h));fr.classList.add('ar')}};
  if(isImg){const im=el('img',{src:url,alt:'Результат',draggable:false});im.onload=()=>fit(im.naturalWidth,im.naturalHeight);fr.append(im)}else if(isVid){const v=el('video',{src:url,controls:true,playsInline:true,preload:'metadata',loop:true});v.onloadedmetadata=()=>fit(v.videoWidth,v.videoHeight);fr.append(v)}
- else{fr.classList.add('cvaud');fr.append(el('div',{className:'cvnote',textContent:isVoice(j)?'Озвучка готова':'Трек готов'}),el('audio',{src:url,controls:true}))}
+ else{fr.classList.add('cvaud');fr.append(el('div',{className:'cvnote',textContent:isVoice(j)?'Озвучка готова':'Трек готов'}),audioPlayer(j,{preload:'metadata'}))}
  const bar=el('div',{className:'cvbar'});
  bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','Действия с работой');
  bar.append(cvIcon('download','Скачать',()=>downloadWork(j,i)),cvIcon('usep','Использовать промпт',()=>usePrompt(j)));
  if(isImg)bar.append(cvIcon('edit','Редактировать / взять за основу',()=>useAsRef(j,i)));
  bar.append(cvIcon('copy','Копировать промпт',()=>copyPrompt(j.prompt)),cvIcon('share','Поделиться',()=>openShare(j)));
- fr.append(bar,el('span',{className:'cvmodel',textContent:jobModel(j),title:'Нейросеть: '+jobModel(j)}));
+ fr.append(bar,el('span',{className:'cvmodel',textContent:jobModel(j),title:'Нейросеть: '+jobModel(j)}));{const w=wmBtn(j,close);if(w){w.classList.add('cvwm');fr.append(w)}}
  if(close)fr.append(el('button',{type:'button',className:'cvpill cvclose',title:'Закрыть','aria-label':'Закрыть результат',textContent:'×',onclick:e=>{e.stopPropagation();close()}}));
  // touch: a tap on the work reveals the glass buttons (hover does it on desktop)
  fr.addEventListener('click',e=>{if(e.target.closest('.cvpill,.cvic,video,audio'))return;fr.classList.toggle('on')});
@@ -2077,7 +2173,7 @@ function canvas(j){const close=()=>{cvClosed.add(j.id);if(feedEl)loadFeed()};
    el('div',{className:'cverr-s',textContent:'Нейросеть: '+jobModel(j)}),
    el('div',{className:'cverr-act'},...(()=>{const o=retryOffer(j);return o?[cvPill('Попробовать в другой модели →',()=>retryElsewhere(j,o),'cvretry')]:[]})(),
    cvPill('⚑ Пожаловаться на ошибку',b=>reportJob(j,b),'cvrep'))));return w}
- const files=(j.files||[]).map((f,i)=>[f,i]).filter(([f])=>/^(image|video|audio)\//.test(f.mime));
+ const hasAud=(j.files||[]).some(f=>/^audio\//.test(f.mime)),files=(j.files||[]).map((f,i)=>[f,i]).filter(([f])=>/^(image|video|audio)\//.test(f.mime)&&!(hasAud&&f.mime.startsWith('image/')));
  if(files.length>1){const g=el('div',{className:'cvgrid g'+Math.min(files.length,4)});files.forEach(([f,i],n)=>g.append(cvFrame(j,i,f,n?null:close)));w.append(g)}
  else if(files.length)w.append(cvFrame(j,files[0][1],files[0][0],close));
  else if(j.text)w.append(el('div',{className:'cverr'},el('button',{type:'button',className:'cvpill cvclose','aria-label':'Закрыть',textContent:'×',onclick:close}),el('pre',{textContent:j.text,style:'white-space:pre-wrap'})));
@@ -2274,7 +2370,7 @@ async function trendsView(v){const grid=el('div',{className:'tmas fadein',role:'
   if(t){const n=trendNorm(t),act=qs.get('act');openTrendLightbox(n,null,a=>trendToStudio(n,a==='apply'));
    if(act==='apply'||act==='repeat')setTimeout(()=>trendToStudio(n,act==='apply'),700)}}}
 const FAQ_ITEMS=[["Что такое монетки 🪙 и сгорают ли они?", "Монетки — внутренняя валюта GPT Studio: ими оплачиваются все генерации. Купленные монетки не имеют срока сгорания и остаются на балансе, пока вы их не потратите. Отдельные акционные бонусы могут действовать ограниченное время — срок указан в «Бонусном балансе». Пополнить баланс можно, нажав на счётчик монеток 🪙 в шапке."], ["От чего зависит цена?", "От выбранной нейросети и режима, формата, длительности и разрешения, количества фото-референсов и глубины «Размышлений». Цена показывается под строкой запроса до запуска, а итоговая сумма проверяется на сервере — браузер её изменить не может."], ["Что будет, если генерация не удалась?", "Монетки резервируются при запуске, а при сбое возвращаются на баланс автоматически. Если вы купили монетки и не израсходовали их, вы вправе потребовать возврат рублей на карту за неиспользованный остаток — по ст. 32 Закона «О защите прав потребителей». Напишите на support@gptstudioai.ru: монетки, уже потраченные на выполненные генерации, не возвращаются."], ["Какие ограничения у фото-референсов?", "Количество зависит от модели: обычно от 1 до 4 фото (для GPT Image — до 3). Поддерживаются JPG, PNG и WEBP до 10 МБ — перед отправкой фото автоматически сжимается. Загружайте только то, на что у вас есть права: у моделей есть собственные ограничения на изображения людей и чувствительный контент."], ["Как управлять «Размышлениями»?", "В чате у моделей с «Размышлениями» рядом с полем ввода можно выбрать глубину. Без размышлений ответ быстрее и дешевле; глубокие размышления точнее на сложных задачах, но расходуют больше токенов и стоят дороже. Максимальная цена показывается заранее."], ["Можно ли использовать результаты в коммерческих целях?", "Как правило, да, в рамках правил выбранной нейросети и законодательства. Вы отвечаете за запрос и за права на загруженные материалы. Запросы обрабатываются сторонними нейросетевыми сервисами, поэтому не отправляйте конфиденциальные данные. Уникальность результатов мы не гарантируем."], ["Как привязать аккаунты?", "Войти можно по e-mail, через Google или Telegram. В «Профиле» нажмите «Привязать Telegram» — баланс, история и библиотека станут общими для всех способов входа. Оплата через Telegram Stars доступна после привязки Telegram."], ["Как связаться с поддержкой?", "По вопросам оплаты, возвратов и сбоев пишите на support@gptstudioai.ru. Общие вопросы, сотрудничество и предложения — на info@gptstudioai.ru. В письме укажите e-mail аккаунта и, если есть, ID задачи."]];
-// «❓ FAQ»: dark-glass accordion (the same eight answers as the landing page)
+// «Вопросы и ответы»: dark-glass accordion (the same eight answers as the landing page)
 function faqView(v){const wrap=el('div',{className:'faq'});
  FAQ_ITEMS.forEach(([q,a])=>wrap.append(el('details',{className:'faqi'},el('summary',{textContent:q}),el('p',{textContent:a}))));
  v.append(el('p',{className:'muted',textContent:'Помощь и ответы на частые вопросы'}),wrap)}
@@ -2295,7 +2391,7 @@ function runLinkIntent(){const p=state.linkIntent;state.linkIntent='';if(!p)retu
  if(p==='telegram')linkTelegram();else if(p==='email'){const row=document.querySelectorAll('.links .lrow')[1];if(row&&row.querySelector('button')){linkEmailForm(row);const i=row.querySelector('input');if(i)i.focus()}}}
 function goProfile(tab){if(tab)state.profileTab=tab;closeProfileMenu();if(location.hash==='#profile')route();else location.hash='#profile'}
 const FONTS=[['roboto','Классический','Roboto'],['montserrat','Свободный','Montserrat'],['dys','Комфортный (дислексия)','Andika']];
-function appearanceCard(){return el('div',{className:'card'},el('h3',{textContent:'Оформление и чтение'}),el('div',{className:'muted',textContent:'Шрифт интерфейса. Выбор запоминается на этом устройстве.'}),fontSwitch(),el('div',{style:'margin-top:8px'},el('button',{type:'button',className:'btn sm',textContent:'📖 Словарь ИИ-терминов',onclick:openGlossary})))}
+function appearanceCard(){return el('div',{className:'card'},el('h3',{textContent:'Оформление и чтение'}),el('div',{className:'muted',textContent:'Тема оформления. Выбор запоминается на этом устройстве.'}),themeSwitch(),el('div',{className:'muted',style:'margin-top:12px',textContent:'Шрифт интерфейса.'}),fontSwitch(),el('div',{style:'margin-top:8px'},el('button',{type:'button',className:'btn sm',textContent:'📖 Словарь ИИ-терминов',onclick:openGlossary})))}
 // «Словарь ИИ-терминов»: quick look-up without leaving the studio (terms come from the /glossary page itself)
 let glossP=null;
 function glossTerms(){if(!glossP)glossP=fetch('/glossary',{credentials:'same-origin'}).then(r=>r.ok?r.text():Promise.reject(new Error('x'))).then(h=>JSON.parse(new DOMParser().parseFromString(h,'text/html').getElementById('terms-data').textContent)).catch(()=>{glossP=null;return null});return glossP}
@@ -2324,11 +2420,11 @@ async function openProfileMenu(){const m=$('ppop'),u=state.user;if(!u)return;
  const top=el('button',{type:'button',className:'btn main pm-top',textContent:'Пополнить баланс',onclick:()=>{closeProfileMenu();openTopup()}});
  const item=(ic,t,fn)=>el('button',{type:'button',className:'pm-item',role:'menuitem',onclick:fn},el('span',{className:'pm-ic',innerHTML:ic}),el('span',{textContent:t}));
  const IC={link:'<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5M12 17h.01"/></svg>',out:'<svg viewBox="0 0 24 24"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></svg>'};
- const linkRow=el('div',{className:'pm-linkrow'},item('','Привязать аккаунт',()=>goProfile('general')));
+ const linkRow=el('div',{className:'pm-linkrow'},item('','Привязать аккаунт',()=>goProfile('general')));{const b=tgBadge();if(b)linkRow.firstChild.append(b)}
  {const has=p=>(u.providers||[]).includes(p)||(p==='telegram'&&u.telegram_linked),free=[['telegram','Telegram'],['yandex','Яндекс'],['google','Google'],['email','Почта']].filter(([p])=>!has(p));
   if(!free.length)linkRow.append(el('span',{className:'pm-allok',textContent:'✓ Все привязаны'}));
   else{const q=el('span',{className:'pm-quick',role:'group','aria-label':'Быстрая привязка'});free.filter(([p])=>state.methods[p]).forEach(([p,t])=>q.append(el('button',{type:'button',className:'pm-q',title:'Привязать: '+t,'aria-label':'Привязать: '+t,innerHTML:PROVIDER_ICONS[p==='google'?'gsign':p]||'',onclick:e=>{e.stopPropagation();quickLink(p)}})));if(q.children.length)linkRow.append(q)}}
- m.append(card,el('div',{className:'pm-sec'},'Счёт списания'),bal,top,linkRow);
+ m.append(card,el('div',{className:'pm-sec'},'Счёт списания'),bal,top,linkRow,tgCard());
  const guide=el('button',{type:'button',className:'pm-item',role:'menuitem',title:'Короткий интерактивный обзор интерфейса за 15 секунд',onclick:()=>{closeProfileMenu();startTour()}},el('span',{className:'pm-ic',textContent:'🧭'}),el('span',{textContent:'Гид по студии'}));
  const help=item(IC.help,'Сообщить о проблеме',()=>{closeProfileMenu();contacts().then(c=>{const url=supportUrl(c);if(url)window.open(url,'_blank','noopener');else toast('Контакт поддержки пока недоступен')})});m.append(fontSwitch());m.append(item(IC.help,'Словарь ИИ-терминов',()=>{closeProfileMenu();openGlossary()}),guide,help,item(IC.out,'Выйти',()=>{closeProfileMenu();$('login-btn').click()}));
  m.hidden=false;$('pchip').setAttribute('aria-expanded','true')}
@@ -2353,14 +2449,14 @@ function profileView(v){if(!state.user){v.append(el('div',{className:'note',text
   el('div',{className:'finr sec'},el('div',{},el('div',{className:'fl'},'Бонусы ',help()),el('div',{className:'fv b'},String(u.bonus??0)+' ',coin()))));
  const promo=el('div',{className:'prow'},
   el('button',{type:'button',className:'pcd',onclick:openBonusInfo},el('span',{className:'pcd-t'},el('b',{textContent:'Как получить бонусы?'}),el('small',{textContent:'Условия и акции'})),el('span',{className:'pcd-a','aria-hidden':'true',textContent:'→'})),
-  el('button',{type:'button',className:'pcd',onclick:async()=>{const d=await overview();if(d.ok&&d.ref_link){await copyText(d.ref_link);toast('Реферальная ссылка скопирована')}else{toast('Привяжите Telegram, чтобы получить реферальную ссылку');state.profileTab='general';route()}}},el('span',{className:'pcd-t'},el('b',{textContent:'Пригласи друга'}),el('small',{textContent:'Реферальная программа'})),el('span',{className:'pcd-a','aria-hidden':'true',textContent:'→'})));
+  el('button',{type:'button',className:'pcd',onclick:async()=>{if(u.ref_link){await copyText(u.ref_link);toast('Реферальная ссылка скопирована');return}const d=await overview();if(d.ok&&d.ref_link){await copyText(d.ref_link);toast('Реферальная ссылка скопирована')}else{toast('Реферальная ссылка пока недоступна');state.profileTab='general';route()}}},el('span',{className:'pcd-t'},el('b',{textContent:'Пригласи друга'}),el('small',{textContent:'Реферальная программа'})),el('span',{className:'pcd-a','aria-hidden':'true',textContent:'→'})));
  const body=el('div',{className:'pbody'});
  const tabs=el('div',{className:'ptabs',role:'tablist','aria-label':'Разделы профиля'});
  PTABS.forEach(([k,t,ic])=>{const b=el('button',{type:'button',role:'tab',className:'ptab','aria-selected':String(k===tab)});b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ic+'</svg>';b.append(el('span',{textContent:t}));
   b.onclick=()=>{state.profileTab=k;tabs.querySelectorAll('.ptab').forEach(x=>x.setAttribute('aria-selected',String(x===b)));drawProfileTab(body,k)};tabs.append(b)});
  v.append(el('div',{className:'prof'},head,fin,promo,tabs,body));drawProfileTab(body,tab)}
 async function drawProfileTab(body,k){body.textContent='';const u=state.user;if(!u)return;
- if(k==='general'){body.append(appearanceCard(),el('div',{className:'card'},el('h3',{textContent:'Способы входа'}),profileLinks(u),el('div',{className:'err',id:'link-msg',role:'status'})),el('div',{className:'card'},el('h3',{textContent:'Автоочистка корзины'}),el('div',{className:'muted',textContent:'Как долго хранить готовые работы в библиотеке, прежде чем они переедут в корзину.'}),historyPanel(()=>{})));return}
+ if(k==='general'){body.append(referralCard(),tgCard(),appearanceCard(),el('div',{className:'card'},el('h3',{textContent:'Способы входа'}),profileLinks(u),el('div',{className:'err',id:'link-msg',role:'status'})),el('div',{className:'card'},el('h3',{textContent:'Автоочистка корзины'}),el('div',{className:'muted',textContent:'Как долго хранить готовые работы в библиотеке, прежде чем они переедут в корзину.'}),historyPanel(()=>{})));return}
  body.append(el('div',{className:'muted',textContent:'Загрузка…'}));const d=await overview();if(!body.isConnected||state.profileTab!==k)return;body.textContent='';
  if(!d.ok){body.append(el('div',{className:'note',textContent:d.error||'Не удалось загрузить данные.'}));return}
  if(k==='security'){const box=el('div',{className:'card'},el('h3',{textContent:'Активные сессии'}));
@@ -2380,7 +2476,7 @@ const PNAME={telegram:'Telegram',email:'Email',yandex:'Яндекс ID',google:'
 function opState(o){const t=[];if(o.reserved||o.state==='reserved')t.push('в резерве');if(o.state==='refunded'||o.refund)t.push('возврат');if(o.partial)t.push('частично выполнено');if(o.reconciling)t.push('на сверке');return t.length?' · '+t.join(', '):''}
 function profileLinks(u){const has=p=>(u.providers||[]).includes(p)||(p==='telegram'&&u.telegram_linked);const box=el('div',{className:'links'},el('div',{className:'muted lhead',textContent:'Способы входа в этот аккаунт (общий баланс):'}));
  for(const p of ['telegram','email','yandex','google']){const row=el('div',{className:'lrow'});const on=has(p);
-  row.append(el('span',{className:'lname'},el('span',{className:'mpl',innerHTML:PROVIDER_ICONS[p==='google'?'gsign':p]||''}),el('span',{className:'lt'},el('b',{textContent:PNAME[p]}),el('small',{className:on?'ok':'muted',textContent:on?'привязан ✓':'не привязан'}))));
+  row.append(el('span',{className:'lname'},el('span',{className:'mpl',innerHTML:PROVIDER_ICONS[p==='google'?'gsign':p]||''}),el('span',{className:'lt'},el('b',{textContent:PNAME[p]}),el('small',{className:on?'ok':'muted',textContent:on?'привязан ✓':'не привязан'}),...(p==='telegram'&&!on&&tgBadge()?[tgBadge()]:[]))));
   if(!on&&state.methods[p]){if(p==='telegram')row.append(el('button',{className:'btn sm',textContent:'Привязать',onclick:linkTelegram}));
    else if(p==='yandex'||p==='google')row.append(el('a',{className:'btn sm',href:'/api/auth/link/'+p+'/start',textContent:'Привязать'}));
    else row.append(el('button',{className:'btn sm',textContent:'Привязать',onclick:()=>linkEmailForm(row)}))}
@@ -2490,11 +2586,70 @@ async function heroHandoff(){if(await restoreStudioHandoff())return true;let h=n
  if(!h)h=paramHandoff();
  return launch(h,false)}
 // «/app?model=<key>» (landing mega menu): open the model's section with that model selected; a guest keeps it for after the login
+// ---- themes (keys shared with landing.html): default | indigo | luxury; analytics is fire-and-forget and never blocks the UI
+const THEMES=[['default','Классика'],['indigo','Индиго-минимализм'],['luxury','Warm Luxury']];
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function curTheme(){const t=document.documentElement.getAttribute('data-theme');return THEMES.some(x=>x[0]===t)?t:'default'}
+function visitorId(){let v=lsGet('gs_vid');if(!v||!/^[A-Za-z0-9_-]{12,32}$/.test(v)){const a=new Uint8Array(16);try{crypto.getRandomValues(a)}catch(e){for(let i=0;i<16;i++)a[i]=Math.floor(Math.random()*256)}v=Array.from(a,b=>'abcdefghijklmnopqrstuvwxyz0123456789'[b%36]).join('');lsSet('gs_vid',v)}return v}
+function themeEvent(ev){try{const body=JSON.stringify({visitor_id:visitorId(),theme:curTheme(),event:ev});if(body.length>500)return;fetch('/api/web/theme-event',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},body}).catch(()=>{})}catch(e){}}
+function themeActive(){try{if(!state.user||sessionStorage.getItem('gs_theme_active')==='1')return;sessionStorage.setItem('gs_theme_active','1')}catch(e){if(!state.user)return}themeEvent('active')}
+function syncThemeUi(){const t=curTheme();document.querySelectorAll('.thsw button').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.t===t)))}
+function setTheme(t,manual){if(!THEMES.some(x=>x[0]===t))return;document.documentElement.setAttribute('data-theme',t);lsSet('gs_theme',t);syncThemeUi();if(manual)themeEvent('switch')}
+function themeSwitch(){const box=el('div',{className:'thsw',role:'radiogroup','aria-label':'Тема оформления'});THEMES.forEach(([t,n])=>{const b=el('button',{type:'button',role:'radio',textContent:n,'aria-checked':String(curTheme()===t),onclick:()=>setTheme(t,true)});b.dataset.t=t;box.append(b)});return box}
+(function themeInit(){const finish=()=>themeEvent('view');
+ let saved=lsGet('gs_theme');if(saved&&THEMES.some(x=>x[0]===saved)){finish();return}
+ fetch('/api/public/theme-config',{credentials:'same-origin'}).then(r=>r.json()).then(c=>{if(c&&c.ok&&c.auto_split&&!THEMES.some(x=>x[0]===lsGet('gs_theme')))setTheme(THEMES[Math.floor(Math.random()*THEMES.length)][0],false)}).catch(()=>{}).then(finish)})();
+// ---- referral link, Telegram bonus badge and the «open in Telegram» card (every field may be absent: degrade quietly)
+const TG_FALLBACK='https://t.me/CraftToken_bot';
+function tgBonus(){const n=Number((state.bonusCfg||{}).tg_link);return Number.isFinite(n)&&n>0?Math.floor(n):0}
+function tgBadge(){const n=tgBonus();if(!n||!state.user||state.user.telegram_linked)return null;return el('span',{className:'tgb',title:'Разовый бонус за привязку Telegram'},'+'+n+' ',coin())}
+function tgCard(){const l=state.links||{};const href=/^https:\/\//.test(l.miniapp||'')?l.miniapp:(/^https:\/\//.test(l.bot||'')?l.bot:TG_FALLBACK);
+ return el('a',{className:'tgcard',href,target:'_blank',rel:'noopener'},el('span',{className:'tgc-i','aria-hidden':'true',innerHTML:PROVIDER_ICONS.telegram||''}),el('span',{className:'tgc-t'},el('b',{textContent:'Открыть в Telegram · Mini App и Бот →'}),el('small',{textContent:'Удобно пользоваться прямо в Telegram — единый баланс и история'})))}
+function refRow(url,label){const inp=el('input',{type:'text',readOnly:true,value:url,'aria-label':label});const b=el('button',{type:'button',className:'btn sm main',textContent:'Копировать'});b.onclick=async()=>{await copyText(url);b.textContent='Скопировано ✓';toast('Реферальная ссылка скопирована');setTimeout(()=>{b.textContent='Копировать'},1600)};return el('div',{className:'refrow'},el('span',{className:'muted',textContent:label}),el('div',{className:'refin'},inp,b))}
+function referralCard(){const u=state.user,web=u&&u.ref_link,box=el('div',{className:'card refcard'},el('h3',{textContent:'Пригласи друга'}));
+ if(web)box.append(refRow(web,'Ваша ссылка'));else box.append(el('div',{className:'muted',textContent:'Реферальная ссылка появится в ближайшее время.'}));
+ box.append(el('div',{className:'muted',textContent:'Бонус придёт, когда друг впервые пополнит баланс.'}));
+ if(u&&u.telegram_linked)overview().then(d=>{if(box.isConnected&&d&&d.ok&&d.ref_link&&d.ref_link!==web)box.append(refRow(d.ref_link,'Через Telegram-бота'))}).catch(()=>{});
+ return box}
+// ---- audio player with cover (play/pause, seek, time, volume/mute, download)
+let apCur=null;
+function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function coverBg(seed){const h=hashStr(String(seed||'track')),a=h%360,b=(a+50+(h>>8)%110)%360,c=(h>>16)%360;return 'radial-gradient(circle at 25% 20%,hsl('+c+' 85% 70%/.55),transparent 55%),linear-gradient(135deg,hsl('+a+' 72% 54%),hsl('+b+' 70% 32%))'}
+function musicIdx(j){const fs=j.files||[];let a=fs.findIndex(f=>/^audio\//.test(f.mime));if(a<0)a=0;const c=fs.findIndex((f,i)=>i!==a&&/^image\//.test(f.mime));return{a,c}}
+const fmtT=s=>{if(!isFinite(s)||s<0)s=0;s=Math.floor(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function audioPlayer(j,o={}){const {a,c}=musicIdx(j),voice=isVoice(j),title=String(j.title||j.prompt||(voice?'Озвучка':'Трек')).slice(0,80);
+ const au=document.createElement('audio');au.preload=o.preload||'metadata';au.src=dlUrl(j,1,a);au.setAttribute('aria-label',voice?'Озвучка':'Трек');
+ const cover=el('div',{className:'ap-cover'});cover.style.background=coverBg(title+'|'+(j.id||''));cover.append(el('span',{className:'ap-note','aria-hidden':'true',textContent:voice?'🎙':'♪'}));
+ if(c>=0){const im=el('img',{src:dlUrl(j,1,c),alt:'Обложка',loading:'lazy',decoding:'async',draggable:false});im.onerror=()=>im.remove();cover.append(im)}
+ const play=el('button',{type:'button',className:'ap-play','aria-label':'Воспроизвести',textContent:'▶'});
+ const seek=el('input',{type:'range',className:'ap-seek',min:0,max:1000,value:0,step:1,'aria-label':'Перемотка'});
+ const cur=el('span',{className:'ap-t',textContent:'0:00'}),tot=el('span',{className:'ap-t',textContent:'0:00'});
+ const mute=el('button',{type:'button',className:'ap-mute','aria-label':'Выключить звук',textContent:'🔊'});
+ const vol=el('input',{type:'range',className:'ap-vol',min:0,max:100,value:100,step:1,'aria-label':'Громкость'});
+ const dl=el('button',{type:'button',className:'ap-dl','aria-label':'Скачать',title:'Скачать',textContent:'⤓'});dl.onclick=e=>{e.stopPropagation();downloadWork(j,a)};
+ const root=el('div',{className:'aplr'+(o.compact?' compact':'')},cover,el('div',{className:'ap-body'},el('div',{className:'ap-title',textContent:title}),el('div',{className:'ap-row'},play,cur,seek,tot),el('div',{className:'ap-row ap-sub'},mute,vol,dl)));
+ let drag=false;
+ const paint=()=>{const d=au.duration;if(!drag&&isFinite(d)&&d>0)seek.value=String(Math.round(au.currentTime/d*1000));cur.textContent=fmtT(au.currentTime)};
+ au.addEventListener('loadedmetadata',()=>{tot.textContent=fmtT(au.duration)});au.addEventListener('durationchange',()=>{tot.textContent=fmtT(au.duration)});
+ au.addEventListener('timeupdate',paint);
+ au.addEventListener('play',()=>{if(apCur&&apCur!==au)apCur.pause();apCur=au;play.textContent='❚❚';play.setAttribute('aria-label','Пауза');root.classList.add('playing')});
+ const off=()=>{play.textContent='▶';play.setAttribute('aria-label','Воспроизвести');root.classList.remove('playing')};au.addEventListener('pause',off);au.addEventListener('ended',()=>{off();seek.value='0'});
+ au.addEventListener('error',()=>{tot.textContent='—';play.disabled=true;play.title='Не удалось загрузить аудио'});
+ play.onclick=e=>{e.stopPropagation();if(au.paused){const p=au.play();if(p&&p.catch)p.catch(()=>{})}else au.pause()};
+ seek.oninput=()=>{drag=true;const d=au.duration;if(isFinite(d)&&d>0){au.currentTime=seek.value/1000*d;cur.textContent=fmtT(au.currentTime)}};seek.onchange=()=>{drag=false};
+ vol.oninput=()=>{au.volume=vol.value/100;au.muted=au.volume===0;mute.textContent=au.muted?'🔇':'🔊'};
+ mute.onclick=()=>{au.muted=!au.muted;mute.textContent=au.muted?'🔇':'🔊';mute.setAttribute('aria-label',au.muted?'Включить звук':'Выключить звук')};
+ root.append(au);root.audio=au;return root}
+// the trial / watermark: the file the server serves is already watermarked; a payment makes it clean
+function wmBtn(j,close){if(!j||!j.watermarked)return null;return el('button',{type:'button',className:'btn sm wmbtn',textContent:'Скачать без водяного знака',onclick:e=>{e.stopPropagation();document.querySelectorAll('dialog[open]').forEach(d=>{try{d.close()}catch(x){}});if(close)close();location.hash='#wallet'}})}
+function trialOn(){const u=state.user,t=u&&u.trial;return !!(t&&t.available&&((u.paid||0)+(u.bonus||0))<=0)}
+function trialSync(){if(!trialOn())document.querySelectorAll('.trialhint').forEach(n=>n.remove())}
 function paramHandoff(){try{const key=new URLSearchParams(location.search).get('model');if(!key||key.length>40)return null;const m=state.catalog.find(i=>i.key===key&&!i.unavailable&&!i.soon);if(!m||!HERO_SECTION[m.kind])return null;history.replaceState(null,'','/app');return{mode:m.kind,model:key,prompt:''}}catch(e){return null}}
 async function launch(h,auto=true){const k=h&&HERO_SECTION[h.mode];if(!k||typeof h.prompt!=='string')return false;
  const ms=studioModels(k);state.drafts[k]={prompt:h.prompt.slice(0,k==='chat'?4000:1500),model:(ms.find(m=>m.key===h.model)||ms[0]||{}).key||'',preset:'',files:[]};
  location.hash='#'+k;await route();if(auto&&k!=='editor'&&h.prompt.trim())await send(k,false);return true}
-Promise.all([refresh(),loadCatalog(),api('/api/auth/methods').then(d=>{state.methods=d.methods||{}})]).then(async()=>{if(!state.user){const g=paramHandoff();if(g)try{sessionStorage.setItem('gs.hero',JSON.stringify(g))}catch(e){}route();gate();return}if(!(await heroHandoff()))route();maybeAutoTour()}).finally(()=>{$('login-btn').hidden=!!state.user});
+Promise.all([refresh(),loadCatalog(),api('/api/auth/methods').then(d=>{state.methods=d.methods||{}})]).then(async()=>{themeActive();if(!state.user){const g=paramHandoff();if(g)try{sessionStorage.setItem('gs.hero',JSON.stringify(g))}catch(e){}route();gate();return}if(!(await heroHandoff()))route();maybeAutoTour()}).finally(()=>{$('login-btn').hidden=!!state.user});
 // ---- product tour: 4 steps with a spotlight ring that glides between targets; auto-starts once (flag below), restart from the profile menu
 const TOUR_KEY='gptstudio_onboarding_done';
 const TOUR_STEPS=[

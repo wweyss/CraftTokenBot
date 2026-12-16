@@ -24,12 +24,12 @@ from aiohttp import web
 import anti_abuse as aa
 import trend_import as ti
 import models_catalog as mc
-from database import BudgetExceeded
+from database import BudgetExceeded, TELEGRAM_LINK_BONUS, THEMES
 import moderation
 import web_auth as wa
-from web_admin import AdminMixin, web_label, not_found
+from web_admin import AdminMixin, web_label, not_found, VIRTUAL_BASE
 from ai_provider import AIError
-from web_jobs import SAFE_ERROR, split_error
+from web_jobs import SAFE_ERROR, TRIAL_MODEL, split_error
 from web_storage import ResultStorage
 
 log = logging.getLogger(__name__)
@@ -225,8 +225,8 @@ def _public_error(stored):
     return user if user and "Кредиты" not in user and len(user) <= 200 else SAFE_ERROR
 
 
-def public_job(row):
-    """Never exposes storage keys, provider ids or internal ledger data."""
+def public_job(row, watermark_job=None):
+    """Never exposes storage keys, provider ids or internal ledger data. `watermark_job`: id of the account's free-trial job (still watermarked)."""
     result = row.get("result") if isinstance(row.get("result"), dict) else {}
     files = [{"index": i, "mime": f.get("mime", ""), "name": f.get("name", "")} for i, f in enumerate(result.get("files") or [])
              if isinstance(f, dict)]
@@ -240,7 +240,8 @@ def public_job(row):
             "truncated": bool(ready and result.get("truncated")),
             "stop_reason": (result.get("stop_reason") if result.get("stop_reason") in STOP_REASONS
                             else "budget_cap" if result.get("truncated") else "completed") if ready and row["action"] == "text_request" else None,
-            "error": _public_error(row.get("error")) if row["status"] == "failed" else None}
+            "error": _public_error(row.get("error")) if row["status"] == "failed" else None,
+            "watermarked": bool(watermark_job) and str(row["id"]) == str(watermark_job)}
 
 
 def public_dialog(row):
@@ -339,12 +340,37 @@ class WebPlatform(AdminMixin):
     async def me(self, request):
         uid, token = await self.session(request)
         if uid is None:
-            return reply(200, {"ok": True, "user": None, "enhance_prices": self.enhance_price_map()})
+            return reply(200, {"ok": True, "user": None, "enhance_prices": self.enhance_price_map(), "links": self.public_links(None),
+                               "bonus": {"tg_link": TELEGRAM_LINK_BONUS}})
         profile = await self.db.account_profile(uid)
         if isinstance(profile, dict):
             staff = await self.is_admin(uid)  # display only: every admin endpoint re-checks on the server
-            profile = {**profile, "is_admin": staff, "web_label": web_label(uid), **({"panel": "/api/admin/panel-bundle"} if staff else {})}
-        return reply(200, {"ok": True, "user": profile, "enhance_prices": self.enhance_price_map(), "csrf": wa.csrf_token(token, self.config.session_secret)})
+            label = web_label(uid)
+            profile = {**profile, "is_admin": staff, "web_label": label, "ref_link": self.web_ref_link(uid),
+                       "trial": await self.trial_info(uid), **({"panel": "/api/admin/panel-bundle"} if staff else {})}
+        return reply(200, {"ok": True, "user": profile, "enhance_prices": self.enhance_price_map(), "links": self.public_links(uid),
+                           "bonus": {"tg_link": TELEGRAM_LINK_BONUS}, "csrf": wa.csrf_token(token, self.config.session_secret)})
+
+    def web_ref_link(self, uid):
+        """The universal referral link: https://gptstudioai.ru/?ref=WEB-N (N = the account's web number; a Telegram account uses its id)."""
+        uid = int(uid)
+        code = f"WEB-{uid - VIRTUAL_BASE}" if uid >= VIRTUAL_BASE else str(uid)
+        return f"{self.public_base()}/?ref={code}"
+
+    def public_links(self, uid):
+        bot = self.config.bot_username if re.fullmatch(r"[A-Za-z0-9_]{4,32}", self.config.bot_username or "") else ""
+        miniapp = os.getenv("MINIAPP_LINK", "").strip()
+        if not miniapp.startswith("https://t.me/"):
+            miniapp = f"https://t.me/{bot}?startapp" if bot else ""
+        return {"bot": f"https://t.me/{bot}" if bot else "", "miniapp": miniapp, "ref": self.web_ref_link(uid) if uid is not None else ""}
+
+    async def trial_info(self, uid):
+        """Display-only state of the free watermarked trial; the real decision is made again when a job is accepted."""
+        try:
+            available = await self.db.trial_available(uid)
+        except Exception:
+            available = False
+        return {"available": bool(available), "model": TRIAL_MODEL, "model_name": model_title(TRIAL_MODEL)}
 
     AVATAR_TTL = 3600
     AVATAR_MAX = 262144
@@ -455,7 +481,10 @@ class WebPlatform(AdminMixin):
     def ref_cookie(request):
         """The referral code saved by a /s/<token>?ref= or landing ?ref= visit (cookie gs_ref): digits only, else None.
         It only becomes a referrer of a brand-new account, and only when that user exists."""
-        raw = request.cookies.get("gs_ref", "")
+        raw = request.cookies.get("gs_ref", "").strip().upper()
+        web = re.fullmatch(r"WEB-([0-9]{1,15})", raw)
+        if web:
+            return VIRTUAL_BASE + int(web.group(1))  # universal web referral link ?ref=WEB-N
         return int(raw) if re.fullmatch(r"[0-9]{1,15}", raw) else None
 
     async def email_verify(self, request):
@@ -734,7 +763,13 @@ class WebPlatform(AdminMixin):
                 return reply(409, {"ok": False, "error": "Этот Telegram уже связан с другим аккаунтом, и на веб-аккаунте есть данные. "
                                                          "Автоматическое объединение небезопасно: напишите в поддержку."})
             state, uid = "merged", await self.db.telegram_account(taken)
-        response = reply(200, {"ok": True, "pending": False, "state": state})
+        bonus = 0
+        if state == "linked":
+            try:  # the one-time welcome-bonus sum, once per telegram id for good (unlink / relink cannot repeat it)
+                bonus = await self.db.grant_link_bonus(uid, taken)
+            except Exception:
+                log.warning("telegram link bonus was not paid", exc_info=True)
+        response = reply(200, {"ok": True, "pending": False, "state": state, "bonus": bonus})
         response.del_cookie(self.TG_COOKIE, path="/api/auth")
         if state in ("linked", "merged"):
             await self.db.revoke_user_sessions(uid)  # rotate every session of the account that changed
@@ -767,7 +802,8 @@ class WebPlatform(AdminMixin):
         else:
             extra = {k: v for k, v in (("kind", kind), ("q", search), ("oldest", order == "old")) if v}
             rows, more = await self.db.list_generations(uid, limit, cursor, **extra)
-        return reply(200, {"ok": True, "items": [public_job(r) for r in rows], "next": encode_cursor(rows[-1]) if more and rows else None})
+        mark = await self.watermark_job_id(uid)
+        return reply(200, {"ok": True, "items": [public_job(r, mark) for r in rows], "next": encode_cursor(rows[-1]) if more and rows else None})
 
     async def history_visibility(self, request, hidden):
         uid, token = await self.session(request)
@@ -795,7 +831,7 @@ class WebPlatform(AdminMixin):
         row = await self.db.get_generation(uid, request.match_info["gid"])
         if row is None:
             return reply(404, {"ok": False, "error": "Не найдено."})
-        return reply(200, {"ok": True, "item": public_job(row)})
+        return reply(200, {"ok": True, "item": public_job(row, await self.watermark_job_id(uid))})
 
     # ----------------------------------------------------------------- web chat dialogs (owner only; same tables as the bot)
     @staticmethod
@@ -1165,6 +1201,50 @@ class WebPlatform(AdminMixin):
         return reply(200, {"ok": True, "items": [self.trend_public(r) for r in rows if self.work_file(r)[0]]},
                      headers={"Cache-Control": "public, max-age=60", "X-Content-Type-Options": "nosniff"})
 
+    async def watermark_job_id(self, uid):
+        """Id of the account's free-trial job that is still watermarked (None once the account has paid, or without a trial)."""
+        fn = getattr(self.db, "watermark_job", None)
+        if fn is None:
+            return None
+        try:
+            return await fn(uid)
+        except Exception:
+            log.warning("watermark state is unavailable", exc_info=True)
+            return None
+
+    async def marked(self, path, mime):
+        """FileResponse-less delivery of a watermarked COPY of an image (the original stays on disk); None when it cannot be drawn."""
+        import watermark
+
+        def draw():
+            with open(path, "rb") as handle:
+                return watermark.apply(handle.read(), mime)
+        try:
+            return await asyncio.to_thread(draw)
+        except Exception:
+            log.warning("watermark failed", exc_info=True)
+            return None
+
+    async def is_trial_work(self, row):
+        """A public / shared copy of a free-trial result keeps the watermark until its author has paid."""
+        fn = getattr(self.db, "trial_work_marked", None)
+        if fn is None or not row or not row.get("id"):
+            return False
+        try:
+            return bool(await fn(row["id"]))
+        except Exception:
+            return False
+
+    async def media_response_marked(self, row, cache):
+        path, mime = self.work_file(row)
+        if path and mime in ("image/png", "image/jpeg", "image/webp") and await self.is_trial_work(row):
+            done = await self.marked(path, mime)
+            if done is None:
+                return reply(404, {"ok": False, "error": "Не найдено."})
+            return web.Response(body=done[0], headers={"Cache-Control": "private, no-store" if cache.startswith("private") else "public, max-age=60", "X-Content-Type-Options": "nosniff",
+                                                       "Content-Type": done[1], "Content-Disposition": "inline", "Referrer-Policy": "no-referrer"})
+        return self.media_response(row, cache)
+
     def media_response(self, row, cache):
         path, mime = self.work_file(row)
         if not path:
@@ -1173,7 +1253,7 @@ class WebPlatform(AdminMixin):
                                                "Content-Disposition": "inline", "Referrer-Policy": "no-referrer"})
 
     async def public_trend_media(self, request):
-        return self.media_response(await self.db.get_trend(request.match_info["gid"]) or {}, "public, max-age=300")
+        return await self.media_response_marked(await self.db.get_trend(request.match_info["gid"]) or {}, "public, max-age=300")
 
     # ----------------------------------------------------------------- admin-managed trend cards (hero «летающие карточки» + «Тренды»)
     SITE_IMAGE_MAX, SITE_VIDEO_MAX, SITE_TEXT_MAX = 8 * 1024 * 1024, 20 * 1024 * 1024, 20000
@@ -1680,7 +1760,7 @@ class WebPlatform(AdminMixin):
                                      "X-Robots-Tag": "noindex, nofollow", **SHARE_CSP})
 
     async def share_media(self, request):
-        return self.media_response(await self.db.get_shared(request.match_info["token"]) or {}, "public, max-age=300")
+        return await self.media_response_marked(await self.db.get_shared(request.match_info["token"]) or {}, "public, max-age=300")
 
     async def download(self, request):
         uid, _ = await self.session(request)
@@ -1702,6 +1782,11 @@ class WebPlatform(AdminMixin):
         if getattr(mc.ALL.get(row["model_slot"]), "kind", None) == "voice":
             kind = "voice"
         name = f"gptstudio_{kind}_{str(row['id'])[:8]}" + (f"-{index + 1}" if index else "") + os.path.splitext(path)[1]
+        if mime in ("image/png", "image/jpeg", "image/webp") and str(row["id"]) == str(await self.watermark_job_id(uid) or ""):
+            done = await self.marked(path, mime)  # free trial, never paid: every delivery (preview and download) is the watermarked copy
+            if done is None:
+                return reply(404, {"ok": False, "error": "Не найдено."})
+            return web.Response(body=done[0], headers={**NO_STORE, "Content-Type": done[1], "Content-Disposition": f'{disposition}; filename="{name}"'})
         return web.FileResponse(path, headers={**NO_STORE, "Content-Type": mime,
                                                "Content-Disposition": f'{disposition}; filename="{name}"'})
 
@@ -1724,6 +1809,85 @@ class WebPlatform(AdminMixin):
         q = await backend.quote(spec, chars=chars)
         return reply(200, {"ok": True, "model": spec.key, "chars": chars, "credits": int(q.credits), "available": bool(q.available),
                            "max_chars": spec.max_chars})
+
+    # ----------------------------------------------------------------- colour themes: public config, anonymous analytics, admin stats
+    THEME_EVENTS_PER_HOUR = 40
+
+    async def theme_config(self, request):
+        auto = False
+        try:
+            auto = (await self.db.get_settings("theme_auto_split")).get("theme_auto_split") == "1"
+        except Exception:
+            log.warning("theme config is unavailable", exc_info=True)
+        return reply(200, {"ok": True, "auto_split": auto}, headers={"Cache-Control": "public, max-age=60"})
+
+    async def theme_event(self, request):
+        """POST {visitor_id, theme, event: view | switch | active}. Anonymous and aggregated: only counters are stored, the visitor id is hashed
+        and used for a once-a-day dedupe of views. 'active' (signed in) attributes the account's later payments to the theme."""
+        if not self.writes_ok(request) or (request.content_length or 0) > 512:
+            return reply(400, {"ok": False, "error": "Некорректный запрос."})
+        data = await self._json(request) or {}
+        visitor, theme, event = data.get("visitor_id"), data.get("theme"), data.get("event")
+        if (not isinstance(visitor, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", visitor) or theme not in THEMES
+                or event not in ("view", "switch", "active")):
+            return reply(400, {"ok": False, "error": "Некорректный запрос."})
+        secret = self.config.session_secret or "theme"
+        vhash = hashlib.sha256(f"{secret}|theme|{visitor}".encode()).hexdigest()[:32]
+        now = int(asyncio.get_running_loop().time())
+        hits = self.__dict__.setdefault("_theme_hits", {})
+        bucket = hits.setdefault(vhash, [])
+        bucket[:] = [t for t in bucket if now - t < 3600]
+        if len(bucket) >= self.THEME_EVENTS_PER_HOUR:
+            return reply(429, {"ok": False, "error": "Слишком часто."})
+        bucket.append(now)
+        if len(hits) > 5000:
+            hits.clear()
+        try:
+            if event == "active":
+                uid, _ = await self.session(request)
+                if uid is not None:
+                    await self.db.theme_user_active(uid, theme)
+            else:
+                await self.db.theme_event(vhash, theme, event)
+        except Exception:
+            log.warning("theme event was not stored", exc_info=True)
+        return reply(200, {"ok": True})
+
+    async def admin_theme_stats(self, request):
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        try:
+            days = max(1, min(int(request.query.get("days", "30")), 365))
+        except ValueError:
+            days = 30
+        rows = await self.db.theme_stats(days)
+        totals = {t: {"views": 0, "switches": 0, "registrations": 0, "paid_users": 0, "revenue_rub": 0.0} for t in THEMES}
+        out = []
+        for r in rows:
+            item = {"day": r["day"].isoformat(), "theme": r["theme"], "views": int(r["views"]), "switches": int(r["switches"]),
+                    "registrations": int(r["registrations"]), "paid_users": int(r["paid_users"]), "revenue_rub": float(r["revenue_rub"])}
+            out.append(item)
+            if item["theme"] in totals:
+                for key in totals[item["theme"]]:
+                    totals[item["theme"]][key] += item[key]
+        for t in totals.values():
+            t["revenue_rub"] = round(t["revenue_rub"], 2)
+            t["reg_rate"] = round(t["registrations"] / t["views"], 4) if t["views"] else 0.0
+            t["pay_rate"] = round(t["paid_users"] / t["registrations"], 4) if t["registrations"] else 0.0
+        conf = await self.db.get_settings("theme_auto_split")
+        return reply(200, {"ok": True, "auto_split": conf.get("theme_auto_split") == "1", "totals": totals, "days": out})
+
+    async def admin_theme_split(self, request):
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        data = await self._json(request) or {}
+        if not isinstance(data.get("enabled"), bool):
+            return reply(400, {"ok": False, "error": "Некорректное значение."})
+        await self.db.set_setting("theme_auto_split", "1" if data["enabled"] else "0")
+        await self.db.audit(uid, "theme_split_changed", "themes", {"enabled": data["enabled"]})
+        return reply(200, {"ok": True, "auto_split": data["enabled"]})
 
     def install(self, app):
         app["web_config"] = self.config
@@ -1781,6 +1945,10 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/web/admin/trend-submissions/{gid}/media", self.admin_submission_media)
         add("POST", "/api/web/admin/trend-submissions/{gid}", self.admin_submission_decide)
         add("POST", "/api/web/site-trends/{tid}/use", self.site_trend_use)
+        add("GET", "/api/web/admin/theme-stats", self.admin_theme_stats)
+        add("POST", "/api/web/admin/theme-split", self.admin_theme_split)
+        add("GET", "/api/public/theme-config", self.theme_config)
+        add("POST", "/api/web/theme-event", self.theme_event)
         add("GET", "/api/web/admin/error-reports", self.admin_error_reports)
         add("POST", "/api/web/admin/error-reports/{rid}/resolve", self.admin_error_report_resolve)
         add("GET", "/api/web/admin/review-jobs", self.admin_review_list)

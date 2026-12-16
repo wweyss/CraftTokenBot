@@ -25,6 +25,7 @@ import attachments
 import chat_context as cc
 import fal_client
 import models_catalog as mc
+import music_provider
 from pricing import length_price
 import moderation
 from ai_provider import AIError, TransientError, UnknownOutcome
@@ -38,6 +39,7 @@ POLL_SECONDS = 5.0        # DB poll when no wake-up hint arrived (missed hint, r
 RECONCILE_EVERY = 300.0
 RECONCILE_MAX_AGE = 2 * 3600   # an unknown outcome unresolved for this long is settled (finished video parts) or refunded
 MIN_SEGMENT_SECONDS = 1.0
+TRIAL_MODEL = "flux"         # the light image model of the free watermarked trial (Nano Banana Lite)
 SAFE_ERROR = "Временный сбой на стороне нейросети — монетки автоматически возвращены на баланс"
 ERROR_SAFETY = "Запрос отклонён фильтром безопасности нейросети — монетки возвращены на баланс"
 ERROR_REFERENCE = "Нейросеть не смогла обработать прикреплённое фото (попробуйте другой формат или размер) — монетки возвращены на баланс"
@@ -282,6 +284,12 @@ class WebJobs:
             return 400, {"ok": False, "error": f"Эта модель принимает не больше {limit_refs} фото." if limit_refs else "Эта модель не принимает фото."}
         if mc.needs_fal(spec) and not fal_client.enabled():
             return 503, {"ok": False, "error": fal_client.UNAVAILABLE}
+        if getattr(spec, "provider", "") == "suno" and not mc.suno_enabled():
+            return 503, {"ok": False, "error": "Suno временно недоступна. Выберите другую модель."}
+        if getattr(spec, "kind", None) == "music":  # the model's own lyrics limit: nothing is stored or billed
+            cap = music_provider.LYRICS_LIMIT.get(spec.key, 600)
+            if len((form.get("lyrics") or "").strip()) > cap:
+                return 400, {"ok": False, "error": f"Текст песни для «{spec.title}» — до {cap} символов.", "max_lyrics": cap}
         heavy = form["action"] == "photo_edit" or getattr(spec, "kind", None) in (*aa.AbuseGuard.HEAVY_KINDS, "music", "voice")  # costs API budget
         if heavy and self.guard is not None and await self.guard.heavy_paused():
             return 503, {"ok": False, "error": aa.ERR_OVERLOAD}
@@ -298,6 +306,11 @@ class WebJobs:
         if not q.available:
             return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
         total = q.credits * units
+        trial_candidate = False  # the free trial: one light image, no photos, only for an account that cannot pay for it
+        if form["action"] == "generate" and getattr(spec, "kind", None) == "image" and spec.key == TRIAL_MODEL and units == 1 and not form.get("images"):
+            balances = getattr(self.db, "balances", None)
+            row = await balances(uid) if balances is not None else None
+            trial_candidate = row is not None and int(row["paid_credits"]) < total and hasattr(self.db, "trial_identity")
         text_budget = None
         doc_blocks = []
         if form["action"] == "text_request":
@@ -340,13 +353,26 @@ class WebJobs:
                                      "by_balance": bool(text_budget and text_budget["by_balance"])},
                           "lane": lane}}
         budget = self.guard.budget(total, q.api_usd * units, heavy) if self.guard is not None else None
+        trial = None
+        if trial_candidate:
+            trial = await self._claim_trial(uid, form)
+            if isinstance(trial, tuple):
+                self._drop_inputs(keys)
+                return trial
+        if trial:
+            job["params"]["trial"] = True
+            total = 0
         try:
-            state, row = await self.db.create_job(uid, job, total, self.label(spec, form), paid_only=paid_only, budget=budget)
+            state, row = await self.db.create_job(uid, job, total, self.label(spec, form), paid_only=paid_only, budget=budget, **({"trial": True} if trial else {}))
         except Exception:
             self._drop_inputs(keys)
+            if trial:
+                await self.db.release_trial(uid)
             raise
         if state != "created":
             self._drop_inputs(keys)
+            if trial and state != "existing":
+                await self.db.release_trial(uid)
         if state == "funds":
             return 402, {"ok": False, "error": f"Недостаточно монеток: нужно {total}."}
         if state == "conflict":
@@ -360,6 +386,21 @@ class WebJobs:
         if state == "created":
             self._enqueue(row)
         return 202, {"ok": True, "generation_id": str(row["id"]), "status": row["status"]}
+
+    async def _claim_trial(self, uid, form):
+        """The free watermarked trial: a real (Telegram / Google / Yandex) identity that never used it, never paid, within the per-IP cap.
+        True = claimed; a (status, body) tuple = refusal; None = not eligible (the normal 'not enough coins' answer follows)."""
+        key = await self.db.trial_identity(uid)
+        if key is None or await self.db.has_paid(uid):
+            return None
+        ip = form.get("_ip") or ""
+        ip_hash = hashlib.sha256(("trial:" + ip).encode()).hexdigest()[:40] if ip else None
+        state = await self.db.claim_trial(uid, key, ip_hash)
+        if state == "ok":
+            return True
+        if state == "ip":
+            return 429, {"ok": False, "error": "С этого адреса уже использованы пробные генерации. Пополните баланс, чтобы продолжить."}
+        return None
 
     @staticmethod
     def length_ceiling(q, length, tokens_in=None, thinking=False, cbr=None):
@@ -595,9 +636,16 @@ class WebJobs:
         return self._media(out.data, "audio/mpeg", out.filename, q, getattr(out, "api_usd", None), q.credits)
 
     async def _provide_music(self, job, spec, q, params):
+        extra = {"model": spec.key} if "model" in inspect.signature(self.backend.music).parameters else {}
         out = await self._call(self.backend.music, job["prompt"], params.get("lyrics") or "", spec.duration,
-                               on_request=self._remember(job), resume=job.get("provider_task_id") or None)
-        return self._media(out.data, "audio/mpeg", out.filename, q, getattr(out, "api_usd", None), q.credits)
+                               on_request=self._remember(job), resume=job.get("provider_task_id") or None, **extra)
+        result = self._media(out.data, "audio/mpeg", out.filename, q, getattr(out, "api_usd", None), q.credits)
+        cover = getattr(out, "cover", None)
+        if cover:  # Suno cover art: stored next to the track as the second file (history files[1])
+            mime = self._sniff(cover, getattr(out, "cover_mime", "image/jpeg"))
+            if mime.startswith("image/"):
+                result["stored"]["files"].append({"key": self._store(cover, mime), "mime": mime, "name": "cover.jpg"})
+        return result
 
     async def _provide_video(self, job, spec, q, params):
         frames = self._read_inputs(params, "Стартовый кадр недоступен.", 1)
