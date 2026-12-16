@@ -116,5 +116,82 @@ class MiniAppTests(unittest.TestCase):
             self.assertEqual(credits_full(n), text)
 
 
+class MiniLibraryTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        import tempfile
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        from aiohttp.test_utils import TestClient, TestServer
+        from mini_app import build_web_app
+        from web_platform import WebPlatform
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.db = AsyncMock()
+        self.db.telegram_account.return_value = 81
+        self.platform = WebPlatform.__new__(WebPlatform)
+        self.platform.db = self.db
+        self.platform.config = SimpleNamespace(enabled=True, storage_path=folder.name)
+        self.platform.install = lambda app: None
+        self.platform.watermark_job_id = AsyncMock(return_value=None)
+        self.platform.marked = AsyncMock(return_value=(b"marked", "image/png"))
+        self.client = TestClient(TestServer(build_web_app(TOKEN, None, platform=self.platform)))
+        await self.client.start_server()
+        self.addAsyncCleanup(self.client.close)
+        self.url = "/api/miniapp/history"
+
+    async def test_untrusted_or_missing_identity(self):
+        for body, expected in [
+            ({"token": "fake"}, 401), ({"initData": signed(age=7200)}, 401),
+            ({"initData": "bad", "token": "fake"}, 401), ({"initData": signed(), "uid": 82}, 400),
+            ({"initData": signed(), "cursor": "bad"}, 400), ({"initData": signed(), "kind": "trash"}, 400),
+        ]:
+            response = await self.client.post(self.url, json=body)
+            self.assertEqual(response.status, expected)
+        self.db.telegram_account.assert_not_awaited()
+        self.db.telegram_account.return_value = None
+        response = await self.client.post(self.url, json={"initData": signed()})
+        self.assertEqual(response.status, 403)
+        self.db.list_generations.assert_not_awaited()
+
+    async def test_linked_history_keeps_storage_private(self):
+        from datetime import datetime, timezone
+        from uuid import uuid4
+        row = dict(id=uuid4(), created_at=datetime.now(timezone.utc), model_slot="banana3",
+                   action="generate", prompt="пример", status="succeeded", charged_credits=3,
+                   refunded=False, result={"files": [{"key": "private-key", "mime": "image/png"}]})
+        self.db.list_generations.return_value = ([row], True)
+        response = await self.client.post(self.url, json={"initData": signed(), "kind": "photo", "q": "при"})
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.db.telegram_account.assert_awaited_once_with(7)
+        self.db.list_generations.assert_awaited_once_with(81, 12, None, kind="photo", q="при")
+        data = await response.json()
+        self.assertNotIn("private-key", str(data))
+        self.assertEqual(data["items"][0]["prompt"], "пример")
+        self.assertTrue(data["next"])
+
+    async def test_file_ownership_and_trial_mark(self):
+        from pathlib import Path
+        from uuid import uuid4
+        gid = str(uuid4())
+        body = {"initData": signed(), "id": gid, "index": 0}
+        self.db.get_generation.return_value = None
+        response = await self.client.post(self.url + "/file", json=body)
+        self.assertEqual(response.status, 404)
+        self.db.get_generation.assert_awaited_once_with(81, gid)
+        key = "aa/" + gid + ".png"
+        path = Path(self.platform.config.storage_path) / key
+        path.parent.mkdir()
+        path.write_bytes(b"original")
+        self.db.get_generation.return_value = dict(id=gid, status="succeeded", model_slot="banana3",
+                                                   result={"files": [{"key": key, "mime": "image/png"}]})
+        for trial, expected in [(gid, b"marked"), (None, b"original")]:
+            self.platform.watermark_job_id.return_value = trial
+            response = await self.client.post(self.url + "/file", json=body)
+            self.assertEqual(response.status, 200)
+            self.assertEqual(await response.read(), expected)
+
+
 if __name__ == "__main__":
     unittest.main()

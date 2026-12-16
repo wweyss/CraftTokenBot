@@ -13,7 +13,7 @@ with sync_playwright() as pw:
         page.on('pageerror', lambda e: errors.append(str(e)))
         def respond(route):
             path = route.request.url.split('?')[0].removeprefix('https://local.test/')
-            file = {'':name+'.html','gs-mobile.js':'docs/gs-mobile.js','gs-studio.js':'docs/gs-studio.js','themes.css':'themes.css','app':'app.html'}.get(path)
+            file = {'':name+'.html','gs-library.js':'docs/gs-library.js','gs-mobile.js':'docs/gs-mobile.js','gs-studio.js':'docs/gs-studio.js','themes.css':'themes.css','app':'app.html'}.get(path)
             if file:
                 return route.fulfill(path=root/file)
             if not path.startswith('api/'):
@@ -21,6 +21,9 @@ with sync_playwright() as pw:
             if path.endswith('/media'):
                 return route.fulfill(body='<svg xmlns="http://www.w3.org/2000/svg" width="100" height="140"/>',content_type='image/svg+xml')
             data = {'ok': True, 'items': []}
+            if path=='api/miniapp/catalog':
+                data['items']=[dict(key='banana3',name='Nano Banana 3',kind='image',price=13),
+                               dict(key='veo',name='Veo',kind='video',price=90)]
             if path=='api/auth/me':
                 data['user']={'name':'Tester','id':42,'paid':5}
             if path=='api/public/site-trends':
@@ -67,6 +70,15 @@ with sync_playwright() as pw:
                 tap(slot)
                 page.wait_for_url('**/app#'+dest)
                 active(slot)
+        if name=='app':
+            page.locator('.gs-catalog-link').tap()
+            page.wait_for_url('**/app#models')
+            page.locator('.gbody input[type=search]').fill('Banana')
+            assert page.locator('.fcard').count()==1
+            assert 'Nano Banana' in page.locator('.fcard').inner_text()
+            for w in (320,390,899):
+                page.set_viewport_size({'width':w,'height':844})
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
         if name=='landing':
             page.route('**/api/auth/me',lambda route:route.fulfill(json={'ok':True,'user':None}))
             page.goto('https://local.test/')

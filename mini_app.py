@@ -290,7 +290,7 @@ MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10
 MIN_VOICE_SAMPLE = 16 * 1024         # anything smaller cannot hold a few seconds of speech
 WAV_SAMPLE_SECONDS = (5.0, 60.0)     # accepted length of a WAV sample (checked from the header; MP3 is limited by size)
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
-STATIC_FILES = {"/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/hero.webp": "hero.webp", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
+STATIC_FILES = {"/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/hero.webp": "hero.webp", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
 PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
 PREVIEW_NAME = re.compile(r"[a-z0-9_]{1,40}\.webp")
 STYLE_DIR = os.path.join("static", "styles")  # composer «Стили» thumbnails: <style id>.webp (scripts/generate_style_previews.py)
@@ -653,6 +653,53 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             return reply(404, {"ok": False, "error": "Аккаунт не найден. Отправь боту /start."})
         return reply(200, {"ok": True, "profile": data})
 
+    async def mini_history(request):
+        """Read-only access to the linked library. Require fresh Telegram proof, never a URL token."""
+        from web_platform import decode_cursor, encode_cursor, public_job
+
+        if request.content_type != "application/json":
+            return reply(415, {"ok": False})
+        if request.content_length is None or request.content_length > 8192:
+            return reply(413, {"ok": False})
+        try:
+            body = await request.json()
+            if not isinstance(body, dict) or not isinstance(body.get("initData"), str):
+                raise ValueError()
+            tid = verify_init_data(body.pop("initData"), bot_token)
+        except (ValueError, TypeError, UnicodeError, RecursionError):
+            return reply(401, {"ok": False})
+        file_request = request.path.endswith("/file")
+        if file_request:
+            if (set(body) != {"id", "index"} or not isinstance(body["id"], str)
+                    or type(body["index"]) is not int or body["index"] < 0):
+                return reply(400, {"ok": False})
+        else:
+            if set(body) - {"cursor", "kind", "q"} or any(not isinstance(v, str) for v in body.values()):
+                return reply(400, {"ok": False})
+            kind, search = body.get("kind"), body.get("q", "")
+            if kind not in (None, "", "text", "photo", "video", "music", "edit", "voice") or len(search) > 100:
+                return reply(400, {"ok": False})
+            cursor = decode_cursor(body["cursor"]) if body.get("cursor") else None
+            if body.get("cursor") and not cursor:
+                return reply(400, {"ok": False})
+        try:
+            uid = await platform.db.telegram_account(tid)
+            if uid is None:
+                return reply(403, {"ok": False})
+            if file_request:
+                return await platform.account_file(uid, body["id"], body["index"], preview=True)
+            rows, more = await platform.db.list_generations(uid, 12, cursor, kind=kind, q=search)
+            mark = await platform.watermark_job_id(uid)
+            items = []
+            for row in rows:
+                job = public_job(row, mark)
+                items.append({key: job[key] for key in ("id", "model", "model_name", "prompt", "status",
+                                                        "created_at", "files", "text", "watermarked", "truncated")})
+            return reply(200, {"ok": True, "items": items, "next": encode_cursor(rows[-1]) if more and rows else None})
+        except Exception:
+            log.exception("miniapp library unavailable")
+            return reply(503, {"ok": False})
+
     async def handoff_create(request):
         """Store only an authenticated Telegram user's draft, never start a job."""
         import asyncio
@@ -793,6 +840,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         app.router.add_get("/legal/{name}", legal)
         app.router.add_get("/glossary", glossary)
         platform.install(app)
+        app.router.add_post("/api/miniapp/history", mini_history)
+        app.router.add_post("/api/miniapp/history/file", mini_history)
         app.router.add_post("/api/miniapp/handoff", handoff_create)
         app.router.add_post("/api/miniapp/handoff/read", handoff_read)
     app.router.add_get("/healthz", health)

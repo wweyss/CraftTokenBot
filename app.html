@@ -1282,6 +1282,22 @@ body[data-active-view=trends] .tmas.twall{padding-inline:24px;box-sizing:border-
 footer.legal{background:rgba(8,10,15,.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid rgba(255,255,255,.08);position:relative;z-index:2}
 </style>
 <link rel="stylesheet" href="/themes.css">
+<style>
+.prof .gs-catalog-link{display:none}
+@media(max-width:899px){
+ body.gs-docked .prof .gs-catalog-link{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:16px}
+ body.gs-docked[data-active-view=models] .gbar{position:static}
+ body.gs-docked[data-active-view=models] .gbar :is(.fam-tabs,.sortbar){display:flex;max-width:100%;overflow:auto;flex-wrap:nowrap}
+ body.gs-docked[data-active-view=models] :is(.fam-tabs,.sortbar,.mcard) button{min-height:44px;border-radius:15px;flex-shrink:0;white-space:nowrap}
+ body.gs-docked[data-active-view=models] .fcard{border-radius:20px;min-width:0}
+ body.gs-docked :is(.prof,.lib){max-width:100%;min-width:0;overflow-wrap:anywhere}
+ body.gs-docked .prof :is(.phead,.fin,.pcd,.pbody),body.gs-docked .lib .lcard{border-radius:20px}
+ body.gs-docked :is(.prof,.lib) :is(.ptab,.ltab,.btn,.lfil button,.idbtn,input:not([type=checkbox]),select){min-height:44px;border-radius:15px}
+ body.gs-docked .prof .fin{background:linear-gradient(120deg,color-mix(in srgb,var(--accent,#dd4374) 12%,transparent),transparent),var(--panel)}
+ body.gs-docked .prof .pname{overflow-wrap:anywhere;white-space:normal}
+ body.gs-docked .lib :is(.lfil,.ltabs),body.gs-docked .prof .ptabs{scrollbar-width:none;overflow-x:auto;max-width:100%}
+}
+</style>
 <script defer src="/gs-mobile.js?v=2"></script>
 <script defer src="/gs-studio.js?v=1"></script>
 </head>
@@ -1610,9 +1626,12 @@ const KIND_STUDIO={text:'chat',image:'images',video:'video',music:'music',voice:
 // «Нейросети»: unavailable models are hidden, versions of one brand merge into one family card with clickable version pills
 function modelCards(kinds){const box=el('div',{}),grid=el('div',{});let tab='all';
  const tabs=el('div',{className:'fam-tabs',role:'tablist','aria-label':'Тип нейросетей'});
+ const search=el('input',{type:'search',maxLength:60,placeholder:'Поиск нейросетей','aria-label':'Поиск нейросетей'});
+ search.style.cssText='width:100%;min-height:44px;border-radius:16px;margin-bottom:14px;padding:10px 14px;background:var(--panel);color:inherit;border:1px solid var(--line)';
  const newKeys=new Set(state.catalog.filter(i=>i.is_new&&!i.unavailable).slice(0,3).map(i=>i.key));
  const draw=()=>{grid.textContent='';tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.t===tab)));
-  const want=(MTABS.find(x=>x[0]===tab)||[])[2];const live=state.catalog.filter(i=>kinds.includes(i.kind)&&!i.unavailable&&(!want||want.includes(i.kind)));
+  const want=(MTABS.find(x=>x[0]===tab)||[])[2];const q=search.value.trim().toLowerCase();
+  const live=state.catalog.filter(i=>kinds.includes(i.kind)&&!i.unavailable&&(!want||want.includes(i.kind))&&(!q||[i.name,modelBlurb(i),familyOf(i).name].join(' ').toLowerCase().includes(q)));
   const fams=new Map();collapseGroups(sortItems(live,sortMode())).forEach(i=>{const f=familyOf(i),key=i.kind+'|'+f.name;if(!fams.has(key))fams.set(key,{name:f.name,by:f.by,kind:i.kind,items:[]});fams.get(key).items.push(i)});
   const g=el('div',{className:'cards'});
   fams.forEach(f=>{let cur=f.items.find(x=>x.recommended)||f.items[0];
@@ -1624,7 +1643,9 @@ function modelCards(kinds){const box=el('div',{}),grid=el('div',{});let tab='all
    g.append(el('div',{className:'card mcard fcard'},el('div',{className:'mhead'},el('span',{className:'pv',innerHTML:PROVIDER_ICONS[providerKey(f.items[0])]||PROVIDER_ICONS.default}),el('div',{className:'mtxt'},title,desc),el('span',{className:'mmeta'},el('span',{className:'cat',textContent:CAT_LABEL[f.kind]||''}),badgeEls({...(f.items.find(x=>newKeys.has(x.key))||f.items[0]),is_new:f.items.some(x=>newKeys.has(x.key))}))),f.items.length>1?pills:null,el('div',{className:'mfoot'},price,open)));paint()});
   if(!g.children.length)g.append(el('div',{className:'note',textContent:'Подходящих нейросетей пока нет.'}));grid.append(g)};
  MTABS.forEach(([t,l])=>{const b=el('button',{type:'button',role:'tab',textContent:l});b.dataset.t=t;b.onclick=()=>{tab=t;draw()};tabs.append(b)});
- draw();box.append(tabs,sortBar(draw),grid);return box}
+ search.oninput=draw;draw();box.append(tabs,sortBar(draw),grid);
+ if(matchMedia('(max-width:899px)').matches)grid.before(search);
+ return box}
 function relative(s){const d=s?new Date(s):null;return d&&!isNaN(d)?d.toLocaleString('ru-RU'):''}
 // ---- notification center: one glass card system (top right) + a bell with the history; toast() keeps its name and shows a small card
 const NC={items:[],unread:0,lastId:0,shown:new Set(),timer:0,first:true,promos:false};
@@ -2853,7 +2874,7 @@ function profileView(v){if(!state.user){v.append(el('div',{className:'note',text
  const tabs=el('div',{className:'ptabs',role:'tablist','aria-label':'Разделы профиля'});
  PTABS.forEach(([k,t,ic])=>{const b=el('button',{type:'button',role:'tab',className:'ptab','aria-selected':String(k===tab)});b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ic+'</svg>';b.append(el('span',{textContent:t}));
   b.onclick=()=>{state.profileTab=k;tabs.querySelectorAll('.ptab').forEach(x=>x.setAttribute('aria-selected',String(x===b)));drawProfileTab(body,k)};tabs.append(b)});
- v.append(el('div',{className:'prof'},head,fin,promo,tabs,body));drawProfileTab(body,tab)}
+ v.append(el('div',{className:'prof'},head,fin,el('a',{className:'btn gs-catalog-link',href:'#models',textContent:'Нейросети'}),promo,tabs,body));drawProfileTab(body,tab)}
 async function drawProfileTab(body,k){body.textContent='';const u=state.user;if(!u)return;
  if(k==='general'){body.append(referralCard(),tgCard(),appearanceCard(),notifyCard(),el('div',{className:'card'},el('h3',{textContent:'Способы входа'}),profileLinks(u),el('div',{className:'err',id:'link-msg',role:'status'})),el('div',{className:'card'},el('h3',{textContent:'Автоочистка корзины'}),el('div',{className:'muted',textContent:'Как долго хранить готовые работы в библиотеке, прежде чем они переедут в корзину.'}),historyPanel(()=>{})));return}
  body.append(el('div',{className:'muted',textContent:'Загрузка…'}));const d=await overview();if(!body.isConnected||state.profileTab!==k)return;body.textContent='';

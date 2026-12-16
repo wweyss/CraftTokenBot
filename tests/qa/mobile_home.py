@@ -12,6 +12,7 @@ with sync_playwright() as pw:
   def route(r):
    u=r.request.url
    if u=='https://local.test/':return r.fulfill(path=root/file,content_type='text/html')
+   if '/gs-library.js' in u:return r.fulfill(path=root/'docs/gs-library.js',content_type='application/javascript')
    if '/gs-mobile.js' in u:return r.fulfill(path=root/'docs/gs-mobile.js',content_type='application/javascript')
    if '/gs-studio.js' in u:return r.fulfill(path=root/'docs/gs-studio.js',content_type='application/javascript')
    if '/themes.css' in u:return r.fulfill(path=root/'themes.css',content_type='text/css')
