@@ -352,11 +352,11 @@ def web_jobs_timeouts():
 class ConfigAndTokenTests(unittest.TestCase):
     def test_env_defaults_and_overrides(self):
         cfg = wa.WebConfig({})
-        self.assertEqual((cfg.max_user_cr_per_hour, cfg.max_global_api_usd_per_hour), (300, 10.0))
+        self.assertEqual((cfg.max_user_cr_per_hour, cfg.max_global_api_usd_per_hour), (5000, 10.0))
         cfg = wa.WebConfig({"MAX_USER_CR_PER_HOUR": "50", "MAX_GLOBAL_API_USD_PER_HOUR": "2.5"})
         self.assertEqual((cfg.max_user_cr_per_hour, cfg.max_global_api_usd_per_hour), (50, 2.5))
         cfg = wa.WebConfig({"MAX_USER_CR_PER_HOUR": "oops", "MAX_GLOBAL_API_USD_PER_HOUR": "x"})
-        self.assertEqual((cfg.max_user_cr_per_hour, cfg.max_global_api_usd_per_hour), (300, 10.0))
+        self.assertEqual((cfg.max_user_cr_per_hour, cfg.max_global_api_usd_per_hour), (5000, 10.0))
 
     def test_max_tokens_has_a_hard_ceiling(self):
         import ai_provider

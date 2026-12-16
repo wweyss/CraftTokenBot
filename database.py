@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0027_error_reports"
+SCHEMA_REVISION = "0028_support_limits_alerts"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -326,7 +326,7 @@ class Database:
         Open reservations count: their estimated api_usd sits on the reservation row, so parallel requests cannot overshoot."""
         if not budget:
             return None
-        cap = int(budget.get("user_cr_per_hour") or 0)
+        cap = await self.effective_cap(user_id, int(budget.get("user_cr_per_hour") or 0))
         if cap > 0:
             spent = (await query(conn, """
                 SELECT COALESCE(-SUM(amount), 0) FROM ledger WHERE user_id=:uid AND created_at > now() - interval '1 hour'
@@ -1939,3 +1939,132 @@ class Database:
             outcome = "captured" if charged is not None else "noop"
         await self.audit(admin_id, "resolve_reconciliation", job_id, {"action": action, "outcome": outcome, "note": note[:200]})
         return outcome
+
+    # ------------------------------------------------------------------ support requests («Нужна другая нейросеть?» / «Словарь терминов»)
+    async def add_support_request(self, user_id, kind, text):
+        """Store a wish from any visitor (user_id None = guest, virtual web ids included). No Telegram, no FK to users."""
+        async with self.engine.begin() as conn:
+            return (await query(conn, "INSERT INTO support_requests(user_id, kind, text) VALUES (:u, :k, :t) RETURNING id",
+                                u=user_id, k=str(kind)[:32], t=str(text)[:500])).scalar_one()
+
+    async def list_support_requests(self, status=None, limit=200):
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, """
+                SELECT id, user_id, kind, text, status, created_at FROM support_requests
+                WHERE (CAST(:s AS TEXT) IS NULL OR status=:s) ORDER BY created_at DESC LIMIT :n""",
+                                s=status, n=max(1, min(int(limit), 500)))).mappings().all()
+            new = (await query(conn, "SELECT count(*) FROM support_requests WHERE status='new'")).scalar_one()
+        return [dict(r) for r in rows], int(new)
+
+    async def set_support_status(self, request_id, status):
+        if status not in ("new", "in_progress", "done", "rejected"):
+            raise ValueError("bad status")
+        async with self.engine.begin() as conn:
+            return (await query(conn, "UPDATE support_requests SET status=:s WHERE id=:i RETURNING id", s=status, i=int(request_id))).scalar_one_or_none() is not None
+
+    # ------------------------------------------------------------------ admin settings + spend-limit exemptions
+    async def get_settings(self, *keys):
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT key, value FROM app_settings WHERE key = ANY(:k)", k=list(keys))).all()
+        return {k: v for k, v in rows}
+
+    async def set_setting(self, key, value):
+        async with self.engine.begin() as conn:
+            await query(conn, "INSERT INTO app_settings(key, value) VALUES (:k, :v) ON CONFLICT (key) DO UPDATE SET value=:v, updated_at=now()",
+                        k=str(key)[:64], v=str(value)[:200])
+
+    async def exempt_user(self, user_id, admin_id=None, on=True):
+        async with self.engine.begin() as conn:
+            if on:
+                await query(conn, "INSERT INTO spend_limit_exempt(user_id, created_by) VALUES (:u, :a) ON CONFLICT DO NOTHING", u=user_id, a=admin_id)
+            else:
+                await query(conn, "DELETE FROM spend_limit_exempt WHERE user_id=:u", u=user_id)
+
+    async def user_topup_rub(self, user_id, star_rub=1.5):
+        """Successful top-ups in roubles: paid RUB invoices plus Telegram Stars (x star_rub)."""
+        async with self.engine.connect() as conn:
+            rub = (await query(conn, "SELECT COALESCE(SUM(amount_minor), 0) FROM payment_intents WHERE user_id=:u AND status='paid' AND currency='RUB'", u=user_id)).scalar_one()
+            stars = (await query(conn, "SELECT COALESCE(SUM(stars), 0) FROM ledger WHERE user_id=:u AND stars > 0 AND charge_id IS NOT NULL", u=user_id)).scalar_one()
+        return float(rub) / 100 + float(stars) * float(star_rub)
+
+    async def limit_exempt(self, user_id, threshold_rub=499, star_rub=1.5):
+        """True when the hourly spend cap does not apply: an explicit exemption or a total of successful top-ups >= threshold."""
+        async with self.engine.connect() as conn:
+            if (await query(conn, "SELECT 1 FROM spend_limit_exempt WHERE user_id=:u", u=user_id)).scalar_one_or_none():
+                return True
+        return threshold_rub > 0 and await self.user_topup_rub(user_id, star_rub) >= threshold_rub
+
+    # ------------------------------------------------------------------ provider cost / daily report / alert latches
+    async def day_totals(self, start, end):
+        """Between two timestamps: top-ups (credits, stars), coins spent, provider USD (real and estimated) split by model."""
+        async with self.engine.connect() as conn:
+            top = (await query(conn, "SELECT COALESCE(SUM(amount),0), COALESCE(SUM(stars),0) FROM ledger WHERE amount>0 AND stars>0 AND created_at>=:a AND created_at<:b", a=start, b=end)).one()
+            spent = (await query(conn, "SELECT COALESCE(-SUM(amount),0) FROM ledger WHERE amount<0 AND settle_state IS DISTINCT FROM 'refunded' AND settle_state IS DISTINCT FROM 'reserved' "
+                                       "AND reason NOT LIKE 'Сгорание%' AND reason NOT LIKE 'Отзыв%' AND created_at>=:a AND created_at<:b", a=start, b=end)).scalar_one()
+            models = (await query(conn, "SELECT COALESCE(model,'—'), COALESCE(SUM(api_usd),0), COALESCE(SUM(api_usd) FILTER (WHERE api_usd_estimated),0) FROM ledger "
+                                        "WHERE api_usd IS NOT NULL AND created_at>=:a AND created_at<:b GROUP BY 1", a=start, b=end)).all()
+        return {"topup_credits": int(top[0]), "topup_stars": int(top[1]), "spent_credits": int(spent),
+                "models": [(m, float(u), float(e)) for m, u, e in models]}
+
+    async def claim_daily_alert(self, day, kind):
+        """True exactly once per (day, kind): the latch that stops repeated alerts / summaries within the same day."""
+        async with self.engine.begin() as conn:
+            return (await query(conn, "INSERT INTO daily_alerts(day, kind) VALUES (:d, :k) ON CONFLICT DO NOTHING RETURNING 1", d=day, k=kind)).scalar_one_or_none() is not None
+
+    async def effective_cap(self, user_id, default):
+        """Hourly spend cap of this user in coins (0 = unlimited): the admin-set base limit, lifted for admins, exempted users,
+        everybody when the switch is off, and accounts whose successful top-ups reached the threshold (499 RUB by default)."""
+        if default <= 0:
+            return 0
+        conf = await self.get_settings("limit_disabled", "hourly_limit", "limit_topup_rub")
+        if conf.get("limit_disabled") == "1":
+            return 0
+        try:
+            base = int(conf.get("hourly_limit") or default)
+        except ValueError:
+            base = default
+        try:
+            threshold = float(conf.get("limit_topup_rub") or 499)
+        except ValueError:
+            threshold = 499.0
+        ids = {int(x) for x in os.getenv("ADMIN_IDS", os.getenv("ADMIN_ID", "")).replace(";", ",").split(",") if x.strip().lstrip("-").isdigit()}
+        if user_id in ids:
+            return 0
+        try:
+            tid = await self.account_telegram_id(user_id)
+        except Exception:
+            tid = None
+        if tid is not None and int(tid) in ids:
+            return 0
+        return 0 if await self.limit_exempt(user_id, threshold, float(os.getenv("STAR_RUB_RATE", "1.5") or 1.5)) else base
+
+    # ------------------------------------------------------------------ user publications in Trends
+    async def list_user_publications(self, limit=200):
+        """Approved user works (with the author) for the unified Trends feed and the admin tab."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, f"SELECT {self.SHARE_COLUMNS}, user_id FROM generation_jobs WHERE trend_status='approved' AND hidden_at IS NULL "
+                                      f"AND {self.MEDIA_ACTIONS_SQL} ORDER BY created_at DESC, id DESC LIMIT :lim", lim=max(1, min(int(limit), 500)))).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def unpublish_trend(self, generation_id, user_id=None, reject=False):
+        """approved -> none (the author takes the work down) or -> rejected (an admin removes it for good). True when something changed."""
+        import uuid
+        try:
+            uuid.UUID(str(generation_id))
+        except ValueError:
+            return False
+        async with self.engine.begin() as conn:
+            row = (await query(conn, "UPDATE generation_jobs SET trend_status=:s WHERE id=CAST(:i AS UUID) AND trend_status='approved' AND (CAST(:u AS BIGINT) IS NULL OR user_id=:u) RETURNING id",
+                               s="rejected" if reject else "none", i=str(generation_id), u=user_id)).scalar_one_or_none()
+        return row is not None
+
+    async def scrub_job_inputs(self, job_id):
+        """The input photos of a finished job are deleted from storage: forget their keys in the job row too."""
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE generation_jobs SET params = params - 'inputs' WHERE id=CAST(:i AS UUID) AND params ? 'inputs' AND status IN ('succeeded','failed')", i=str(job_id))
+
+    async def telegram_challenge_pending(self, code_hmac):
+        """Is there a live, unconfirmed website challenge for this code? (lets the bot recognise a bare 6-digit message)"""
+        async with self.engine.connect() as conn:
+            return (await query(conn, "SELECT 1 FROM auth_challenges WHERE code_hmac=:c AND kind IN ('telegram_login','telegram_link') AND consumed_at IS NULL "
+                                      "AND telegram_id IS NULL AND expires_at > now() LIMIT 1", c=code_hmac)).scalar_one_or_none() is not None

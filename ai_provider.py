@@ -8,7 +8,7 @@ import logging
 import os
 import random
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from urllib.parse import urlsplit
 
@@ -289,6 +289,7 @@ async def _status_error(response, message) -> AIError:
 class ImageResult:
     data: bytes
     filename: str = "gpt-studio.png"
+    api_usd: Decimal | None = None   # real provider cost (usage.cost) when the reply reports it
 
 
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
@@ -409,6 +410,9 @@ def _url_of(item):
     return None
 
 
+_MARKDOWN_IMAGE = re.compile(r"(?:!\[[^\]]*\]\(|\()?(https://[^\s)\]\"'<>]+\.(?:png|jpe?g|webp)(?:\?[^\s)\]\"'<>]*)?)", re.I)
+
+
 def _image_ref(payload):
     """The image reference from an OpenRouter reply (a data URL or an https URL). Looks at every documented place in order:
     message.images[] (chat completions), image parts of message.content[], a data URL inside text content, top-level data[] (images API)."""
@@ -434,6 +438,8 @@ def _image_ref(payload):
         elif isinstance(content, str):
             found = _DATA_IMAGE.search(content)
             candidates.append(found.group(0) if found else None)
+            md = _MARKDOWN_IMAGE.search(content)  # ![alt](https://...) or a bare image link in the text
+            candidates.append(md.group(1) if md else None)
     if isinstance(payload.get("data"), list):
         candidates += [_url_of(i) for i in payload["data"]]
     for url in candidates:
@@ -555,10 +561,11 @@ async def _image_once(config: AIConfig, body, url: str = URL) -> ImageResult:
                     content.extend(chunk)
                     if len(content) > MAX_JSON:
                         raise AIError("Ответ сервиса слишком большой.")
-                ref = _image_ref(json.loads(content))
-                if ref.startswith("https://"):
-                    return await _download_image(session, ref)
-                return _image_from_data_url(ref)
+                payload = json.loads(content)
+                ref = _image_ref(payload)
+                cost = _usd(payload) if isinstance(payload, dict) else None
+                result = await _download_image(session, ref) if ref.startswith("https://") else _image_from_data_url(ref)
+                return replace(result, api_usd=cost) if cost else result
     except aiohttp.ClientConnectorError:
         raise TransientError("Не удалось создать изображение. Попробуй позже.") from None
     except (aiohttp.ClientError, TimeoutError):

@@ -45,6 +45,11 @@ class FakeDB:
         self.jobs, self.issue_state, self.next_id, self.new_accounts = [], "ok", 5_000_000_000_000_000, 0
         self.referrers = {}
 
+    async def add_support_request(self, user_id, kind, text):
+        notes = self.__dict__.setdefault("support_notes", [])
+        notes.append((user_id, kind, text))
+        return len(notes)
+
     async def add_error_report(self, user_id, job_id, model_slot, raw_error, prompt):
         reports = self.__dict__.setdefault("reports", [])
         if any(r["job_id"] == job_id for r in reports):

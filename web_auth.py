@@ -51,9 +51,9 @@ class WebConfig:
             self.retention_days = 30
 
         try:
-            self.max_user_cr_per_hour = max(0, int(get("MAX_USER_CR_PER_HOUR", "300") or 300))
+            self.max_user_cr_per_hour = max(0, int(get("MAX_USER_CR_PER_HOUR", "5000") or 5000))
         except ValueError:
-            self.max_user_cr_per_hour = 300
+            self.max_user_cr_per_hour = 5000
         try:
             self.max_global_api_usd_per_hour = max(0.0, float(get("MAX_GLOBAL_API_USD_PER_HOUR", "10.0") or 10.0))
         except ValueError:
@@ -113,6 +113,11 @@ def normalize_email(value):
 
 def email_subject_hash(email, otp_secret):
     return _hmac(otp_secret, "email", email)
+
+
+def short_code():
+    """6-digit one-time code typed to / scanned by the bot (valid 5 minutes, confirmed with the real sender id)."""
+    return f"{secrets.randbelow(10 ** 6):06d}"
 
 
 def challenge_code():

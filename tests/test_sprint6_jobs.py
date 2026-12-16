@@ -403,11 +403,7 @@ class GenerateTests(JobCase):
         self.assertEqual((await self.post(self.form(action="text_request", model="primary", **{"continue": "yes"}))).status, 400)
 
     async def test_support_model_request_is_validated_limited_and_forwarded(self):
-        sent = []
-
-        async def notify(text):
-            sent.append(text)
-        self.platform.support_notify = notify
+        sent = self.db.support_notes = []
         url, body = "/api/web/support", {"kind": "model_request", "text": "Grok 4"}
         self.assertEqual((await self.client.post(url, headers={"Origin": "https://evil.example"}, json=body)).status, 403)
         for bad in ({"kind": "other", "text": "Grok"}, {"kind": "model_request", "text": "x"}, {"kind": "model_request", "text": "я" * 201}, {"kind": "model_request"}):
@@ -415,8 +411,8 @@ class GenerateTests(JobCase):
         for _ in range(3):
             self.assertEqual((await self.client.post(url, headers=ORIGIN, json=body)).status, 200)
         self.assertEqual((await self.client.post(url, headers=ORIGIN, json=body)).status, 429)
-        self.assertEqual(len(sent), 3)
-        self.assertIn("Grok 4", sent[0])
+        self.assertEqual(len(sent), 3)  # kept in support_requests, never sent to Telegram
+        self.assertEqual((sent[0][1], sent[0][2]), ("model_request", "Grok 4"))
 
     async def test_browser_rejects_assistant_and_bad_edit(self):
         bad = self.form(action="enhance_prompt", model="primary", target_model="flux")

@@ -123,11 +123,7 @@ class NeedsReviewJobTests(JobCase):
         self.assertEqual((row["status"], row["refunded"], self.db.wallet["paid"]), ("failed", True, 100))
 
     async def test_support_ticket_for_a_review_job_carries_id_model_and_provider(self):
-        sent = []
-
-        async def notify(text):
-            sent.append(text)
-        self.platform.support_notify = notify
+        sent = self.db.support_notes = []
         self.db.__class__ = type("RevDB", (type(self.db),), {"get_generation": lambda s, uid, gid: _get(s, uid, gid)})
 
         async def _get(s, uid, gid):
@@ -140,6 +136,7 @@ class NeedsReviewJobTests(JobCase):
         headers = {**ORIGIN, "X-CSRF-Token": self.csrf_value}
         r = await self.client.post("/api/web/support", json={"kind": "job_review", "job_id": gid}, headers=headers)
         self.assertEqual(r.status, 200)
+        sent = [n[2] for n in sent]
         self.assertIn(gid, sent[0])
         self.assertIn("Seedream 5.5", sent[0])
         self.assertIn("fal.ai", sent[0])
@@ -282,22 +279,22 @@ class AdminTrendCase(PlatformCase):
 
 
 class AdminAccessTests(AdminTrendCase):
-    async def test_non_admin_gets_403_on_every_admin_endpoint(self):
+    async def test_non_admin_gets_404_on_every_admin_endpoint(self):
         with mock.patch.dict(os.environ, {"ADMIN_IDS": "777"}):
             self.db.tg[self.uid] = 5  # a regular account
             h = await self.hdr_csrf()
-            self.assertEqual((await self.client.get("/api/web/admin/site-trends", headers=h)).status, 403)
-            self.assertEqual((await self.create()).status, 403)
-            self.assertEqual((await self.client.put("/api/web/admin/site-trends/1", data=self.form(title="x"), headers=h)).status, 403)
-            self.assertEqual((await self.client.delete("/api/web/admin/site-trends/1", headers=h)).status, 403)
+            self.assertEqual((await self.client.get("/api/web/admin/site-trends", headers=h)).status, 404)
+            self.assertEqual((await self.create()).status, 404)
+            self.assertEqual((await self.client.put("/api/web/admin/site-trends/1", data=self.form(title="x"), headers=h)).status, 404)
+            self.assertEqual((await self.client.delete("/api/web/admin/site-trends/1", headers=h)).status, 404)
             me = await (await self.client.get("/api/auth/me")).json()
             self.assertFalse(me["user"]["is_admin"])
         self.assertEqual(self.db.cards, {})
 
-    async def test_anonymous_gets_401_and_admin_without_csrf_gets_403(self):
+    async def test_anonymous_gets_404_and_admin_without_csrf_gets_403(self):
         self.client.session.cookie_jar.clear()
         anon = await self.client.get("/api/web/admin/site-trends")
-        self.assertEqual(anon.status, 401)
+        self.assertEqual(anon.status, 404)
         await self.login()
         with mock.patch.dict(os.environ, {"ADMIN_IDS": "777"}):
             self.db.tg[self.uid] = 777
@@ -340,7 +337,7 @@ class AdminTrendFlowTests(AdminTrendCase):
 
     async def test_error_reports_closed_to_non_admins(self):
         self.db.tg[self.uid] = 1
-        self.assertEqual((await self.client.get("/api/web/admin/error-reports")).status, 403)
+        self.assertEqual((await self.client.get("/api/web/admin/error-reports")).status, 404)
 
     async def test_create_publish_hide_and_delete_a_hero_card(self):
         r = await self.create("hero")

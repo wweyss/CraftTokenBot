@@ -27,6 +27,7 @@ import models_catalog as mc
 from database import BudgetExceeded
 import moderation
 import web_auth as wa
+from web_admin import AdminMixin, web_label, not_found
 from ai_provider import AIError
 from web_jobs import SAFE_ERROR, split_error
 from web_storage import ResultStorage
@@ -270,7 +271,7 @@ def public_operation(o) -> dict:
             "partial": bool(o.get("partial")), "reconciling": bool(o.get("reconciling")), "refund": bool(o.get("is_refund"))}
 
 
-class WebPlatform:
+class WebPlatform(AdminMixin):
     def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None, guard=None, support_notify=None, trend_notify=None, google_exchange_fn=None):
         self.trend_notify = trend_notify  # async (info dict) -> None: preview + «Одобрить / Отклонить» buttons for the admins (main.py)
         self.support_notify = support_notify  # async (text) -> None, delivers a user note to the admins (main.py)
@@ -626,11 +627,42 @@ class WebPlatform:
             return reply(403, {"ok": False, "error": "Запрос отклонён."})
         return await self._tg_start(request, "telegram_login")
 
-    async def telegram_verify(self, request):
+    BOT_LOGIN_TTL = 300
+
+    async def telegram_bot_start(self, request):
+        """Login (or, when signed in, linking) through @bot: a 6-digit code (5 min) + the deep link t.me/<bot>?start=weblogin_<code>.
+        The page draws the QR code locally and polls /api/auth/telegram-bot-login/status."""
         blocked = self.tg_gate()
         if blocked:
             return blocked
-        if not self.writes_ok(request):
+        if not self.config.methods()["telegram"]:
+            return reply(503, {"ok": False, "error": "Вход через Telegram пока не настроен."})
+        uid, token = await self.session(request)
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        code = wa.short_code()
+        kind = "telegram_link" if uid is not None else "telegram_login"
+        ident = await self.db.issue_telegram_challenge(kind, wa.challenge_hmac(code, self.config.session_secret),
+                                                       wa.ip_hash(client_ip(request), self.config.session_secret), uid, ttl=self.BOT_LOGIN_TTL)
+        if ident is None:
+            return reply(429, {"ok": False, "error": "Слишком часто. Попробуйте позже."})
+        response = reply(200, {"ok": True, "mode": "link" if uid is not None else "login", "code": code, "expires_in": self.BOT_LOGIN_TTL,
+                               "bot": self.config.bot_username, "link": f"https://t.me/{self.config.bot_username}?start=weblogin_{code}"})
+        self._tg_cookie(response, ident)
+        return response
+
+    async def telegram_bot_status(self, request):
+        """Polled by the page: pending -> {pending: true}; confirmed -> the session is started (login) or Telegram is linked."""
+        uid, _ = await self.session(request)
+        if uid is not None:
+            return await self.link_verify(request, skip=True)
+        return await self.telegram_verify(request, skip=True)
+
+    async def telegram_verify(self, request, skip=False):
+        blocked = self.tg_gate()
+        if blocked:
+            return blocked
+        if not skip and not self.writes_ok(request):
             return reply(403, {"ok": False, "error": "Запрос отклонён."})
         ident = self._tg_challenge_id(request)
         taken = await self.db.take_telegram_challenge(ident, "telegram_login") if ident else None
@@ -683,11 +715,11 @@ class WebPlatform:
             return reply(503, {"ok": False, "error": "Привязка Telegram пока не настроена."})
         return await self._tg_start(request, "telegram_link", uid)
 
-    async def link_verify(self, request):
+    async def link_verify(self, request, skip=False):
         uid, token = await self.session(request)
         if uid is None:
             return reply(401, {"ok": False, "error": "Войдите, чтобы привязать Telegram."})
-        if not self.writes_ok(request, token):
+        if not skip and not self.writes_ok(request, token):
             return reply(403, {"ok": False, "error": "Запрос отклонён."})
         ident = self._tg_challenge_id(request)
         taken = await self.db.take_telegram_challenge(ident, "telegram_link", uid) if ident else None
@@ -799,8 +831,6 @@ class WebPlatform:
             text = ""
         elif not isinstance(text, str) or not 2 <= len(text.strip()) <= 200 or body.get("kind") not in ("model_request", "term_request"):
             return reply(400, {"ok": False, "error": "Напишите название нейросети или слово (до 200 символов)."})
-        if self.support_notify is None and not (job_error and not job_review):
-            return reply(503, {"ok": False, "error": "Сервис временно недоступен."})
         uid, _ = await self.session(request)
         if (report or job_error) and uid is None:
             return reply(401, {"ok": False, "error": "Войдите, чтобы отправить жалобу."})
@@ -827,13 +857,11 @@ class WebPlatform:
             self._support_log = {k: v for k, v in self._support_log.items() if v and now - v[-1] < window}
         self._support_log[who] = [*recent, now]
         clean = " ".join(text.split())
-        try:
-            who_note = f" (аккаунт {uid})" if uid is not None else " (гость)"
-            head = (f"🛡 Ручная проверка зависшей генерации (аккаунт {uid})" if job_review else f"⚑ Жалоба на ответ (аккаунт {uid}, сообщение {message_id})" if report
-                    else ("📖 Предложение термина для словаря" if body.get("kind") == "term_request" else "💬 Заявка на нейросеть") + who_note)
-            await self.support_notify(head + ":\n" + job_note if job_error else head + ": " + clean)
+        kind = "job_review" if job_review else "report" if report else body.get("kind")
+        try:  # every note is kept in the admin panel (support_requests); nothing is sent to Telegram, guests and virtual ids included
+            await self.db.add_support_request(uid, kind, job_note if job_error else (f"[сообщение {message_id}] " if report else "") + clean)
         except Exception:
-            log.warning("support note was not delivered")
+            log.warning("support note was not stored")
             return reply(503, {"ok": False, "error": "Не удалось отправить. Попробуйте позже."})
         return reply(200, {"ok": True})
 
@@ -1113,7 +1141,7 @@ class WebPlatform:
         if state == "already":
             return reply(200, {"ok": True, "status": saved["trend_status"], "message": "Работа уже в Трендах." if saved["trend_status"] == "approved" else "Работа уже на проверке."})
         if admin:
-            return reply(200, {"ok": True, "status": "approved", "message": "Опубликовано в Трендах 🔥"})
+            return reply(200, {"ok": True, "status": "approved", "message": "Опубликовано в Трендах"})
         if self.trend_notify is not None:
             path, mime = self.work_file(saved)
             try:
@@ -1170,10 +1198,10 @@ class WebPlatform:
     async def admin_gate(self, request, write):
         """(uid, None) for a signed-in administrator, else (None, error response): 401 anonymous, 403 not an admin / bad CSRF."""
         uid, token = await self.session(request)
-        if uid is None:
-            return None, reply(401, {"ok": False, "error": "Войдите в аккаунт."})
-        if not await self.is_admin(uid) or (write and not self.writes_ok(request, token)):
-            return None, reply(403, {"ok": False, "error": "Недостаточно прав."})
+        if uid is None or not await self.is_admin(uid):
+            return None, not_found()  # Zero-Exposure: to everybody else the admin API simply does not exist
+        if write and not self.writes_ok(request, token):
+            return None, reply(403, {"ok": False, "error": "Запрос отклонён."})
         return uid, None
 
     @staticmethod
@@ -1713,6 +1741,8 @@ class WebPlatform:
         add("POST", "/api/auth/email/verify-code", self.email_verify)
         add("POST", "/api/auth/telegram/start", self.telegram_start)
         add("POST", "/api/auth/telegram/verify", self.telegram_verify)
+        add("POST", "/api/auth/telegram-bot-login/start", self.telegram_bot_start)
+        add("GET", "/api/auth/telegram-bot-login/status", self.telegram_bot_status)
         add("POST", "/api/auth/link/telegram/start", self.link_start)
         add("POST", "/api/auth/link/telegram/verify", self.link_verify)
         add("POST", "/api/auth/link/email/send-code", self.link_email_send)
@@ -1754,6 +1784,21 @@ class WebPlatform:
         add("POST", "/api/web/admin/error-reports/{rid}/resolve", self.admin_error_report_resolve)
         add("GET", "/api/web/admin/review-jobs", self.admin_review_list)
         add("POST", "/api/web/admin/review-jobs/{jid}/refund", self.admin_review_refund)
+        for r in [r for r in app.router.routes() if r.resource and r.resource.canonical.startswith("/api/web/admin/")]:
+            add(r.method, r.resource.canonical.replace("/api/web/admin/", "/api/admin/", 1), r.handler)
+        add("GET", "/api/admin/panel-bundle", self.admin_panel_bundle)
+        add("GET", "/api/admin/user-publications", self.admin_publications)
+        add("POST", "/api/admin/user-publications/{gid}/unpublish", self.admin_publication_remove)
+        add("DELETE", "/api/admin/user-publications/{gid}", self.admin_publication_remove)
+        add("GET", "/api/admin/support-requests", self.admin_support_list)
+        add("POST", "/api/admin/support-requests/{rid}", self.admin_support_status)
+        add("GET", "/api/admin/limits", self.admin_limits_get)
+        add("POST", "/api/admin/limits", self.admin_limits_set)
+        add("GET", "/api/admin/finance", self.admin_finance)
+        add("GET", "/api/public/trends-feed", self.trends_feed)
+        add("POST", "/api/history/{gid}/unpublish", self.trend_unpublish)
+        add("*", "/api/admin/{tail:.*}", self.admin_not_found)
+        add("*", "/api/web/admin/{tail:.*}", self.admin_not_found)
         add("GET", "/s/{token}", self.share_page)
         add("GET", "/s/{token}/media", self.share_media)
         add("POST", "/api/web/support", self.support)
