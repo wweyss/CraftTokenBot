@@ -285,7 +285,7 @@ class WebJobs:
         heavy = form["action"] == "photo_edit" or getattr(spec, "kind", None) in (*aa.AbuseGuard.HEAVY_KINDS, "music", "voice")  # costs API budget
         if heavy and self.guard is not None and await self.guard.heavy_paused():
             return 503, {"ok": False, "error": aa.ERR_OVERLOAD}
-        if not await moderation.is_allowed((form.get("prompt") or "") + "\n" + (form.get("lyrics") or ""), visual=form["action"] in ("generate", "photo_edit")):
+        if not await moderation.is_allowed((form.get("prompt") or "") + "\n" + (form.get("lyrics") or ""), visual=form["action"] in ("generate", "photo_edit"), has_photo=bool(form.get("images"))):
             return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
         units = self.units(spec, form)
         if units is None:
@@ -445,6 +445,26 @@ class WebJobs:
         return False
 
     async def execute(self, job):
+        """Run one job. Whatever happens (success, refusal, crash) the user's input photos leave the server and the job row loses
+        their storage keys — except when the outcome is unknown / the process is shutting down: then a resume or a manual
+        review may still need them."""
+        keep = False
+        try:
+            keep = await self._execute(job) == "keep"
+        except asyncio.CancelledError:
+            keep = True
+            raise
+        finally:
+            if not keep:
+                params = job["params"] if isinstance(job.get("params"), dict) else {}
+                try:
+                    self._cleanup_inputs(params)
+                    if params.get("inputs"):
+                        await self.db.scrub_job_inputs(job["id"])
+                except Exception:
+                    log.warning("job inputs were not scrubbed", exc_info=True)
+
+    async def _execute(self, job):
         spec = mc.ALL.get(job["model_slot"]) or mc.TEXT_BY_KEY.get(job["model_slot"]) or mc.EDIT_TIERS.get(job["model_slot"])
         params = job["params"] if isinstance(job["params"], dict) else {}
         form = {"action": job["action"], "edit_preset": params.get("edit_preset"), "edit_tier": params.get("edit_tier"),
@@ -464,7 +484,7 @@ class WebJobs:
             # the provider may have accepted (and may still finish) the request: never re-send, never refund blindly
             log.warning("web job outcome unknown (%s): needs review", type(caught).__name__)
             await self.db.mark_reconciliation(job["id"], "stitch pending" if isinstance(caught, StitchPending) else NEEDS_REVIEW)
-            return
+            return "keep"
         except AIError as error:
             log.warning("web job provider error: %s", error)
             await self._fail(job, pack_error(*classify_error(error)), label)

@@ -1,5 +1,6 @@
 """GPT Studio: AI navigation, credit balances and Telegram Stars top-ups."""
 import asyncio
+import re
 import contextvars
 import html
 import io
@@ -23,6 +24,7 @@ import moderation
 import fal_client
 import music_provider
 import openrouter_pricing
+import daily_reports
 import openrouter_monitor
 import request_store
 import attachments
@@ -374,6 +376,9 @@ async def trend_decision(callback: types.CallbackQuery):
 @router.message(Command("menu"))
 @router.message(F.text == HOME)
 async def start(message: types.Message, command: CommandObject | None = None):
+    if command and (command.args or "").startswith("weblogin_") and message.text and message.text.startswith("/start"):
+        await confirm_web_code(message, command.args[9:])
+        return
     if command and (command.args or "").startswith("web_") and message.text and message.text.startswith("/start"):
         await confirm_web_code(message, command.args[4:])
         return
@@ -384,6 +389,45 @@ async def start(message: types.Message, command: CommandObject | None = None):
             await send_package_invoice(message, message.from_user.id, package)
             return
     await welcome(message, referrer_from_args(command.args) if command else None)
+
+
+_code_tries = {}  # sender id -> [timestamps]: a 6-digit code is guessable, so wrong attempts are limited per Telegram account
+
+
+def code_attempt_allowed(uid, now=None, limit=5, window=600):
+    now = now if now is not None else asyncio.get_running_loop().time()
+    recent = [t for t in _code_tries.get(uid, []) if now - t < window]
+    if len(recent) >= limit:
+        _code_tries[uid] = recent
+        return False
+    _code_tries[uid] = [*recent, now]
+    return True
+
+
+async def is_login_code(message: types.Message):
+    text = (message.text or "").strip()
+    if not re.fullmatch(r"\d{6}", text) or not message.from_user:
+        return False
+    config = WebConfig()
+    return bool(config.secrets_ok and await db.telegram_challenge_pending(web_auth.challenge_hmac(text, config.session_secret)))
+
+
+@router.message(Command("code"))
+async def code_command(message: types.Message, command: CommandObject):
+    code = (command.args or "").strip()
+    if not re.fullmatch(r"\d{6}", code):
+        await message.answer("Отправьте команду вместе с 6-значным кодом с сайта, например: /code 123456")
+        return
+    if not code_attempt_allowed(message.from_user.id):
+        await message.answer("Слишком много попыток. Подождите 10 минут и начните вход на сайте заново.")
+        return
+    await confirm_web_code(message, code)
+
+
+@router.message(is_login_code)
+async def bare_code(message: types.Message):
+    if code_attempt_allowed(message.from_user.id):
+        await confirm_web_code(message, message.text.strip())
 
 
 @router.message(F.text == CHAT)
@@ -1055,6 +1099,11 @@ async def successful_payment(message: types.Message):
     row = await refresh_balance(uid)
     if not fresh:
         return  # Telegram redelivered the same payment: already credited, stay silent
+    for admin in admin_ids():  # the one routine admin notice: a top-up
+        try:
+            await message.bot.send_message(admin, f"💳 Пополнение: {stars} ⭐ → {credits_text(credits)} (аккаунт {uid})")
+        except TelegramAPIError:
+            logging.getLogger(__name__).info("top-up notice was not delivered to an admin")
     referrer = getattr(fresh, "referrer_id", None)
     if referrer:
         await refresh_balance(referrer)
@@ -1884,12 +1933,8 @@ def start_balance_monitor(bot):
     if not ai_config or not admins:
         return None
 
-    async def notify(text):
-        for admin in admins:
-            try:
-                await bot.send_message(admin, text)
-            except TelegramAPIError:
-                logging.getLogger(__name__).warning("OpenRouter balance alert was not delivered to an admin")
+    async def notify(text):  # Telegram to the admins carries only top-ups, the 21:00 summary and budget alerts: this one goes to the log
+        logging.getLogger(__name__).warning("OpenRouter balance: %s", " ".join(str(text).split())[:300])
     return asyncio.create_task(openrouter_monitor.monitor_loop(ai_config.api_key, notify))
 
 
@@ -1960,14 +2005,17 @@ async def main():
                         await bot.send_message(admin, text)
                     except Exception:
                         logging.getLogger(__name__).warning("admin alert was not delivered to one admin")
-            guard = AbuseGuard.from_config(db, web_config, notify=alert_admins)
+            guard = AbuseGuard.from_config(db, web_config, notify=None)  # the breaker is logged, not sent to Telegram
             abuse_guard = guard
             jobs = None
+            reports_task = None
             if web_config.enabled and web_config.storage_path:
                 jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend(), guard=guard)
                 await jobs.start()
             try:
-                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices, guard=guard, support_notify=alert_admins, trend_notify=lambda info: send_trend_for_moderation(bot, info))), os.getenv("WEB_HOST", "0.0.0.0"),
+                platform = WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices, guard=guard)
+                reports_task = asyncio.create_task(daily_reports.run(platform, alert_admins))
+                web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=platform), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")
@@ -1977,6 +2025,8 @@ async def main():
             finally:
                 cleanup.cancel()
                 price_sync.cancel()
+                if reports_task:
+                    reports_task.cancel()
                 if monitor:
                     monitor.cancel()
                 await shutdown_web_service(web_runner, jobs)

@@ -245,11 +245,11 @@ class ImportAccessTests(ImportCase):
     async def test_non_admin_anonymous_and_missing_csrf(self):
         pkg = build_zip([item(1, "Один")])
         self.db.tg[self.uid] = 5
-        self.assertEqual((await self.run_import(pkg, "commit"))[0], 403)
+        self.assertEqual((await self.run_import(pkg, "commit"))[0], 404)
         self.db.tg[self.uid] = 777
         self.assertEqual((await self.run_import(pkg, "commit", headers=self.hdr()))[0], 403)
         self.client.session.cookie_jar.clear()
-        self.assertEqual((await self.run_import(pkg, "commit", headers=self.hdr()))[0], 401)
+        self.assertEqual((await self.run_import(pkg, "commit", headers=self.hdr()))[0], 404)
         self.assertEqual((self.db.cards, self.stored()), ({}, []))
 
 

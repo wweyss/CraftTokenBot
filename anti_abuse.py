@@ -111,10 +111,11 @@ class AbuseGuard:
     # -- per-user spend
     async def user_over_limit(self, uid, amount):
         """True when spending `amount` more would exceed the rolling one-hour budget of this user."""
-        if self.user_cr_per_hour <= 0:
+        cap = await self.db.effective_cap(uid, self.user_cr_per_hour) if hasattr(self.db, "effective_cap") else self.user_cr_per_hour
+        if cap <= 0:
             return False
         spent = int(await self.db.user_spend_last_hour(uid) or 0)
-        return spent + int(amount) > self.user_cr_per_hour
+        return spent + int(amount) > cap
 
     def budget(self, amount, est_usd=None, heavy=False):
         """Limits handed to the database: the per-user hourly credit cap and (for expensive operations) the global API-USD

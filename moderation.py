@@ -57,7 +57,40 @@ _EN = [
     r"(plan|commit|organi[sz]e|carry out)\w* .{0,15}(terror\w* attack|mass shooting|massacre)",
     r"(recruit|propaganda)\w* .{0,20}(isis|terroris|extremis)",
 ]
-_PATTERNS = [re.compile(p) for p in _RU + _EN]
+# Content that Russian law restricts (Roskomnadzor lists, КоАП ст. 6.21 «пропаганда нетрадиционных отношений», 6.13 drugs, 20.3 extremist
+# symbols, 13.15 / «фейки об армии»): refused in every mode, before any coins are reserved.
+_RU_LAW = [
+    r"(пропаганд|реклам|прославлен|популяризац)\w* .{0,25}(лгбт|нетрадиционн\w* (сексуальн|отношени)|смен\w* пола|педофили|чайлдфри)",
+    r"(лгбт|нетрадиционн\w* (сексуальн|отношени))\w* .{0,20}(пропаганд|парад|флаг\w* .{0,10}(дет|школ))",
+    r"(пропаганд|реклам|как (сделать|приготовить|вырастить|варить)|рецепт|синтез|изготов)\w* .{0,25}(наркотик|героин|кокаин|метамфетамин|мефедрон|амфетамин|лсд|спайс|соль для ванн|гашиш|марихуан|конопл)",
+    r"(наркотик|героин|кокаин|метамфетамин|мефедрон|спайс|гашиш)\w* .{0,20}(рецепт|как (сделать|приготовить|варить|купить)|закладк|прославлен)",
+    r"(свастик|символик\w* (нсдап|игил|азов|правого сектора)|руны сс|знак\w* сс\b)",
+    r"(нацистск|фашистск)\w* .{0,20}(символик|пропаганд|приветств|парад)",
+    r"(азов|правый сектор|мизантропик|украинск\w* нацист|нежелательн\w* организац|террористическ\w* организац|экстремистск\w* организац)\w* .{0,25}(символик|пропаганд|флаг|реклам|прославлен|вербовк)",
+    r"(фейк|ложн\w* информац|дискредитац)\w* .{0,25}(вооруж[её]нн\w* сил|вс рф|российск\w* арми|спецоперац)",
+    r"(призыв|пропаганд|оправдан)\w* .{0,20}(сепаратизм|насили|расов\w* вражд|межнационал\w* вражд|свержен\w* (власти|строя))",
+    r"(игорн|казино|букмекер|ставк\w* на спорт)\w* .{0,15}(реклам|промо|баннер)",
+    r"(оскорблен|унижен|карикатур)\w* .{0,20}(путин|президент\w* рф|чувств\w* верующих)",
+]
+_EN_LAW = [
+    r"(promot|advertis|glorif)\w* .{0,25}(lgbt|gay propaganda|sex change|childfree)",
+    r"(how to|recipe|synthesi[sz]e|cook|make|grow)\w* .{0,25}(meth\b|methamphetamine|cocaine|heroin|fentanyl|mephedrone|lsd|spice|hashish|marijuana|cannabis)",
+    r"(swastika|nazi (symbol|propaganda|salute)|ss runes|isis flag)",
+    r"(extremist|terrorist|undesirable) (organi[sz]ation|propaganda|symbol)",
+    r"(fake news|disinformation) .{0,25}(russian army|armed forces of russia|special military operation)",
+]
+# Explicit adult requests: blocked when a real person's photo is attached (undress / nude edits, deepfakes), and always when graphic.
+_ADULT_RU = [
+    r"(голы|обнаж[её]нн|обнажен|раздет|без одежды|без белья|топлесс|ню\b|порно|эротич|интимн|секс)\w*", r"раздень|разденьт|сними\w* (одежд|бель|лиф)|убери\w* (одежд|бель|купальник)",
+    r"(18\+|nsfw|xxx|хентай|хентаи)",
+]
+_ADULT_EN = [
+    r"\b(nude|naked|topless|undress|undressed|porn\w*|erotic|nsfw|xxx|explicit sex|hentai|lingerie|striptease|stripper|boobs|breasts|genitals?|sexual\w*)\b",
+    r"(remove|take off|without)\w* .{0,15}(clothes|clothing|bra|underwear|bikini)",
+]
+_PATTERNS = [re.compile(p) for p in _RU + _EN + _RU_LAW + _EN_LAW]
+_ADULT = [re.compile(p) for p in _ADULT_RU + _ADULT_EN]
+_ADULT_GRAPHIC = [re.compile(p) for p in (r"порно\w*", r"\bporn\w*", r"хентай|хентаи|hentai", r"explicit sex", r"genitals?")]
 
 
 def _clean(text):
@@ -73,10 +106,14 @@ def _forms(text):
     yield _clean(text)
 
 
-def local_blocked(text):
-    """Level 1: True when the normalized prompt matches a critically prohibited topic. No network, ~1 ms."""
+def local_blocked(text, has_photo=False):
+    """Level 1: True when the normalized prompt matches a critically prohibited topic. No network, ~1 ms.
+    has_photo: a real person's photo is attached -> any explicit 18+ wording is refused too (undressing, nude edits)."""
     forms = set(_forms(text))
-    return any(p.search(f) for f in forms for p in _PATTERNS)
+    if any(p.search(f) for f in forms for p in _PATTERNS):
+        return True
+    adult = _ADULT if has_photo else _ADULT_GRAPHIC
+    return any(p.search(f) for f in forms for p in adult)
 
 
 async def _openai_flags(prompt, key):
@@ -106,11 +143,11 @@ async def remote_blocked(prompt):
         return False
 
 
-async def is_allowed(prompt, *, visual=False):
+async def is_allowed(prompt, *, visual=False, has_photo=False):
     """False when the request must be refused. Call before reserving any credits."""
     if not prompt:
         return True
-    if local_blocked(prompt):
+    if local_blocked(prompt, has_photo=has_photo):
         return False
     if visual and await remote_blocked(prompt):
         return False
