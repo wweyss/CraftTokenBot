@@ -1297,6 +1297,30 @@ footer.legal{background:rgba(8,10,15,.96);-webkit-backdrop-filter:blur(20px);bac
  body.gs-docked .prof .pname{overflow-wrap:anywhere;white-space:normal}
  body.gs-docked .lib :is(.lfil,.ltabs),body.gs-docked .prof .ptabs{scrollbar-width:none;overflow-x:auto;max-width:100%}
 }
+
+/* Desktop layout fixes: keep mobile and Mini App unchanged. */
+@media (min-width:900px){
+ #ppop:not([hidden]){max-height:calc(100dvh - 92px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(var(--ac),.5) transparent;gap:4px;padding:8px}
+ #ppop > *{flex-shrink:0}
+ #ppop .pm-card{padding:8px}
+ #ppop .pm-item{padding-block:7px}
+}
+@media (min-width:900px){
+ .mcard,.fcard{border-radius:20px!important}
+ .tmc .tov{padding-bottom:54px}
+ body.studiomode main#view{min-height:0;overflow:hidden}
+ body.studiomode .ustage{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+ body.studiomode .ugenwrap{min-height:100%;padding:12px 0;align-items:safe center}
+ body.studiomode .ustage.start .uwel.ugen{flex-shrink:0;margin:0 auto}
+ body.studiomode .ucomposer:not(.libdock){max-height:65%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ body.studiomode .ucomposer:not(.libdock)>*{flex-shrink:0}
+}
+@media (min-width:900px) and (max-height:850px){
+ .ustage.start .uwel{margin-top:12px;padding:18px 22px;gap:10px}
+ .ustage.start .uwel.ugen{padding:18px 22px;gap:10px}
+ .ustage.start .uwel h1{font-size:clamp(28px,4vh,42px)}
+ .ustage.start .uwel-mark{width:44px;height:44px}
+}
 </style>
 <script defer src="/gs-mobile.js?v=2"></script>
 <script defer src="/gs-studio.js?v=1"></script>
