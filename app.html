@@ -1210,6 +1210,8 @@ body.collapsed .ureopen:not([hidden]){left:calc(var(--side-c) + (100vw - var(--s
 .ustage.unblur>.lshow.bgblur{pointer-events:auto;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;z-index:2}
 .ustage.unblur>.lshow.bgblur *{pointer-events:auto}
 .ustage.unblur::before{pointer-events:none}
+.ustage.nochat .ufeed:has(.cvgen){display:block!important}
+.ustage.bgon>.ufeed:has(.cvgen){pointer-events:none}.ustage.bgon>.ufeed:has(.cvgen) .cvgen{pointer-events:auto}
 </style>
 <link rel="stylesheet" href="/themes.css">
 </head>
@@ -1999,7 +2001,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    const wel=el('section',{className:'uwel'+(gen?' ugen':''),'aria-label':gen?'Ваша студия':'Добро пожаловать'},...(gen?[collapse,el('h1',{textContent:'Ваша студия'}),plate,el('div',{className:'ubgrow'},seg)]:[el('span',{className:'uwel-mark','aria-hidden':'true',innerHTML:BRAND_SVG}),el('h1',{textContent:'Ваша студия'}),el('p',{textContent:'Создавайте тексты, фото, видео и музыку с нейросетями'}),
     el('div',{className:'uquick'},...[['Создать картинку','images'],['Снять видео','video'],['Редактор фото','editor']].map(([t,key])=>el('button',{type:'button',className:'uq',textContent:t,onclick:()=>go(key)}))),explore]),back);
    const box=gen?el('div',{className:'ugenwrap'},wel):wel;
-   let cardOff=false;const hasChat=()=>!feed.hidden&&!!feed.children.length;
+   let cardOff=false;const hasChat=()=>!feed.hidden&&!!feed.children.length&&!(feed.querySelector('.cvgen')&&!feed.classList.contains('cv')&&!feed.querySelector('.cvframe,.cvgrid,.cverr'));
    const sync=()=>{const hc=sC&&hasChat();box.hidden=hc||cardOff;const sh=document.querySelector('.lshow.bgblur');if(sh&&hc)sh.hidden=true;back.hidden=sC||!hasChat();reopen.hidden=!cardOff||hc;stage.classList.toggle('unblur',cardOff)};
    collapse.onclick=()=>{cardOff=true;sync()};
    explore.onclick=()=>{cardOff=true;sync()};reopen.onclick=()=>{cardOff=false;sync()};
