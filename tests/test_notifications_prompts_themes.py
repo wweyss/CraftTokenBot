@@ -13,7 +13,7 @@ from test_admin_trends_refs import AdminTrendCase
 from test_sprint6 import ORIGIN
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-NEW_THEMES = ("emerald", "sapphire", "ruby", "orchid", "platinum")
+NEW_THEMES = ("emerald", "sapphire", "ruby", "orchid", "indigo", "platinum", "titanium", "crimson", "aqua", "amethyst")
 ADMIN = {"ADMIN_IDS": "777"}
 
 
@@ -113,19 +113,20 @@ class TemplateCategoryTests(NotifyCase):
 
 
 class ThemeFilesTests(unittest.TestCase):
-    def test_eight_themes_everywhere(self):
-        keys = ("default", "indigo", "burgundy", *NEW_THEMES)
+    def test_twelve_themes_everywhere(self):
+        keys = ("default", "burgundy", *NEW_THEMES)
         self.assertEqual(database.THEMES, keys)
         css, landing, app, admin = read("themes.css"), read("landing.html"), read("app.html"), read("admin_panel.js")
         for key in keys[1:]:
             self.assertRegex(css, r"html\[data-theme=%s\]\{" % key)
         for page in (landing, app):
             self.assertIn('href="/themes.css"', page)
-            self.assertIn("['default','indigo','burgundy','emerald','sapphire','ruby','orchid','platinum']", page)
+            self.assertIn("['default','burgundy','emerald','sapphire','ruby','orchid','indigo','platinum','titanium','crimson','aqua','amethyst']", page)
+            self.assertIn("s==='luxury'", page)  # the retired theme maps to burgundy
             self.assertNotRegex(page, r"html\[data-theme=(indigo|burgundy)\]\{--bg")  # tokens live only in themes.css
         for key in keys:
             self.assertIn(f"['{key}'", admin)
-        self.assertEqual(len(re.findall(r'role="radio" data-t=', landing)), 8)
+        self.assertEqual(len(re.findall(r'id="thsw"', landing)), 0)  # no theme picker in the landing footer any more
         self.assertIn("Math.random()*T.length", landing)
         self.assertIn("Math.random()*THEMES.length", app)
 
@@ -135,6 +136,10 @@ class ThemeFilesTests(unittest.TestCase):
                 "sapphire": ("#050914", "#0B1226", "#111B38", "#1C2B52", "#4F8CFF", "#7DB2FF", "#2B4BD6", "rgba(79,140,255,.35)", "#E6ECFA", "#8C9AC0"),
                 "ruby": ("#0C0507", "#1A0B0F", "#251116", "#3D1A22", "#E8344E", "#FF6B81", "#9B1C31", "rgba(232,52,78,.38)", "#F7E9EB", "#B58E95"),
                 "orchid": ("#0D060C", "#1A0D18", "#251325", "#3D1F3A", "#F06BB5", "#FF9AD5", "#B53A9A", "rgba(240,107,181,.35)", "#F8E8F2", "#B58DAB"),
+                "titanium": ("#0C1016", "#1A2029", "#526C85", "#A5BCD0", "#E1E7EF"),
+                "crimson": ("#0E0E10", "#1C1C20", "#A91D35", "#E63950", "#FF7588", "#F2F2F4"),
+                "aqua": ("#091514", "#132523", "#16877D", "#38D6C1", "#7CF2E2", "#DDF5F1"),
+                "amethyst": ("#100D17", "#201A2C", "#6946AE", "#A38AEB", "#C8B6FF", "#EAE3FA"),
                 "platinum": ("#07090B", "#101417", "#171C20", "#262E34", "#C9D6DF", "#FFFFFF", "#7F95A6", "rgba(170,205,230,.28)", "#EEF2F5", "#8A98A3")}
         for key, tokens in want.items():
             block = re.search(r"html\[data-theme=%s\]\{([^}]*)\}" % key, css).group(1)

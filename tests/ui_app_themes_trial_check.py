@@ -160,7 +160,7 @@ def run(args):
             if page.evaluate("() => document.documentElement.getAttribute('data-theme')") != "default":
                 fail("default theme attribute")
             names = page.locator(".thsw button").all_inner_texts()
-            if names != ["Классика", "Индиго", "Бургунди", "Изумруд", "Сапфир", "Рубин", "Орхидея", "Платина"]:
+            if names != ["Классика", "Бургунди", "Изумруд", "Сапфир", "Рубин", "Орхидея", "Индиго", "Платина", "Titanium", "Crimson", "Aqua", "Amethyst"]:
                 fail(f"theme switcher labels {names}")
             vid = page.evaluate("() => localStorage.getItem('gs_vid')")
             if not vid or len(vid) < 12:
@@ -223,7 +223,7 @@ def run(args):
             p2.goto(base + "/app#profile")
             p2.wait_for_selector(".thsw button")
             p2.wait_for_timeout(400)
-            if p2.evaluate("() => localStorage.getItem('gs_theme')") not in ("default", "indigo", "burgundy", "emerald", "sapphire", "ruby", "orchid", "platinum"):
+            if p2.evaluate("() => localStorage.getItem('gs_theme')") not in ("default", "burgundy", "emerald", "sapphire", "ruby", "orchid", "indigo", "platinum", "titanium", "crimson", "aqua", "amethyst"):
                 fail("auto_split did not store a theme")
             ctx2.close()
             STATE["auto_split"] = False

@@ -62,7 +62,7 @@ def run(args):
         for w, h in ((1920, 1080), (1366, 768), (390, 844)):
             tag = f"{w}x{h}"
             colors = {}
-            for theme in ("default", "indigo", "burgundy", "emerald", "sapphire", "ruby", "orchid", "platinum"):
+            for theme in ("default", "burgundy", "emerald", "sapphire", "ruby", "orchid", "indigo", "platinum", "titanium", "crimson", "aqua", "amethyst"):
                 ctx = browser.new_context(viewport={"width": w, "height": h})
                 ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}")
                 page = ctx.new_page()
@@ -123,10 +123,11 @@ def run(args):
                     bad = page.evaluate("() => [...document.querySelectorAll('.mc img')].filter(i => i.complete && i.naturalWidth === 0 && getComputedStyle(i).display !== 'none').length")
                     if bad:
                         fail(tag, f"{bad} broken images are still displayed")
-                    page.locator("#thsw").scroll_into_view_if_needed()
-                    page.click("#thsw [data-t=burgundy]")
+                    page.evaluate("() => window.scrollTo(0, 0)")
+                    page.click(".tq > button")  # compact quick picker next to the prompt field (the footer picker is gone)
+                    page.click(".tqp [data-t=burgundy]")
                     if theme_of(page) != "burgundy" or page.evaluate("() => localStorage.getItem('gs_theme')") != "burgundy":
-                        fail(tag, "footer switcher did not apply / persist")
+                        fail(tag, "quick theme picker did not apply / persist")
                     page.wait_for_timeout(300)
                     if not any(e.get("event") == "switch" and e.get("theme") == "burgundy" for e in STATE["events"]):
                         fail(tag, "no switch beacon")
@@ -157,7 +158,7 @@ def run(args):
                 page.wait_for_selector(".mc")
                 page.wait_for_timeout(700)
                 st = page.evaluate("() => localStorage.getItem('gs_theme')")
-                if split and (st not in ("default", "indigo", "burgundy", "emerald", "sapphire", "ruby", "orchid", "platinum") or theme_of(page) != st):
+                if split and (st not in ("default", "burgundy", "emerald", "sapphire", "ruby", "orchid", "indigo", "platinum", "titanium", "crimson", "aqua", "amethyst") or theme_of(page) != st):
                     fail(tag, f"auto split did not assign a theme ({st})")
                 if not split and (theme_of(page) != "default" or st):
                     fail(tag, "without auto_split everyone must get default")

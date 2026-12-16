@@ -40,7 +40,8 @@ class StarRateTests(unittest.TestCase):
 
     def test_constants_of_the_migration_and_bonus(self):
         self.assertEqual(database.TELEGRAM_LINK_BONUS, database.WELCOME_BONUS)  # reuses the existing welcome-bonus sum, no new amount
-        self.assertEqual(database.THEMES, ("default", "indigo", "burgundy", "emerald", "sapphire", "ruby", "orchid", "platinum"))
+        self.assertEqual(database.THEMES, ("default", "burgundy", "emerald", "sapphire", "ruby", "orchid", "indigo", "platinum", "titanium", "crimson", "aqua", "amethyst"))
+        self.assertEqual(database.THEME_ALIASES, {"luxury": "burgundy"})
 
 
 class WatermarkTests(unittest.TestCase):
@@ -188,6 +189,26 @@ class ThemeEventTests(ThemeCase):
             self.assertEqual((r.status, (await r.json())["auto_split"]), (200, True))
         self.assertTrue((await (await self.client.get("/api/public/theme-config")).json())["auto_split"])
 
+    async def test_retired_luxury_theme_maps_to_burgundy(self):
+        r = await self.client.post("/api/web/theme-event", json=self.body(event="switch", theme="luxury"), headers=ORIGIN)
+        self.assertEqual(r.status, 200)
+        self.assertEqual([t for _, t in self.db.theme_switches], ["burgundy"])
+        for new in ("titanium", "crimson", "aqua", "amethyst"):
+            self.assertIn(new, database.THEMES)
+
+    async def test_background_glow_setting_is_admin_only_and_validated(self):
+        self.assertEqual((await (await self.client.get("/api/public/theme-config")).json())["glow"], "ribbons")  # default: glowing 3D ribbons
+        with mock.patch.dict(os.environ, ADMIN):
+            self.db.tg[self.uid] = 5
+            h = await self.hdr_csrf()
+            self.assertEqual((await self.client.post("/api/admin/bg-glow", json={"glow": "classic"}, headers=h)).status, 404)
+            self.db.tg[self.uid] = 777
+            self.assertEqual((await self.client.post("/api/admin/bg-glow", json={"glow": "neon"}, headers=h)).status, 400)
+            r = await self.client.post("/api/admin/bg-glow", json={"glow": "classic"}, headers=h)
+            self.assertEqual((r.status, (await r.json())["glow"]), (200, "classic"))
+            self.assertEqual((await (await self.client.get("/api/admin/theme-stats")).json())["glow"], "classic")
+        self.assertEqual((await (await self.client.get("/api/public/theme-config")).json())["glow"], "classic")
+
     async def test_toggle_works_with_string_body_without_json_content_type(self):
         """Regression: the admin script sent JSON.stringify(...) without Content-Type and got «Некорректное значение»."""
         with mock.patch.dict(os.environ, ADMIN):
@@ -197,9 +218,9 @@ class ThemeEventTests(ThemeCase):
             self.assertEqual((r.status, (await r.json())["auto_split"]), (200, True))
             r = await self.client.post("/api/admin/theme-split", data='{"enabled": 1}', headers={**h, "Content-Type": "text/plain"})
             self.assertEqual(r.status, 400)
-        self.assertEqual(len(database.THEMES), 8)
+        self.assertEqual(len(database.THEMES), 12)
         js = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "admin_panel.js"), encoding="utf-8").read()
-        self.assertIn("12.5% на каждую", js)
+        self.assertIn("между 12 темами: ≈8,3% на каждую", js)
         self.assertNotIn("33% / 33% / 33%", js)
         self.assertIn("h['Content-Type']='application/json'", js)
 

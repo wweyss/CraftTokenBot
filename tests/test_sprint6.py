@@ -421,6 +421,22 @@ class AvatarTests(PlatformCase):
         self.platform.avatar = evil
         self.assertEqual((await self.client.get("/api/user/avatar")).status, 404)
 
+    async def test_existing_photo_survives_a_failed_refresh(self):
+        await self.login()
+
+        async def good(tid):
+            return b"\xff\xd8jpeg", "image/jpeg"
+        self.platform.avatar, self.db.telegram_id = good, 777
+        self.assertEqual((await self.client.get("/api/user/avatar")).status, 200)
+        key, (_, data) = next(iter(self.platform._avatars.items()))
+        self.platform._avatars[key] = (0, data)  # expired -> refresh is attempted
+
+        async def broken(tid):
+            raise RuntimeError("telegram hiccup")
+        self.platform.avatar = broken
+        resp = await self.client.get("/api/user/avatar")
+        self.assertEqual((resp.status, await resp.read()), (200, b"\xff\xd8jpeg"))  # the photo is never wiped by a failed refresh
+
 
 class HistoryTests(PlatformCase):
     def job(self, uid, status="succeeded", key=None):

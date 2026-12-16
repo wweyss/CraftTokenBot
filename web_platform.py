@@ -24,7 +24,7 @@ from aiohttp import web
 import anti_abuse as aa
 import trend_import as ti
 import models_catalog as mc
-from database import BudgetExceeded, TELEGRAM_LINK_BONUS, THEMES
+from database import BudgetExceeded, TELEGRAM_LINK_BONUS, THEME_ALIASES, THEMES
 import moderation
 import web_auth as wa
 from web_admin import AdminMixin, web_label, not_found, VIRTUAL_BASE
@@ -395,7 +395,8 @@ class WebPlatform(AdminMixin):
             if got and got[1] in ("image/jpeg", "image/png", "image/webp") and 0 < len(got[0]) <= self.AVATAR_MAX:
                 hit = (now + self.AVATAR_TTL, got)
             else:
-                hit = (now + 300, None)
+                # a failed / empty refresh never wipes a photo we already have (linking Google / e-mail or a Telegram hiccup keeps it)
+                hit = (now + 300, hit[1] if hit and hit[1] else None)
             if len(self._avatars) > 500:
                 self._avatars.clear()
             self._avatars[tid] = hit
@@ -1885,12 +1886,14 @@ class WebPlatform(AdminMixin):
     THEME_EVENTS_PER_HOUR = 40
 
     async def theme_config(self, request):
-        auto = False
+        auto, glow = False, "ribbons"
         try:
-            auto = (await self.db.get_settings("theme_auto_split")).get("theme_auto_split") == "1"
+            conf = await self.db.get_settings("theme_auto_split", "bg_glow")
+            auto = conf.get("theme_auto_split") == "1"
+            glow = "classic" if conf.get("bg_glow") == "classic" else "ribbons"
         except Exception:
             log.warning("theme config is unavailable", exc_info=True)
-        return reply(200, {"ok": True, "auto_split": auto}, headers={"Cache-Control": "public, max-age=60"})
+        return reply(200, {"ok": True, "auto_split": auto, "glow": glow}, headers={"Cache-Control": "public, max-age=60"})
 
     async def theme_event(self, request):
         """POST {visitor_id, theme, event: view | switch | active}. Anonymous and aggregated: only counters are stored, the visitor id is hashed
@@ -1899,6 +1902,7 @@ class WebPlatform(AdminMixin):
             return reply(400, {"ok": False, "error": "Некорректный запрос."})
         data = await self._json(request) or {}
         visitor, theme, event = data.get("visitor_id"), data.get("theme"), data.get("event")
+        theme = THEME_ALIASES.get(theme, theme) if isinstance(theme, str) else theme
         if (not isinstance(visitor, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", visitor) or theme not in THEMES
                 or event not in ("view", "switch", "active")):
             return reply(400, {"ok": False, "error": "Некорректный запрос."})
@@ -1938,6 +1942,7 @@ class WebPlatform(AdminMixin):
         for r in rows:
             item = {"day": r["day"].isoformat(), "theme": r["theme"], "views": int(r["views"]), "switches": int(r["switches"]),
                     "registrations": int(r["registrations"]), "paid_users": int(r["paid_users"]), "revenue_rub": float(r["revenue_rub"])}
+            item["theme"] = THEME_ALIASES.get(item["theme"], item["theme"])
             out.append(item)
             if item["theme"] in totals:
                 for key in totals[item["theme"]]:
@@ -1946,8 +1951,22 @@ class WebPlatform(AdminMixin):
             t["revenue_rub"] = round(t["revenue_rub"], 2)
             t["reg_rate"] = round(t["registrations"] / t["views"], 4) if t["views"] else 0.0
             t["pay_rate"] = round(t["paid_users"] / t["registrations"], 4) if t["registrations"] else 0.0
-        conf = await self.db.get_settings("theme_auto_split")
-        return reply(200, {"ok": True, "auto_split": conf.get("theme_auto_split") == "1", "totals": totals, "days": out})
+        conf = await self.db.get_settings("theme_auto_split", "bg_glow")
+        return reply(200, {"ok": True, "auto_split": conf.get("theme_auto_split") == "1", "glow": "classic" if conf.get("bg_glow") == "classic" else "ribbons",
+                           "totals": totals, "days": out})
+
+    async def admin_bg_glow(self, request):
+        """POST {glow: ribbons | classic}: the site-wide background glow (glowing 3D ribbons by default, or the classic cloud)."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        data = await self._json(request)
+        data = data if isinstance(data, dict) else {}
+        if data.get("glow") not in ("ribbons", "classic"):
+            return reply(400, {"ok": False, "error": "Некорректное значение."})
+        await self.db.set_setting("bg_glow", data["glow"])
+        await self.db.audit(uid, "bg_glow_changed", "themes", {"glow": data["glow"]})
+        return reply(200, {"ok": True, "glow": data["glow"]})
 
     async def admin_theme_split(self, request):
         uid, denied = await self.admin_gate(request, True)
@@ -2029,6 +2048,7 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/web/site-trends/{tid}/use", self.site_trend_use)
         add("GET", "/api/web/admin/theme-stats", self.admin_theme_stats)
         add("POST", "/api/web/admin/theme-split", self.admin_theme_split)
+        add("POST", "/api/web/admin/bg-glow", self.admin_bg_glow)
         add("GET", "/api/public/theme-config", self.theme_config)
         add("POST", "/api/web/theme-event", self.theme_event)
         add("GET", "/api/web/admin/error-reports", self.admin_error_reports)

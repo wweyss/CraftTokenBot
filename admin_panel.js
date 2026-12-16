@@ -176,7 +176,7 @@ function admModelRank(models){const box=el('section',{className:'card admch'}),l
   const bar=el('div',{className:'tr',role:'img','aria-label':tip.replace(/\n/g,', ')},el('b',{style:'width:'+Math.max(1,(m.usd||0)/mx*100)+'%;background:'+c}));bar.title=tip;
   list.append(el('div',{className:'nm',textContent:m.name||m.model,title:m.name||m.model}),bar,el('div',{className:'vl',textContent:'$'+(m.usd||0).toFixed(2)+' · '+(m.credits||0)+' 🪙'}))});return box}
 // «Статистика тем оформления»: per-theme funnel + the A/B auto-split switch (server decides who sees which theme)
-const THEME_NAMES=[['default','Классика'],['indigo','Индиго'],['burgundy','Бургунди'],['emerald','Изумруд'],['sapphire','Сапфир'],['ruby','Рубин'],['orchid','Орхидея'],['platinum','Платина']];
+const THEME_NAMES=[['default','Классика'],['burgundy','Бургунди'],['emerald','Изумруд'],['sapphire','Сапфир'],['ruby','Рубин'],['orchid','Орхидея'],['indigo','Индиго'],['platinum','Платина'],['titanium','Titanium'],['crimson','Crimson'],['aqua','Aqua'],['amethyst','Amethyst']];
 async function adminThemes(box){const msg=el('div',{className:'muted',role:'status',textContent:'Загрузка…'}),wrap=el('div',{className:'card admch'}),tb=el('div',{className:'admtt'});box.append(msg,wrap);
  const d=await adminCall('/api/admin/theme-stats','GET');if(!d.ok){msg.textContent=d.error||'Не удалось загрузить.';return}msg.textContent='';
  const pc=v=>(v*100).toFixed(1)+'%',tot=d.totals||{},rows=THEME_NAMES.map(([k,t])=>{const x=tot[k]||{},v=x.views||0,r=x.registrations||0,p=x.paid_users||0;
@@ -187,7 +187,12 @@ async function adminThemes(box){const msg=el('div',{className:'muted',role:'stat
  const sw=el('input',{type:'checkbox',checked:!!d.auto_split,'aria-label':'Авто-сплит A/B тем для новых посетителей'}),lab=el('label',{className:'chk2'},sw,el('span',{textContent:'Авто-сплит A/B тем для новых посетителей'})),st=el('div',{className:'muted',role:'status'});
  sw.onchange=async()=>{sw.disabled=true;const want=sw.checked,r=await adminCall('/api/admin/theme-split','POST',JSON.stringify({enabled:want}));sw.disabled=false;
   if(r.ok){sw.checked=!!r.auto_split;st.textContent=r.auto_split?'Сплит включён.':'Сплит выключен.'}else{sw.checked=!want;st.textContent=r.error||'Не удалось сохранить.'}};
- wrap.append(el('h3',{textContent:'Статистика тем оформления'}),tb,lab,el('div',{className:'muted',textContent:'Когда выключено, все видят «Классика». Когда включено, новые посетители без сохранённой темы делятся поровну между 8 темами: 12.5% на каждую.'}),st)}
+ const gsel=el('select',{'aria-label':'Фоновое свечение сайта'},el('option',{value:'ribbons',textContent:'Светящиеся 3D-ленты'}),el('option',{value:'classic',textContent:'Классическое облако'})),gst=el('div',{className:'muted',role:'status'});
+ gsel.value=d.glow==='classic'?'classic':'ribbons';
+ gsel.onchange=async()=>{gsel.disabled=true;const want=gsel.value,r=await adminCall('/api/admin/bg-glow','POST',JSON.stringify({glow:want}));gsel.disabled=false;
+  if(r.ok){gsel.value=r.glow;gst.textContent='Сохранено. Посетители увидят новый фон в течение минуты.';try{localStorage.setItem('gs_glow',r.glow);document.documentElement.setAttribute('data-glow',r.glow)}catch(e){}}else{gsel.value=want==='classic'?'ribbons':'classic';gst.textContent=r.error||'Не удалось сохранить.'}};
+ const glab=el('label',{className:'chk2'},el('span',{textContent:'Фоновое свечение сайта'}),gsel);
+ wrap.append(el('h3',{textContent:'Статистика тем оформления'}),tb,lab,el('div',{className:'muted',textContent:'Когда выключено, все видят «Классика». Когда включено, новые посетители без сохранённой темы делятся поровну между 12 темами: ≈8,3% на каждую.'}),st,glab,gst)}
 // hooks used by the Trends page: extra actions for staff on a card and in its viewer
 function trendStaffActs(t,card){const gone=()=>{if(card)card.remove();closeTrendLightbox(true)};
  if(t.source==='user'){const g=t.gid||String(t.id).replace(/^u:/,'');return[['Снять с публикации',async()=>{if(!confirm('Снять работу с публикации?'))return;const r=await adminCall('/api/admin/user-publications/'+g+'/unpublish','POST','{}');r.ok?(gone(),toast('Снято с публикации')):toast(r.error||'Не удалось.')}],
