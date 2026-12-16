@@ -529,6 +529,19 @@ details.fq.on summary::after{transform:rotate(135deg)}
 .pm-refa{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pm-refc{border:0;cursor:pointer;border-radius:999px;padding:6px 13px;font:600 12.5px/1 inherit;background:linear-gradient(135deg,var(--ga),var(--gb),var(--gc));color:var(--on-ac)}.pm-refd{border:0;background:none;color:var(--copper2);cursor:pointer;font-size:12.5px;padding:4px 2px}.pm-refd:hover{text-decoration:underline}
 .ddm,.ppop,.tpop{background:rgba(13,15,22,.94)!important;-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.1);border-radius:18px;box-shadow:0 24px 64px rgba(0,0,0,.58)}
 #faq details.fq:last-of-type,#faq details.fq:last-of-type:hover{border-bottom:0}/* the footer draws the only divider */
+
+/* Desktop layout fixes: keep mobile and Mini App unchanged. */
+@media (min-width:900px){
+ #ppop:not([hidden]){max-height:calc(100dvh - 92px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(var(--ac),.5) transparent;gap:4px;padding:8px}
+ #ppop > *{flex-shrink:0}
+ #ppop .pm-card{padding:8px}
+ #ppop .pm-item{padding-block:7px}
+}
+@media (min-width:900px){
+ #cta-main{border-radius:14px!important;white-space:nowrap;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+ .mc .mt{padding-bottom:48px}
+ .bar{gap:clamp(8px,1.5vw,28px)}
+}
 </style>
 <link rel="stylesheet" href="/themes.css">
 <script defer src="/gs-mobile.js?v=2"></script>
