@@ -21,7 +21,7 @@ class ProGalleryTests(unittest.TestCase):
     def test_faq_has_eight_answers_in_sync_with_the_landing(self):
         items = app_faq()
         self.assertEqual(len(items), 8)
-        landing = re.findall(r"<details><summary>(.*?)</summary><p>(.*?)</p></details>", LANDING)
+        landing = re.findall(r'<details class="fq"><summary>(.*?)</summary><div class="fqb"><div><p>(.*?)</p></div></div></details>', LANDING)
         self.assertEqual([q for q, _ in items], [q for q, _ in landing])
         text = " ".join(a for _, a in items)
         for needle in ("ст. 32", "support@gptstudioai.ru", "info@gptstudioai.ru", "срока сгорания", "Размышлениями", "коммерческих"):

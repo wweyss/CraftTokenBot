@@ -144,7 +144,7 @@ def run(args):
 
             # ---- 2. calm Studio start
             page.goto(base + "/app#images")
-            page.evaluate("() => { try{localStorage.removeItem('gs.st.bgoff')}catch(e){}; route() }")
+            page.evaluate("() => { try{['gs.st.bgoff','gs.st.gen','gs.st.bg'].forEach(k=>localStorage.removeItem(k))}catch(e){}; route() }")
             page.wait_for_selector(".uwel:not([hidden])", timeout=5000)
             if not page.locator(".lshow").count():
                 fail(tag, "Studio start must show the blurred trends showcase by default")
@@ -152,11 +152,11 @@ def run(args):
             if "12, 14, 20" not in bg:
                 fail(tag, f"mode pill background {bg}")
             snap("studio-start")
-            page.click(".ustog >> text=Скрыть фон")
+            page.click(".ubgseg button >> text=Чистый фон")
             page.wait_for_function("() => !document.querySelector('.lshow')", timeout=5000)
-            if page.evaluate("() => localStorage.getItem('gs.st.bgoff')") != "1":
-                fail(tag, "the hide-background switch was not saved")
-            page.evaluate("() => { localStorage.removeItem('gs.st.bgoff'); route() }")
+            if page.evaluate("() => localStorage.getItem('gs.st.bg')") != "clean":
+                fail(tag, "the background switch was not saved")
+            page.evaluate("() => { localStorage.removeItem('gs.st.bg'); route() }")
 
             # ---- 3. paste of a screenshot becomes a photo reference
             page.goto(base + "/app#images")
@@ -271,10 +271,9 @@ def run(args):
               return {n:cs.length, rows:+rows, cols:+cols, cut:cs.filter(c=>c.getBoundingClientRect().bottom>r.bottom+1.5).length, gap:getComputedStyle(f).gap,
                       radius:getComputedStyle(cs[0]).borderRadius, ba:document.querySelectorAll('#trends .ba').length, badges:document.querySelectorAll('#trends .tmb').length,
                       repeat:f.innerText.includes('Повторить'), area:cs.reduce((a,c)=>{const b=c.getBoundingClientRect();return a+b.width*b.height},0)/(r.width*r.height)} }""")
-            want_rows = 7 if w < 700 else 6
-            if geo["rows"] != want_rows or geo["cut"] or geo["gap"] != "8px" or geo["radius"] != "14px" or geo["ba"] or geo["badges"] or geo["repeat"] or geo["area"] < .9:
-                fail(tag, f"landing mosaic {geo}")
-            page.locator(".mc").first.click()
+            if geo["n"] < 24 or geo["radius"] != "14px" or geo["ba"] or geo["badges"] or geo["repeat"] or page.evaluate("() => getComputedStyle(document.querySelector('#trends-flow .mtrack')).animationName") != "mtr":
+                fail(tag, f"landing carousel {geo}")
+            page.locator(".mc").first.click(force=True)
             page.wait_for_selector(".tlb.on", timeout=4000)
             if not page.locator(".tlb-b", has_text="Повторить генерацию").count():
                 fail(tag, "landing viewer has no repeat button")

@@ -40,7 +40,7 @@ class StarRateTests(unittest.TestCase):
 
     def test_constants_of_the_migration_and_bonus(self):
         self.assertEqual(database.TELEGRAM_LINK_BONUS, database.WELCOME_BONUS)  # reuses the existing welcome-bonus sum, no new amount
-        self.assertEqual(database.THEMES, ("default", "indigo", "luxury", "emerald", "sapphire", "ruby", "orchid", "platinum"))
+        self.assertEqual(database.THEMES, ("default", "indigo", "burgundy", "emerald", "sapphire", "ruby", "orchid", "platinum"))
 
 
 class WatermarkTests(unittest.TestCase):
@@ -153,9 +153,9 @@ class ThemeEventTests(ThemeCase):
         self.assertEqual(len(stored), 32)
 
     async def test_active_event_attributes_the_signed_in_account(self):
-        r = await self.client.post("/api/web/theme-event", json=self.body(event="active", theme="luxury"), headers=ORIGIN)
+        r = await self.client.post("/api/web/theme-event", json=self.body(event="active", theme="burgundy"), headers=ORIGIN)
         self.assertEqual(r.status, 200)
-        self.assertEqual(self.db.theme_active, [(self.uid, "luxury")])
+        self.assertEqual(self.db.theme_active, [(self.uid, "burgundy")])
         self.client.session.cookie_jar.clear()                  # anonymous 'active' is accepted but attributes nobody
         await self.client.post("/api/web/theme-event", json=self.body(event="active"), headers=ORIGIN)
         self.assertEqual(len(self.db.theme_active), 1)
@@ -211,7 +211,7 @@ class ThemeEventTests(ThemeCase):
         ind = d["totals"]["indigo"]
         self.assertEqual((ind["views"], ind["registrations"], ind["paid_users"], ind["revenue_rub"]), (10, 3, 1, 499.5))
         self.assertEqual((ind["reg_rate"], ind["pay_rate"]), (0.3, 0.3333))
-        self.assertEqual(d["totals"]["luxury"]["reg_rate"], 0.0)  # no division by zero
+        self.assertEqual(d["totals"]["burgundy"]["reg_rate"], 0.0)  # no division by zero
         self.assertEqual(len(d["days"]), 2)
 
 

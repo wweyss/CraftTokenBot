@@ -114,15 +114,15 @@ class TemplateCategoryTests(NotifyCase):
 
 class ThemeFilesTests(unittest.TestCase):
     def test_eight_themes_everywhere(self):
-        keys = ("default", "indigo", "luxury", *NEW_THEMES)
+        keys = ("default", "indigo", "burgundy", *NEW_THEMES)
         self.assertEqual(database.THEMES, keys)
         css, landing, app, admin = read("themes.css"), read("landing.html"), read("app.html"), read("admin_panel.js")
         for key in keys[1:]:
             self.assertRegex(css, r"html\[data-theme=%s\]\{" % key)
         for page in (landing, app):
             self.assertIn('href="/themes.css"', page)
-            self.assertIn("['default','indigo','luxury','emerald','sapphire','ruby','orchid','platinum']", page)
-            self.assertNotRegex(page, r"html\[data-theme=(indigo|luxury)\]\{--bg")  # tokens live only in themes.css
+            self.assertIn("['default','indigo','burgundy','emerald','sapphire','ruby','orchid','platinum']", page)
+            self.assertNotRegex(page, r"html\[data-theme=(indigo|burgundy)\]\{--bg")  # tokens live only in themes.css
         for key in keys:
             self.assertIn(f"['{key}'", admin)
         self.assertEqual(len(re.findall(r'role="radio" data-t=', landing)), 8)
@@ -142,7 +142,7 @@ class ThemeFilesTests(unittest.TestCase):
                 self.assertIn(token, block, f"{key}: {token}")
         self.assertIn("--on-ac:#FFFFFF", re.search(r"html\[data-theme=ruby\]\{([^}]*)\}", css).group(1))
         self.assertIn("#8B5CF6", re.search(r"html\[data-theme=indigo\]\{([^}]*)\}", css).group(1))   # the violet palette is back
-        self.assertIn("#E5B869", re.search(r"html\[data-theme=luxury\]\{([^}]*)\}", css).group(1))
+        self.assertIn("#A8244B", re.search(r"html\[data-theme=burgundy\]\{([^}]*)\}", css).group(1))
 
     def test_logo_is_a_32_unit_vector_mark_with_translucent_faces(self):
         favicon = read("favicon.svg")

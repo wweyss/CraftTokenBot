@@ -62,7 +62,7 @@ def run(args):
         for w, h in ((1920, 1080), (1366, 768), (390, 844)):
             tag = f"{w}x{h}"
             colors = {}
-            for theme in ("default", "indigo", "luxury", "emerald", "sapphire", "ruby", "orchid", "platinum"):
+            for theme in ("default", "indigo", "burgundy", "emerald", "sapphire", "ruby", "orchid", "platinum"):
                 ctx = browser.new_context(viewport={"width": w, "height": h})
                 ctx.add_init_script("try{localStorage.setItem('gptstudio_onboarding_done','1')}catch(e){}")
                 page = ctx.new_page()
@@ -108,15 +108,15 @@ def run(args):
                 if "Открыть в Telegram" not in page.inner_text("footer"):
                     fail(tag, "footer Telegram card missing")
                 if theme == "default":
-                    rows = page.evaluate("() => +getComputedStyle(document.getElementById('trends-flow')).getPropertyValue('--rows')")
-                    if rows < 6:
-                        fail(tag, f"gallery rows {rows}")
+                    car = page.evaluate("() => { const t=document.querySelector('#trends-flow .mtrack'); return t ? [t.children.length, getComputedStyle(t).animationName] : null }")
+                    if not car or car[0] < 24 or car[1] != "mtr":
+                        fail(tag, f"trends carousel {car}")
                     page.locator("#trends").scroll_into_view_if_needed()
                     cap = page.evaluate("() => getComputedStyle(document.querySelector('.mc .mt')).opacity")
                     if w > 800:
                         if cap != "0":
                             fail(tag, f"caption visible without hover ({cap})")
-                        page.locator(".mc").nth(1).hover()
+                        page.locator(".mc").nth(1).hover(force=True)
                         page.wait_for_timeout(600)
                         if page.evaluate("() => getComputedStyle(document.querySelector('.mc:hover .mt')).opacity") != "1":
                             fail(tag, "caption not shown on hover")
@@ -124,15 +124,15 @@ def run(args):
                     if bad:
                         fail(tag, f"{bad} broken images are still displayed")
                     page.locator("#thsw").scroll_into_view_if_needed()
-                    page.click("#thsw [data-t=luxury]")
-                    if theme_of(page) != "luxury" or page.evaluate("() => localStorage.getItem('gs_theme')") != "luxury":
+                    page.click("#thsw [data-t=burgundy]")
+                    if theme_of(page) != "burgundy" or page.evaluate("() => localStorage.getItem('gs_theme')") != "burgundy":
                         fail(tag, "footer switcher did not apply / persist")
                     page.wait_for_timeout(300)
-                    if not any(e.get("event") == "switch" and e.get("theme") == "luxury" for e in STATE["events"]):
+                    if not any(e.get("event") == "switch" and e.get("theme") == "burgundy" for e in STATE["events"]):
                         fail(tag, "no switch beacon")
                     page.goto(base + "/landing")
                     page.wait_for_selector(".mc")
-                    if theme_of(page) != "luxury":
+                    if theme_of(page) != "burgundy":
                         fail(tag, "theme did not persist after reload")
                 page.evaluate("() => window.scrollTo(0,0)")
                 page.screenshot(path=os.path.join(shots, f"{tag}-{theme}-top.png"))
@@ -157,7 +157,7 @@ def run(args):
                 page.wait_for_selector(".mc")
                 page.wait_for_timeout(700)
                 st = page.evaluate("() => localStorage.getItem('gs_theme')")
-                if split and (st not in ("default", "indigo", "luxury", "emerald", "sapphire", "ruby", "orchid", "platinum") or theme_of(page) != st):
+                if split and (st not in ("default", "indigo", "burgundy", "emerald", "sapphire", "ruby", "orchid", "platinum") or theme_of(page) != st):
                     fail(tag, f"auto split did not assign a theme ({st})")
                 if not split and (theme_of(page) != "default" or st):
                     fail(tag, "without auto_split everyone must get default")
