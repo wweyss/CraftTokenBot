@@ -156,6 +156,29 @@ class WebJobs:
         elif job["status"] == "running":
             await self.db.mark_reconciliation(job["id"])
 
+    RECHECK_MIN_AGE = 1800   # a still «running» job is touched only after this many seconds (a live worker is never raced)
+
+    async def recheck(self, job_id):
+        """Admin «Проверить и прикрепить результат». 'succeeded' (a stored result was settled / is already delivered) | 'queued' (the saved
+        provider task is being polled again) | 'failed' | 'pending' | 'unknown' (no provider task id: nothing to poll) | 'missing'."""
+        job = await self.db.job_by_id(job_id)
+        if job is None:
+            return "missing"
+        if job["status"] in ("succeeded", "failed"):
+            return job["status"]
+        result = job.get("result") if isinstance(job.get("result"), dict) else None
+        if result and "final" in result:
+            return "succeeded" if await self._settle(job, result) else "pending"
+        age = (datetime.datetime.now(datetime.timezone.utc) - job["created_at"]).total_seconds()
+        if job["status"] == "queued" or (job["status"] == "running" and age < self.RECHECK_MIN_AGE):
+            return "pending"
+        if self._resumable(job) or await self._has_subjobs(job):
+            if await self.db.resume_job(job["id"]):
+                self._enqueue({**job, "status": "queued"})
+                return "queued"
+            return "pending"
+        return "unknown"
+
     async def _has_subjobs(self, job):
         """A photo batch with stored subjob rows can be resumed: finished images are kept, nothing started is re-sent."""
         params = job.get("params") if isinstance(job.get("params"), dict) else {}

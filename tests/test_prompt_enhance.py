@@ -10,7 +10,7 @@ import enhance_pricing
 import models_catalog as mc
 import openrouter_pricing as orp
 from enhance_pricing import EnhancePricing
-from pricing import text_price
+from pricing import MARGINS as pricing_margins, calc_credits, text_price
 from test_sprint6 import ORIGIN, FakeDB, PlatformCase, ROOT
 
 
@@ -183,7 +183,7 @@ class DailyPriceCache(unittest.IsolatedAsyncioTestCase):
         db = FakePriceDB()
         pricing = pricing_for(db, CATALOG)
         await pricing.start()
-        self.assertEqual(pricing.prices(), {"fast": 10, "creative": 35})
+        self.assertEqual(pricing.prices(), {"fast": 5, "creative": 15})
         self.assertEqual(db.saved, 1)
 
     async def test_fresh_cache_is_not_refetched_before_24h(self):
@@ -191,7 +191,7 @@ class DailyPriceCache(unittest.IsolatedAsyncioTestCase):
         await pricing_for(db, CATALOG).start()
         again = pricing_for(db, ConnectionError("must not be called"))
         await again.start()
-        self.assertEqual((db.saved, again.prices()), (1, {"fast": 10, "creative": 35}))
+        self.assertEqual((db.saved, again.prices()), (1, {"fast": 5, "creative": 15}))
         self.assertFalse(again.stale())
         later = pricing_for(db, CATALOG, now=lambda: datetime.now(timezone.utc) + timedelta(hours=25))
         await later.start()
@@ -217,7 +217,7 @@ class DailyPriceCache(unittest.IsolatedAsyncioTestCase):
     async def test_no_cache_and_no_network_uses_catalog_fallback(self):
         pricing = pricing_for(FakePriceDB(), ConnectionError("down"))
         await pricing.start()
-        self.assertEqual(pricing.prices(), {"fast": 10, "creative": 35})   # catalog fallback rates of DeepSeek Flash / Sonnet 5.5
+        self.assertEqual(pricing.prices(), {"fast": 5, "creative": 15})   # catalog fallback rates of DeepSeek Flash / Sonnet 5.5
 
 
 class CheapestFastModel(unittest.IsolatedAsyncioTestCase):
@@ -259,8 +259,8 @@ class CheapestFastModel(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(pricing.model("creative"), "anthropic/claude-sonnet-5.5")
         fast_usd = Decimal("0.000000018") * 300 + Decimal("0.0000003") * 250
         creative_usd = Decimal("0.000002") * 300 + Decimal("0.00001") * 250
-        self.assertEqual(pricing.prices(), {"fast": text_price(fast_usd, Decimal(90), "mass_text"),
-                                            "creative": text_price(creative_usd, Decimal(90), "flagship_text")})
+        self.assertEqual(pricing.prices(), {"fast": max(5, calc_credits(fast_usd, Decimal(90), pricing_margins["mass_text"])),
+                                            "creative": max(15, calc_credits(creative_usd, Decimal(90), pricing_margins["flagship_text"]))})
         # a new daily tariff moves the pick and the price
         pricing2 = pricing_for(FakePriceDB(), orp.parse_models({"data": [{"id": k, "pricing": v} for k, v in {
             **self.FAST, "deepseek/deepseek-v4.1-flash-1214": {"prompt": "0.000005", "completion": "0.00002"},

@@ -4,6 +4,7 @@ One snapshot {cbr_usd, synced_at, openrouter, fal, kie, errors} is cached in Red
 snapshot is kept without TTL and is used per provider when a live request fails. All requests go through the explicit Xray proxy
 (trust_env=False); keys are sent only to their own hosts and never logged.
 """
+import asyncio
 import html as htmllib
 import json
 import logging
@@ -21,7 +22,9 @@ from ai_provider import proxy_url
 OPENROUTER_URL = "https://openrouter.ai/api/v1/models?output_modalities=all"
 FAL_PRICING_URL = "https://api.fal.ai/v1/models/pricing"
 KIE_PRICING_URL = "https://kie.ai/pricing"
+KIE_PRICING_URLS = (KIE_PRICING_URL, "https://kie.ai/v3-api-pricing")
 KIE_CREDIT_USD = Decimal("0.005")
+OPENROUTER_IMAGE_MIN_USD = Decimal("0.005")   # pricing.image under half a cent is a per-token rate, not the USD of a whole image
 FAL_CHUNK = 50
 CACHE_KEY = "provider_prices:v1"
 LAST_KEY = "provider_prices:v1:last"   # no TTL: last known good snapshot
@@ -29,7 +32,8 @@ CACHE_TTL = 6 * 3600
 FAL_UNITS = ("image", "second", "video")
 
 _redis = None
-_memory = {"snap": None}
+_memory = {"snap": None, "observed": {}, "promos": {}}
+PROMO_THRESHOLD = Decimal("0.85")   # a live price at or below 85% of the base price (a >= 15% cut) is a provider discount
 log = logging.getLogger(__name__)
 
 
@@ -79,24 +83,101 @@ _TAG = re.compile(r"<[^>]+>")
 _CREDITS = re.compile(r"(\d[\d\s,.]*)\s*credits?\b", re.I)
 
 
+_DOLLARS = re.compile(r"\$\s*(\d[\d,]*(?:\.\d+)?)")
+_PER_UNIT = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(?:credits?)?\s*(?:/|per)\s*([a-z0-9]+)", re.I)
+_UNIT_WORD = re.compile(r"\b(?:per|/)\s*([a-z]+)", re.I)
+# a price quoted per second / minute / token / character cannot be a flat per-generation USD: such rows are skipped, never guessed
+_NOT_FLAT_UNITS = ("second", "sec", "s", "minute", "min", "hour", "token", "tokens", "million", "m", "1k", "k", "thousand", "character", "char", "chars")
+
+
+def _kie_row_usd(cells):
+    """USD of ONE generation from the cells after the model name, or None. Understands the three layouts of kie.ai:
+    `N credits` (legacy), a `$X` cell (`Our Price (USD)` / `from $X per image`) and a bare `N per model` credit figure."""
+    tail = cells[1:]
+    for cell in tail:
+        unit = _UNIT_WORD.search(cell)
+        if unit and unit.group(1).lower() in _NOT_FLAT_UNITS:
+            return None
+    values = []
+    for cell in tail:
+        m = _CREDITS.search(cell)
+        if m:
+            number = _usd(m.group(1).replace(" ", "").replace(",", "."))
+            if number:
+                values.append(number * KIE_CREDIT_USD)
+    if values:
+        return min(values)
+    for cell in tail:
+        m = _DOLLARS.search(cell)
+        if m:
+            number = _usd(m.group(1).replace(",", ""))
+            return number if number else None
+    for cell in tail:
+        m = _PER_UNIT.search(cell)
+        if m:
+            number = _usd(m.group(1).replace(",", ""))
+            return number * KIE_CREDIT_USD if number else None
+    return None
+
+
 def parse_kie_pricing(page: str) -> dict:
-    """{model name (lower case): USD} from the public pricing page: every table row whose cells hold a name and a `N credits`
-    figure becomes credits x $0.005 (the lowest figure of the row, i.e. the cheapest SKU). Best effort: an unknown layout gives {}."""
+    """{model name (lower case): USD per generation} from the public pricing pages (kie.ai/pricing, kie.ai/v3-api-pricing): every table
+    row holds a name and its price (credits x $0.005, or the `Our Price (USD)` cell); several rows of one name keep the cheapest SKU.
+    Rows priced per second / token / minute are skipped (a flat USD would be wrong), header rows too. Unknown layout gives {}."""
     out = {}
     for row in re.findall(r"<tr\b.*?</tr>", page or "", re.S | re.I):
         cells = [htmllib.unescape(_TAG.sub(" ", c)).strip() for c in re.findall(r"<t[dh]\b.*?</t[dh]>", row, re.S | re.I)]
         cells = [re.sub(r"\s+", " ", c) for c in cells if c.strip()]
-        if len(cells) < 2:
+        if len(cells) < 2 or not cells[0] or _CREDITS.search(cells[0]) or _DOLLARS.search(cells[0]):
             continue
-        values = []
-        for cell in cells[1:]:
-            m = _CREDITS.search(cell)
-            if m:
-                number = _usd(m.group(1).replace(" ", "").replace(",", "."))
-                if number:
-                    values.append(number)
-        if values and cells[0] and not _CREDITS.search(cells[0]):
-            out[cells[0].lower()] = str(min(values) * KIE_CREDIT_USD)
+        usd = _kie_row_usd(cells)
+        if usd:
+            name = cells[0].lower()
+            if name not in out or usd < Decimal(out[name]):
+                out[name] = str(usd)
+    for name, usd in parse_kie_embedded(page).items():
+        out.setdefault(name, usd)
+    return out
+
+
+_KIE_NAME_KEYS = ("modelName", "model_name", "model", "displayName", "name", "title")
+_KIE_CREDIT_KEYS = ("credits", "credit", "creditCost", "credit_cost", "creditsPerUse", "creditPrice", "consumeCredits", "minCredits", "min_credits")
+
+
+def _walk_json(node, out):
+    """Collect {name: USD} from every JSON object that holds a model name next to a credit figure (credits x $0.005)."""
+    if isinstance(node, dict):
+        name = next((node[k] for k in _KIE_NAME_KEYS if isinstance(node.get(k), str) and node[k].strip()), None)
+        credit = None
+        for key in _KIE_CREDIT_KEYS:
+            value = node.get(key)
+            if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+                continue
+            number = _usd(str(value).replace(",", ".").strip())
+            if number:
+                credit = number
+                break
+        if name and credit and len(name) <= 80:
+            usd = credit * KIE_CREDIT_USD
+            key = name.strip().lower()
+            if key not in out or usd < Decimal(out[key]):
+                out[key] = str(usd)
+        for value in node.values():
+            _walk_json(value, out)
+    elif isinstance(node, list):
+        for value in node:
+            _walk_json(value, out)
+
+
+def parse_kie_embedded(page: str) -> dict:
+    """{model name (lower case): USD} from the JSON that Next.js embeds in the pricing pages (<script id="__NEXT_DATA__"> and other
+    application/json scripts). Best effort: broken JSON or an unknown shape gives {}."""
+    out = {}
+    for body in re.findall(r"<script\b[^>]*(?:id=\"__NEXT_DATA__\"|type=\"application/(?:ld\+)?json\")[^>]*>(.*?)</script>", page or "", re.S | re.I):
+        try:
+            _walk_json(json.loads(htmllib.unescape(body.strip())), out)
+        except (ValueError, RecursionError):
+            continue
     return out
 
 
@@ -117,9 +198,15 @@ async def _fetch_openrouter() -> dict:
         async with session.get(OPENROUTER_URL, proxy=proxy_url(), allow_redirects=False) as response:
             if response.status != 200:
                 raise ValueError(f"OpenRouter HTTP {response.status}")
-            data = parse_openrouter(json.loads(await response.text()))
+            payload = json.loads(await response.text())
+    data = parse_openrouter(payload)
     if not data:
         raise ValueError("OpenRouter returned nothing")
+    try:
+        import reasoning_caps
+        reasoning_caps.observe_support(reasoning_caps.parse_support(payload))   # real `supported_parameters`, applied in memory at once
+    except Exception:
+        log.warning("reasoning metadata was not read")
     return data
 
 
@@ -141,11 +228,25 @@ async def _fetch_fal(endpoints) -> dict:
 
 
 async def _fetch_kie() -> dict:
+    """Both public Kie.ai price pages (/pricing and /v3-api-pricing), merged; the cheapest figure of a name wins. One page failing is
+    tolerated, both failing raises."""
+    out, failures = {}, 0
     async with _session() as session:
-        async with session.get(KIE_PRICING_URL, proxy=proxy_url(), allow_redirects=False) as response:
-            if response.status != 200:
-                raise ValueError(f"Kie.ai pricing HTTP {response.status}")
-            return parse_kie_pricing(await response.text())
+        for url in KIE_PRICING_URLS:
+            try:
+                async with session.get(url, proxy=proxy_url(), allow_redirects=False) as response:
+                    if response.status != 200:
+                        raise ValueError(f"Kie.ai pricing HTTP {response.status}")
+                    for name, usd in parse_kie_pricing(await response.text()).items():
+                        if name not in out or Decimal(usd) < Decimal(out[name]):
+                            out[name] = usd
+            except (aiohttp.ClientError, ValueError, TimeoutError):
+                failures += 1
+    if failures == len(KIE_PRICING_URLS):
+        raise ValueError("Kie.ai pricing unavailable")
+    if not out:   # pages loaded but nothing was parsed: a layout change must surface in `errors`, never look like a healthy empty list
+        raise ValueError("Kie.ai pricing: 0 rows parsed")
+    return out
 
 
 def fal_endpoints() -> list:
@@ -204,30 +305,105 @@ async def fetch_live_provider_prices(force=False) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------ live USD per catalog slot
-def live_flat_usd(spec, snap=None):
-    """Live USD of ONE generation of `spec` from a snapshot (fal.ai unit price, OpenRouter image price, Kie.ai pricing page),
-    else None. Per-second units are multiplied by the slot's duration."""
+def _norm(text) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(text).lower())
+
+
+def kie_row(spec, kie) -> tuple:
+    """(name, USD) of the Kie.ai pricing row that belongs to a catalog model (title equality first, then containment), else (None, None)."""
+    want = _norm(spec.title)
+    if len(want) < 3:
+        return None, None
+    best = None
+    for name, usd in (kie or {}).items():
+        have = _norm(name)
+        if not have:
+            continue
+        if have == want:
+            score = 10_000
+        elif len(have) >= 4 and (have in want or want in have):
+            score = min(len(have), len(want))
+        else:
+            continue
+        value = _usd(usd)
+        if value and (best is None or score > best[0] or (score == best[0] and value < best[2])):
+            best = (score, name, value)
+    return (best[1], best[2]) if best else (None, None)
+
+
+def primary_provider(spec) -> str:
+    """The provider that really serves a catalog model: text -> openrouter; Suno / a model listed in KIE_MEDIA_MODELS -> kie;
+    other fal.ai endpoints -> fal; everything else (OpenRouter media) -> openrouter."""
+    if spec.kind in ("text", "edit"):
+        return "openrouter"
+    if spec.provider == "suno":
+        return "kie"
+    try:
+        import kie_client
+        if kie_client.media_route(spec.key):
+            return "kie"
+    except Exception:
+        pass
+    return "fal" if spec.provider == "fal" else "openrouter"
+
+
+SOURCE_LABEL = {"openrouter": "OpenRouter", "kie": "Kie", "fal": "Fal"}
+
+
+def live_match(spec, snap=None) -> dict:
+    """{provider, usd, matched, slug}: the live USD of ONE generation from the model's primary provider; `matched` False = no live row
+    was found (the catalog fallback price is in force)."""
     snap = snap if snap is not None else _memory["snap"]
+    provider = primary_provider(spec)
+    result = {"provider": provider, "usd": None, "matched": False, "slug": spec.model}
     if not snap:
-        return None
-    if spec.provider == "fal":
+        return result
+    if provider == "fal":
         row = (snap.get("fal") or {}).get(spec.model)
         price = _usd((row or {}).get("unit_price"))
-        if price is None:
-            return None
-        unit = (row or {}).get("unit")
-        if unit == "second" and spec.kind == "video":
-            return price * spec.duration
-        return price if unit in ("image", "video") else None
-    if spec.provider == "suno":
-        kie = snap.get("kie") or {}
-        for name, usd in kie.items():
-            if "suno" in name:
-                return _usd(usd)
-        return None
-    if spec.kind == "image":
-        return _usd(((snap.get("openrouter") or {}).get(spec.model) or {}).get("image")) or None
-    return None
+        if price is not None:
+            unit = (row or {}).get("unit")
+            if unit == "second" and spec.kind == "video":
+                result.update(usd=price * spec.duration, matched=True)
+            elif unit in ("image", "video"):
+                result.update(usd=price, matched=True)
+    elif provider == "kie":
+        try:
+            import kie_client
+            kie_id = kie_client.media_route(spec.key)
+        except Exception:
+            kie_id = None
+        observed = _usd(_memory["observed"].get(spec.key)) if kie_id else None   # per SLOT: 5 s and 10 s variants never share a price
+        if kie_id:
+            result["slug"] = kie_id
+        if observed:   # actual credits consumed by a finished task beat the price list
+            result.update(usd=observed, matched=True)
+        elif spec.provider == "suno":
+            usd = next((v for v in (_usd(u) for n, u in (snap.get("kie") or {}).items() if "suno" in n) if v), None)
+            if usd:
+                result.update(usd=usd, matched=True)
+        else:
+            name, usd = kie_row(spec, snap.get("kie"))
+            if usd:
+                result.update(usd=usd, matched=True)
+    else:
+        price = _usd(((snap.get("openrouter") or {}).get(spec.model) or {}).get("image")) if spec.kind == "image" else None
+        if price and price >= OPENROUTER_IMAGE_MIN_USD:   # below that it is a per-image-TOKEN rate (3e-7 ...): the catalog fallback stays in force
+            result.update(usd=price, matched=True)
+    return result
+
+
+def record_kie_usd(slot_key, usd):
+    """Actual USD of a finished Kie task (credits consumed x $0.005): becomes the observed live rate of that catalog SLOT
+    (`kling_5` and `kling_10` may share one Kie model id but differ in duration, so the id is never the key)."""
+    value = _usd(usd)
+    if slot_key and value:
+        _memory["observed"][str(slot_key)] = str(value)
+
+
+def live_flat_usd(spec, snap=None):
+    """Live USD of ONE generation of `spec` from its primary provider, else None."""
+    return live_match(spec, snap)["usd"]
 
 
 def live_text_rates(spec, snap=None):
@@ -245,3 +421,103 @@ def cached_override_usd(spec):
         return live_flat_usd(spec)
     except Exception:
         return None
+
+
+# ------------------------------------------------------------------------------------------------ provider discounts (promos)
+def detect_promo(live, stored):
+    """Pure. `stored` = {base_api_usd, discount_pct, promo_active} or None. Returns (base, pct, active_kept).
+    A live price at or below 85% of the base price is a provider discount (pct = rounded cut, base is kept); anything else is normal
+    price drift: the base follows the live price (up AND down) and the discount is reset to 0."""
+    live = Decimal(str(live))
+    if live <= 0:
+        return None
+    if not stored:
+        return live, 0, False
+    base = Decimal(str(stored["base_api_usd"]))
+    if base > 0 and live <= base * PROMO_THRESHOLD:
+        return base, max(1, min(99, round((1 - live / base) * 100))), bool(stored.get("promo_active"))
+    return live, 0, False
+
+
+def live_usd_of(spec, snap, cbr_unused=None):
+    """Live USD behind the price of a catalog model (text: start estimate), or None without a matched live row."""
+    import pricing
+    if spec.kind == "text":
+        rates = live_text_rates(spec, snap)
+        return None if rates is None else pricing.start_cost_usd(rates) + spec.request_usd
+    if spec.kind in ("image", "video", "music"):
+        return live_flat_usd(spec, snap)
+    return None
+
+
+async def refresh_promos(db, snap=None, auto=None) -> list:
+    """Compare the live USD of every model with its stored base price; persist the state, publish it in memory (used by models_catalog
+    pricing). Returns the models with an active discount. With `auto` (the admin switch) a NEW discount is published at once; a finished
+    one is always withdrawn. Never raises."""
+    import models_catalog as mc
+    snap = snap if snap is not None else _memory["snap"]
+    try:
+        stored = await db.load_price_state()
+        if auto is None:
+            auto = (await db.get_settings("auto_promo")).get("auto_promo") == "1"
+        rows, state = [], {}
+        for spec in mc.CATALOG:
+            if spec.kind in ("edit", "voice"):
+                continue
+            live = live_usd_of(spec, snap) if snap else None
+            if live is None or live <= 0:
+                if spec.key in stored:
+                    state[spec.key] = stored[spec.key]
+                continue
+            old = stored.get(spec.key)
+            verdict = detect_promo(live, old)
+            base, pct, kept = verdict
+            active = kept or (bool(auto) and pct > 0 and not (old and old["discount_pct"] > 0))
+            if pct == 0:
+                active = False
+            rows.append((spec.key, base, live, pct, active))
+            state[spec.key] = {"base_api_usd": base, "live_api_usd": live, "discount_pct": pct, "promo_active": active}
+        if rows:
+            await db.save_price_state(rows)
+        set_promo_state(state)
+        return [k for k, v in state.items() if v["discount_pct"] > 0 and v["promo_active"]]
+    except Exception:
+        log.warning("provider discount refresh failed", exc_info=True)
+        return []
+
+
+def set_promo_state(state):
+    _memory["promos"] = {k: {"base": Decimal(str(v["base_api_usd"])), "live": Decimal(str(v["live_api_usd"])),
+                             "pct": int(v["discount_pct"]), "active": bool(v["promo_active"])} for k, v in (state or {}).items()}
+
+
+def promo_info(key):
+    """{base, live, pct, active} for a model with a provider discount, else None."""
+    row = _memory["promos"].get(key)
+    return row if row and row["pct"] > 0 and row["live"] > 0 else None
+
+
+def charge_factor(key) -> Decimal:
+    """Multiplier of the API cost that is actually charged: 1 normally and for a PUBLISHED promo (the customer gets the cut);
+    base/live for a detected-but-hidden promo, so a provider discount never silently lowers a price the admin did not publish."""
+    row = promo_info(key)
+    return Decimal(1) if row is None or row["active"] else row["base"] / row["live"]
+
+
+def base_factor(key) -> Decimal:
+    """base/live of a PUBLISHED promo (the 'old price' multiplier), else 1."""
+    row = promo_info(key)
+    return row["base"] / row["live"] if row and row["active"] else Decimal(1)
+
+
+async def refresh_loop(db, interval=6 * 3600):
+    """Background: re-read provider prices and promos every 6 hours (cache TTL) so the live USD behind prices never goes stale."""
+    while True:
+        try:
+            snap = await fetch_live_provider_prices()
+            await refresh_promos(db, snap)
+            import reasoning_caps
+            await reasoning_caps.refresh(db)
+        except Exception:
+            log.warning("provider price refresh failed", exc_info=True)
+        await asyncio.sleep(interval)

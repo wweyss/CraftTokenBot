@@ -125,14 +125,14 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         stats = await self.db.admin_stats()
         self.assertEqual((stats["users"], stats["stars_all"], stats["sold_all"], stats["stars_24h"]), (1, 75, 100, 75))
         self.assertEqual(stats["api_usd_all"], Decimal("0.25"))
-        self.assertEqual((stats["bonus_credits"], stats["bonus_holders"]), (47, 1))
+        self.assertEqual((stats["bonus_credits"], stats["bonus_holders"]), (247, 1))
         await self.expire_bonus(1)
         self.assertEqual((await self.db.admin_stats())["bonus_credits"], 0)
 
     async def test_concurrent_debits_never_overdraw(self):
         await self.user()
-        results = await asyncio.gather(*(self.db.change_balance(123, -20, "test") for _ in range(10)))
-        self.assertEqual(sum(results), 2)
+        results = await asyncio.gather(*(self.db.change_balance(123, -40, "test") for _ in range(10)))
+        self.assertEqual(sum(results), 6)  # 250 welcome credits cover exactly six debits of 40
         self.assertEqual(await self.db.ensure_user(123, "test"), 10)
         self.assertEqual(sum(r["amount"] for r in await self.db.ledger(123)), 10)
 
@@ -581,6 +581,15 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         wallet = await self.wallet(123)
         self.assertEqual((wallet["paid_credits"], wallet["balance"]), (0, 0))
         self.assertEqual((await self.db.payment_intent(intent["id"]))["status"], "reconciliation")
+
+    async def test_refunded_stars_no_longer_count_towards_the_spend_limit_exemption(self):
+        await self.user(bonus=False)
+        await self.db.credit_stars_payment(123, 3330, 333, "ch-big")            # 333 stars at 1.5 RUB/star = 499.5 RUB >= 499
+        self.assertTrue(await self.db.limit_exempt(123, 499, 1.5))
+        self.assertEqual(await self.db.user_topup_rub(123, 1.5), 333 * 1.5)
+        await self.db.refund_stars_payment(123, "ch-big")                      # Telegram took the payment back
+        self.assertEqual(await self.db.user_topup_rub(123, 1.5), 0)
+        self.assertFalse(await self.db.limit_exempt(123, 499, 1.5))            # the exemption is gone with the money
 
     async def test_refund_of_the_first_referred_payment_revokes_the_referral_bonus_once(self):
         await self.user(1, bonus=False)

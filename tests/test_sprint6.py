@@ -45,10 +45,20 @@ class FakeDB:
         self.jobs, self.issue_state, self.next_id, self.new_accounts = [], "ok", 5_000_000_000_000_000, 0
         self.referrers = {}
 
-    async def add_support_request(self, user_id, kind, text):
+    async def add_support_request(self, user_id, kind, text, **ctx):
         notes = self.__dict__.setdefault("support_notes", [])
         notes.append((user_id, kind, text))
+        self.__dict__.setdefault("support_ctx", []).append(ctx)
         return len(notes)
+
+    async def support_job(self, job_id):
+        return None
+
+    async def support_chat_context(self, user_id, message_id, around=3):
+        return []
+
+    async def get_settings(self, *keys):
+        return {}
 
     async def add_error_report(self, user_id, job_id, model_slot, raw_error, prompt):
         reports = self.__dict__.setdefault("reports", [])

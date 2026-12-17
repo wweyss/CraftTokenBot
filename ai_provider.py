@@ -140,7 +140,7 @@ def reasoning_param(model: str, max_tokens: int, level: str = "low") -> dict:
     return {"effort": level}
 
 
-def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None, reasoning_mode: str | None = None, length: str | None = None, reasoning_effort: str | None = None, temperature: float | None = None):
+def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None, reasoning_mode: str | None = None, length: str | None = None, reasoning_effort: str | None = None, temperature: float | None = None, reasoning_off: bool = True):
     own = (f"Сейчас ты отвечаешь как модель «{model_name}». Если спросят, какая ты модель, назови это название. " if model_name else "")
     identity = (
         "Ты универсальный текстовый AI-ассистент в Telegram-сервисе GPT Studio. "
@@ -173,7 +173,12 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
         # Catalog-driven (OpenRouter `reasoning`): toggleable models think only when the user asked (effort "none" = off, so no hidden
         # thinking tokens are paid for); always_on models cannot be configured; "none" models are never sent the parameter.
         if reasoning_mode == "toggleable":
-            body["reasoning"] = reasoning_param(model, body["max_tokens"], reasoning_effort or "low") if reasoning else {"effort": "none"}
+            if reasoning:
+                body["reasoning"] = reasoning_param(model, body["max_tokens"], reasoning_effort or "low")
+            elif reasoning_off:
+                body["reasoning"] = {"effort": "none"}
+            else:   # this model id rejects OFF: it thinks at the middle level
+                body["reasoning"] = reasoning_param(model, body["max_tokens"], "medium")
     elif reasoning and supports_reasoning(model):
         body["reasoning"] = reasoning_param(model, body["max_tokens"], reasoning_effort or "low")  # visible chain of thought; its tokens count inside max_tokens and the real usage.cost
     if config.providers:
@@ -300,7 +305,24 @@ async def _read_chat_stream(lines, publish):
 
 
 async def _generate_once(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, url: str = URL, **options) -> TextResult:
+    """One request. An unexpected HTTP 400 about the reasoning effort (e.g. a model that rejects effort 'none') is retried ONCE with
+    reasoning={"effort": "medium"} (the rejection is remembered for that model id); the request is rejected before any work, so nothing is paid twice."""
     try:
+        return await _post_once(config, model, mode, context, prompt, url, **options)
+    except AIError as error:
+        if (getattr(error, "status", None) != 400 or not re.search(r"reason|effort", getattr(error, "raw", "") or "", re.I)
+                or options.get("reasoning_mode") != "toggleable" or options.get("_reasoning_retry")):
+            raise
+        if not options.get("reasoning"):
+            import reasoning_caps
+            reasoning_caps.learn_off_rejected(model_id(model))
+        retry = {**options, "reasoning": True, "reasoning_effort": "medium", "_reasoning_retry": True}
+        return await _post_once(config, model, mode, context, prompt, url, **retry)
+
+
+async def _post_once(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, url: str = URL, **options) -> TextResult:
+    try:
+        options.pop("_reasoning_retry", None)
         publish = options.pop("on_explanation", None)
         body = request_body(config, model, mode, context, prompt, **options)
         if publish and url == URL:
@@ -377,6 +399,7 @@ async def _status_error(response, message) -> AIError:
     if response.status in (401, 402, 403) and not re.search(r"moderat|safety|policy|flagged|content", raw, re.I):
         message = "AI GPTStudio временно недоступен. Попробуй позже."  # key / balance problem: never the user's fault
     exc = AIError(message)
+    exc.status = response.status
     exc.raw = _tech_raw(f"HTTP {response.status}: {raw}" if raw else f"HTTP {response.status}")
     return exc
 

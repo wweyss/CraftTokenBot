@@ -142,7 +142,7 @@ class ReferralHandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_payment_reward_notifies_referrer(self):
         main.db.credit_stars_payment = AsyncMock(return_value=PaymentResult(True, 99))
-        pay = SimpleNamespace(invoice_payload="topup:p1000:7", currency="XTR", total_amount=85, telegram_payment_charge_id="c1")
+        pay = SimpleNamespace(invoice_payload="topup:p1000:7", currency="XTR", total_amount=main.PACKAGES["p1000"].stars, telegram_payment_charge_id="c1")
         msg = SimpleNamespace(from_user=user(), successful_payment=pay, answer=AsyncMock(),
                               bot=SimpleNamespace(send_message=AsyncMock()))
         await main.successful_payment(msg)
@@ -279,7 +279,7 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(item["paid_only"], spec.paid_only)
             self.assertEqual(item["bonus_ok"], not spec.paid_only)
             self.assertIsInstance(item["price"], int)
-        self.assertEqual([k for k, i in items.items() if i["bonus_ok"]], ["primary", "haiku", "qwen3", "deepseek_flash", "gemini4", "qwen4_fast", "sonar_web"])
+        self.assertEqual([k for k, i in items.items() if i["bonus_ok"]], ["primary", "haiku", "qwen3", "deepseek_flash", "qwen4_fast", "sonar_web"])
         self.assertTrue(all(i["from"] for i in items.values() if i["kind"] == "text"))
         self.assertFalse(any(i["from"] for i in items.values() if i["kind"] != "text"))
         self.assertTrue(items["edit_speed"]["paid_only"] and items["edit_quality"]["paid_only"])

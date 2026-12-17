@@ -83,12 +83,12 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
                                                       "deepseek/deepseek-v4.1-flash-1214", "anthropic/claude-sonnet-5.5", "anthropic/claude-fable-5.2", "anthropic/claude-opus-5.5",
                                                       "openai/gpt-6.2-sol", "google/gemini-4-neon", "qwen/qwen4-max", "qwen/qwen4-35b-a3b",
                                                       "perplexity/sonar", "perplexity/sonar-pro"])
-        self.assertEqual([s.bonus_ok for s in mc.TEXT], [True, True, False, False, False, True, False, True, False, False, False, False, True, False, True, True, False])
-        self.assertEqual([s.category for s in mc.TEXT], ["mass_text"] * 2 + ["flagship_text"] * 3 + ["mass_text", "flagship_text", "mass_text"] + ["flagship_text"] * 4 + ["mass_text", "flagship_text", "mass_text", "mass_text", "flagship_text"])
+        self.assertEqual([s.bonus_ok for s in mc.TEXT], [True, True, False, False, False, True, False, True, False, False, False, False, False, False, True, True, False])
+        self.assertEqual([s.category for s in mc.TEXT], ["mass_text"] * 2 + ["flagship_text"] * 3 + ["mass_text", "flagship_text", "mass_text"] + ["flagship_text"] * 6 + ["mass_text", "mass_text", "flagship_text"])
         self.assertEqual([s.key for s in mc.IMAGE], ["flux", "seedream", "gemini_image", "gpt_image", "banana3", "banana_pro"])
         self.assertEqual([s.key for s in mc.VIDEO], ["wan", "seedance", "hailuo", "veo"])
         self.assertEqual([s.model for s in mc.VIDEO], ["alibaba/happywan", "bytedance/seedance-2.5", "minimax/hailuo-3-max", "google/veo-3.1-lite"])
-        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.026", "0.026", "0.035", "0.058", "0.045", "0.058")])
+        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.026", "0.026", "0.035", "0.058", "0.045", "0.134")])
         self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.25", "0.52", "0.25", "0.12")])
         self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.06"), Decimal("0.03")])
         self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.067")])

@@ -1,25 +1,40 @@
 """Telegram Stars (XTR) top-up packages; credits always go to paid_credits."""
+import math
 from dataclasses import dataclass
+from decimal import Decimal
+
+import cbr_rate
+import pricing
 
 CURRENCY = "XTR"
 PAYLOAD_PREFIX = "topup"
+
+
+def stars_for_rub(rub, usd_rub=None) -> int:
+    """Stars that cover `rub` roubles: ceil(rub / (0.013 x CBR USD/RUB)) - a package never sells below its RUB nominal.
+    The rate is the same one the finance reports use (pricing.star_rub_rate: STAR_USD x CBR, or the STAR_RUB_RATE override)."""
+    rate = pricing.star_rub_rate(cbr_rate.last_known() if usd_rub is None else usd_rub)
+    return max(1, math.ceil(Decimal(int(rub)) / rate))
 
 
 @dataclass(frozen=True)
 class Package:
     key: str
     credits: int
-    stars: int
-    rub: int = 0   # display price in RUB (10 credits = 1 RUB); Stars are what is actually charged
+    rub: int   # nominal price in RUB (10 credits = 1 RUB); the Stars price is derived from it at the current CBR rate
+
+    @property
+    def stars(self) -> int:
+        return stars_for_rub(self.rub)
 
 
-# Tokenomics V2.1: 10 credits = 1 RUB; 1 Star ~ 1.20 RUB net, so the Stars price is a little below the RUB price.
+# Tokenomics V2.1: 10 credits = 1 RUB. Stars are computed from the RUB nominal (see stars_for_rub), never typed in by hand.
 PACKAGES = {p.key: p for p in (
-    Package("p1000", 1000, 85, 100),
-    Package("p2600", 2600, 210, 250),
-    Package("p5300", 5300, 420, 500),
-    Package("p11000", 11000, 840, 1000),
-    Package("p28500", 28500, 2090, 2500),
+    Package("p1000", 1000, 100),
+    Package("p2600", 2600, 250),
+    Package("p5300", 5300, 500),
+    Package("p11000", 11000, 1000),
+    Package("p28500", 28500, 2500),
 )}
 
 

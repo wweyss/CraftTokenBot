@@ -7,7 +7,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0032_message_reasoning"
+SCHEMA_REVISION = "0034_support_crm_promo"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -17,7 +17,7 @@ AI_USER_LOCK_NS = 817263042
 WELCOME_BONUS = 250   # One-time welcome bonus (bonus_credits), claimed explicitly.
 STARTER_CT = WELCOME_BONUS
 TELEGRAM_LINK_BONUS = WELCOME_BONUS   # One-time bonus for linking Telegram to a web account: the existing welcome-bonus sum, paid once per telegram_id.
-NOTIFICATION_KINDS = ("generation_done", "bonus", "trend_approved", "trend_rejected", "promo")
+NOTIFICATION_KINDS = ("generation_done", "bonus", "trend_approved", "trend_rejected", "promo", "support_reply")
 NOTIFICATIONS_KEEP = 50   # newest rows returned to the bell; older ones are never shown
 THEMES = ("default", "burgundy", "emerald", "sapphire", "ruby", "orchid", "indigo", "platinum", "titanium", "crimson", "aqua", "amethyst")
 THEME_ALIASES = {"luxury": "burgundy"}  # retired theme -> its replacement
@@ -2059,26 +2059,142 @@ class Database:
         return outcome
 
     # ------------------------------------------------------------------ support requests («Нужна другая нейросеть?» / «Словарь терминов»)
-    async def add_support_request(self, user_id, kind, text):
-        """Store a wish from any visitor (user_id None = guest, virtual web ids included). No Telegram, no FK to users."""
+    SUPPORT_STATUSES = ("new", "in_progress", "done", "rejected", "answered", "auto")
+    SUPPORT_COLUMNS = ("id, user_id, kind, text, status, created_at, job_id, task_id, message_id, model_slot, cost_credits, admin_reply, replied_at, "
+                       "ai_category, ai_needs_human, ai_draft, ai_replied")
+
+    async def add_support_request(self, user_id, kind, text, *, job_id=None, task_id=None, message_id=None, model_slot=None, cost_credits=None):
+        """Store a ticket from any visitor (user_id None = guest, virtual web ids included). No Telegram, no FK to users. The optional
+        context (job / provider task / chat message / model / price) is filled on the SERVER from the user's own rows, never trusted from the browser."""
         async with self.engine.begin() as conn:
-            return (await query(conn, "INSERT INTO support_requests(user_id, kind, text) VALUES (:u, :k, :t) RETURNING id",
-                                u=user_id, k=str(kind)[:32], t=str(text)[:500])).scalar_one()
+            rid = (await query(conn, """
+                INSERT INTO support_requests(user_id, kind, text, job_id, task_id, message_id, model_slot, cost_credits)
+                VALUES (:u, :k, :t, CAST(:j AS UUID), :task, :m, :slot, :cost) RETURNING id""",
+                                u=user_id, k=str(kind)[:32], t=str(text)[:500], j=str(job_id) if job_id else None,
+                                task=str(task_id)[:120] if task_id else None, m=str(message_id)[:40] if message_id else None,
+                                slot=str(model_slot)[:64] if model_slot else None,
+                                cost=int(cost_credits) if cost_credits is not None else None)).scalar_one()
+            await query(conn, "INSERT INTO support_messages(request_id, author, text) VALUES (:r, 'user', :t)", r=rid, t=str(text)[:2000])
+        return rid
 
     async def list_support_requests(self, status=None, limit=200):
         async with self.engine.connect() as conn:
-            rows = (await query(conn, """
-                SELECT id, user_id, kind, text, status, created_at FROM support_requests
+            rows = (await query(conn, f"""
+                SELECT {self.SUPPORT_COLUMNS} FROM support_requests
                 WHERE (CAST(:s AS TEXT) IS NULL OR status=:s) ORDER BY created_at DESC LIMIT :n""",
                                 s=status, n=max(1, min(int(limit), 500)))).mappings().all()
             new = (await query(conn, "SELECT count(*) FROM support_requests WHERE status='new'")).scalar_one()
         return [dict(r) for r in rows], int(new)
 
+    async def get_support_request(self, request_id):
+        async with self.engine.connect() as conn:
+            row = (await query(conn, f"SELECT {self.SUPPORT_COLUMNS} FROM support_requests WHERE id=:i", i=int(request_id))).mappings().one_or_none()
+        return dict(row) if row else None
+
     async def set_support_status(self, request_id, status):
-        if status not in ("new", "in_progress", "done", "rejected"):
+        if status not in self.SUPPORT_STATUSES:
             raise ValueError("bad status")
         async with self.engine.begin() as conn:
-            return (await query(conn, "UPDATE support_requests SET status=:s WHERE id=:i RETURNING id", s=status, i=int(request_id))).scalar_one_or_none() is not None
+            return (await query(conn, "UPDATE support_requests SET status=:s, resolved_at=CASE WHEN :s IN ('done','rejected') THEN now() ELSE resolved_at END "
+                                      "WHERE id=:i RETURNING id", s=status, i=int(request_id))).scalar_one_or_none() is not None
+
+    async def add_support_reply(self, request_id, author, text, status, admin_id=None):
+        """Append an admin / AI reply to the ticket thread and set the ticket status. Returns the ticket owner's user_id (None for a guest)
+        or False when the ticket does not exist. For an 'ai' reply the status flips only while the ticket is still unanswered."""
+        if author not in ("admin", "ai") or status not in self.SUPPORT_STATUSES:
+            raise ValueError("bad reply")
+        async with self.engine.begin() as conn:
+            row = (await query(conn, "SELECT user_id, status, ai_replied FROM support_requests WHERE id=:i FOR UPDATE", i=int(request_id))).mappings().one_or_none()
+            if row is None:
+                return False
+            if author == "ai" and (row["ai_replied"] or row["status"] != "new"):
+                return False
+            await query(conn, "INSERT INTO support_messages(request_id, author, text) VALUES (:r, :a, :t)", r=int(request_id), a=author, t=str(text)[:2000])
+            await query(conn, """UPDATE support_requests SET status=:s, admin_reply=:t, replied_at=now(), replied_by=:adm, ai_draft=NULL,
+                                 ai_replied=(ai_replied OR :ai) WHERE id=:i""", s=status, t=str(text)[:2000], adm=admin_id, ai=author == "ai", i=int(request_id))
+            return row["user_id"]
+
+    async def save_ai_triage(self, request_id, category, needs_human, draft):
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE support_requests SET ai_category=:c, ai_needs_human=:h, ai_draft=:d WHERE id=:i",
+                        c=str(category)[:16], h=bool(needs_human), d=(str(draft)[:2000] if draft else None), i=int(request_id))
+
+    async def delete_support_request(self, request_id):
+        """Permanent delete of a resolved / rejected / spam ticket: 'deleted' | 'forbidden' (still open) | 'missing'."""
+        async with self.engine.begin() as conn:
+            row = (await query(conn, "SELECT status, ai_category FROM support_requests WHERE id=:i FOR UPDATE", i=int(request_id))).mappings().one_or_none()
+            if row is None:
+                return "missing"
+            if row["status"] not in ("done", "rejected") and row["ai_category"] != "spam":
+                return "forbidden"
+            await query(conn, "DELETE FROM support_requests WHERE id=:i", i=int(request_id))
+        return "deleted"
+
+    async def user_support_threads(self, user_id, limit=20):
+        """The account's own tickets with their replies (user / admin / AI), newest first. Internal drafts and AI triage are never exposed."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT id, kind, status, created_at FROM support_requests WHERE user_id=:u ORDER BY id DESC LIMIT :n",
+                                u=user_id, n=max(1, min(int(limit), 50)))).mappings().all()
+            ids = [int(r["id"]) for r in rows]
+            msgs = (await query(conn, "SELECT request_id, author, text, created_at FROM support_messages WHERE request_id = ANY(:ids) ORDER BY id",
+                                ids=ids)).mappings().all() if ids else []
+        threads = {i: [] for i in ids}
+        for m in msgs:
+            threads[int(m["request_id"])].append({"author": "support" if m["author"] == "admin" else m["author"], "text": m["text"], "at": m["created_at"].isoformat()})
+        return [{"id": int(r["id"]), "kind": r["kind"], "status": r["status"], "created_at": r["created_at"].isoformat(),
+                 "messages": threads[int(r["id"])]} for r in rows]
+
+    async def support_chat_context(self, user_id, message_id, around=3):
+        """The reported assistant message and its neighbours in the user's own dialog (admin ticket modal). [] when not found."""
+        if not str(message_id or "").isdigit():
+            return []
+        async with self.engine.connect() as conn:
+            hit = (await query(conn, "SELECT m.dialog_id, m.id FROM messages m JOIN dialogs d ON d.id=m.dialog_id WHERE m.id=:m AND d.user_id=:u",
+                               m=int(message_id), u=user_id)).mappings().one_or_none()
+            if hit is None:
+                return []
+            rows = (await query(conn, """
+                (SELECT id, role, content, model_slot, created_at FROM messages WHERE dialog_id=:d AND id<=:m ORDER BY id DESC LIMIT :n)
+                UNION ALL
+                (SELECT id, role, content, model_slot, created_at FROM messages WHERE dialog_id=:d AND id>:m ORDER BY id LIMIT :n)
+                ORDER BY id""", d=hit["dialog_id"], m=hit["id"], n=around + 1)).mappings().all()
+        return [{"id": int(r["id"]), "role": r["role"], "text": (r["content"] or "")[:3000], "model": r["model_slot"] or "", "target": int(r["id"]) == int(hit["id"])} for r in rows]
+
+    async def support_job(self, job_id):
+        return await self.job_by_id(job_id) if job_id else None
+
+    # ------------------------------------------------------------------ provider discount state (Tokenomics V2.1 promos)
+    async def load_price_state(self):
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT model_key, base_api_usd, live_api_usd, discount_pct, promo_active FROM model_price_state")).mappings().all()
+        return {r["model_key"]: dict(r) for r in rows}
+
+    async def save_price_state(self, rows):
+        """rows: [(key, base_usd, live_usd, discount_pct, promo_active)] — upsert."""
+        async with self.engine.begin() as conn:
+            for key, base, live, pct, active in rows:
+                await query(conn, """INSERT INTO model_price_state(model_key, base_api_usd, live_api_usd, discount_pct, promo_active)
+                                     VALUES (:k, :b, :l, :p, :a) ON CONFLICT (model_key) DO UPDATE
+                                     SET base_api_usd=:b, live_api_usd=:l, discount_pct=:p, promo_active=:a, updated_at=now()""",
+                            k=str(key)[:64], b=base, l=live, p=int(pct), a=bool(active))
+
+    async def load_reasoning_caps(self):
+        async with self.engine.connect() as conn:
+            return [dict(r) for r in (await query(conn, "SELECT model_id, reasoning_supported, reasoning_off_supported FROM model_reasoning_caps")).mappings().all()]
+
+    async def save_reasoning_caps(self, rows):
+        """rows: [(model_id, reasoning_supported | None, reasoning_off_supported | None)]; a None keeps the stored verdict."""
+        async with self.engine.begin() as conn:
+            for model_id, supported, off in rows:
+                await query(conn, """INSERT INTO model_reasoning_caps(model_id, reasoning_supported, reasoning_off_supported) VALUES (:m, :s, :o)
+                                     ON CONFLICT (model_id) DO UPDATE SET reasoning_supported=COALESCE(:s, model_reasoning_caps.reasoning_supported),
+                                     reasoning_off_supported=COALESCE(:o, model_reasoning_caps.reasoning_off_supported), updated_at=now()""",
+                            m=str(model_id)[:120], s=supported, o=off)
+
+    async def set_promo_active(self, model_key, active):
+        async with self.engine.begin() as conn:
+            return (await query(conn, "UPDATE model_price_state SET promo_active=:a, updated_at=now() WHERE model_key=:k AND discount_pct>0 RETURNING 1",
+                                a=bool(active), k=str(model_key)[:64])).scalar_one_or_none() is not None
 
     # ------------------------------------------------------------------ admin settings + spend-limit exemptions
     async def get_settings(self, *keys):
@@ -2233,14 +2349,17 @@ class Database:
             else:
                 await query(conn, "DELETE FROM spend_limit_exempt WHERE user_id=:u", u=user_id)
 
-    async def user_topup_rub(self, user_id, star_rub=1.5):
-        """Successful top-ups in roubles: paid RUB invoices plus Telegram Stars (x star_rub)."""
+    async def user_topup_rub(self, user_id, star_rub=None):
+        """Net successful top-ups in roubles: paid RUB invoices plus Telegram Stars (x star_rub; default 0.013 x CBR, the same rate
+        as every other report). Refunded Stars carry a negative `stars` ledger row and are subtracted: a refunded top-up counts for nothing."""
+        star_rub = pricing.star_rub_rate(cbr_rate.last_known()) if star_rub is None else star_rub
         async with self.engine.connect() as conn:
             rub = (await query(conn, "SELECT COALESCE(SUM(amount_minor), 0) FROM payment_intents WHERE user_id=:u AND status='paid' AND currency='RUB'", u=user_id)).scalar_one()
-            stars = (await query(conn, "SELECT COALESCE(SUM(stars), 0) FROM ledger WHERE user_id=:u AND stars > 0 AND charge_id IS NOT NULL", u=user_id)).scalar_one()
-        return float(rub) / 100 + float(stars) * float(star_rub)
+            stars = (await query(conn, "SELECT COALESCE(SUM(stars), 0) FROM ledger WHERE user_id=:u AND stars IS NOT NULL AND stars != 0 "
+                                       "AND (charge_id IS NOT NULL OR refund_charge_id IS NOT NULL)", u=user_id)).scalar_one()
+        return max(0.0, float(rub) / 100 + float(stars) * float(star_rub))
 
-    async def limit_exempt(self, user_id, threshold_rub=499, star_rub=1.5):
+    async def limit_exempt(self, user_id, threshold_rub=499, star_rub=None):
         """True when the hourly spend cap does not apply: an explicit exemption or a total of successful top-ups >= threshold."""
         async with self.engine.connect() as conn:
             if (await query(conn, "SELECT 1 FROM spend_limit_exempt WHERE user_id=:u", u=user_id)).scalar_one_or_none():

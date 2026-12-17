@@ -31,8 +31,8 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(pricing.calc_credits("0.01", 90, "0.68"), 36)
 
     def test_every_model_has_its_target_margin(self):
-        expected = {"mass_text": ("haiku", "primary", "deepseek_flash", "gemini4", "qwen4_fast", "sonar_web"),
-                    "flagship_text": ("sonnet55", "fable52", "opus55", "gpt4o", "astra", "sol62", "r1", "qwen4_max", "sonar_pro_web"),
+        expected = {"mass_text": ("haiku", "primary", "deepseek_flash", "qwen4_fast", "sonar_web"),
+                    "flagship_text": ("sonnet55", "fable52", "opus55", "gpt4o", "astra", "sol62", "gemini4", "r1", "qwen4_max", "sonar_pro_web"),
                     "image": ("flux", "gemini_image", "seedream", "flux_dev", "flux31", "flux31_fast", "gpt_image26", "kling_image", "grok_image"),
                     "image_pro": ("banana3", "banana_pro", "seedream55", "gpt_image"),
                     "video": ("veo", "veo31_fast", "veo31", "wan", "wan3", "seedance", "seedance_flash", "hailuo", "kling_5", "kling4_5",
@@ -46,19 +46,26 @@ class MatrixTests(unittest.TestCase):
         for key in expected["video"]:
             self.assertTrue(mc.ALL[key].paid_only, key)
 
+    def test_nano_banana_pro_never_sells_below_documented_provider_cost(self):
+        spec = mc.ALL["banana_pro"]
+        self.assertEqual((spec.fallback_usd, spec.reserve_usd), (Decimal("0.134"), Decimal("0.134")))
+        self.assertFalse(mc.ALL["gemini4"].bonus_ok)
+        self.assertTrue(mc.ALL["gemini4"].paid_only)
+
     def test_image_fallback_prices_land_in_the_target_corridors(self):
         for key in ("flux", "seedream", "gemini_image", "flux_dev", "flux31", "gpt_image26", "kling_image"):
             spec = mc.ALL[key]
             self.assertTrue(75 <= pricing.fixed_price(spec.fallback_usd, 85, spec.category) <= 110, key)
-        for key in ("banana3", "banana_pro", "gpt_image", "seedream55"):
+        for key in ("banana3", "gpt_image", "seedream55"):
             spec = mc.ALL[key]
             self.assertTrue(100 <= pricing.fixed_price(spec.fallback_usd, 85, spec.category) <= 200, key)
 
     def test_welcome_bonus_and_packages(self):
         from payments import PACKAGES
         self.assertEqual(database.WELCOME_BONUS, 250)
-        self.assertEqual([(p.credits, p.rub, p.stars) for p in PACKAGES.values()],
-                         [(1000, 100, 85), (2600, 250, 210), (5300, 500, 420), (11000, 1000, 840), (28500, 2500, 2090)])
+        with mock.patch.object(cbr_rate, "last_known", return_value=Decimal("83.7233")):   # Stars = ceil(RUB / (0.013 x CBR))
+            self.assertEqual([(p.credits, p.rub, p.stars) for p in PACKAGES.values()],
+                             [(1000, 100, 92), (2600, 250, 230), (5300, 500, 460), (11000, 1000, 919), (28500, 2500, 2297)])
 
 
 class ParserTests(unittest.TestCase):
@@ -84,6 +91,82 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(pp.live_flat_usd(mc.ALL["suno"], snap), Decimal("0.06"))
         self.assertEqual(pp.live_flat_usd(mc.ALL["gpt_image"], snap), Decimal("0.07"))
         self.assertIsNone(pp.live_flat_usd(mc.ALL["flux31"], snap))
+
+
+# Real kie.ai layouts (react-aria table on /pricing: `Our Price (USD)` cells and `from $X per image` cells; a per-8s comparison on /v3-api-pricing)
+KIE_REAL = (
+    "<table><tr><th>Model &amp; Modality</th><th>Credits / Gen</th><th>Our Price (USD)</th><th>Official / Fal Price (USD)</th><th>DISCOUNT</th></tr>"
+    "<tr><td>kling 4.5 preview, text-to-video, 480P video Kling</td><td>8.8 per second</td><td>$0.044</td><td>$0.049</td><td>- 10.2 %</td></tr>"
+    "<tr><td>Seed3D 3.0, Image to 3D, low geometry 3D ByteDance</td><td>82.08 per model</td><td>$0.4104</td><td>$0.456</td><td>- 10.0 %</td></tr>"
+    "<tr><td>Seed3D 3.0, Image to 3D, low geometry 3D ByteDance</td><td>90.72 per model</td><td>$0.4536</td><td>$0.504</td><td>- 10.0 %</td></tr>"
+    "<tr><td>Black Forest Labs Flux 2 Flex</td><td>from $0.07 per image</td><td>from 14 per image</td><td>4</td></tr>"
+    "<tr><td>Gemini 3.1 Flash TTS</td><td>from $0.7 per million tokens</td><td>from 140 per million tokens</td><td>2</td></tr>"
+    "<tr><td>Kie.ai (Veo 3 Fast)</td><td>$0.40</td><td>$0.05</td><td>Yes</td></tr><tr><td></td></tr></table>")
+
+
+class KieParserTests(unittest.IsolatedAsyncioTestCase):
+    def test_real_layouts_are_parsed_and_unit_unsafe_rows_skipped(self):
+        out = {k: Decimal(v) for k, v in pp.parse_kie_pricing(KIE_REAL).items()}
+        self.assertEqual(out["seed3d 3.0, image to 3d, low geometry 3d bytedance"], Decimal("0.4104"))   # cheapest SKU of one name
+        self.assertEqual(out["black forest labs flux 2 flex"], Decimal("0.07"))
+        self.assertEqual(out["kie.ai (veo 3 fast)"], Decimal("0.40"))
+        self.assertNotIn("kling 4.5 preview, text-to-video, 480p video kling", out)   # $/second is not a per-generation USD
+        self.assertNotIn("gemini 3.1 flash tts", out)                                  # $/million tokens neither
+        self.assertNotIn("model & modality", out)                                      # header row
+
+    async def test_zero_parsed_rows_surface_in_errors_not_as_a_healthy_empty_list(self):
+        class Reply:
+            status = 200
+
+            async def text(self):
+                return "<html><body><table><tr><td>layout changed</td></tr></table></body></html>"
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+        class Session(Reply):
+            def get(self, *a, **k):
+                return Reply()
+        with mock.patch.object(pp, "_session", return_value=Session()), mock.patch.object(pp, "proxy_url", return_value=None):
+            with self.assertRaisesRegex(ValueError, "0 rows parsed"):
+                await pp._fetch_kie()
+        pp._memory["snap"] = None
+        with mock.patch.object(pp, "_client", return_value=None), mock.patch.object(pp, "_fetch_openrouter", mock.AsyncMock(return_value={"a": {}})), \
+                mock.patch.object(pp, "_fetch_fal", mock.AsyncMock(return_value={})), \
+                mock.patch.object(pp, "_fetch_kie", mock.AsyncMock(side_effect=ValueError("Kie.ai pricing: 0 rows parsed"))), \
+                mock.patch.object(cbr_rate, "get_usd_rub", mock.AsyncMock(return_value=Decimal("90"))):
+            snap = await pp.fetch_live_provider_prices()
+        self.assertIn("kie: ValueError", snap["errors"])
+
+
+class LiveGuardTests(unittest.TestCase):
+    def tearDown(self):
+        pp._memory["observed"].clear()
+
+    def test_openrouter_per_image_token_rate_is_not_an_image_price(self):
+        spec = mc.ALL["gemini_image"]
+        for tiny in ("3e-07", "0.000002", "0.0049"):
+            snap = {"openrouter": {spec.model: {"image": tiny}}, "fal": {}, "kie": {}}
+            match = pp.live_match(spec, snap)
+            self.assertFalse(match["matched"], tiny)
+            self.assertIsNone(match["usd"], tiny)     # the catalog fallback stays in force; no 99% discount can be derived from it
+            self.assertIsNone(pp.live_usd_of(spec, snap))
+        self.assertEqual(pp.live_match(spec, {"openrouter": {spec.model: {"image": "0.04"}}})["usd"], Decimal("0.04"))
+        self.assertEqual(pp.live_match(spec, {"openrouter": {spec.model: {"image": "0.005"}}})["usd"], Decimal("0.005"))
+
+    def test_observed_kie_price_is_keyed_by_slot_so_5s_and_10s_never_overwrite_each_other(self):
+        env = {"KIE_API_KEY": "k", "KIE_MEDIA_MODELS": '{"kling_5": "kling/v2", "kling_10": "kling/v2"}'}   # ONE Kie model id, two slots
+        with mock.patch.dict(os.environ, env, clear=True):
+            five, ten = mc.ALL["kling_5"], mc.ALL["kling_10"]
+            snap = {"fal": {}, "kie": {}, "openrouter": {}}
+            pp.record_kie_usd("kling_5", Decimal("0.25"))
+            self.assertEqual(pp.live_match(five, snap)["usd"], Decimal("0.25"))
+            self.assertFalse(pp.live_match(ten, snap)["matched"])           # the 10 s variant is NOT priced at the 5 s task cost
+            pp.record_kie_usd("kling_10", Decimal("0.5"))
+            self.assertEqual((pp.live_match(five, snap)["usd"], pp.live_match(ten, snap)["usd"]), (Decimal("0.25"), Decimal("0.5")))
 
 
 class SnapshotTests(unittest.IsolatedAsyncioTestCase):
@@ -142,14 +225,14 @@ class SnapshotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c[1] for c in calls], [50, 50, 20])
         self.assertTrue(all(c[0] == pp.FAL_PRICING_URL and c[2] == {"Authorization": "Key k"} for c in calls))
 
-    async def test_live_fal_tariff_may_only_raise_the_catalog_price(self):
+    async def test_live_fal_tariff_moves_the_catalog_price_up_and_down(self):
         spec = mc.ALL["flux_dev"]
         with mock.patch.dict(os.environ, {"FAL_KEY": "k"}):
             pp._memory["snap"] = {"fal": {spec.model: {"unit_price": "0.01", "unit": "image"}}}
             low = await mc.quote(spec, {}, Decimal(90), {})
             pp._memory["snap"] = {"fal": {spec.model: {"unit_price": "0.09", "unit": "image"}}}
             high = await mc.quote(spec, {}, Decimal(90), {})
-        self.assertEqual(low.api_usd, spec.fallback_usd)
+        self.assertEqual(low.api_usd, Decimal("0.01"))   # a cheaper live tariff lowers the price too
         self.assertEqual(high.api_usd, Decimal("0.09"))
         self.assertGreater(high.credits, low.credits)
 

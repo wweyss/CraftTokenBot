@@ -3,9 +3,11 @@
 Zero exposure: every /api/admin/* route answers a plain 404 to anybody who is not a confirmed administrator, and the whole panel
 (markup, styles, scripts) lives in admin_panel.js, served only by /api/admin/panel-bundle after the server-side check."""
 import datetime as dt
+import json
 import logging
 import os
 import re
+import time
 from decimal import Decimal
 
 from aiohttp import web
@@ -14,6 +16,7 @@ import models_catalog as mc
 import openrouter_pricing
 import pricing
 import provider_prices
+import web_auth as wa
 from cbr_rate import get_usd_rub
 
 PANEL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "admin_panel.js")
@@ -55,6 +58,11 @@ def parse_account(text):
     if m:
         return VIRTUAL_BASE + int(m.group(1))
     return int(text) if text.isdigit() and len(text) <= 18 else None
+
+
+def mc_title(slot):
+    spec = mc.ALL.get(slot or "") or mc.TEXT_BY_KEY.get(slot or "") or mc.EDIT_TIERS.get(slot or "")
+    return spec.title if spec else (slot or "")
 
 
 def not_found():
@@ -153,15 +161,21 @@ class AdminMixin:
         return web.json_response({"ok": True})
 
     # ----------------------------------------------------------------- admin: support requests
+    SUPPORT_STATUS_SET = ("new", "in_progress", "done", "rejected", "answered", "auto")
+
     async def admin_support_list(self, request):
         uid, denied = await self.admin_gate(request, False)
         if denied:
             return denied
         status = request.query.get("status")
-        rows, new = await self.db.list_support_requests(status if status in ("new", "in_progress", "done", "rejected") else None)
-        return web.json_response({"ok": True, "new": new, "items": [
+        rows, new = await self.db.list_support_requests(status if status in self.SUPPORT_STATUS_SET else None)
+        conf = await self.db.get_settings("support_auto_reply")
+        return web.json_response({"ok": True, "new": new, "auto_reply": conf.get("support_auto_reply") == "1", "items": [
             {"id": int(r["id"]), "kind": r["kind"], "text": r["text"], "status": r["status"], "created_at": r["created_at"].isoformat(),
-             "author": web_label(r["user_id"]) if r["user_id"] is not None else "Гость", "author_id": int(r["user_id"]) if r["user_id"] is not None else None} for r in rows]},
+             "author": web_label(r["user_id"]) if r["user_id"] is not None else "Гость", "author_id": int(r["user_id"]) if r["user_id"] is not None else None,
+             "has_job": r.get("job_id") is not None, "has_message": bool(r.get("message_id")), "model": mc_title(r.get("model_slot")),
+             "cost": r.get("cost_credits"), "task_id": r.get("task_id"), "reply": r.get("admin_reply"),
+             "ai": {"category": r.get("ai_category"), "needs_human": r.get("ai_needs_human"), "draft": r.get("ai_draft"), "replied": bool(r.get("ai_replied"))}} for r in rows]},
             headers={"Cache-Control": "no-store"})
 
     async def admin_support_status(self, request):
@@ -174,6 +188,253 @@ class AdminMixin:
         except Exception:
             ok = False
         return web.json_response({"ok": bool(ok)}, status=200 if ok else 400)
+
+    # ----------------------------------------------------------------- admin: support CRM (context, recheck, refund, reply, delete)
+    async def _ticket(self, request):
+        rid = request.match_info["rid"]
+        if not rid.isdigit() or len(rid) > 18:
+            return None
+        return await self.db.get_support_request(rid)
+
+    @staticmethod
+    def _job_view(job):
+        result = job.get("result") if isinstance(job.get("result"), dict) else {}
+        files = [{"index": i, "mime": f.get("mime", "")} for i, f in enumerate(result.get("files") or []) if isinstance(f, dict)]
+        return {"id": str(job["id"]), "status": job["status"], "action": job["action"], "model": mc_title(job["model_slot"]), "model_slot": job["model_slot"],
+                "actual_model": job.get("actual_model") or "", "prompt": (job["prompt"] or "")[:3000],
+                "cost": int((job.get("reserved_paid") or 0) + (job.get("reserved_bonus") or 0)), "charged": job.get("charged_credits"),
+                "refunded": bool(job.get("refunded")), "task_id": job.get("provider_task_id") or "", "provider_status": job.get("error") or job["status"],
+                "created_at": job["created_at"].isoformat(), "response": (result.get("text") or "")[:6000] if job["status"] == "succeeded" else "",
+                "files": files if job["status"] == "succeeded" else []}
+
+    async def admin_support_context(self, request):
+        """GET /api/admin/support/{rid}/context: everything the admin needs to judge a ticket in one modal."""
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        ticket = await self._ticket(request)
+        if ticket is None:
+            return web.json_response({"ok": False, "error": "Обращение не найдено."}, status=404)
+        owner = ticket["user_id"]
+        job = await self.db.support_job(ticket.get("job_id")) if ticket.get("job_id") else None
+        chat = await self.db.support_chat_context(owner, ticket["message_id"]) if owner is not None and ticket.get("message_id") else []
+        tg = await self.db.account_telegram_id(owner) if owner is not None else None
+        threads = [t for t in await self.db.user_support_threads(owner) if t["id"] == int(ticket["id"])] if owner is not None else []
+        return web.json_response({"ok": True, "ticket": {"id": int(ticket["id"]), "kind": ticket["kind"], "status": ticket["status"], "text": ticket["text"],
+                                                          "created_at": ticket["created_at"].isoformat(), "user_id": owner, "telegram_id": tg or (owner if owner and owner < VIRTUAL_BASE else None),
+                                                          "author": web_label(owner) if owner is not None else "Гость"},
+                                  "job": self._job_view(job) if job else None, "chat": chat, "thread": threads[0]["messages"] if threads else [],
+                                  "model": mc_title(ticket.get("model_slot")), "cost": ticket.get("cost_credits")}, headers={"Cache-Control": "no-store"})
+
+    async def admin_support_file(self, request):
+        """GET /api/admin/support/{rid}/file?i=0: preview of a result file of the ticket's own job (admin only, inline)."""
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        ticket = await self._ticket(request)
+        job = await self.db.support_job(ticket.get("job_id")) if ticket and ticket.get("job_id") else None
+        try:
+            index = int(request.query.get("i", "0"))
+        except ValueError:
+            return not_found()
+        files = ((job or {}).get("result") or {}).get("files") or []
+        entry = files[index] if job and job["status"] == "succeeded" and 0 <= index < len(files) else None
+        path = wa.safe_result_path(self.config.storage_path, entry.get("key")) if entry and self.config.storage_path else None
+        if not path or not os.path.isfile(path):
+            return not_found()
+        mime = entry.get("mime") if entry.get("mime") in ("image/png", "image/jpeg", "image/webp", "video/mp4", "audio/mpeg", "audio/wav") else "application/octet-stream"
+        return web.FileResponse(path, headers={"Cache-Control": "no-store", "Content-Type": mime, "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff"})
+
+    async def deliver_support_reply(self, rid, text, *, author, status, admin_id=None):
+        """Thread row + ticket status + the user's in-app notification (+ Telegram when the account is linked). False = no such ticket / already answered."""
+        owner = await self.db.add_support_reply(rid, author, text, status, admin_id)
+        if owner is False:
+            return False
+        if owner is not None:
+            try:
+                await self.db.add_notification(owner, "support_reply", "Ответ поддержки" if author == "admin" else "Ответ ИИ-ассистента",
+                                               text[:300], "#support", ref=f"sr{rid}:{int(time.time() * 1000)}")
+            except Exception:
+                log.warning("support reply notification was not saved")
+            await self.telegram_note(owner, ("💬 Ответ поддержки GPT Studio" if author == "admin" else "🤖 Ответ ИИ-ассистента GPT Studio") + "\n\n" + text)
+        return True
+
+    async def telegram_note(self, user_id, text):
+        """Best-effort Telegram message to the account's linked bot chat (main.py provides the sender); never raises."""
+        sender = getattr(self, "user_notify", None)
+        if sender is None or user_id is None:
+            return
+        try:
+            tg = await self.db.account_telegram_id(user_id) or (user_id if user_id < VIRTUAL_BASE else None)
+            if tg:
+                await sender(int(tg), text[:3500])
+        except Exception:
+            log.warning("telegram notice was not delivered")
+
+    async def admin_support_reply(self, request):
+        """POST /api/admin/support/{rid}/reply {text}: reply to the user (in-app notification + Telegram), status «Отвечено»."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        try:
+            text = str((await request.json()).get("text") or "").strip()
+        except Exception:
+            text = ""
+        if not 2 <= len(text) <= 1500:
+            return web.json_response({"ok": False, "error": "Ответ: от 2 до 1500 символов."}, status=400)
+        ticket = await self._ticket(request)
+        if ticket is None or not await self.deliver_support_reply(ticket["id"], text, author="admin", status="answered", admin_id=uid):
+            return web.json_response({"ok": False, "error": "Обращение не найдено."}, status=404)
+        await self.db.audit(uid, "support_reply", ticket["id"], {"len": len(text)})
+        return web.json_response({"ok": True, "status": "answered"})
+
+    async def admin_support_delete(self, request):
+        """DELETE /api/admin/support/{rid}: only resolved / rejected / spam tickets can be removed."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        rid = request.match_info["rid"]
+        outcome = await self.db.delete_support_request(rid) if rid.isdigit() and len(rid) <= 18 else "missing"
+        if outcome != "deleted":
+            return web.json_response({"ok": False, "error": "Удалить можно только решённое, отклонённое или спам-обращение." if outcome == "forbidden" else "Не найдено."},
+                                     status=409 if outcome == "forbidden" else 404)
+        await self.db.audit(uid, "support_deleted", rid, {})
+        return web.json_response({"ok": True})
+
+    async def admin_support_refund(self, request):
+        """POST /api/admin/support/{rid}/refund: cancel a stuck pending / running job and return 100% of the reserved credits to the
+        exact paid / bonus buckets (ledger row, once), then tell the user."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        ticket = await self._ticket(request)
+        job = await self.db.support_job(ticket.get("job_id")) if ticket and ticket.get("job_id") else None
+        if ticket is None or job is None:
+            return web.json_response({"ok": False, "error": "К обращению не привязана задача."}, status=404)
+        if job["status"] in ("succeeded", "failed") or job.get("refunded") or job.get("charged_credits") is not None:
+            return web.json_response({"ok": False, "error": "Задача уже завершена или возвращена."}, status=409)
+        amount = int((job.get("reserved_paid") or 0) + (job.get("reserved_bonus") or 0))
+        if job["status"] == "running" and self.jobs is not None:
+            # a still «running» job may be finishing right now (and the provider charges us for it): ask the provider first.
+            # Only a job with no provider task to poll ('unknown') or a failed one may be refunded here.
+            state = await self.jobs.recheck(job["id"])
+            if state in ("succeeded", "queued", "pending"):
+                await self.db.audit(uid, "support_refund_blocked", ticket["id"], {"state": state})
+                return web.json_response({"ok": False, "state": state, "error": "Задача ещё выполняется у провайдера или результат уже готов — "
+                                                                                 "возврат сейчас не нужен. Проверьте её позже."}, status=409)
+            fresh = await self.db.support_job(job["id"]) or job
+            if fresh["status"] in ("succeeded", "failed") or fresh.get("refunded") or fresh.get("charged_credits") is not None:
+                return web.json_response({"ok": False, "error": "Задача уже завершена или возвращена."}, status=409)
+        outcome = await self.db.resolve_reconciliation(uid, job["id"], "refund", f"ticket {ticket['id']}")
+        if outcome != "refunded":
+            return web.json_response({"ok": False, "error": "Возврат не выполнен: задача уже обработана."}, status=409)
+        text = f"Генерация отменена, {amount} 🪙 возвращены на баланс. Приносим извинения за задержку."
+        await self.deliver_support_reply(ticket["id"], text, author="admin", status="done", admin_id=uid)
+        await self.db.set_support_status(ticket["id"], "done")
+        return web.json_response({"ok": True, "refunded": amount})
+
+    async def admin_support_recheck(self, request):
+        """POST /api/admin/support/{rid}/recheck: ask the provider again for the linked task; a finished result is attached to the
+        user's library / chat, the user is notified and the ticket is resolved."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        ticket = await self._ticket(request)
+        job = await self.db.support_job(ticket.get("job_id")) if ticket and ticket.get("job_id") else None
+        if ticket is None or job is None:
+            return web.json_response({"ok": False, "error": "К обращению не привязана задача."}, status=404)
+        if self.jobs is None:
+            return web.json_response({"ok": False, "error": "Обработчик задач недоступен."}, status=503)
+        state = await self.jobs.recheck(job["id"])
+        fresh = await self.db.support_job(job["id"]) or job
+        if state == "succeeded" or fresh["status"] == "succeeded":
+            await self.deliver_support_reply(ticket["id"], "Результат готов и добавлен в вашу библиотеку / чат. Спасибо за ожидание!", author="admin", status="done", admin_id=uid)
+            await self.db.set_support_status(ticket["id"], "done")
+            await self.db.audit(uid, "support_recheck", ticket["id"], {"state": "succeeded"})
+            return web.json_response({"ok": True, "state": "succeeded", "message": "Результат прикреплён, пользователь уведомлён."})
+        await self.db.audit(uid, "support_recheck", ticket["id"], {"state": state})
+        messages = {"queued": "Проверка запущена: провайдер опрошен заново, результат появится автоматически.",
+                    "failed": "Задача завершилась ошибкой — используйте «Отменить и вернуть монеты».",
+                    "unknown": "У задачи нет номера у провайдера — проверить нельзя. Можно отменить и вернуть монеты.",
+                    "pending": "Результат ещё не готов. Попробуйте позже."}
+        return web.json_response({"ok": True, "state": state, "message": messages.get(state, "Результат ещё не готов.")})
+
+    async def admin_support_settings(self, request):
+        """GET/POST /api/admin/support/settings: the «Автоответ ИИ на простые вопросы» switch (OFF by default)."""
+        uid, denied = await self.admin_gate(request, request.method == "POST")
+        if denied:
+            return denied
+        if request.method == "POST":
+            try:
+                body = await request.json()
+                on = body.get("auto_reply") is True
+            except Exception:
+                return web.json_response({"ok": False, "error": "Некорректный запрос."}, status=400)
+            await self.db.set_setting("support_auto_reply", "1" if on else "0")
+            await self.db.audit(uid, "support_auto_reply", "support_auto_reply", {"on": on})
+        conf = await self.db.get_settings("support_auto_reply")
+        return web.json_response({"ok": True, "auto_reply": conf.get("support_auto_reply") == "1"}, headers={"Cache-Control": "no-store"})
+
+    # ----------------------------------------------------------------- AI first-line triage of a new ticket
+    TRIAGE_SYSTEM = ("Ты — первая линия поддержки сервиса GPT Studio (нейросети для текста, картинок, видео и музыки в браузере; оплата монетками 🪙). "
+                     "FAQ: монетки списываются только за успешный результат; при ошибке генерации резерв возвращается автоматически; "
+                     "бонусные монетки тратятся на недорогие текстовые модели, платные — на всё остальное; цена показана перед запуском; "
+                     "результаты хранятся в «Библиотеке», диалоги — в «Чате»; видео и музыка могут генерироваться несколько минут. "
+                     "Верни ТОЛЬКО JSON без пояснений: {\"category\": \"bug|billing|howto|feedback|spam\", \"needs_human\": true|false, "
+                     "\"suggested_reply\": \"короткий вежливый ответ по-русски\"}. needs_human=true, если затронуты деньги, возврат, зависшая генерация "
+                     "или спор по аккаунту; false — для простых вопросов «как пользоваться». Не обещай возвраты и не называй провайдеров.")
+    TRIAGE_CATEGORIES = ("bug", "billing", "howto", "feedback", "spam")
+    MONEY_WORDS = re.compile(r"деньг|возврат|вернит|верните|списал|списан|оплат|платеж|платёж|refund|завис|не пришл|не появил", re.I)
+
+    @classmethod
+    def parse_triage(cls, raw, ticket_text="", has_job=False):
+        """Strict parse of the LLM answer -> {category, needs_human, suggested_reply} or None. needs_human is forced to True for money /
+        stuck-generation topics whatever the model said (the model can only make the decision SAFER)."""
+        text = str(raw or "").strip()
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+        start, end = text.find("{"), text.rfind("}")
+        if start < 0 or end <= start:
+            return None
+        try:
+            data = json.loads(text[start:end + 1])
+        except ValueError:
+            return None
+        if not isinstance(data, dict) or data.get("category") not in cls.TRIAGE_CATEGORIES or not isinstance(data.get("needs_human"), bool):
+            return None
+        reply = " ".join(str(data.get("suggested_reply") or "").split())[:1200]
+        needs = data["needs_human"] or has_job or data["category"] in ("billing", "bug") or bool(cls.MONEY_WORDS.search(ticket_text or ""))
+        if data["category"] == "spam":
+            reply = ""
+        return {"category": data["category"], "needs_human": needs, "suggested_reply": reply}
+
+    async def triage_ticket(self, rid):
+        """Background: classify a new ticket with the cheap text model, store the verdict and the draft; send the first reply by itself
+        only when the admin switch is ON and a human is not needed. Never raises, never blocks the user's request."""
+        triager = getattr(self, "triager", None)
+        if triager is None:
+            return None
+        try:
+            ticket = await self.db.get_support_request(rid)
+            if ticket is None or ticket["kind"] in ("term_request",):
+                return None
+            facts = ""
+            job = await self.db.support_job(ticket.get("job_id")) if ticket.get("job_id") else None
+            if job:
+                facts = f"Задача: модель {mc_title(job['model_slot'])}, статус {job['status']}, стоимость {int((job.get('reserved_paid') or 0) + (job.get('reserved_bonus') or 0))} монеток."
+            elif ticket.get("model_slot"):
+                facts = f"Модель: {mc_title(ticket['model_slot'])}."
+            prompt = f"Тип обращения: {ticket['kind']}\n{facts}\nТекст пользователя: {ticket['text'][:600]}"
+            verdict = self.parse_triage(await triager(self.TRIAGE_SYSTEM, prompt), ticket["text"], has_job=job is not None)
+            if verdict is None:
+                return None
+            await self.db.save_ai_triage(rid, verdict["category"], verdict["needs_human"], verdict["suggested_reply"])
+            auto = (await self.db.get_settings("support_auto_reply")).get("support_auto_reply") == "1"
+            if auto and not verdict["needs_human"] and verdict["category"] in ("howto", "feedback") and verdict["suggested_reply"] and ticket["user_id"] is not None:
+                await self.deliver_support_reply(rid, verdict["suggested_reply"], author="ai", status="auto")
+            return verdict
+        except Exception:
+            log.warning("support triage failed", exc_info=True)
+            return None
 
     # ----------------------------------------------------------------- admin: spend limits and provider budget
     async def admin_limits_get(self, request):
@@ -226,7 +487,8 @@ class AdminMixin:
     DRIFT_PCT = 5   # a credit price that differs by this many percent (or more) from the live recalculation is highlighted
 
     async def pricing_table(self, snap):
-        """One row per sellable model: the current DB price (API USD + credits) against the live-recalculated one."""
+        """One row per sellable model: the current DB price (API USD + credits) against the live-recalculated one, the price SOURCE badge
+        (matched live row of the model's primary provider, or the catalog fallback) and the provider-discount state."""
         cbr = Decimal(str(snap.get("cbr_usd") or "0")) or await get_usd_rub()
         catalog, media = await openrouter_pricing.get_catalog(), await openrouter_pricing.get_media_catalog()
         rows = []
@@ -234,30 +496,51 @@ class AdminMixin:
             if spec.kind in ("edit", "voice"):
                 continue
             cur = await mc.quote(spec, catalog, cbr, media)
-            live_usd, source = None, None
+            live_usd, live_credits = None, None
+            provider = provider_prices.primary_provider(spec)
             if spec.kind == "text":
                 rates = provider_prices.live_text_rates(spec, snap)
                 if rates:
-                    live_usd, source = pricing.start_cost_usd(rates) + spec.request_usd, "OpenRouter"
+                    live_usd = pricing.start_cost_usd(rates) + spec.request_usd
                     live_credits = pricing.text_price(live_usd, cbr, spec.category)
+                matched = rates is not None
             else:
-                live_usd = provider_prices.live_flat_usd(spec, snap)
-                source = {"fal": "fal.ai", "suno": "Kie.ai"}.get(spec.provider, "OpenRouter")
+                match = provider_prices.live_match(spec, snap)
+                matched, live_usd = match["matched"], match["usd"]
                 if live_usd is not None:
                     live_usd += pricing.ref_surcharge_usd(spec.ref_input_usd, 0)
                     live_credits = pricing.fixed_price(live_usd, cbr, spec.category)
+            label = provider_prices.SOURCE_LABEL[provider]
+            promo = provider_prices.promo_info(spec.key)
             row = {"key": spec.key, "name": spec.title + (f" · {spec.duration} с" if spec.kind == "video" else ""), "category": spec.category,
-                   "provider": source or self.provider_of(spec.model), "db_usd": float(cur.api_usd), "db_credits": cur.credits,
-                   "live_usd": None, "live_credits": None, "drift_pct": None, "drift": False}
+                   "provider": label, "db_usd": float(cur.api_usd), "db_credits": cur.credits,
+                   "live_usd": None, "live_credits": None, "drift_pct": None, "drift": False,
+                   "source": "live" if matched else "fallback", "source_label": f"🟢 API Live ({label})" if matched else "🟡 Fallback (slug не найден)",
+                   "slug": spec.model, "promo_pct": promo["pct"] if promo else 0, "promo_active": bool(promo and promo["active"]),
+                   "old_credits": cur.old_credits}
+            if promo:   # the price a customer pays without / with the promo
+                f = provider_prices.base_factor(spec.key) if promo["active"] else Decimal(1)
+                row["promo_credits"] = cur.credits if promo["active"] else await self.promo_price(spec, cur, cbr, promo)
+                row["standard_credits"] = cur.old_credits if promo["active"] and cur.old_credits else cur.credits
             if live_usd is not None:
                 drift = (live_credits - cur.credits) / cur.credits * 100 if cur.credits else 0
                 row.update(live_usd=float(live_usd), live_credits=live_credits, drift_pct=round(drift, 1), drift=abs(drift) >= self.DRIFT_PCT)
             rows.append(row)
         return rows
 
+    @staticmethod
+    async def promo_price(spec, cur, cbr, promo):
+        """Credits a published promo WOULD charge (the live-price credits of a detected but still hidden discount)."""
+        ratio = promo["live"] / promo["base"]
+        if spec.kind == "text":
+            rates = (cur.rates[0] * ratio, cur.rates[1] * ratio) if cur.rates else None
+            return pricing.text_price(pricing.start_cost_usd(rates) + cur.extra_usd * ratio, cbr, spec.category) if rates else cur.credits
+        return pricing.fixed_price(cur.api_usd * ratio, cbr, spec.category)
+
     async def pricing_payload(self, snap):
         return {"ok": True, "cbr_usd": float(snap.get("cbr_usd") or 0), "synced_at": snap.get("synced_at"), "errors": snap.get("errors") or [],
-                "credit_rub": float(pricing.NET_RUB_PER_CREDIT), "rows": await self.pricing_table(snap)}
+                "credit_rub": float(pricing.NET_RUB_PER_CREDIT), "rows": await self.pricing_table(snap),
+                "auto_promo": (await self.db.get_settings("auto_promo")).get("auto_promo") == "1"}
 
     async def admin_pricing(self, request):
         """GET /api/admin/pricing: CBR rate, last sync time and the reconciliation table (cached snapshot, no provider calls when fresh)."""
@@ -272,7 +555,35 @@ class AdminMixin:
         if denied:
             return denied
         snap = await provider_prices.fetch_live_provider_prices(force=True)
+        await provider_prices.refresh_promos(self.db, snap)
         await self.db.audit(uid, "pricing_sync", "pricing", {"cbr_usd": snap.get("cbr_usd"), "errors": snap.get("errors") or []})
+        return web.json_response(await self.pricing_payload(snap), headers={"Cache-Control": "no-store"})
+
+    async def admin_promo_toggle(self, request):
+        """POST /api/admin/pricing/promo {key, active} publishes / hides the provider-discount promo of ONE model;
+        {auto: bool} flips the global «Авто-активация скидок провайдеров» switch."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        try:
+            body = await request.json()
+            if not isinstance(body, dict):
+                raise ValueError
+            if "auto" in body:
+                on = body["auto"] is True
+                await self.db.set_setting("auto_promo", "1" if on else "0")
+                await self.db.audit(uid, "promo_auto", "auto_promo", {"on": on})
+            if "key" in body:
+                key = str(body["key"])
+                if key not in mc.ALL or not isinstance(body.get("active"), bool):
+                    raise ValueError
+                if not await self.db.set_promo_active(key, body["active"]):
+                    return web.json_response({"ok": False, "error": "У модели нет активной скидки провайдера."}, status=404)
+                await self.db.audit(uid, "promo_toggle", key, {"active": body["active"]})
+                await provider_prices.refresh_promos(self.db)
+        except (ValueError, TypeError):
+            return web.json_response({"ok": False, "error": "Некорректный запрос."}, status=400)
+        snap = await provider_prices.fetch_live_provider_prices()
         return web.json_response(await self.pricing_payload(snap), headers={"Cache-Control": "no-store"})
 
     # ----------------------------------------------------------------- admin: provider spend and margin

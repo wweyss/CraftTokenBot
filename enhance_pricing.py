@@ -11,7 +11,7 @@ from decimal import Decimal
 
 import models_catalog as mc
 import openrouter_pricing
-from pricing import text_price, tokens_cost_usd
+from pricing import MARGINS, calc_credits, tokens_cost_usd
 
 MODES = {"fast": "deepseek_flash", "creative": "sonnet55"}   # mode -> catalog text model key (same as main.WEB_ENHANCE_MODELS)
 # «Быстро»: the model is not fixed. Every day the cheapest of these fast OpenRouter models (by the live token tariff x the typical
@@ -25,7 +25,15 @@ FAST_CANDIDATES = (
     "google/gemini-3.1-flash-lite",        # Gemini Flash
     "openai/gpt-4o-mini",                  # GPT-4o mini
 )
-STATIC_FALLBACK = {"fast": 1, "creative": 3}        # last resort when there is neither cache nor a usable tariff
+# Prompt enhancement is NOT a chat answer: it keeps its own floor (5 credits = 0.50 RUB / 15 credits = 1.50 RUB) and never
+# inherits the 10 / 35 credit chat category minimums of pricing.CATEGORY_MIN.
+ENHANCE_MIN = {"fast": 5, "creative": 15}
+STATIC_FALLBACK = dict(ENHANCE_MIN)        # last resort when there is neither cache nor a usable tariff
+
+
+def enhance_price(usd, cbr, category, mode) -> int:
+    """Formula price of one enhancement (category margin, 0.10 RUB/credit) with the mode's own floor, not the chat minimum."""
+    return max(ENHANCE_MIN[mode], calc_credits(usd, cbr, MARGINS[category]))
 TTL = timedelta(hours=24)
 PROMPT_TOKENS = 300      # a short idea plus the system instruction
 COMPLETION_TOKENS = 250  # a rewritten prompt of 2-4 sentences
@@ -68,7 +76,7 @@ def compute(catalog, cbr):
             continue
         slug, rates = chosen
         usd = tokens_cost_usd(rates, PROMPT_TOKENS, COMPLETION_TOKENS)
-        rows.append((mode, slug, rates[0], rates[1], text_price(usd, cbr, mc.TEXT_BY_KEY[key].category)))
+        rows.append((mode, slug, rates[0], rates[1], enhance_price(usd, cbr, mc.TEXT_BY_KEY[key].category, mode)))
     return rows
 
 
@@ -79,7 +87,7 @@ def fallback_credits(cbr):
         spec = mc.TEXT_BY_KEY[key]
         try:
             rates = tuple(Decimal(str(x)) / 1_000_000 for x in spec.fallback_rates)
-            out[mode] = text_price(tokens_cost_usd(rates, PROMPT_TOKENS, COMPLETION_TOKENS), cbr, spec.category)
+            out[mode] = enhance_price(tokens_cost_usd(rates, PROMPT_TOKENS, COMPLETION_TOKENS), cbr, spec.category, mode)
         except Exception:
             out[mode] = STATIC_FALLBACK[mode]
     return out

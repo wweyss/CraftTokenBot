@@ -179,13 +179,18 @@ class MusicFallbackTests(unittest.TestCase):
 
 
 class PollingDeadlineTests(unittest.TestCase):
-    def test_suno_poll_deadline_is_a_refundable_error(self):
+    def test_suno_poll_deadline_is_an_unknown_outcome_not_a_blind_refund(self):
         async def pending(*a, **k):
             return {"status": "PENDING"}
         with patch.object(kie_client, "_json_request", pending):
-            with self.assertRaises(AIError) as cm:
+            with self.assertRaises(UnknownOutcome):   # the accepted Suno task may still finish and be charged: reconciliation, no refund
                 asyncio.run(mp._suno_poll(None, "task1234", 0.0, interval=0))
-        self.assertNotIsInstance(cm.exception, UnknownOutcome)  # plain AIError -> Reserve is refunded by the caller
+
+    def test_suno_poll_outage_is_an_unknown_outcome(self):
+        async def down(*a, **k):
+            raise TransientError("502")
+        with patch.object(kie_client, "_json_request", down), self.assertRaises(UnknownOutcome):
+            asyncio.run(mp._suno_poll(None, "task1234", 5, interval=0))
 
     def test_suno_poll_failed_status_and_success(self):
         async def failed(*a, **k):
@@ -199,17 +204,107 @@ class PollingDeadlineTests(unittest.TestCase):
             track = asyncio.run(mp._suno_poll(None, "task1234", 5, interval=0))
         self.assertEqual(track["audioUrl"], "https://musicfile.kie.ai/a.mp3")
 
-    def test_media_task_deadline_and_fail(self):
+    def test_media_task_deadline_is_an_unknown_outcome_and_fail_is_a_refundable_error(self):
         async def pending(*a, **k):
             return {"state": "generating"}
-        with patch.object(kie_client, "_json_request", pending), self.assertRaises(AIError) as cm:
+        with patch.object(kie_client, "_json_request", pending), self.assertRaises(UnknownOutcome):
             asyncio.run(kie_client.wait_task(None, "task1234", deadline=0, interval=0))
-        self.assertNotIsInstance(cm.exception, UnknownOutcome)
+
+        async def failed(*a, **k):
+            return {"state": "fail"}
+        with patch.object(kie_client, "_json_request", failed), self.assertRaises(AIError) as cm:
+            asyncio.run(kie_client.wait_task(None, "task1234", 5, 0))
+        self.assertNotIsInstance(cm.exception, UnknownOutcome)   # Kie says the task failed: Reserve is refunded by the caller
 
         async def done(*a, **k):
             return {"state": "success", "resultJson": '{"resultUrls": ["https://tempfile.aiquickdraw.com/a.png"]}'}
         with patch.object(kie_client, "_json_request", done):
             self.assertEqual(asyncio.run(kie_client.wait_task(None, "task1234", 5, 0)), ["https://tempfile.aiquickdraw.com/a.png"])
+
+    def test_media_polling_outage_is_an_unknown_outcome(self):
+        calls = []
+
+        async def down(*a, **k):
+            calls.append(1)
+            raise TransientError("Kie code 500")
+        with patch.object(kie_client, "_json_request", down), self.assertRaises(UnknownOutcome):
+            asyncio.run(kie_client.wait_task(None, "task1234", 900, 0))
+        self.assertEqual(len(calls), 10)
+
+    def test_server_error_code_inside_http_200(self):
+        class Reply:
+            status = 200
+
+            def __init__(self, code):
+                self.code = code
+
+            async def json(self):
+                return {"code": self.code, "msg": "x", "data": None}
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+        class Sess:
+            def __init__(self, code):
+                self.code = code
+
+            def request(self, *a, **k):
+                return Reply(self.code)
+        with patch.dict(os.environ, {"KIE_API_KEY": "k"}, clear=True):
+            for code in (500, 502, 503, 504):
+                with self.assertRaises(UnknownOutcome, msg=code):    # a POST that may have created a paid task: never re-sent, never refunded blindly
+                    asyncio.run(kie_client._json_request(Sess(code), "POST", "/api/v1/jobs/createTask", json={}))
+                with self.assertRaises(TransientError, msg=code) as cm:   # a poll: retried
+                    asyncio.run(kie_client._json_request(Sess(code), "GET", "/api/v1/jobs/recordInfo"))
+                self.assertNotIsInstance(cm.exception, UnknownOutcome)
+            for code in (429, 455):
+                with self.assertRaises(TransientError):
+                    asyncio.run(kie_client._json_request(Sess(code), "POST", "/api/v1/jobs/createTask", json={}))
+            with self.assertRaises(AIError) as cm:   # a plain rejection (bad input / balance) stays a refundable error
+                asyncio.run(kie_client._json_request(Sess(422), "POST", "/api/v1/jobs/createTask", json={}))
+            self.assertNotIsInstance(cm.exception, (UnknownOutcome, TransientError))
+
+    def test_run_media_persists_the_task_id_and_resumes_without_creating_a_second_task(self):
+        env = {"KIE_API_KEY": "k", "KIE_MEDIA_MODELS": '{"kling_5": "kling/v2"}'}
+        created, saved = [], []
+
+        async def create(sess, model_id, payload):
+            created.append(model_id)
+            return "task-new-1"
+
+        async def wait(sess, task, deadline, interval, slot_key=None):
+            self.assertEqual(slot_key, "kling_5")     # observed prices are recorded per slot
+            raise UnknownOutcome("still running")
+
+        async def on_request(task):
+            saved.append(task)
+
+        class Sess:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+        with patch.dict(os.environ, env, clear=True), patch.object(kie_client, "create_task", create), patch.object(kie_client, "wait_task", wait), \
+                patch.object(kie_client, "session", lambda total: Sess()):
+            with self.assertRaises(UnknownOutcome):
+                asyncio.run(kie_client.run_media("kling_5", {"prompt": "x"}, "видео", on_request=on_request))
+            self.assertEqual((created, saved), (["kling/v2"], ["task-new-1"]))
+            with self.assertRaises(UnknownOutcome):
+                asyncio.run(kie_client.run_media("kling_5", {"prompt": "x"}, "видео", resume="task-new-1"))
+            self.assertEqual(created, ["kling/v2"])     # resumed: no second paid task
+
+    def test_wait_task_records_the_observed_price_under_the_slot_key(self):
+        async def done(*a, **k):
+            return {"state": "success", "resultJson": '{"resultUrls": ["https://tempfile.aiquickdraw.com/a.mp4"]}', "creditsConsumed": 50}
+        import provider_prices
+        with patch.object(kie_client, "_json_request", done):
+            asyncio.run(kie_client.wait_task(None, "task1234", 5, 0, slot_key="kling_10"))
+        self.assertEqual(provider_prices._memory["observed"].pop("kling_10"), "0.250")
+        self.assertNotIn("kling_5", provider_prices._memory["observed"])
 
 
 class WebBackendRoutingTests(unittest.TestCase):
@@ -239,6 +334,36 @@ class WebBackendRoutingTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True), patch.object(backend, "_image_native", native), patch.object(main.kie_client, "run_media", kie):
             asyncio.run(backend.image(model, "cat", "1:1"))
             self.assertEqual(kie_calls, ["banana3"])  # no Kie key: never routed
+
+    def test_video_slot_follows_duration_and_kie_task_is_saved_with_a_prefix_and_resumed(self):
+        import main
+        backend = main.WebBackend()
+        model = main.mc.ALL["kling_10"].model
+        self.assertEqual((backend._slot(model, 5), backend._slot(model, 10)), ("kling_5", "kling_10"))   # variants never collapse into one slot
+        seen, native_calls, saved = [], [], []
+
+        async def kie(slot, payload, label, **kw):
+            seen.append((slot, kw.get("resume")))
+            if kw.get("on_request"):
+                await kw["on_request"]("kietask1234")
+            return b"mp4"
+
+        async def native(*a, **k):
+            native_calls.append(k.get("resume"))
+            return "native-video"
+
+        async def remember(task):
+            saved.append(task)
+        env = {"KIE_API_KEY": "k", "KIE_MEDIA_MODELS": '{"kling_5": "kling/v2", "kling_10": "kling/v2"}',
+               "PROVIDER_COSTS_JSON": '{"video:kling_10": {"kie": 0.01, "fal": 0.9}}'}   # Kie is the cheaper first choice
+        with patch.dict(os.environ, env, clear=True), patch.object(main.kie_client, "run_media", kie), patch.object(main, "video_for", native):
+            pr._down.clear()
+            asyncio.run(backend.video(model, "p", 10, "", on_request=remember))
+            self.assertEqual((seen[0][0], saved), ("kling_10", ["kie:kietask1234"]))   # persisted with the prefix: a restart polls the SAME Kie task
+            seen.clear()
+            native_calls.clear()
+            asyncio.run(backend.video(model, "p", 10, "", on_request=remember, resume="kie:kietask1234"))
+            self.assertEqual((seen, native_calls), ([("kling_10", "kietask1234")], []))   # resumed on Kie only; the native provider never sees it
 
 
 if __name__ == "__main__":
