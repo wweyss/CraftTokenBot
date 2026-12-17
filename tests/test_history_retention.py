@@ -1,6 +1,7 @@
 """History retention: period validation, manual clear (soft-hide), 30-day ceiling, endpoint auth/CSRF, and migration shape."""
 import re
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import database
@@ -145,12 +146,29 @@ class RetentionApi(PlatformCase):
         self.assertEqual([c[0] for c in self.db.trash_calls], ["trash", "lib"])
         self.assertEqual(self.db.trash_calls[0][2], "кот")
 
+    async def test_topup_examples_come_from_the_charging_quote_and_floor(self):
+        from decimal import Decimal
+        import models_catalog as mc
+        prices = {"banana3": 12, "kling_5": 130, "primary": 7}
+
+        async def fake(spec, *a, **k):
+            return mc.Quote(spec, spec.model, Decimal(1), prices[spec.key], available=spec.key != "primary")
+        self.platform._topup_units = None
+        with mock.patch.object(mc, "quote", fake):
+            body = await (await self.client.get("/api/web/topup")).json()
+        first = body["packages"][0]
+        self.assertEqual(first["examples"], [{"label": "фото в Nano Banana 3", "count": 1000 // 12},
+                                              {"label": "видео по 5 с (Kling 2.1)", "count": 1000 // 130}])   # unavailable slot: no invented line
+        self.assertTrue(all(isinstance(e["count"], int) and e["count"] >= 1 for p in body["packages"] for e in p["examples"]))
+
     async def test_topup_window_data_is_public_display_only(self):
-        r = await self.client.get("/api/web/topup")
+        with mock.patch("models_catalog.quote", mock.AsyncMock(side_effect=RuntimeError)):
+            self.platform._topup_units = None
+            r = await self.client.get("/api/web/topup")
         body = await r.json()
         self.assertEqual(r.status, 200)
         self.assertFalse(body["methods"]["yookassa"] or body["methods"]["crypto"] or body["methods"]["promo"])   # nothing configured in the test env
-        self.assertTrue(body["packages"] and all(set(p) == {"key", "name", "credits", "stars", "rub", "bonus"} for p in body["packages"]))
+        self.assertTrue(body["packages"] and all(set(p) == {"key", "name", "credits", "stars", "rub", "bonus", "examples"} for p in body["packages"]))
         self.assertEqual({p["bonus"] for p in body["packages"]}, {0})
         self.assertEqual([(p["credits"], p["rub"]) for p in body["packages"]], [(1000, 100), (2500, 250), (5000, 500), (10000, 1000), (25000, 2500)])
         self.assertFalse(body["legal"]["ready"])

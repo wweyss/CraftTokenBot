@@ -35,7 +35,8 @@ CACHE_TTL = 6 * 3600
 FAL_UNITS = ("image", "second", "video")
 
 _redis = None
-_memory = {"snap": None, "observed": {}, "promos": {}, "overrides": {}}
+_memory = {"snap": None, "observed": {}, "promos": {}, "overrides": {}, "pins": {}}
+PINS_SETTING = "price_pins"   # app_settings JSON {catalog key: credits}: a coin price kept as is after a provider switch
 OVERRIDES_SETTING = "provider_overrides"   # app_settings JSON {catalog key: provider}
 PROMO_THRESHOLD = Decimal("0.85")   # a live price at or below 85% of the base price (a >= 15% cut) is a provider discount
 log = logging.getLogger(__name__)
@@ -618,11 +619,74 @@ def primary_provider(spec) -> str:
 SOURCE_LABEL = {"openrouter": "OpenRouter", "kie": "Kie", "fal": "Fal"}
 
 
-def live_match(spec, snap=None) -> dict:
+def provider_options(spec) -> list:
+    """Every provider MAPPED to a catalog slot (it has a known equivalent), with whether it can be selected right now:
+    [{id, label, selectable, note}], note `нет ключа` (API key missing) / `нет роута` (the runtime has no route to it: only the native provider
+    and a Kie twin from KIE_MEDIA_MODELS can serve a request). Text / edit / voice / Suno have exactly one."""
+    native = native_provider(spec)
+    if spec.kind in ("text", "edit", "voice", "music") or spec.provider == "suno":
+        only = default_provider(spec)
+        return [{"id": only, "label": SOURCE_LABEL[only], "selectable": True, "note": ""}]
+    ends = benchmark_endpoints(spec)
+    mapped = [native] + [p for p, ok in (("openrouter", ends["openrouter_id"]), ("fal", ends["fal_id"]), ("kie", ends["kie_match"])) if ok and p != native]
+    try:
+        import kie_client
+        kie_key, kie_route = kie_client.enabled(), bool(kie_client._load_map("KIE_MEDIA_MODELS").get(spec.key))
+    except Exception:
+        kie_key, kie_route = False, False
+    out = []
+    for p in mapped:
+        key_ok = {"openrouter": True, "fal": bool(os.getenv("FAL_KEY", "").strip()), "kie": kie_key}[p]
+        route_ok = p == native or (p == "kie" and kie_route)
+        note = "нет ключа" if not key_ok else "" if route_ok else "нет роута"
+        out.append({"id": p, "label": SOURCE_LABEL[p], "selectable": key_ok and route_ok, "note": note})
+    return out
+
+
+def switched_usd(spec):
+    """models_catalog.quote: live USD of the provider the admin switched ONE native OpenRouter media slot to (Kie), else None (no change)."""
+    chosen = provider_override(spec.key)
+    if not chosen or chosen == native_provider(spec) or primary_provider(spec) != chosen:
+        return None
+    match = live_match(spec)
+    return match["usd"] if match["matched"] else None
+
+
+def price_pin(key):
+    """Credits the admin kept after a provider switch (higher margin), or None. Applied as a floor: the price never drops below the pin
+    and never below what the live tariff + target margin require."""
+    value = _memory["pins"].get(key)
+    return value if isinstance(value, int) and value > 0 else None
+
+
+def set_pins(mapping):
+    _memory["pins"] = {str(k): int(v) for k, v in (mapping or {}).items() if isinstance(v, int) and not isinstance(v, bool) and v > 0}
+
+
+async def load_pins(db):
+    try:
+        raw = (await db.get_settings(PINS_SETTING)).get(PINS_SETTING)
+        data = json.loads(raw) if raw else {}
+        set_pins(data if isinstance(data, dict) else {})
+    except Exception:
+        log.warning("price pins were not loaded", exc_info=True)
+
+
+async def save_pin(db, key, credits):
+    current = dict(_memory["pins"])
+    if credits:
+        current[key] = int(credits)
+    else:
+        current.pop(key, None)
+    await db.set_setting(PINS_SETTING, json.dumps(current, separators=(",", ":")))
+    set_pins(current)
+
+
+def live_match(spec, snap=None, provider=None) -> dict:
     """{provider, usd, matched, slug}: the live USD of ONE generation from the model's primary provider; `matched` False = no live row
     was found (the catalog fallback price is in force)."""
     snap = snap if snap is not None else _memory["snap"]
-    provider = primary_provider(spec)
+    provider = provider or primary_provider(spec)
     result = {"provider": provider, "usd": None, "matched": False, "slug": spec.model}
     if not snap:
         return result
@@ -874,6 +938,7 @@ async def refresh_loop(db, interval=6 * 3600):
     while True:
         try:
             await load_overrides(db)
+            await load_pins(db)
             snap = await fetch_live_provider_prices()
             await refresh_promos(db, snap)
             import reasoning_caps

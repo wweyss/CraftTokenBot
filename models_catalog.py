@@ -2,7 +2,7 @@
 fallbacks (used when OpenRouter's price list is unreachable) and target margin categories.
 Credit prices are computed on the fly: live USD tariff x CBR rate x margin (see pricing.py)."""
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace as dc_replace
 from decimal import Decimal
 
 import openrouter_pricing
@@ -555,6 +555,12 @@ def _promo_usd(spec, usd):
     return usd * f, (usd * bf if bf != 1 else None), (info["pct"] if info and info["active"] else 0)
 
 
+def _pinned(spec, q):
+    """A coin price the admin kept after a provider switch is a floor: never below the pin, never below the live-priced quote."""
+    pin = provider_prices.price_pin(spec.key)
+    return dc_replace(q, credits=pin) if pin and q.credits < pin else q
+
+
 def _promo_old(spec, old_usd, extra_usd, cbr, pct):
     if old_usd is None or not pct:
         return {}
@@ -601,8 +607,8 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
         usd = live_or_fallback(provider_prices.cached_override_usd(spec), spec.fallback_usd)  # a live tariff moves the price up and down
         usd, old, pct = _promo_usd(spec, usd)
         extra_usd = ref_surcharge_usd(spec.ref_input_usd, refs)
-        return Quote(spec, spec.model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=provider_enabled(spec),
-                     **_promo_old(spec, old, extra_usd, cbr, pct))
+        return _pinned(spec, Quote(spec, spec.model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=provider_enabled(spec),
+                                   **_promo_old(spec, old, extra_usd, cbr, pct)))
     if spec.kind == "text":
         # Text may fall back to a same-family reserve (shown to the user by name); media models are never swapped.
         model = openrouter_pricing.pick_model(catalog, spec.model, spec.reserves)
@@ -642,10 +648,13 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
     usd = max(effective_usd(api_usd, spec.fallback_usd), floor)
     if reserve_used and spec.reserve_usd:
         usd = max(usd, spec.reserve_usd)  # the reserve may cost more than the preferred model
+    switched = provider_prices.switched_usd(spec)   # the admin moved this slot to Kie: the price follows Kie's live tariff
+    if switched:
+        usd = switched
     usd, old, pct = _promo_usd(spec, usd)
     extra_usd = ref_surcharge_usd(spec.ref_input_usd, refs)
-    return Quote(spec, model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=sellable,
-                 **_promo_old(spec, old, extra_usd, cbr, pct))
+    return _pinned(spec, Quote(spec, model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=sellable,
+                               **_promo_old(spec, old, extra_usd, cbr, pct)))
 
 
 async def storefront() -> list[dict]:
