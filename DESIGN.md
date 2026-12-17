@@ -1,0 +1,56 @@
+# DESIGN.md — GPT Studio
+
+Dark, warm-copper, glassmorphism UI. Source of truth: `app.html` (= `docs/index.html` copy), `landing.html`, `admin_panel.js`, `themes.css`. Reuse what exists; do not invent new styles.
+
+## 1. Color Palette & Tokens
+Base `:root` (app.html / landing.html):
+
+| Token | Value | Use |
+|---|---|---|
+| `--bg` | `#0b0d10` | page background |
+| `--panel` | `#151518` (landing `#141416`) | cards, dialogs, sidebar |
+| `--line` | `#26262a` | all borders/dividers |
+| `--text` | `#f4efe9` | primary text |
+| `--muted` | `#a39a90` | secondary text, hints |
+| `--copper` / `--copper2` | `#ff923f` / `#ffb87f` | brand accent / accent text, hover |
+| `--ac` / `--cu` | `245,158,11` / `255,146,63` | RGB triplets for `rgba(var(--ac),.35)` |
+| `--ac-hi` `--ac-mid` `--ac-lo` | `#FBBF24` `#F59E0B` `#EA580C` | accent gradient stops |
+| `--on-ac` | `#1a0f05` | text on accent fills |
+| `--ga` `--gb` `--gc` | `#FFB020` `#F59E0B` `#FF6A00` | primary-button gradient |
+| `--hdr` | `rgba(11,11,13,.78)` | sticky header |
+| `--glass` / `--glass-line` | `rgba(14,15,20,.96)` / `rgba(255,255,255,.14)` | themes.css glass surfaces |
+| `--side` / `--side-c` | `256px` / `68px` | sidebar width / collapsed |
+| `--motion-fast/normal/slow` | `150ms / 240ms / 450ms` | durations |
+| `--ease-premium` | `cubic-bezier(.22,1,.36,1)` | easing |
+
+Themes (`themes.css`): `html[data-theme=indigo|burgundy|emerald|sapphire|ruby|orchid|platinum|titanium|crimson|aqua|amethyst]` override `--bg --panel --panel-hi --line --text --muted --copper(2) --ac --ac-hi(-rgb) --ac-mid --ac-lo --cu --on-ac --ga/gb/gc --glow --aur`. Never hardcode accent hex; use tokens so every theme works. Status colors: error `#ff8a80`, ok `#2fd47a`, warn `#ff9f3c`, star `#F5B301`.
+
+## 2. Glassmorphism & Elevation
+- Glass dialog: `rgba(14,16,22,.88)` + `blur(28px) saturate(160%)` + `1px solid rgba(255,255,255,.12)`; backdrop `rgba(0,0,0,.5)` + `blur(4px)`.
+- Glass chips/buttons: `rgba(255,255,255,.04–.06)` + `blur(12–14px)` + border `rgba(255,255,255,.1–.14)` + `inset 0 1px 0 rgba(255,255,255,.08)`.
+- Hero cards (`.vcard`): `linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.02))`, `blur(18px)`, shadow `0 18px 50px rgba(0,0,0,.32)`.
+- Accent panels (`.pbox`, `.cbox`): `linear-gradient(160deg,#1a140d,#100d09)`, border `rgba(var(--ac),.35)`.
+- Admin tables: wrapper `rgba(11,17,29,.86)`, `blur(14px)`, border `rgba(255,255,255,.08)`, radius `18px`.
+- Popovers: shadow `0 14px 34px rgba(0,0,0,.5)`; header `blur(12–14px)`. Heavy blur is dropped under `.gs-lite`.
+
+## 3. Typography & Sizing
+- Studio: `--font` = `"Roboto",system-ui,-apple-system,"Segoe UI",Arial,sans-serif` (dyslexia variant `"Andika"`); code uses `--mono`. Landing: `system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`, body `16px/1.55`.
+- Hierarchy: dialog `h2` 21–22px; card title 19px; body 14.5–16px; descriptions/inputs/table cells **14px**; hints/specs 13px; pills/captions 12px.
+- Minimum readable: 12px for secondary text; badges 9–11px only for tiny icon-badges (`NEW`, `.soon`). Admin table cells and controls ≥14px (buttons inside may be 13px).
+- Weights: 600 buttons/prices, 700 avatars/badges, 800 micro-badges. `font-variant-numeric:tabular-nums` for times/prices.
+
+## 4. Shape, Radius & Components
+- Radii: input/button `10–12px`; small card `14px`; card `16px` (landing `20px`); panels `18–20px`; hero card `24px`; pills/chips/badges `999px`; avatars/round buttons `50%`; micro-badge `6px`.
+- Buttons: `.btn` (border `--line`, bg `--panel`, 10px); `.btn.main` (`linear-gradient(135deg,var(--copper),var(--copper2))`, `--on-ac`, no border); `.abtn` auth button 46px min height; icon buttons `.ib`/`.cbtn` round 32–36px.
+- Modals: **always** `<dialog class="mdlg glassdlg">` — `width:min(460px,94vw)`, radius `24px`, `h2` 21px, close `.cbtn` 32px round, CTA `.btn.main` (radius 14px, 16px/700). Base `dialog`: radius 18px, padding 24px, anim `dlg .22s`.
+- Pills/badges: `.cat`, `.st`, `.tag`, `.chips button`, `.mb` — `border:1px solid var(--line)`, radius 999px, padding `2–7px 9–14px`. Segmented `.vseg` with `.on` gradient.
+- Audio: `.gplayer` bar (radius 14px, `rgba(255,255,255,.05)`, border `rgba(255,255,255,.1)`, 48px cover grid); `.gplate` global pill (`rgba(18,18,20,.7)`, blur 14px); native `audio{height:36–40px;color-scheme:dark;accent-color:var(--copper)}`.
+- Cards: `.card` = `1px solid var(--line)` + radius + `--panel` + padding 18px (landing 26px).
+- **Forbidden:** sharp-cornered/unstyled native dialogs; a bordered card nested inside a bordered card (double borders — use background tint or divider instead); one-off colors/radii.
+
+## 5. Layout & Responsive Rules
+- Desktop (≥900px): fixed sidebar `--side` 256px (collapsible to 68px), `main` offset by it, 72px fixed top bar, studio grid `minmax(340px,400px) 1fr`.
+- Mobile (<900px): sidebar becomes off-canvas drawer (`body.drawer`, backdrop `rgba(0,0,0,.55)`), ☰ button, single-column cards, 16px side gutters, no horizontal scroll. Overlays/pickers on phones open as bottom sheets, full-width, top radius ≥18px.
+- Breakpoints in use: 520/560, 640, 700, 860, 899/900, 1100px. Landing nav collapses at 900px.
+- Touch targets ≥36px (primary 44–46px). Respect `prefers-reduced-motion` and `@media (hover:hover)` for hover effects.
+- **Rule:** reuse existing CSS variables and component classes. New UI needs a class in the stylesheet using tokens above; no ad-hoc inline `style`, hardcoded accent colors, or new radius/blur values. Keep `app.html` and `docs/index.html` identical.
