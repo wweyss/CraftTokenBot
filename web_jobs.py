@@ -96,6 +96,8 @@ def fingerprint(form, image_hashes=(), doc_hashes=()):
         body["lyrics"] = form["lyrics"]
     if form.get("ratio"):
         body["ratio"] = form["ratio"]
+    if form.get("resolution"):
+        body["resolution"] = form["resolution"]
     if form.get("voice"):
         body["voice"] = form["voice"]
     for extra in ("count", "duration", "continue", "length", "reasoning"):
@@ -310,6 +312,12 @@ class WebJobs:
         if form["action"] == "generate" and getattr(spec, "kind", None) in ("image", "video") and len(form.get("images") or []) > mc.ref_limit(spec):
             limit_refs = mc.ref_limit(spec)  # the audited per-model limit (models_catalog.ref_limit): nothing is stored or billed
             return 400, {"ok": False, "error": f"Эта модель принимает не больше {limit_refs} фото." if limit_refs else "Эта модель не принимает фото."}
+        resolution = form.get("resolution") or ""
+        if resolution:   # a resolution tier exists only for the image models that sell it, never with another tariff or provider swap
+            if form["action"] != "generate" or getattr(spec, "kind", None) != "image" or resolution not in getattr(spec, "resolutions", ()) or not mc.tier_route_ready(spec):
+                return 400, {"ok": False, "error": "Это разрешение недоступно для выбранной модели."}
+            if getattr(spec, "res_route", "") == "kie" and form.get("images"):
+                return 400, {"ok": False, "error": "Для этого разрешения фото-референс не поддерживается: уберите фото или выберите другое разрешение."}
         if mc.needs_fal(spec) and not fal_client.enabled():
             return 503, {"ok": False, "error": fal_client.UNAVAILABLE}
         if getattr(spec, "provider", "") == "suno" and not mc.suno_enabled():
@@ -333,7 +341,8 @@ class WebJobs:
             return 503, {"ok": False, "error": "Длинное видео временно недоступно."}
         voice = getattr(spec, "kind", None) == "voice"
         paid_refs = len(form.get("images") or []) if getattr(spec, "ref_input_usd", 0) else 0  # per-photo provider fee (Seedream 5.5)
-        q = await (self.backend.quote(spec, chars=len(prompt.strip())) if voice else self.backend.quote(spec, refs=paid_refs) if paid_refs else self.backend.quote(spec))  # voice: priced per character
+        tier = {"resolution": resolution} if resolution else {}
+        q = await (self.backend.quote(spec, chars=len(prompt.strip())) if voice else self.backend.quote(spec, refs=paid_refs, **tier) if paid_refs else self.backend.quote(spec, **tier))  # voice: priced per character
         if not q.available:
             return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
         total = q.credits * units
@@ -374,7 +383,7 @@ class WebJobs:
         lane = "heavy" if units > 1 or getattr(spec, "kind", None) in ("video", "music", "voice") else "fast"
         job = {"id": str(uuid.uuid4()), "request_id": form["request_id"], "fingerprint": fingerprint(form, hashes, doc_hashes),
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
-               "params": {"inputs": keys, "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"),
+               "params": {"inputs": keys, "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"), "resolution": resolution or None,
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
                           "continue": bool(form.get("continue")) or None, "length": length, "reasoning": (form.get("reasoning") if isinstance(form.get("reasoning"), str) else "low") if form.get("reasoning") else None,
                           "docs": doc_blocks or None,
@@ -545,8 +554,9 @@ class WebJobs:
         unknown_kind = getattr(spec, "kind", None) in ("video", "music", "voice")
         try:
             paid_refs = len(params.get("inputs") or []) if getattr(spec, "ref_input_usd", 0) else 0
+            tier = {"resolution": params["resolution"]} if params.get("resolution") else {}
             q = await (self.backend.quote(spec, chars=len((job.get("prompt") or "").strip())) if getattr(spec, "kind", None) == "voice"
-                       else self.backend.quote(spec, refs=paid_refs) if paid_refs else self.backend.quote(spec))
+                       else self.backend.quote(spec, refs=paid_refs, **tier) if paid_refs else self.backend.quote(spec, **tier))
             pinned = params.get("quote") or {}
             keep = self._resumable(job) or await self._has_subjobs(job)
             if not keep and (not q.available or (pinned.get("model") and q.model != pinned["model"])):
@@ -636,6 +646,8 @@ class WebJobs:
     async def _provide_image(self, job, spec, q, params):
         refs = self._read_inputs(params, "Фото-референс недоступно.")
         extra = {"refs": refs} if refs else {}  # text-to-image backends are called exactly as before
+        if params.get("resolution"):
+            extra["resolution"] = params["resolution"]   # the tier that was quoted and reserved
         ratio = params.get("ratio") or "auto"   # auto: the model keeps the reference's proportions
         prompt, count = job["prompt"], params.get("count") or 1
         if count > 1:
@@ -674,12 +686,24 @@ class WebJobs:
                                on_request=self._remember(job), resume=job.get("provider_task_id") or None, **extra)
         reported = getattr(out, "api_usd", None)
         result = self._media(out.data, "audio/mpeg", out.filename, q, reported, await self.actual_credits(spec, q, reported))
-        cover = getattr(out, "cover", None)
-        if cover:  # Suno cover art: stored next to the track as the second file (history files[1])
-            mime = self._sniff(cover, getattr(out, "cover_mime", "image/jpeg"))
+        tracks = [{"title": getattr(out, "title", "") or "", "lyrics": getattr(out, "lyrics", "") or ""}]
+        self._add_cover(result, getattr(out, "cover", None), getattr(out, "cover_mime", "image/jpeg"))   # history files[1]
+        for other in getattr(out, "extra", ()) or ():   # Suno's second track of the same generation: files [audio2, cover2?] after the first pair
+            mime = self._sniff(other.data, "audio/mpeg")
+            if not mime.startswith("audio/"):
+                continue
+            result["stored"]["files"].append({"key": self._store(other.data, mime), "mime": mime, "name": "track-2.mp3"})
+            self._add_cover(result, other.cover, other.cover_mime)
+            tracks.append({"title": other.title or "", "lyrics": other.lyrics or ""})
+        if len(tracks) > 1 or tracks[0]["title"] or tracks[0]["lyrics"]:
+            result["stored"]["tracks"] = tracks   # track i <-> the i-th audio file
+        return result
+
+    def _add_cover(self, result, cover, mime):
+        if cover:
+            mime = self._sniff(cover, mime or "image/jpeg")
             if mime.startswith("image/"):
                 result["stored"]["files"].append({"key": self._store(cover, mime), "mime": mime, "name": "cover.jpg"})
-        return result
 
     async def _provide_video(self, job, spec, q, params):
         frames = self._read_inputs(params, "Стартовый кадр недоступен.", 1)

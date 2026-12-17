@@ -500,6 +500,26 @@ MAX_IMAGE_REFS = 4
 # Seedream: explicit ~1.5 MP sizes (<= 2 601 123 px is billed at the $0.03 tier; presets may be larger)
 SEEDREAM_SIZES = {"1:1": (1280, 1280), "4:3": (1472, 1104), "3:4": (1104, 1472), "16:9": (1664, 936), "9:16": (936, 1664),
                   "4:5": (1152, 1440)}
+SEEDREAM_TIER_PIXELS = {"2K": 4_194_304, "4K": 8_294_400}   # fal bills <= 4 624 220 px as 2K ($0.0525) and <= 8 294 400 px as 4K ($0.1185)
+IMAGE_TIERS = ("1K", "2K", "4K")
+
+
+def seedream_size(ratio: str, resolution: str = "") -> tuple:
+    """(width, height) of a Seedream 5.5 output: the ~1.5 MP base table for 1K, an aspect-aware size inside the 2K / 4K billing cap otherwise
+    (both sides multiples of 16, never above the cap, so the price shown is the price billed)."""
+    if resolution not in SEEDREAM_TIER_PIXELS:
+        return SEEDREAM_SIZES.get(ratio, SEEDREAM_SIZES["1:1"])
+    key = ratio if ratio in SEEDREAM_SIZES else "1:1"
+    w0, h0 = SEEDREAM_SIZES[key]
+    cap = SEEDREAM_TIER_PIXELS[resolution]
+    scale = (cap / (w0 * h0)) ** 0.5
+    width, height = int(w0 * scale) // 16 * 16, int(h0 * scale) // 16 * 16
+    while width * height > cap:
+        width -= 16 if width >= height else 0
+        height -= 16 if height > width else 0
+    return width, height
+
+
 KLING_RATIOS = {"1:1": "1:1", "4:3": "4:3", "3:4": "3:4", "16:9": "16:9", "9:16": "9:16", "4:5": "3:4"}
 
 
@@ -516,23 +536,25 @@ def _data_uris(refs):
     return uris
 
 
-def image_request(model: str, prompt: str, ratio: str = "1:1", refs=None):
+def image_request(model: str, prompt: str, ratio: str = "1:1", refs=None, resolution: str = ""):
     """-> (endpoint, body) of a fal.ai image model: text-to-image, or the edit endpoint when reference photos are attached."""
     if model not in IMAGE_ENDPOINTS:
         raise AIError("Неизвестная модель.")
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
         raise AIError("Описание должно содержать от 1 до 4000 символов.")
     edit_endpoint, family = IMAGE_ENDPOINTS[model]
+    if resolution and resolution not in IMAGE_TIERS:
+        raise AIError("Неподдерживаемое разрешение.")
     uris = _data_uris(refs)
     body = {"prompt": prompt.strip()}
     if family == "flux31":
-        body.update(resolution="1k", output_format="png", aspect_ratio=ratio if ratio in
+        body.update(resolution=(resolution or "1K").lower(), output_format="png", aspect_ratio=ratio if ratio in
                     ("auto", "1:1", "4:3", "3:4", "16:9", "9:16", "4:5") else "auto")
     elif family == "seedream":
-        width, height = SEEDREAM_SIZES.get(ratio, SEEDREAM_SIZES["1:1"])
+        width, height = seedream_size(ratio, resolution)
         body.update(num_images=1, output_format="png", enable_safety_checker=True, image_size={"width": width, "height": height})
     else:
-        body.update(resolution="1K", output_format="png", num_images=1, enable_safety_checker=True)
+        body.update(resolution=resolution or "1K", output_format="png", num_images=1, enable_safety_checker=True)
         body["aspect_ratio"] = KLING_RATIOS.get(ratio, "auto" if uris else "1:1")
     if uris:
         body["image_urls"] = uris
@@ -540,8 +562,8 @@ def image_request(model: str, prompt: str, ratio: str = "1:1", refs=None):
     return model, body
 
 
-async def generate_image(model: str, prompt: str, ratio: str = "1:1", refs=None, **kw) -> FalImage:
-    endpoint, body = image_request(model, prompt, ratio, refs)
+async def generate_image(model: str, prompt: str, ratio: str = "1:1", refs=None, resolution: str = "", **kw) -> FalImage:
+    endpoint, body = image_request(model, prompt, ratio, refs, resolution)
     data, _ = await run(endpoint, body, "images", "изображение", **kw)
     return FalImage(data)
 

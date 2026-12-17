@@ -626,7 +626,7 @@ def uses_images_api(model: str) -> bool:
     return model_id(model).startswith(IMAGES_API_PREFIXES)
 
 
-def images_api_request(model: str, prompt: str, ratio: str = "1:1", refs=None):
+def images_api_request(model: str, prompt: str, ratio: str = "1:1", refs=None, resolution: str = ""):
     """(url, JSON body) for POST /api/v1/images: `aspect_ratio`; 1..4 photos -> `input_references` [{type: image_url, image_url: {url}}]
     (compressed data URLs). Grok Imagine is priced per quality/resolution, so both are pinned to the priced tier (medium, 1K)."""
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
@@ -639,16 +639,16 @@ def images_api_request(model: str, prompt: str, ratio: str = "1:1", refs=None):
             ratio = table.get(ratio, ratio)
     body = {"model": mid, "prompt": prompt.strip(), "n": 1, "aspect_ratio": ratio}
     if mid.startswith("x-ai/grok-imagine-image-"):
-        body.update(quality="medium", resolution="1K")
+        body.update(quality="medium", resolution=resolution if resolution in ("1K", "2K") else "1K")   # the priced tier (1K $0.06 / 2K $0.08)
     if refs:
         parts = reference_parts(refs, MAX_IMAGES_API_REFS, "Для этой модели можно прикрепить не больше 4 фото.")
         body["input_references"] = [{"type": "image_url", "image_url": {"url": p["image_url"]["url"]}} for p in parts]
     return IMAGES_URL, body
 
 
-async def generate_image(config: AIConfig, model: str, prompt: str, ratio: str = "1:1", refs=None) -> ImageResult:
+async def generate_image(config: AIConfig, model: str, prompt: str, ratio: str = "1:1", refs=None, resolution: str = "") -> ImageResult:
     if uses_images_api(model):
-        url, body = images_api_request(model, prompt, ratio, refs)
+        url, body = images_api_request(model, prompt, ratio, refs, resolution)
     else:
         url, body = URL, image_request_body(model, prompt, ratio, refs)
     if not refs:

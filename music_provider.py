@@ -27,6 +27,20 @@ SUNO_TASK_ID = re.compile(r"[A-Za-z0-9_-]{6,80}")
 log = logging.getLogger(__name__)
 
 
+LYRICS_STORE_LIMIT = 5000
+TITLE_STORE_LIMIT = 120
+
+
+@dataclass(frozen=True)
+class MusicTrack:
+    """The second (and any further) Suno track of one generation: Kie returns two for the same price."""
+    data: bytes
+    cover: bytes | None = None
+    cover_mime: str = "image/jpeg"
+    title: str = ""
+    lyrics: str = ""
+
+
 @dataclass(frozen=True)
 class MusicResult:
     data: bytes
@@ -34,6 +48,17 @@ class MusicResult:
     api_usd: Decimal | None = None
     cover: bytes | None = None
     cover_mime: str = "image/jpeg"
+    title: str = ""
+    lyrics: str = ""
+    extra: tuple = ()   # further tracks of the same paid generation (Suno: the second one)
+
+
+def _clean_text(value, limit) -> str:
+    """Provider text kept next to a track (title / lyrics): a plain string without control characters, capped."""
+    if not isinstance(value, str):
+        return ""
+    text = "".join(ch for ch in value.replace("\r\n", "\n") if ch == "\n" or ch >= " ").strip()
+    return text[:limit]
 
 
 def suno_enabled() -> bool:
@@ -127,7 +152,14 @@ async def _suno_submit(session, body):
     return task_id
 
 
-async def _suno_poll(session, task_id, deadline, interval=None, usd_out=None):
+SUNO_MAX_TRACKS = 2
+
+
+def _playable(tracks) -> list:
+    return [t for t in tracks if isinstance(t, dict) and (t.get("audioUrl") or t.get("audio_url"))][:SUNO_MAX_TRACKS]
+
+
+async def _suno_poll(session, task_id, deadline, interval=None, usd_out=None, tracks_out=None):
     """Hard deadline: an expired wait or a polling outage raises UnknownOutcome (the accepted Suno task may still finish and be charged:
     no blind refund, no second paid track from a backup provider); a task Kie reports as failed is a plain AIError (refund)."""
     interval = SUNO_POLL_INTERVAL if interval is None else interval
@@ -144,8 +176,11 @@ async def _suno_poll(session, task_id, deadline, interval=None, usd_out=None):
         status = str((data or {}).get("status") or "").upper() if isinstance(data, dict) else ""
         if status in ("SUCCESS", "FIRST_SUCCESS"):
             tracks = (((data or {}).get("response") or {}).get("sunoData")) or []
-            track = next((t for t in tracks if isinstance(t, dict) and (t.get("audioUrl") or t.get("audio_url"))), None)
+            playable = _playable(tracks)
+            track = playable[0] if playable else None
             if track and status == "SUCCESS":
+                if tracks_out is not None:   # every playable track of the task (the first one is also the return value)
+                    tracks_out.extend(playable)
                 if usd_out is not None:   # actual Kie credits consumed x $0.005, when the record reports them
                     usd = provider_prices.kie_task_usd(data) or provider_prices.kie_task_usd(track)
                     if usd:
@@ -171,6 +206,15 @@ async def _suno_fetch(session, url, label):
         return None
 
 
+async def _suno_download(session, track):
+    """(audio, cover) of one Suno track; audio None when the file could not be copied."""
+    audio_url = track.get("audioUrl") or track.get("audio_url")
+    audio = await with_retry(lambda: _suno_fetch(session, audio_url, "трек"), attempts=2)
+    cover_url = track.get("imageUrl") or track.get("image_url")
+    cover = await _suno_fetch(session, cover_url, "обложка") if audio and cover_url else None
+    return audio, cover
+
+
 async def _generate_suno(prompt: str, lyrics: str, *, on_request=None, resume=None, **kw) -> MusicResult:
     if not suno_enabled():
         raise AIError("Suno временно недоступна.")
@@ -180,15 +224,24 @@ async def _generate_suno(prompt: str, lyrics: str, *, on_request=None, resume=No
             task_id = str(resume) if resume and SUNO_TASK_ID.fullmatch(str(resume)) else await with_retry(lambda: _suno_submit(session, body), attempts=3)
             if resume is None and on_request is not None:
                 await on_request(task_id)
-            usd_box = []
-            track = await _suno_poll(session, task_id, SUNO_DEADLINE, usd_out=usd_box)
-            audio_url = track.get("audioUrl") or track.get("audio_url")
-            audio = await with_retry(lambda: _suno_fetch(session, audio_url, "трек"), attempts=2)
+            usd_box, found = [], []
+            track = await _suno_poll(session, task_id, SUNO_DEADLINE, usd_out=usd_box, tracks_out=found)
+            audio, cover = await _suno_download(session, track)
             if not audio:
                 raise AIError("Suno не вернула аудиофайл. Попробуйте позже.")
-            cover_url = track.get("imageUrl") or track.get("image_url")
-            cover = await _suno_fetch(session, cover_url, "обложка") if cover_url else None
-            return MusicResult(audio, cover=cover, api_usd=usd_box[0] if usd_box else None)
+            extra = []
+            for other in found[1:SUNO_MAX_TRACKS]:   # the second track costs nothing more; a failed copy never fails the paid first one
+                try:
+                    data, art = await _suno_download(session, other)
+                except (AIError, aiohttp.ClientError, TimeoutError):
+                    log.warning("suno second track download failed")
+                    continue
+                if data:
+                    extra.append(MusicTrack(data, art, title=_clean_text(other.get("title"), TITLE_STORE_LIMIT),
+                                            lyrics=_clean_text(other.get("prompt") or other.get("lyrics"), LYRICS_STORE_LIMIT)))
+            return MusicResult(audio, cover=cover, api_usd=usd_box[0] if usd_box else None,
+                               title=_clean_text(track.get("title"), TITLE_STORE_LIMIT),
+                               lyrics=_clean_text(track.get("prompt") or track.get("lyrics"), LYRICS_STORE_LIMIT), extra=tuple(extra))
     except (aiohttp.ClientError, TimeoutError):
         raise UnknownOutcome("Не удалось выполнить генерацию музыки. Попробуйте позже.") from None
 

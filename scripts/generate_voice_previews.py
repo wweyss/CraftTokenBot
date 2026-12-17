@@ -1,4 +1,4 @@
-"""One-off: renders a short Russian sample of each preset voice into static/voices/<voice id>.mp3 (8 files, ~$0.05 in total).
+"""One-off: renders a short Russian sample of each preset voice into static/voices/<voice id>.mp3 (one file per voice of models_catalog.VOICES, 16 voices, ~$0.10 in total).
 
     FAL_KEY=... python scripts/generate_voice_previews.py [--force]
 

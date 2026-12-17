@@ -286,7 +286,7 @@ MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20}
+                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20}
 MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
 MIN_VOICE_SAMPLE = 16 * 1024         # anything smaller cannot hold a few seconds of speech
 WAV_SAMPLE_SECONDS = (5.0, 60.0)     # accepted length of a WAV sample (checked from the header; MP3 is limited by size)
@@ -538,6 +538,11 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
             if fields["ratio"] not in IMAGE_RATIOS or fields["model"] not in {s.key for s in IMAGE_ALL}:
                 raise FormError("Неподдерживаемый формат изображения.")
             out["ratio"] = fields["ratio"]
+        if "resolution" in fields:   # image resolution tier: only a model that sells it (the price is re-quoted on the server)
+            tiers_of = {s.key: s.resolutions for s in IMAGE_ALL}
+            if not browser or fields["resolution"] not in tiers_of.get(fields.get("model"), ()):
+                raise FormError("Это разрешение недоступно для выбранной модели.")
+            out["resolution"] = fields["resolution"]
         return out
     pool = {s.key for s in (*IMAGE, *VIDEO)}
     if fields.get("model") not in TEXT_BY_KEY or fields.get("target_model") not in pool:
