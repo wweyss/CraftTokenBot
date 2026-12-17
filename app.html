@@ -2296,7 +2296,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const tr0=k==='images'&&trialOn()&&models.some(x=>x.key===state.user.trial.model)?el('div',{className:'trialhint',role:'status'},'🎁 1 бесплатная пробная генерация · '+(state.user.trial.model_name||(models.find(x=>x.key===state.user.trial.model)||{}).name||'')+' · с водяным знаком'):null;
  comp.append(tabs,...(tr0?[tr0]:[]),...(docHint?[docHint]:[]),warn,ucomp,price,memo);
  smoothCapsule(ucomp);
- ctx.syncPrice=upd;upd();ctx.warn();const syncSend=()=>{memo.hidden=!(d.files&&d.files.some(f=>/^image\//.test(f.type)));ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote));if(k==='chat')upd()};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend();if(chk)chk();if(k==='chat')upd();else lenSync()};grow();syncSend();if(chk)chk();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
+ ctx.syncPrice=upd;if(k==='images')comp.addEventListener('gs-price-refresh',upd);upd();ctx.warn();const syncSend=()=>{memo.hidden=!(d.files&&d.files.some(f=>/^image\//.test(f.type)));ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote));if(k==='chat')upd()};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend();if(chk)chk();if(k==='chat')upd();else lenSync()};grow();syncSend();if(chk)chk();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
  ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();comp.requestSubmit()}};
  comp.addEventListener('paste',e=>{const fl=[...((e.clipboardData&&e.clipboardData.files)||[])].filter(f=>/^image\/(png|jpeg|webp)$/.test(f.type));if(!fl.length)return;const inp=comp.querySelector('input[type=file][accept*="image"]');if(!inp||typeof inp.onchange!=='function')return;e.preventDefault();const dt=new DataTransfer();fl.forEach(f=>dt.items.add(f));inp.files=dt.files;inp.onchange();toast('Фото вставлено из буфера обмена')});
  comp.onsubmit=e=>{e.preventDefault();if(tstart){const tx=(ta.value||'').trim();if(tx)draftOf('chat').prompt=tx;state.textStart=false;history.replaceState(null,'','#chat');route();return}if(!lib&&k!=='voice'&&!uiFlag('gs.st.chat')){setUiFlag('gs.st.chat',true);stage.classList.remove('nochat')}if(state.user)setUiFlag('gs.st.gen',true);send(k,false)};
@@ -2794,7 +2794,7 @@ async function loadFeed(){clearTimeout(feedT);if(!feedEl)return;const box=feedEl
   if(j){box.classList.add('cv');box.hidden=false;box.append(canvas(j));fitCanvas(box);if(j.status==='succeeded')delete state.sent[j.id]}
   else if(rev){box.classList.remove('cv');box.hidden=false;box.append(reviewPlate(rev))}
   else{box.classList.remove('cv');box.hidden=!waiting;if(waiting)box.append(queuePill(acts))}}
- if(changed)refresh();if(active&&!document.hidden)feedT=setTimeout(loadFeed,d.ok?3500:10000)}
+ if(changed)refresh().then(trialSync);if(active&&!document.hidden)feedT=setTimeout(loadFeed,d.ok?3500:10000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&feedEl)loadFeed()});
 // ---- «Тренды»: cards from the catalog (/api/public/site-trends); a built-in set is shown when the catalog is empty or unreachable
 const TREND_FALLBACK=[
@@ -3347,7 +3347,7 @@ function audioPlayer(j,o={}){const {a,c}=musicIdx(j),voice=isVoice(j),title=Stri
 // the trial / watermark: the file the server serves is already watermarked; a payment makes it clean
 function wmBtn(j,close){if(!j||!j.watermarked)return null;return el('button',{type:'button',className:'btn sm wmbtn',textContent:'Скачать без водяного знака',onclick:e=>{e.stopPropagation();document.querySelectorAll('dialog[open]').forEach(d=>{try{d.close()}catch(x){}});if(close)close();location.hash='#wallet'}})}
 function trialOn(){const u=state.user,t=u&&u.trial;return !!(t&&t.available&&((u.paid||0)+(u.bonus||0))<=0)}
-function trialSync(){if(!trialOn())document.querySelectorAll('.trialhint').forEach(n=>n.remove())}
+function trialSync(){if(!trialOn())document.querySelectorAll('.trialhint').forEach(n=>n.remove());document.querySelectorAll('form.ucomposer').forEach(form=>form.dispatchEvent(new Event('gs-price-refresh')))}
 function paramHandoff(){try{const key=new URLSearchParams(location.search).get('model');if(!key||key.length>40)return null;const m=state.catalog.find(i=>i.key===key&&!i.unavailable&&!i.soon);if(!m||!HERO_SECTION[m.kind])return null;history.replaceState(null,'','/app');return{mode:m.kind,model:key,prompt:''}}catch(e){return null}}
 async function launch(h,auto=true){const k=h&&HERO_SECTION[h.mode];if(!k||typeof h.prompt!=='string')return false;
  const ms=studioModels(k);state.drafts[k]={prompt:h.prompt.slice(0,k==='chat'?4000:1500),model:(ms.find(m=>m.key===h.model)||ms[0]||{}).key||'',preset:'',files:[]};
