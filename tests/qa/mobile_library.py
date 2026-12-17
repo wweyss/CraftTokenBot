@@ -80,6 +80,17 @@ with sync_playwright() as pw:
         page.locator('.gs-work').get_by_text('В студию',exact=True).first.tap()
         assert page.input_value('#prompt').startswith('Ночной Владивосток')
         check('studio')
+    # Theme must survive a desktop/mobile round trip without resetting.
+    tap('[data-slot=profile]')
+    page.locator('.mini-theme summary').click()
+    page.locator('.mini-theme button').nth(2).click()
+    theme = page.locator('html').get_attribute('data-theme')
+    assert theme == 'emerald', theme
+    for width in (899, 900, 1024, 390):
+        page.set_viewport_size({'width':width,'height':844})
+        assert page.locator('html').get_attribute('data-theme') == theme
+        assert page.evaluate("localStorage.getItem('gs_theme')") == theme
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'), width
     page.set_viewport_size({'width':950,'height':844})
     page.locator('[data-filter=ready]').wait_for(state='detached')
     assert not page.locator('[data-filter=ready]').count()
