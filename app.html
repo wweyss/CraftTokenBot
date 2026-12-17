@@ -1419,14 +1419,12 @@ body.inchat aside .sc-mini button:focus-visible{border-color:var(--ac-hi);outlin
  .ustage.start>.uwel:not([hidden]) .uq{padding-block:clamp(5px,1vh,10px)}
 }
 
-body[data-active-view=library] .lib:has(.libdockhost:not([hidden])){padding-bottom:240px}
 body[data-active-view=library] .libdock{max-width:calc(100vw - 32px);overflow:visible}
 .ucomposer .mpick.up .mppanel{left:auto;right:0;width:min(400px,calc(100vw - 32px));max-width:calc(100vw - 32px)}
 .ucomposer .mpick.up .mplist{max-height:min(380px,40dvh);overflow-y:auto;overflow-x:hidden}
 @media(max-height:520px){.ucomposer .mpick.up .mplist{max-height:28dvh}}
 
 body[data-active-view=library] .libdockhost[hidden]{display:none!important}
-@media(max-width:899px){body[data-active-view=library] .lib:has(.libdockhost:not([hidden])){padding-bottom:calc(280px + var(--dock-h,0px))}}
 .ustage.start:has(.uwel:not([hidden])){overflow:hidden!important}
 .ucomposer .mpick.up .mppanel{box-sizing:border-box}
 /* Studio composer folds without destroying its form or draft. */
@@ -1437,13 +1435,21 @@ body[data-active-view=library] .libdockhost[hidden]{display:none!important}
 .studio-compose-tab{flex:none;align-self:center;z-index:25;width:64px;height:26px;margin:0 auto;padding:0;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;background:var(--panel);color:var(--ac-hi,var(--text));box-shadow:0 -4px 18px rgba(var(--ac),.14);cursor:pointer}
 .studio-compose-tab[hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.studio-compose-fold{transition:none}}
-/* Library content and composer share normal layout flow, never a fixed collage. */
-body[data-active-view=library] .lib:has(.libdockhost:not([hidden])){padding-bottom:0}
-body[data-active-view=library] .lib .lgrid{padding-bottom:16px}
-body[data-active-view=library] .lib:has(.lempty) .lempty{position:relative;inset:auto;min-height:clamp(180px,32dvh,360px);padding:24px 12px;background:none}
-body[data-active-view=library] .libdockhost{position:sticky;bottom:var(--dock-h,0px);z-index:20;padding:8px 12px;background:var(--bg)}
-body[data-active-view=library] .libdock{position:relative;inset:auto;transform:none;margin:0 auto;width:min(860px,100%);max-width:100%}
-body[data-active-view=library] .lib .lselbar{position:sticky;inset:auto;transform:none;width:max-content;max-width:100%;margin:8px auto}
+/* Library owns its viewport: header, scrollable history, composer. */
+body.libmode main#view{height:calc(100dvh - 72px - var(--dock-h,0px));min-height:0;display:flex;flex-direction:column;overflow:hidden}
+body.libmode .lib{flex:1;min-height:0;min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;padding:0!important;overflow:hidden}
+body.libmode .lib>.lglass{position:relative;inset:auto;z-index:6}
+body.libmode .lib-history{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:12px clamp(12px,2vw,28px)}
+body.libmode .lib-history>.lgrid{padding:0;gap:12px}
+body.libmode .lib-history:has(.lempty){display:flex;flex-direction:column}
+body.libmode .lib-history>.lgrid:has(.lempty){flex:1;display:grid;grid-template-columns:minmax(0,1fr);align-items:center}
+body.libmode .lib:has(.lempty) .lempty{position:relative;inset:auto;min-height:0;padding:16px;background:none}
+body.libmode .lib>.libdockhost{position:relative;inset:auto;min-width:0;z-index:5;padding:8px 12px 12px;background:transparent;max-height:65dvh;overflow-y:auto;overflow-x:hidden}
+body.libmode .lib>.libdockhost[hidden]{display:none!important}
+body.libmode .lib .libdock{position:relative;inset:auto;transform:none;margin:0 auto;width:min(860px,100%);max-width:100%;padding-bottom:0}
+body.libmode .lib>.lselbar{position:relative;inset:auto;transform:none;width:max-content;max-width:100%;margin:4px auto;flex-wrap:wrap}
+@media(max-height:540px){body.libmode .lib>.libdockhost{max-height:50dvh}}
+
 
 
 .famsub:not(.inline){max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
@@ -2543,7 +2549,7 @@ function libraryView(v){let tab='lib',q='',kind='',order='new',fold='';window._l
  bulkFold.onclick=()=>pickFolder([...selected].map(e=>'w:'+e.j.id),()=>{bulkOff.onclick();drawFold()});
  bulkHide.onclick=async()=>{bulkHide.disabled=true;let bad=0;for(const e of [...selected]){const r=await api('/api/history/'+e.j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){e.c.remove();const n=items.indexOf(e);if(n>=0)items.splice(n,1);selected.delete(e)}else bad++}bulkHide.disabled=false;selUi();toast(bad?'Не все работы удалось переместить.':'Перенесено в корзину')};
  selBar.append(selTxt,bulkHide,bulkFold,bulkOff);
- root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),sortSel,el('span',{className:'csp'}),vtog,selPill),filt,foldBox),msg,grid,more,selBar,cap);v.append(root);cap.addEventListener('gs-library-refresh',()=>{selected.clear();selMode=false;selUi();if(tab==='lib')reload()});mountCap();drawFold();selUi();reload()}
+ root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),sortSel,el('span',{className:'csp'}),vtog,selPill),filt,foldBox),el('div',{className:'lib-history'},msg,grid,more),selBar,cap);v.append(root);cap.addEventListener('gs-library-refresh',()=>{selected.clear();selMode=false;selUi();if(tab==='lib')reload()});mountCap();drawFold();selUi();reload()}
 // «Изменить / Оживить»: the photo becomes the reference of the library's studio capsule (images mode, a model that accepts references)
 function emptyLib(){
  const go=el('button',{type:'button',className:'btn main',textContent:'Создать в Студии →'}),tr=el('button',{type:'button',className:'btn lempty-tr',textContent:'Подхватить идею из Трендов →'});
