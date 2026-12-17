@@ -127,7 +127,8 @@ async def _suno_submit(session, body):
 
 
 async def _suno_poll(session, task_id, deadline, interval=None):
-    """Hard deadline: an expired wait raises UnknownOutcome-free AIError, so the coins are refunded."""
+    """Hard deadline: an expired wait or a polling outage raises UnknownOutcome (the accepted Suno task may still finish and be charged:
+    no blind refund, no second paid track from a backup provider); a task Kie reports as failed is a plain AIError (refund)."""
     interval = SUNO_POLL_INTERVAL if interval is None else interval
     waited, errors = 0.0, 0
     while True:
@@ -137,7 +138,7 @@ async def _suno_poll(session, task_id, deadline, interval=None):
         except TransientError:
             errors += 1
             if errors >= 15:
-                raise AIError("Сервис генерации музыки не отвечает.") from None
+                raise UnknownOutcome("Сервис генерации музыки не отвечает. Задача может ещё выполняться.") from None
             data = None
         status = str((data or {}).get("status") or "").upper() if isinstance(data, dict) else ""
         if status in ("SUCCESS", "FIRST_SUCCESS"):
@@ -148,7 +149,7 @@ async def _suno_poll(session, task_id, deadline, interval=None):
         if status in SUNO_FAILED:
             raise AIError("Не удалось выполнить генерацию музыки. Попробуйте позже.")
         if waited >= deadline:
-            raise AIError("Генерация музыки заняла слишком много времени. Монетки возвращены.")
+            raise UnknownOutcome("Генерация музыки занимает больше обычного.")
         await asyncio.sleep(interval)
         waited += interval
 

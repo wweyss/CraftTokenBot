@@ -7,8 +7,10 @@
 * Kie result links expire after 14 days: every file is downloaded to OUR storage right after the task finishes and only
   bytes / spooled files are returned — a Kie URL is never stored or shown to the user.
 * Downloads accept only public https hosts under the Kie / Suno CDN suffixes (SSRF guard), without redirects, with a size cap.
-* Polling has a hard deadline; an expired deadline raises a plain AIError, so the caller refunds the reservation (Reserve ->
-  API -> Capture / Refund). A POST whose outcome is unknown raises UnknownOutcome and is never re-sent.
+* Polling has a hard deadline; an accepted task that outlives it (or a polling outage / a 5xx inside HTTP 200) raises UnknownOutcome:
+  the task may still finish and be charged to us, so the job goes to reconciliation instead of a blind refund (Reserve -> API ->
+  Capture / Refund). A task Kie reports as failed is a plain AIError (refund). A POST whose outcome is unknown raises UnknownOutcome
+  and is never re-sent.
 """
 import asyncio
 import json
@@ -24,6 +26,7 @@ from ai_provider import AIError, TransientError, UnknownOutcome, proxy_url, publ
 
 DEFAULT_BASE = "https://api.kie.ai"
 MEDIA_HOSTS = ("kie.ai", "aiquickdraw.com", "redpandaai.co", "suno.ai", "suno.com")
+TASK_PREFIX = "kie:"   # marks a saved provider task id as a Kie task (resume must never reach another provider)
 TASK_ID = re.compile(r"[A-Za-z0-9_-]{6,80}")
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{1,80}")
 RETRY_STATUSES = {429, 500, 502, 503, 504}
@@ -110,6 +113,8 @@ async def _json_request(sess, method, path, **kw):
     code = payload.get("code")
     if code in (429, 455):
         raise TransientError("Сервис перегружен. Попробуйте позже.")
+    if code in RETRY_STATUSES:   # a server error INSIDE an HTTP 200: a task may exist and may still be charged
+        raise (UnknownOutcome if method == "POST" else TransientError)("Сервис не подтвердил запрос.")
     if code is not None and code != 200:
         raise AIError("Сервис отклонил запрос.")
     return payload.get("data")
@@ -138,9 +143,11 @@ class ResultUrls(list):
     api_usd = None
 
 
-async def wait_task(sess, task_id, deadline=MEDIA_DEADLINE, interval=POLL_INTERVAL, model_id=None) -> list:
-    """Poll until success -> result URLs. A failed task or an expired deadline raise AIError (the caller refunds).
-    The credits Kie reports as consumed are converted by provider_prices.kie_task_usd and become the model's observed live rate."""
+async def wait_task(sess, task_id, deadline=MEDIA_DEADLINE, interval=POLL_INTERVAL, slot_key=None) -> list:
+    """Poll until success -> result URLs. A task Kie reports as failed raises AIError (the caller refunds). An expired deadline or a
+    polling outage raises UnknownOutcome: the accepted task may still finish and be charged to us, so it is never refunded blindly
+    (the job goes to reconciliation, like fal.ai). The credits Kie reports as consumed are converted by provider_prices.kie_task_usd
+    and become the observed live rate of the catalog SLOT `slot_key` (not of the shared Kie model id)."""
     waited, errors = 0.0, 0
     while True:
         try:
@@ -149,7 +156,7 @@ async def wait_task(sess, task_id, deadline=MEDIA_DEADLINE, interval=POLL_INTERV
         except TransientError:
             errors += 1
             if errors >= 10:
-                raise AIError("Сервис не отвечает. Попробуйте позже.") from None
+                raise UnknownOutcome("Сервис не отвечает. Задача может ещё выполняться.") from None
             data = None
         state = str((data or {}).get("state") or "").lower() if isinstance(data, dict) else ""
         if state == "success":
@@ -160,29 +167,37 @@ async def wait_task(sess, task_id, deadline=MEDIA_DEADLINE, interval=POLL_INTERV
             try:
                 import provider_prices
                 found.api_usd = provider_prices.kie_task_usd(data)
-                if found.api_usd and model_id:
-                    provider_prices.record_kie_usd(model_id, found.api_usd)
+                if found.api_usd and slot_key:
+                    provider_prices.record_kie_usd(slot_key, found.api_usd)
             except Exception:
                 log.warning("kie task cost was not recorded")
             return found
         if state == "fail":
             raise AIError("Не удалось выполнить генерацию. Попробуйте позже.")
         if waited >= deadline:
-            raise AIError("Генерация заняла слишком много времени. Монетки возвращены.")
+            raise UnknownOutcome("Генерация занимает больше обычного.")
         await asyncio.sleep(interval)
         waited += interval
 
 
-async def run_media(catalog_key, payload, label, *, deadline=MEDIA_DEADLINE, interval=POLL_INTERVAL, to_disk=False, usd_out=None):
+async def run_media(catalog_key, payload, label, *, deadline=MEDIA_DEADLINE, interval=POLL_INTERVAL, to_disk=False, usd_out=None,
+                    on_request=None, resume=None):
     """Generic Kie media task -> downloaded file (bytes or Spooled). Raises AIError when the model is not routed / on any failure.
-    `usd_out` (a list) receives the actual USD of the task so the caller can store it in ledger.api_usd."""
+    `usd_out` (a list) receives the actual USD of the task so the caller can store it in ledger.api_usd.
+    `on_request` (async) receives the new task id right after createTask, so the job can persist it; `resume` is a saved task id:
+    nothing is created again, the existing task is polled."""
     model_id = media_route(catalog_key)
     if not model_id:
         raise AIError("Сервис временно недоступен.")
     try:
         async with session(deadline + 120) as sess:
-            task = await create_task(sess, model_id, payload)
-            urls = await wait_task(sess, task, deadline, interval, model_id=model_id)
+            if resume and TASK_ID.fullmatch(str(resume)):
+                task = str(resume)
+            else:
+                task = await create_task(sess, model_id, payload)
+                if on_request is not None:
+                    await on_request(task)
+            urls = await wait_task(sess, task, deadline, interval, slot_key=catalog_key)
             if usd_out is not None and getattr(urls, "api_usd", None):
                 usd_out.append(urls.api_usd)
             return await with_retry(lambda: download(sess, urls[0], label, to_disk=to_disk), attempts=2)

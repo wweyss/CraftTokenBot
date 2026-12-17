@@ -314,6 +314,17 @@ class AdminMixin:
         if job["status"] in ("succeeded", "failed") or job.get("refunded") or job.get("charged_credits") is not None:
             return web.json_response({"ok": False, "error": "Задача уже завершена или возвращена."}, status=409)
         amount = int((job.get("reserved_paid") or 0) + (job.get("reserved_bonus") or 0))
+        if job["status"] == "running" and self.jobs is not None:
+            # a still «running» job may be finishing right now (and the provider charges us for it): ask the provider first.
+            # Only a job with no provider task to poll ('unknown') or a failed one may be refunded here.
+            state = await self.jobs.recheck(job["id"])
+            if state in ("succeeded", "queued", "pending"):
+                await self.db.audit(uid, "support_refund_blocked", ticket["id"], {"state": state})
+                return web.json_response({"ok": False, "state": state, "error": "Задача ещё выполняется у провайдера или результат уже готов — "
+                                                                                 "возврат сейчас не нужен. Проверьте её позже."}, status=409)
+            fresh = await self.db.support_job(job["id"]) or job
+            if fresh["status"] in ("succeeded", "failed") or fresh.get("refunded") or fresh.get("charged_credits") is not None:
+                return web.json_response({"ok": False, "error": "Задача уже завершена или возвращена."}, status=409)
         outcome = await self.db.resolve_reconciliation(uid, job["id"], "refund", f"ticket {ticket['id']}")
         if outcome != "refunded":
             return web.json_response({"ok": False, "error": "Возврат не выполнен: задача уже обработана."}, status=409)

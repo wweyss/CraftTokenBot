@@ -1893,13 +1893,20 @@ class WebBackend:
         return await (mc.quote(spec, chars=chars) if chars is not None else mc.quote(spec))
 
     @staticmethod
-    def _slot(model):
-        return next((k for k, s in mc.ALL.items() if s.model == model), None)
+    def _slot(model, duration=None):
+        """Catalog slot of a provider model id. Video variants that differ only by duration share one model id (kling_5 / kling_10):
+        the slot whose duration matches the request wins, so each variant keeps its own Kie route and observed price."""
+        slots = [(k, s) for k, s in mc.ALL.items() if s.model == model]
+        if duration is not None:
+            for key, spec in slots:
+                if spec.kind == "video" and spec.duration == duration:
+                    return key
+        return slots[0][0] if slots else None
 
-    async def _routed(self, kind, model, native, kie_call, usable):
+    async def _routed(self, kind, model, native, kie_call, usable, duration=None):
         """Native provider (OpenRouter / fal.ai) with an optional Kie.ai twin (KIE_MEDIA_MODELS). Both attempts belong to ONE job: the
         caller reserved the coins once and captures / refunds once, so a fallback never charges twice."""
-        slot = self._slot(model)
+        slot = self._slot(model, duration)
         if not (usable and slot and kie_client.media_route(slot)):
             return await native()
         first = "fal" if mc.is_fal_model(model) or fal_client.is_image_endpoint(model) else "openrouter"
@@ -1931,17 +1938,25 @@ class WebBackend:
     async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False, audio=False):
         sound = {"audio": True} if audio else {}
 
-        async def kie_call(slot):  # text-to-video only; a task that is being resumed or has a start frame stays with its own provider
+        async def kie_call(slot, task=None):  # text-to-video only; a start frame stays with the native provider
             payload = {"prompt": prompt, "duration": str(duration)}
             if resolution:
                 payload["resolution"] = resolution
             if audio:
                 payload["generate_audio"] = True
             paid = []
-            data = await kie_client.run_media(slot, payload, "видео", to_disk=to_disk, usd_out=paid)
+            # the saved task id carries a «kie:» prefix, so a restart polls the SAME Kie task and never hands it to another provider
+            remember = (lambda task_id: on_request(kie_client.TASK_PREFIX + task_id)) if on_request is not None else None
+            data = await kie_client.run_media(slot, payload, "видео", to_disk=to_disk, usd_out=paid, on_request=remember, resume=task)
             return fal_client.FalVideo(data, api_usd=paid[0] if paid else None)
+        saved = str(resume) if resume else ""
+        if saved.startswith(kie_client.TASK_PREFIX):   # resumed Kie task: one paid task, no fallback chain
+            slot = self._slot(model, duration)
+            if not (slot and kie_client.media_route(slot)):
+                raise AIError("Сервис временно недоступен.")
+            return await kie_call(slot, saved[len(kie_client.TASK_PREFIX):])
         return await self._routed("video", model, lambda: video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk, **sound),
-                                  kie_call, first_frame is None and resume is None)
+                                  kie_call, first_frame is None and resume is None, duration)
 
     async def music(self, prompt, lyrics, duration=None, on_request=None, resume=None, to_disk=False, model="minimax_music"):
         return await music_provider.generate_music(prompt, lyrics, model, on_request=on_request, resume=resume, to_disk=to_disk)

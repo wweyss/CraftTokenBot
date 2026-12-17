@@ -2349,14 +2349,17 @@ class Database:
             else:
                 await query(conn, "DELETE FROM spend_limit_exempt WHERE user_id=:u", u=user_id)
 
-    async def user_topup_rub(self, user_id, star_rub=1.5):
-        """Successful top-ups in roubles: paid RUB invoices plus Telegram Stars (x star_rub)."""
+    async def user_topup_rub(self, user_id, star_rub=None):
+        """Net successful top-ups in roubles: paid RUB invoices plus Telegram Stars (x star_rub; default 0.013 x CBR, the same rate
+        as every other report). Refunded Stars carry a negative `stars` ledger row and are subtracted: a refunded top-up counts for nothing."""
+        star_rub = pricing.star_rub_rate(cbr_rate.last_known()) if star_rub is None else star_rub
         async with self.engine.connect() as conn:
             rub = (await query(conn, "SELECT COALESCE(SUM(amount_minor), 0) FROM payment_intents WHERE user_id=:u AND status='paid' AND currency='RUB'", u=user_id)).scalar_one()
-            stars = (await query(conn, "SELECT COALESCE(SUM(stars), 0) FROM ledger WHERE user_id=:u AND stars > 0 AND charge_id IS NOT NULL", u=user_id)).scalar_one()
-        return float(rub) / 100 + float(stars) * float(star_rub)
+            stars = (await query(conn, "SELECT COALESCE(SUM(stars), 0) FROM ledger WHERE user_id=:u AND stars IS NOT NULL AND stars != 0 "
+                                       "AND (charge_id IS NOT NULL OR refund_charge_id IS NOT NULL)", u=user_id)).scalar_one()
+        return max(0.0, float(rub) / 100 + float(stars) * float(star_rub))
 
-    async def limit_exempt(self, user_id, threshold_rub=499, star_rub=1.5):
+    async def limit_exempt(self, user_id, threshold_rub=499, star_rub=None):
         """True when the hourly spend cap does not apply: an explicit exemption or a total of successful top-ups >= threshold."""
         async with self.engine.connect() as conn:
             if (await query(conn, "SELECT 1 FROM spend_limit_exempt WHERE user_id=:u", u=user_id)).scalar_one_or_none():

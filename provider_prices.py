@@ -24,6 +24,7 @@ FAL_PRICING_URL = "https://api.fal.ai/v1/models/pricing"
 KIE_PRICING_URL = "https://kie.ai/pricing"
 KIE_PRICING_URLS = (KIE_PRICING_URL, "https://kie.ai/v3-api-pricing")
 KIE_CREDIT_USD = Decimal("0.005")
+OPENROUTER_IMAGE_MIN_USD = Decimal("0.005")   # pricing.image under half a cent is a per-token rate, not the USD of a whole image
 FAL_CHUNK = 50
 CACHE_KEY = "provider_prices:v1"
 LAST_KEY = "provider_prices:v1:last"   # no TTL: last known good snapshot
@@ -82,24 +83,58 @@ _TAG = re.compile(r"<[^>]+>")
 _CREDITS = re.compile(r"(\d[\d\s,.]*)\s*credits?\b", re.I)
 
 
+_DOLLARS = re.compile(r"\$\s*(\d[\d,]*(?:\.\d+)?)")
+_PER_UNIT = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(?:credits?)?\s*(?:/|per)\s*([a-z0-9]+)", re.I)
+_UNIT_WORD = re.compile(r"\b(?:per|/)\s*([a-z]+)", re.I)
+# a price quoted per second / minute / token / character cannot be a flat per-generation USD: such rows are skipped, never guessed
+_NOT_FLAT_UNITS = ("second", "sec", "s", "minute", "min", "hour", "token", "tokens", "million", "m", "1k", "k", "thousand", "character", "char", "chars")
+
+
+def _kie_row_usd(cells):
+    """USD of ONE generation from the cells after the model name, or None. Understands the three layouts of kie.ai:
+    `N credits` (legacy), a `$X` cell (`Our Price (USD)` / `from $X per image`) and a bare `N per model` credit figure."""
+    tail = cells[1:]
+    for cell in tail:
+        unit = _UNIT_WORD.search(cell)
+        if unit and unit.group(1).lower() in _NOT_FLAT_UNITS:
+            return None
+    values = []
+    for cell in tail:
+        m = _CREDITS.search(cell)
+        if m:
+            number = _usd(m.group(1).replace(" ", "").replace(",", "."))
+            if number:
+                values.append(number * KIE_CREDIT_USD)
+    if values:
+        return min(values)
+    for cell in tail:
+        m = _DOLLARS.search(cell)
+        if m:
+            number = _usd(m.group(1).replace(",", ""))
+            return number if number else None
+    for cell in tail:
+        m = _PER_UNIT.search(cell)
+        if m:
+            number = _usd(m.group(1).replace(",", ""))
+            return number * KIE_CREDIT_USD if number else None
+    return None
+
+
 def parse_kie_pricing(page: str) -> dict:
-    """{model name (lower case): USD} from the public pricing page: every table row whose cells hold a name and a `N credits`
-    figure becomes credits x $0.005 (the lowest figure of the row, i.e. the cheapest SKU). Best effort: an unknown layout gives {}."""
+    """{model name (lower case): USD per generation} from the public pricing pages (kie.ai/pricing, kie.ai/v3-api-pricing): every table
+    row holds a name and its price (credits x $0.005, or the `Our Price (USD)` cell); several rows of one name keep the cheapest SKU.
+    Rows priced per second / token / minute are skipped (a flat USD would be wrong), header rows too. Unknown layout gives {}."""
     out = {}
     for row in re.findall(r"<tr\b.*?</tr>", page or "", re.S | re.I):
         cells = [htmllib.unescape(_TAG.sub(" ", c)).strip() for c in re.findall(r"<t[dh]\b.*?</t[dh]>", row, re.S | re.I)]
         cells = [re.sub(r"\s+", " ", c) for c in cells if c.strip()]
-        if len(cells) < 2:
+        if len(cells) < 2 or not cells[0] or _CREDITS.search(cells[0]) or _DOLLARS.search(cells[0]):
             continue
-        values = []
-        for cell in cells[1:]:
-            m = _CREDITS.search(cell)
-            if m:
-                number = _usd(m.group(1).replace(" ", "").replace(",", "."))
-                if number:
-                    values.append(number)
-        if values and cells[0] and not _CREDITS.search(cells[0]):
-            out[cells[0].lower()] = str(min(values) * KIE_CREDIT_USD)
+        usd = _kie_row_usd(cells)
+        if usd:
+            name = cells[0].lower()
+            if name not in out or usd < Decimal(out[name]):
+                out[name] = str(usd)
     for name, usd in parse_kie_embedded(page).items():
         out.setdefault(name, usd)
     return out
@@ -209,6 +244,8 @@ async def _fetch_kie() -> dict:
                 failures += 1
     if failures == len(KIE_PRICING_URLS):
         raise ValueError("Kie.ai pricing unavailable")
+    if not out:   # pages loaded but nothing was parsed: a layout change must surface in `errors`, never look like a healthy empty list
+        raise ValueError("Kie.ai pricing: 0 rows parsed")
     return out
 
 
@@ -336,7 +373,7 @@ def live_match(spec, snap=None) -> dict:
             kie_id = kie_client.media_route(spec.key)
         except Exception:
             kie_id = None
-        observed = _usd(_memory["observed"].get(kie_id)) if kie_id else None
+        observed = _usd(_memory["observed"].get(spec.key)) if kie_id else None   # per SLOT: 5 s and 10 s variants never share a price
         if kie_id:
             result["slug"] = kie_id
         if observed:   # actual credits consumed by a finished task beat the price list
@@ -351,16 +388,17 @@ def live_match(spec, snap=None) -> dict:
                 result.update(usd=usd, matched=True)
     else:
         price = _usd(((snap.get("openrouter") or {}).get(spec.model) or {}).get("image")) if spec.kind == "image" else None
-        if price:
+        if price and price >= OPENROUTER_IMAGE_MIN_USD:   # below that it is a per-image-TOKEN rate (3e-7 ...): the catalog fallback stays in force
             result.update(usd=price, matched=True)
     return result
 
 
-def record_kie_usd(kie_model_id, usd):
-    """Actual USD of a finished Kie task (credits consumed x $0.005): becomes the observed live rate of that Kie model."""
+def record_kie_usd(slot_key, usd):
+    """Actual USD of a finished Kie task (credits consumed x $0.005): becomes the observed live rate of that catalog SLOT
+    (`kling_5` and `kling_10` may share one Kie model id but differ in duration, so the id is never the key)."""
     value = _usd(usd)
-    if kie_model_id and value:
-        _memory["observed"][str(kie_model_id)] = str(value)
+    if slot_key and value:
+        _memory["observed"][str(slot_key)] = str(value)
 
 
 def live_flat_usd(spec, snap=None):

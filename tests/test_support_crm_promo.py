@@ -150,6 +150,7 @@ if __name__ == "__main__":
 # ---------------------------------------------------------------- HTTP: admin CRM actions on an in-memory ticket store
 import os
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest import mock
 
 from test_admin_trends_refs import AdminTrendCase
@@ -242,6 +243,56 @@ class AdminCrmTests(SupportCrmCase):
         with mock.patch.dict(os.environ, ADMIN):
             self.assertEqual((await self.call("POST", "/api/admin/support/1/refund")).status, 404)
             self.assertEqual((await self.call("POST", "/api/admin/support/1/recheck")).status, 404)
+
+    async def link_job(self, status, state):
+        """Ticket 1 points at a job; `state` is what the job runner says after asking the provider again."""
+        job = {"id": "00000000-0000-4000-8000-000000000001", "status": status, "reserved_paid": 90, "reserved_bonus": 10, "refunded": False,
+               "charged_credits": None}
+        self.db.tickets[1]["job_id"] = job["id"]
+        self.resolved, self.rechecks = [], []
+
+        async def support_job(job_id):
+            return dict(job)
+
+        async def resolve_reconciliation(admin_id, job_id, action, note=""):
+            self.resolved.append((action, note))
+            job.update(status="failed", refunded=True)
+            return "refunded"
+
+        async def recheck(job_id):
+            self.rechecks.append(job_id)
+            return state
+        self.db.support_job, self.db.resolve_reconciliation = support_job, resolve_reconciliation
+        self.platform.jobs = SimpleNamespace(recheck=recheck)
+
+        async def set_support_status(*a, **k):
+            return None
+        self.db.set_support_status = set_support_status
+
+    async def test_refund_of_a_running_job_first_asks_the_provider(self):
+        for state in ("pending", "queued", "succeeded"):
+            await self.link_job("running", state)
+            with mock.patch.dict(os.environ, ADMIN):
+                r = await self.call("POST", "/api/admin/support/1/refund")
+            self.assertEqual((r.status, (await r.json())["state"]), (409, state), state)   # the provider may still finish: no blind refund
+            self.assertEqual(self.resolved, [], state)
+            self.assertEqual(len(self.rechecks), 1, state)
+
+    async def test_refund_of_a_running_job_goes_through_when_there_is_nothing_to_poll(self):
+        for state in ("unknown", "failed"):
+            await self.link_job("running", state)
+            with mock.patch.dict(os.environ, ADMIN):
+                r = await self.call("POST", "/api/admin/support/1/refund")
+            self.assertEqual((r.status, (await r.json())["refunded"]), (200, 100), state)
+            self.assertEqual(self.resolved, [("refund", "ticket 1")], state)      # journaled once; the job row is now failed + refunded
+
+    async def test_a_late_provider_result_cannot_be_charged_after_the_admin_refund(self):
+        await self.link_job("running", "unknown")
+        with mock.patch.dict(os.environ, ADMIN):
+            self.assertEqual((await self.call("POST", "/api/admin/support/1/refund")).status, 200)
+            again = await self.call("POST", "/api/admin/support/1/refund")        # a second click / a retry
+        self.assertEqual(again.status, 409)                                         # status failed + refunded: settled at most once
+        self.assertEqual(len(self.resolved), 1)
 
     async def test_auto_reply_switch_is_off_by_default_and_gates_the_first_reply(self):
         calls = []

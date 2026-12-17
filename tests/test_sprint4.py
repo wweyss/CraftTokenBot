@@ -142,7 +142,7 @@ class ReferralHandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_payment_reward_notifies_referrer(self):
         main.db.credit_stars_payment = AsyncMock(return_value=PaymentResult(True, 99))
-        pay = SimpleNamespace(invoice_payload="topup:p1000:7", currency="XTR", total_amount=85, telegram_payment_charge_id="c1")
+        pay = SimpleNamespace(invoice_payload="topup:p1000:7", currency="XTR", total_amount=main.PACKAGES["p1000"].stars, telegram_payment_charge_id="c1")
         msg = SimpleNamespace(from_user=user(), successful_payment=pay, answer=AsyncMock(),
                               bot=SimpleNamespace(send_message=AsyncMock()))
         await main.successful_payment(msg)
