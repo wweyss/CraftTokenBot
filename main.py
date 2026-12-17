@@ -1,5 +1,6 @@
 """GPT Studio: AI navigation, credit balances and Telegram Stars top-ups."""
 import asyncio
+import dataclasses
 import re
 import contextvars
 import html
@@ -23,6 +24,8 @@ import models_catalog as mc
 import moderation
 import fal_client
 import kie_client
+import provider_prices
+import reasoning_caps
 import music_provider
 import provider_routing
 import openrouter_pricing
@@ -1806,6 +1809,17 @@ async def web_enhance(mode, kind, prompt, style=None):
     return result.text, api_usd, estimated, model
 
 
+async def web_triage(system, prompt):
+    """AI first line of support: one short answer from the cheap fast text model (the platform's own cost, never billed to a user).
+    The caller parses and validates the JSON strictly; this only transports the text."""
+    if not ai_config:
+        raise AIError("unavailable")
+    spec = mc.TEXT_BY_KEY[WEB_ENHANCE_MODELS["fast"]]
+    slug = enhance_prices_ref.model("fast") if enhance_prices_ref is not None else spec.model
+    result = await generate_with_usage(ai_config, slug, "fast", [], prompt, system=system, max_tokens=500, temperature=0.2)
+    return result.text
+
+
 async def web_submit(uid, form):
     """Validate and start one Mini App job. Prices, availability and balance are checked here on the server and again
     inside Reserve -> API -> Capture / Refund; the client only names a model and a scenario."""
@@ -1897,7 +1911,11 @@ class WebBackend:
             payload = {"prompt": prompt, "output_format": "png"}
             if ratio in ("1:1", "4:5", "3:4", "4:3", "16:9", "9:16"):
                 payload["aspect_ratio"] = ratio
-            return _image_from_bytes(await kie_client.run_media(slot, payload, "изображение"))
+            paid = []
+            result = _image_from_bytes(await kie_client.run_media(slot, payload, "изображение", usd_out=paid))
+            if paid:
+                result = dataclasses.replace(result, api_usd=paid[0])   # actual Kie credits x $0.005 -> ledger.api_usd (a real cost, not an estimate)
+            return result
         return await self._routed("image", model, lambda: self._image_native(model, prompt, ratio, refs), kie_call, not refs)
 
     async def _image_native(self, model, prompt, ratio, refs=None):
@@ -1919,8 +1937,9 @@ class WebBackend:
                 payload["resolution"] = resolution
             if audio:
                 payload["generate_audio"] = True
-            data = await kie_client.run_media(slot, payload, "видео", to_disk=to_disk)
-            return fal_client.FalVideo(data)
+            paid = []
+            data = await kie_client.run_media(slot, payload, "видео", to_disk=to_disk, usd_out=paid)
+            return fal_client.FalVideo(data, api_usd=paid[0] if paid else None)
         return await self._routed("video", model, lambda: video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk, **sound),
                                   kie_call, first_frame is None and resume is None)
 
@@ -1966,7 +1985,7 @@ class WebBackend:
                 raise AIError("Недостаточно монеток для ответа выбранной длины на такой запрос. Выберите длину «Средний» или «Длинный».")
         result = await generate_with_usage(ai_config, q.model, mode, plan.base, full_prompt, model_name=spec.title,
                                            max_tokens=max_tokens, reasoning=bool(thinking), reasoning_effort=thinking if isinstance(thinking, str) else None, images=images,
-                                           reasoning_mode=spec.reasoning, length=length,
+                                           reasoning_mode=reasoning_caps.mode(spec, q.model), reasoning_off=reasoning_caps.caps(spec, q.model)[1], length=length,
                                            **({"on_explanation": on_explanation} if thinking and on_explanation else {}))
         api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
         cut = result.finish_reason == "length"
@@ -2041,6 +2060,11 @@ async def main():
             enhance_pricing = enhance_prices_ref = EnhancePricing(db)
             await enhance_pricing.start()
             price_sync = asyncio.create_task(enhance_pricing.run())
+            try:
+                await reasoning_caps.refresh(db)   # saved per-model reasoning capabilities are known before the first request
+                provider_sync = asyncio.create_task(provider_prices.refresh_loop(db))   # live provider tariffs, discounts, reasoning metadata (6 h)
+            except Exception:
+                provider_sync = None
             web_runner = None
             web_config = WebConfig()
             if web_config.enabled and not web_config.bot_username:
@@ -2048,6 +2072,9 @@ async def main():
                     web_config.bot_username = (await bot.get_me()).username or ""
                 except Exception:
                     logging.getLogger(__name__).warning("Could not resolve bot username for web Telegram login")
+            async def notify_user(telegram_id, text):
+                await bot.send_message(telegram_id, text)
+
             async def alert_admins(text):
                 for admin in admin_ids():
                     try:
@@ -2062,7 +2089,8 @@ async def main():
                 jobs = WebJobs(db, ResultStorage(web_config.storage_path, web_config.retention_days), WebBackend(), guard=guard)
                 await jobs.start()
             try:
-                platform = WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices, guard=guard)
+                platform = WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices, guard=guard,
+                                       triager=web_triage, user_notify=notify_user)
                 reports_task = asyncio.create_task(daily_reports.run(platform, alert_admins))
                 web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=platform), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
@@ -2074,6 +2102,8 @@ async def main():
             finally:
                 cleanup.cancel()
                 price_sync.cancel()
+                if provider_sync:
+                    provider_sync.cancel()
                 if reports_task:
                     reports_task.cancel()
                 if monitor:

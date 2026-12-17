@@ -148,14 +148,14 @@ class SnapshotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c[1] for c in calls], [50, 50, 20])
         self.assertTrue(all(c[0] == pp.FAL_PRICING_URL and c[2] == {"Authorization": "Key k"} for c in calls))
 
-    async def test_live_fal_tariff_may_only_raise_the_catalog_price(self):
+    async def test_live_fal_tariff_moves_the_catalog_price_up_and_down(self):
         spec = mc.ALL["flux_dev"]
         with mock.patch.dict(os.environ, {"FAL_KEY": "k"}):
             pp._memory["snap"] = {"fal": {spec.model: {"unit_price": "0.01", "unit": "image"}}}
             low = await mc.quote(spec, {}, Decimal(90), {})
             pp._memory["snap"] = {"fal": {spec.model: {"unit_price": "0.09", "unit": "image"}}}
             high = await mc.quote(spec, {}, Decimal(90), {})
-        self.assertEqual(low.api_usd, spec.fallback_usd)
+        self.assertEqual(low.api_usd, Decimal("0.01"))   # a cheaper live tariff lowers the price too
         self.assertEqual(high.api_usd, Decimal("0.09"))
         self.assertGreater(high.credits, low.credits)
 

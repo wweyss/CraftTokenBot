@@ -7,6 +7,7 @@ from decimal import Decimal
 
 import openrouter_pricing
 import provider_prices
+import reasoning_caps
 from cbr_rate import get_usd_rub
 from pricing import PAID_ONLY_CATEGORIES, credit_coefficient, fixed_price, ref_surcharge_usd, start_cost_usd, text_price, tokens_cost_usd, voice_cost_usd, voice_price
 
@@ -466,11 +467,14 @@ def is_fal_model(model: str) -> bool:
 
 def thinking_on(spec, requested=False) -> bool:
     """Does this request make the model think? always_on models always do; toggleable ones only when the user switched it on."""
-    mode = getattr(spec, "reasoning", "none")
+    mode = reasoning_caps.mode(spec)
     if mode == "always_on":
         return True
-    if mode == "toggleable" and requested:
-        return requested if requested in ("low", "medium", "high") else "low"  # the depth level; True / "1" = the light level
+    if mode == "toggleable":
+        if requested:
+            return requested if requested in ("low", "medium", "high") else "low"  # the depth level; True / "1" = the light level
+        if not reasoning_caps.caps(spec)[1]:
+            return "medium"   # this model id rejects OFF: it always thinks, «Средний» by default
     return False
 
 
@@ -491,6 +495,8 @@ class Quote:
     extra_usd: Decimal = Decimal(0)   # text: flat per-request fees (search, per-request tariff)
     window: int | None = None    # text: context window in tokens
     ceiling: int | None = None   # text: the most one answer can ever be charged (start price .. ceiling is shown to the user)
+    old_credits: int | None = None   # a PUBLISHED provider discount: the standard price the discount is measured from
+    discount_pct: int = 0            # ... and its size in percent
 
     @property
     def display(self) -> str:
@@ -524,9 +530,28 @@ def completion_token_cap(q, cbr, cap_credits, input_tokens, *, hard_max=TEXT_CEI
 
 
 def effective_usd(api_usd, fallback_usd):
-    """Fixed-price categories never go below the model's fallback: OpenRouter reports 0 for many multimodal image models."""
+    """OpenRouter media: never below the model's fallback (OpenRouter reports 0 for many multimodal image models)."""
     api = Decimal(api_usd) if api_usd is not None and Decimal(api_usd) > 0 else Decimal(0)
     return max(api, Decimal(fallback_usd))
+
+
+def live_or_fallback(live_usd, fallback_usd):
+    """fal.ai / Kie.ai / Suno slots: the matched live provider tariff moves the price up AND down; no live row -> the documented fallback."""
+    return Decimal(live_usd) if live_usd is not None and Decimal(live_usd) > 0 else Decimal(fallback_usd)
+
+
+def _promo_usd(spec, usd):
+    """(charged USD, USD at the standard price | None, discount %) of a fixed-price model under the current provider-discount state."""
+    f = provider_prices.charge_factor(spec.key)
+    bf = provider_prices.base_factor(spec.key)
+    info = provider_prices.promo_info(spec.key)
+    return usd * f, (usd * bf if bf != 1 else None), (info["pct"] if info and info["active"] else 0)
+
+
+def _promo_old(spec, old_usd, extra_usd, cbr, pct):
+    if old_usd is None or not pct:
+        return {}
+    return {"old_credits": fixed_price(old_usd + extra_usd, cbr, spec.category), "discount_pct": pct}
 
 
 def media_state(spec: ModelSpec, media, model=None) -> tuple[bool, Decimal]:
@@ -566,8 +591,11 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
         return Quote(spec, spec.model, usd, voice_price(count, spec.usd_per_1k, cbr), available=fal_enabled())
     if spec.kind == "music" or spec.provider in ("fal", "suno"):
         # fal.ai / Suno models: flat USD per generation; sellable only while FAL_KEY is configured (never swapped for another model)
-        usd = effective_usd(provider_prices.cached_override_usd(spec), spec.fallback_usd) + ref_surcharge_usd(spec.ref_input_usd, refs)  # a live tariff may only raise the price
-        return Quote(spec, spec.model, usd, fixed_price(usd, cbr, spec.category), available=provider_enabled(spec))
+        usd = live_or_fallback(provider_prices.cached_override_usd(spec), spec.fallback_usd)  # a live tariff moves the price up and down
+        usd, old, pct = _promo_usd(spec, usd)
+        extra_usd = ref_surcharge_usd(spec.ref_input_usd, refs)
+        return Quote(spec, spec.model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=provider_enabled(spec),
+                     **_promo_old(spec, old, extra_usd, cbr, pct))
     if spec.kind == "text":
         # Text may fall back to a same-family reserve (shown to the user by name); media models are never swapped.
         model = openrouter_pricing.pick_model(catalog, spec.model, spec.reserves)
@@ -577,13 +605,22 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
             rates, extra = (inp, out), request + (max(spec.request_usd, search) if spec.request_usd else Decimal(0))
         else:
             rates, extra, window = tuple(_m(x) for x in spec.fallback_rates), spec.request_usd, None
+        f = provider_prices.charge_factor(spec.key)   # a detected but unpublished provider discount keeps the standard price
+        if f != 1:
+            rates, extra = (rates[0] * f, rates[1] * f), extra * f
         usd = start_cost_usd(rates) + extra
         available = catalog is None or model in catalog
         credits = text_price(usd, cbr, spec.category)
+        old_credits = None
+        bf = provider_prices.base_factor(spec.key)
+        if bf != 1:
+            old_credits = text_price(start_cost_usd((rates[0] * bf, rates[1] * bf)) + extra * bf, cbr, spec.category)
         # Worst case of one browser answer: a long context in, the explicit completion ceiling out (+ flat request fees).
         top = text_price(tokens_cost_usd(rates, TEXT_CEILING_PROMPT_TOKENS, TEXT_CEILING_COMPLETION_TOKENS) + extra, cbr, spec.category)
+        promo = provider_prices.promo_info(spec.key)
         return Quote(spec, model, usd, credits, rates, live is not None, available, extra,
-                     window or spec.window, ceiling=max(credits, top))
+                     window or spec.window, ceiling=max(credits, top),
+                     **({"old_credits": old_credits, "discount_pct": promo["pct"]} if old_credits and old_credits > credits and promo else {}))
     if media is None:
         media = await openrouter_pricing.get_media_catalog()
     # A same-family reserve serves the slot only when the preferred slug is absent from every live list.
@@ -598,8 +635,10 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
     usd = max(effective_usd(api_usd, spec.fallback_usd), floor)
     if reserve_used and spec.reserve_usd:
         usd = max(usd, spec.reserve_usd)  # the reserve may cost more than the preferred model
-    usd += ref_surcharge_usd(spec.ref_input_usd, refs)
-    return Quote(spec, model, usd, fixed_price(usd, cbr, spec.category), available=sellable)
+    usd, old, pct = _promo_usd(spec, usd)
+    extra_usd = ref_surcharge_usd(spec.ref_input_usd, refs)
+    return Quote(spec, model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=sellable,
+                 **_promo_old(spec, old, extra_usd, cbr, pct))
 
 
 async def storefront() -> list[dict]:
@@ -612,7 +651,8 @@ async def storefront() -> list[dict]:
     for spec in CATALOG:
         q = await quote(spec, catalog, cbr, media)
         item = {"key": spec.key, "kind": spec.kind, "ref": spec.ref_image, "name": spec.title, "desc": spec.desc, "glyph": spec.glyph,
-                "price": q.credits, "paid_only": spec.paid_only, "bonus_ok": spec.bonus_ok and not spec.paid_only,
+                "price": q.credits, **({"old": q.old_credits, "disc": q.discount_pct} if q.old_credits and q.old_credits > q.credits else {}),
+                "paid_only": spec.paid_only, "bonus_ok": spec.bonus_ok and not spec.paid_only,
                 "from": spec.kind == "text", "brand": spec.brand, "hint": spec.hint,
                 "recommended": spec.recommended, "is_new": spec.is_new}
         if spec.ref_input_usd > 0:  # exact prices for 0..N attached photos: the live calculator under the capsule shows the surcharge, never an estimate
@@ -620,7 +660,10 @@ async def storefront() -> list[dict]:
         if spec.kind == "text" and q.ceiling and q.ceiling > q.credits:
             item["ceil"] = q.ceiling
         if spec.kind == "text":
-            item["reasoning"] = spec.reasoning
+            supported, off = reasoning_caps.caps(spec)
+            item["reasoning"] = reasoning_caps.mode(spec, q.model)
+            item["reasoning_supported"] = supported
+            item["reasoning_off"] = off
             if q.rates:  # credits per token / per request before rounding up: the browser re-prices the answer live with these
                 item["k"] = [credit_coefficient(q.rates[0], cbr, spec.category), credit_coefficient(q.rates[1], cbr, spec.category),
                              credit_coefficient(q.extra_usd, cbr, spec.category)]

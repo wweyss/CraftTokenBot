@@ -274,8 +274,11 @@ def public_operation(o) -> dict:
 
 
 class WebPlatform(AdminMixin):
-    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None, guard=None, support_notify=None, trend_notify=None, google_exchange_fn=None):
+    def __init__(self, db, config, *, mailer=None, exchange=None, jobs=None, avatar=None, enhancer=None, enhance_prices=None, guard=None, support_notify=None, trend_notify=None, google_exchange_fn=None, triager=None, user_notify=None):
         self.trend_notify = trend_notify  # async (info dict) -> None: preview + «Одобрить / Отклонить» buttons for the admins (main.py)
+        self.triager = triager          # async (system, prompt) -> str: the cheap text LLM for first-line ticket triage (main.py)
+        self.user_notify = user_notify  # async (telegram_id, text) -> None: Telegram copy of a support reply (main.py)
+        self._bg = set()
         self.support_notify = support_notify  # async (text) -> None, delivers a user note to the admins (main.py)
         self._support_log = {}
         self.guard = guard  # anti_abuse.AbuseGuard (hourly spend cap, circuit breaker, per-IP limit); optional
@@ -881,12 +884,22 @@ class WebPlatform(AdminMixin):
         if (report or job_error) and uid is None:
             return reply(401, {"ok": False, "error": "Войдите, чтобы отправить жалобу."})
         job_note = ""
+        ctx = {}   # ticket context, read on the SERVER from the user's own rows (never trusted from the browser)
+        if report:
+            target = [m for m in await self.db.support_chat_context(uid, message_id, 0) if m["target"]]   # numeric ids of the user's own dialog only
+            ctx = {"message_id": message_id, "model_slot": (target[0]["model"] or None) if target else None}
         if job_error:
             row = await self.db.get_generation(uid, job_id)
             wanted = "reconciliation" if job_review else "failed"
             if row is None or row["status"] != wanted or (job_review and row.get("error") != "needs_review"):
                 return reply(404, {"ok": False, "error": "Не найдено."})
             if job_review:  # facts come from the server's own job row, never from the browser
+                full = await self.db.support_job(job_id) or {}
+                ctx = {"job_id": job_id, "task_id": full.get("provider_task_id") or None, "model_slot": row["model_slot"],
+                       "cost_credits": int((full.get("reserved_paid") or 0) + (full.get("reserved_bonus") or 0))}
+                mid = str(body.get("message_id") or "")
+                if mid.isdigit() and len(mid) <= 18 and await self.db.support_chat_context(uid, mid, 0):
+                    ctx["message_id"] = mid
                 job_note = (f"задача {job_id} · модель {model_title(row['model_slot'])} ({row['model_slot']}) · провайдер {public_job(row)['provider']}\n"
                             f"создана {row['created_at'].isoformat()} · ожидание дольше 30 минут, монетки зарезервированы\n"
                             f"промпт: {' '.join((row['prompt'] or '').split())[:500]}")
@@ -905,11 +918,22 @@ class WebPlatform(AdminMixin):
         clean = " ".join(text.split())
         kind = "job_review" if job_review else "report" if report else body.get("kind")
         try:  # every note is kept in the admin panel (support_requests); nothing is sent to Telegram, guests and virtual ids included
-            await self.db.add_support_request(uid, kind, job_note if job_error else (f"[сообщение {message_id}] " if report else "") + clean)
+            rid = await self.db.add_support_request(uid, kind, job_note if job_error else (f"[сообщение {message_id}] " if report else "") + clean, **ctx)
+            if self.triager is not None and uid is not None:   # AI first line: never blocks or fails the user's request
+                task = asyncio.create_task(self.triage_ticket(rid))
+                self._bg.add(task)
+                task.add_done_callback(self._bg.discard)
         except Exception:
             log.warning("support note was not stored")
             return reply(503, {"ok": False, "error": "Не удалось отправить. Попробуйте позже."})
         return reply(200, {"ok": True})
+
+    async def support_threads(self, request):
+        """GET /api/web/support/threads: the signed-in user's own tickets with admin / AI replies («Обращения в поддержку»)."""
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы увидеть обращения."})
+        return reply(200, {"ok": True, "threads": await self.db.user_support_threads(uid)})
 
     async def dialogs(self, request):
         uid, _ = await self.session(request)
@@ -2170,11 +2194,20 @@ class WebPlatform(AdminMixin):
         add("DELETE", "/api/admin/user-publications/{gid}", self.admin_publication_remove)
         add("GET", "/api/admin/support-requests", self.admin_support_list)
         add("POST", "/api/admin/support-requests/{rid}", self.admin_support_status)
+        add("GET", "/api/admin/support/settings", self.admin_support_settings)
+        add("POST", "/api/admin/support/settings", self.admin_support_settings)
+        add("GET", "/api/admin/support/{rid}/context", self.admin_support_context)
+        add("GET", "/api/admin/support/{rid}/file", self.admin_support_file)
+        add("POST", "/api/admin/support/{rid}/recheck", self.admin_support_recheck)
+        add("POST", "/api/admin/support/{rid}/refund", self.admin_support_refund)
+        add("POST", "/api/admin/support/{rid}/reply", self.admin_support_reply)
+        add("DELETE", "/api/admin/support/{rid}", self.admin_support_delete)
         add("GET", "/api/admin/limits", self.admin_limits_get)
         add("POST", "/api/admin/limits", self.admin_limits_set)
         add("GET", "/api/admin/finance", self.admin_finance)
         add("GET", "/api/admin/pricing", self.admin_pricing)
         add("POST", "/api/admin/pricing/sync", self.admin_pricing_sync)
+        add("POST", "/api/admin/pricing/promo", self.admin_promo_toggle)
         add("GET", "/api/admin/finance-report.csv", self.admin_finance_csv)
         add("GET", "/api/public/trends-feed", self.trends_feed)
         add("POST", "/api/history/{gid}/unpublish", self.trend_unpublish)
@@ -2183,6 +2216,7 @@ class WebPlatform(AdminMixin):
         add("GET", "/s/{token}", self.share_page)
         add("GET", "/s/{token}/media", self.share_media)
         add("POST", "/api/web/support", self.support)
+        add("GET", "/api/web/support/threads", self.support_threads)
         add("GET", "/api/web/dialogs", self.dialogs)
         add("POST", "/api/web/dialogs", self.dialog_new)
         add("GET", "/api/web/dialogs/{did}/messages", self.dialog_messages)

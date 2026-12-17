@@ -1,4 +1,5 @@
 """Validate untrusted Telegram Mini App messages and signed display snapshots."""
+import reasoning_caps
 import json
 import logging
 import os
@@ -458,7 +459,7 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
             if not browser or fields["reasoning"] not in ("0", "1", "low", "medium", "high") or fields.get("model") not in TEXT_BY_KEY:
                 raise FormError("Неподдерживаемый параметр.")
             level = {"0": "", "1": "low"}.get(fields["reasoning"], fields["reasoning"])
-            out["reasoning"] = level if level and TEXT_BY_KEY[fields["model"]].reasoning == "toggleable" else False
+            out["reasoning"] = level if level and reasoning_caps.mode(TEXT_BY_KEY[fields["model"]]) == "toggleable" else False
         text_max = MAX_TEXT_PROMPT
         if "length" in fields:  # browser only: answer length Короткий / Средний / Длинный also sets the input limit
             if not browser or fields["length"] not in TEXT_LENGTH_LIMITS:

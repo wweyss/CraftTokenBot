@@ -133,8 +133,14 @@ def result_urls(data) -> list:
     return [u for u in urls if isinstance(u, str)] if isinstance(urls, list) else []
 
 
-async def wait_task(sess, task_id, deadline=MEDIA_DEADLINE, interval=POLL_INTERVAL) -> list:
-    """Poll until success -> result URLs. A failed task or an expired deadline raise AIError (the caller refunds)."""
+class ResultUrls(list):
+    """Result URLs of a finished task; `.api_usd` = the actual USD of the task (credits consumed x $0.005) when Kie reported it."""
+    api_usd = None
+
+
+async def wait_task(sess, task_id, deadline=MEDIA_DEADLINE, interval=POLL_INTERVAL, model_id=None) -> list:
+    """Poll until success -> result URLs. A failed task or an expired deadline raise AIError (the caller refunds).
+    The credits Kie reports as consumed are converted by provider_prices.kie_task_usd and become the model's observed live rate."""
     waited, errors = 0.0, 0
     while True:
         try:
@@ -150,7 +156,15 @@ async def wait_task(sess, task_id, deadline=MEDIA_DEADLINE, interval=POLL_INTERV
             urls = result_urls(data)
             if not urls:
                 raise AIError("Сервис не вернул файл. Попробуйте позже.")
-            return urls
+            found = ResultUrls(urls)
+            try:
+                import provider_prices
+                found.api_usd = provider_prices.kie_task_usd(data)
+                if found.api_usd and model_id:
+                    provider_prices.record_kie_usd(model_id, found.api_usd)
+            except Exception:
+                log.warning("kie task cost was not recorded")
+            return found
         if state == "fail":
             raise AIError("Не удалось выполнить генерацию. Попробуйте позже.")
         if waited >= deadline:
@@ -159,15 +173,18 @@ async def wait_task(sess, task_id, deadline=MEDIA_DEADLINE, interval=POLL_INTERV
         waited += interval
 
 
-async def run_media(catalog_key, payload, label, *, deadline=MEDIA_DEADLINE, interval=POLL_INTERVAL, to_disk=False):
-    """Generic Kie media task -> downloaded file (bytes or Spooled). Raises AIError when the model is not routed / on any failure."""
+async def run_media(catalog_key, payload, label, *, deadline=MEDIA_DEADLINE, interval=POLL_INTERVAL, to_disk=False, usd_out=None):
+    """Generic Kie media task -> downloaded file (bytes or Spooled). Raises AIError when the model is not routed / on any failure.
+    `usd_out` (a list) receives the actual USD of the task so the caller can store it in ledger.api_usd."""
     model_id = media_route(catalog_key)
     if not model_id:
         raise AIError("Сервис временно недоступен.")
     try:
         async with session(deadline + 120) as sess:
             task = await create_task(sess, model_id, payload)
-            urls = await wait_task(sess, task, deadline, interval)
+            urls = await wait_task(sess, task, deadline, interval, model_id=model_id)
+            if usd_out is not None and getattr(urls, "api_usd", None):
+                usd_out.append(urls.api_usd)
             return await with_retry(lambda: download(sess, urls[0], label, to_disk=to_disk), attempts=2)
     except (aiohttp.ClientError, TimeoutError):
         raise UnknownOutcome("Не удалось выполнить генерацию. Попробуйте позже.") from None
