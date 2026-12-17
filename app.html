@@ -1821,8 +1821,8 @@ function notify(o){const st=ncStack(),c=el('div',{className:'ncard '+(o.kind||'i
  st.prepend(c);while(st.children.length>3)st.lastChild.remove();requestAnimationFrame(()=>requestAnimationFrame(()=>c.classList.add('on')));
  c._t=setTimeout(rm,o.ttl||(o.action?7000:3200));return c}
 function toast(t){if(t==null||String(t).trim()==='')return;notify({kind:'info',title:String(t),ttl:2800})}
-function notifyDone(j){if(!j||NC.shown.has(String(j.id)))return;NC.shown.add(String(j.id));if(document.hidden&&prefOn('gs.pref.snd',true))chime();const f=(j.files||[])[0],thumb=f&&/^image\//.test(f.mime||'')?dlUrl(j,1,0):null;
- notify({kind:'generation_done',title:'Генерация завершена',body:jobModel(j),thumb,action:{label:'В Библиотеку →',fn:()=>{location.hash='#library'}},ttl:9000});ncPoll()}
+function notifyDone(j){if(!j||NC.shown.has(String(j.id)))return;NC.shown.add(String(j.id));const started=Date.parse(j.created_at);const isChat=j.action==='text_request';if(!Number.isFinite(started)||Date.now()-started<90000)return;if(isChat&&!document.hidden&&document.body.dataset.activeView==='chat-active')return;if(document.hidden&&prefOn('gs.pref.snd',true))chime();const f=(j.files||[])[0],thumb=f&&/^image\//.test(f.mime||'')?dlUrl(j,1,0):null;
+ notify({kind:'generation_done',title:isChat?'Ответ готов':'Генерация завершена',body:jobModel(j),thumb,action:{label:isChat?'Открыть чат →':'В Библиотеку →',fn:()=>{location.hash=isChat?'#chat':'#library'}},ttl:9000});ncPoll()}
 function ncAge(v){const d=new Date(v);if(!v||isNaN(d))return '';const m=Math.max(0,Math.round((Date.now()-d)/60000));return m<1?'только что':m<60?m+' мин назад':m<1440?Math.floor(m/60)+' ч назад':d.toLocaleDateString('ru-RU')}
 function ncPaint(){const b=$('nc-badge');if(b){b.hidden=!NC.unread;b.textContent=NC.unread>99?'99+':String(NC.unread)}
  const pn=$('nc-panel');if(!pn||pn.hidden)return;pn.textContent='';const ra=el('button',{type:'button',textContent:'Прочитать все',onclick:async()=>{await api('/api/web/notifications/read',{method:'POST',body:'{}'});NC.items.forEach(x=>x.read=true);NC.unread=0;ncPaint()}});
