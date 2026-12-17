@@ -107,6 +107,24 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 <script defer src="/gs-mobile.js?v=2"></script>
 <script defer src="/gs-studio.js?v=1"></script>
 <script defer src="/gs-library.js?v=1"></script>
+<link rel="stylesheet" href="/themes.css">
+<style>
+html{--ac-hi:#ff923f;--ac-mid:#ff923f;--ac-lo:#b75b23;--ac:255,146,63;--on-ac:#1a0e07;--panel-hi:#201916}
+html[data-theme]{--accent:var(--ac-hi);--mint:var(--ac-hi);--panel2:var(--panel-hi)}
+html[data-theme] body{background:var(--bg)!important}
+html[data-theme] .notice:not(.warning){background:color-mix(in srgb,var(--panel) 90%,var(--ac-hi) 10%);border-color:var(--ac-mid);color:var(--text)}
+html[data-theme] .tabs button[aria-pressed=true],html[data-theme] .optrow button[aria-pressed=true],html[data-theme] .ratio button[aria-pressed=true]{background:color-mix(in srgb,var(--panel) 75%,var(--ac-hi) 25%);border-color:var(--ac-mid);color:var(--text);box-shadow:none}
+html[data-theme] .bottom{background:var(--panel);border-color:var(--line)}
+html[data-theme] .bottom button[aria-current=page]{background:color-mix(in srgb,var(--panel) 75%,var(--ac-hi) 25%);color:var(--ac-hi);box-shadow:none}
+html[data-theme] .bottom button.create{color:var(--ac-hi)}
+html[data-theme] .box textarea{background:var(--bg);border-color:var(--line)}
+.mini-theme summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px}
+.mini-theme summary::before{content:'';width:14px;height:14px;border-radius:50%;background:var(--ac-hi)}
+.mini-theme .swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.mini-theme button{min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text)}
+.mini-theme button[aria-pressed=true]{border-color:var(--ac-hi)}
+.mini-theme button i{display:block;width:22px;height:22px;border-radius:50%;margin:auto}
+</style>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs>
@@ -433,6 +451,14 @@ refreshCatalog();renderDrafts();window.addEventListener('DOMContentLoaded',initT
  apply();
 })();
 // === NEW YEAR THEME END ===
+</script>
+<script>
+(()=>{const themes=[['default','Классика','#ff9e44'],['burgundy','Бургунди','#A8244B'],['emerald','Изумруд','#10B981'],['sapphire','Сапфир','#4F8CFF'],['ruby','Рубин','#E8344E'],['orchid','Орхидея','#F06BB5'],['indigo','Индиго','#8B5CF6'],['platinum','Платина','#C9D6DF'],['titanium','Titanium','#A5BCD0'],['crimson','Crimson','#E63950'],['aqua','Aqua','#38D6C1'],['amethyst','Amethyst','#A38AEB']];
+const d=document.createElement('details');d.className='box mini-theme';const summary=document.createElement('summary'),grid=document.createElement('div');grid.className='swatches';d.append(summary,grid);
+function apply(k){const t=themes.find(x=>x[0]===k)||themes[0];document.documentElement.dataset.theme=t[0];summary.textContent='Тема оформления · '+t[1];grid.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===t[0])));try{localStorage.setItem('gs_theme',t[0])}catch(e){}}
+themes.forEach(([k,n,c])=>{const b=document.createElement('button'),i=document.createElement('i');b.type='button';b.dataset.theme=k;b.title=n;b.setAttribute('aria-label',n);i.style.background=c;b.append(i);b.onclick=()=>apply(k);grid.append(b)});
+document.querySelector('#view-profile .profilecard').after(d);let k='default';try{k=localStorage.getItem('gs_theme')||k}catch(e){}apply(k);
+})();
 </script>
 </body></html>
 
