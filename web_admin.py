@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 import aiohttp
 from aiohttp import web
 
+import kie_client
 import models_catalog as mc
 import openrouter_pricing
 import pricing
@@ -660,7 +661,8 @@ class AdminMixin:
             no_fal_key = provider == "fal" and not matched and not os.getenv("FAL_KEY", "").strip()
             fallback_label = "🟡 Fallback (нет FAL_KEY)" if no_fal_key else "🟡 Fallback (slug не найден)"
             row = {"key": spec.key, "name": spec.title + (f" · {spec.duration}с · {spec.res_label}" if spec.kind == "video" else ""),
-                   "providers": provider_prices.provider_options(spec), "price_pinned": provider_prices.price_pin(spec.key),
+                   "providers": provider_prices.provider_options(spec), "kie_id": kie_client.media_routes().get(spec.key) or "",
+                   "kie_editable": spec.kind in ("image", "video") and spec.provider != "suno", "price_pinned": provider_prices.price_pin(spec.key),
                    "provider_id": provider, "provider_default": provider_prices.default_provider(spec),
                    "provider_pinned": provider_prices.provider_override(spec.key) == provider, "category": spec.category,
                    "provider": label, "db_usd": float(cur.api_usd), "db_credits": cur.credits,
@@ -789,6 +791,44 @@ class AdminMixin:
         await provider_prices.save_pin(self.db, key, info["current_credits"] if mode == "keep" else None)
         await self.db.audit(uid, "model_provider", key, {"provider": provider, "price_mode": mode, "credits_before": info["current_credits"],
                                                          "credits_recalc": info["new_credits"]})
+        snap = await provider_prices.fetch_live_provider_prices()
+        return web.json_response(await self.pricing_payload(snap), headers={"Cache-Control": "no-store"})
+
+    async def admin_kie_routes(self, request):
+        """POST /api/admin/pricing/kie-routes: the Kie.ai runtime routes of image / video slots, stored in app_settings (no restart, no env edit).
+        {key, kie_id}: set ONE slot's Kie model id (empty = remove the DB route). {enable_all: true, ids?: {key: kie_id}}: persist every route that
+        is already known (env KIE_MEDIA_MODELS or the DB) plus the admin-supplied ids, so every such slot gets a working Kie option. Ids are never
+        guessed: the Kie price-list names are not API ids. Prices and the active provider are NOT changed here (that is the per-model select)."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        eligible = {s.key for s in mc.CATALOG if s.kind in ("image", "video") and s.provider != "suno"}
+        valid = lambda v: isinstance(v, str) and kie_client.MODEL_ID.fullmatch(v) is not None
+        try:
+            body = await request.json()
+            if not isinstance(body, dict):
+                raise ValueError
+            routes = kie_client.db_routes()
+            if body.get("enable_all") is True:
+                ids = body.get("ids", {})
+                if not isinstance(ids, dict) or any(k not in eligible or not valid(v) for k, v in ids.items()):
+                    raise ValueError
+                known = {k: v for k, v in kie_client.media_routes().items() if k in eligible}
+                routes = {**routes, **known, **ids}
+                action = {"enable_all": True, "count": len(routes)}
+            else:
+                key, kie_id = body.get("key"), body.get("kie_id", "")
+                if key not in eligible or not isinstance(kie_id, str) or (kie_id and not valid(kie_id)):
+                    raise ValueError
+                if kie_id:
+                    routes[key] = kie_id
+                else:
+                    routes.pop(key, None)
+                action = {"key": key, "kie_id": kie_id}
+        except (ValueError, TypeError):
+            return web.json_response({"ok": False, "error": "Некорректный запрос."}, status=400)
+        await provider_prices.save_kie_routes(self.db, routes)
+        await self.db.audit(uid, "kie_routes", "kie_media_models", action)
         snap = await provider_prices.fetch_live_provider_prices()
         return web.json_response(await self.pricing_payload(snap), headers={"Cache-Control": "no-store"})
 

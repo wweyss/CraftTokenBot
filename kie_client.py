@@ -77,9 +77,27 @@ def _load_map(name) -> dict:
     return {str(k): str(v) for k, v in data.items() if isinstance(v, str) and MODEL_ID.fullmatch(v)}
 
 
+_db_routes: dict = {}   # admin-managed overlay {catalog key: kie model id} (app_settings), wins over the KIE_MEDIA_MODELS env
+
+
+def set_db_routes(mapping) -> None:
+    """Replace the admin overlay; only well-formed `<key>: <model id>` pairs are kept (the same MODEL_ID rule as the env map)."""
+    global _db_routes
+    _db_routes = {str(k): v for k, v in (mapping or {}).items() if isinstance(v, str) and MODEL_ID.fullmatch(v)} if isinstance(mapping, dict) else {}
+
+
+def db_routes() -> dict:
+    return dict(_db_routes)
+
+
+def media_routes() -> dict:
+    """Effective {catalog key: kie model id}: the env map overlaid by the admin's DB map."""
+    return {**_load_map("KIE_MEDIA_MODELS"), **_db_routes}
+
+
 def media_route(catalog_key: str):
-    """Kie model id for a catalog key (KIE_MEDIA_MODELS), or None when Kie is off / the model is not routed through it."""
-    return _load_map("KIE_MEDIA_MODELS").get(catalog_key) if enabled() else None
+    """Kie model id for a catalog key (admin DB map, then KIE_MEDIA_MODELS), or None when Kie is off / the model is not routed through it."""
+    return media_routes().get(catalog_key) if enabled() else None
 
 
 def chat_route(model: str):

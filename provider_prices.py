@@ -38,6 +38,7 @@ _redis = None
 _memory = {"snap": None, "observed": {}, "promos": {}, "overrides": {}, "pins": {}}
 PINS_SETTING = "price_pins"   # app_settings JSON {catalog key: credits}: a coin price kept as is after a provider switch
 OVERRIDES_SETTING = "provider_overrides"   # app_settings JSON {catalog key: provider}
+KIE_ROUTES_SETTING = "kie_media_models"   # app_settings JSON {catalog key: kie model id}, overlays the KIE_MEDIA_MODELS env
 PROMO_THRESHOLD = Decimal("0.85")   # a live price at or below 85% of the base price (a >= 15% cut) is a provider discount
 log = logging.getLogger(__name__)
 
@@ -710,6 +711,23 @@ async def save_override(db, key, provider):
     set_overrides(current)
 
 
+async def load_kie_routes(db):
+    try:
+        raw = (await db.get_settings(KIE_ROUTES_SETTING)).get(KIE_ROUTES_SETTING)
+        data = json.loads(raw) if raw else {}
+        import kie_client
+        kie_client.set_db_routes(data if isinstance(data, dict) else {})
+    except Exception:
+        log.warning("kie routes were not loaded", exc_info=True)
+
+
+async def save_kie_routes(db, mapping):
+    """Persist the admin's {catalog key: kie model id} map (replaces the stored one) and apply it at once, no restart."""
+    import kie_client
+    kie_client.set_db_routes(mapping)
+    await db.set_setting(KIE_ROUTES_SETTING, json.dumps(kie_client.db_routes(), separators=(",", ":")))
+
+
 def primary_provider(spec) -> str:
     """The provider that serves a model: the admin override while that provider is still available, else the default."""
     chosen = provider_override(spec.key)
@@ -733,7 +751,7 @@ def provider_options(spec) -> list:
     mapped = [native] + [p for p, ok in (("openrouter", ends["openrouter_id"]), ("fal", ends["fal_id"]), ("kie", ends["kie_match"])) if ok and p != native]
     try:
         import kie_client
-        kie_key, kie_route = kie_client.enabled(), bool(kie_client._load_map("KIE_MEDIA_MODELS").get(spec.key))
+        kie_key, kie_route = kie_client.enabled(), bool(kie_client.media_routes().get(spec.key))
     except Exception:
         kie_key, kie_route = False, False
     out = []
@@ -1041,6 +1059,7 @@ async def refresh_loop(db, interval=6 * 3600):
         try:
             await load_overrides(db)
             await load_pins(db)
+            await load_kie_routes(db)
             snap = await fetch_live_provider_prices()
             await refresh_promos(db, snap)
             import reasoning_caps
