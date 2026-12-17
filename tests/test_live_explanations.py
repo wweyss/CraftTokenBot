@@ -1,4 +1,9 @@
 import json
+import os
+import secrets
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+from unittest.mock import patch
 import unittest
 from datetime import datetime, timezone
 
@@ -48,3 +53,30 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(public_message(row)["reasoning"], "summary")
         row["role"] = "user"
         self.assertNotIn("reasoning", public_message(row))
+
+
+@unittest.skipUnless(os.getenv("TEST_DATABASE_URL"), "requires disposable PostgreSQL")
+class DialogTests(unittest.IsolatedAsyncioTestCase):
+    async def test_roundtrip_and_owner_isolation(self):
+        from database import Database
+        db = Database(os.environ["TEST_DATABASE_URL"])
+        self.addAsyncCleanup(db.close)
+        await db.init()
+        uid = 10**12 + secrets.randbelow(10**11)
+        # One uncommitted connection rolls all fixtures back on close.
+        async with db.engine.connect() as conn:
+            @asynccontextmanager
+            async def scoped():
+                yield conn
+
+            with patch.object(db, "engine", SimpleNamespace(begin=scoped, connect=scoped)):
+                await db.ensure_user(uid, "test_dialog")
+                did = await db.new_dialog(uid)
+                await db.save_exchange(uid, "question", "answer", kind="ai", reasoning="explanation")
+                user, assistant = await db.dialog_messages(uid, did)
+                self.assertIsNone(user["reasoning"])
+                self.assertEqual(public_message(assistant)["reasoning"], "explanation")
+                self.assertIsNone(await db.dialog_messages(uid + 1, did))
+                self.assertFalse(await db.hide_dialog(uid + 1, did))
+                self.assertTrue(await db.hide_dialog(uid, did))
+                self.assertIsNone(await db.dialog_messages(uid, did))
