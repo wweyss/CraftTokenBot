@@ -252,21 +252,75 @@ async def generate_with_usage(config: AIConfig, model: str, mode: str, context: 
             raise first from None  # the user sees the original (already user-safe) message, never the reserve provider's
 
 
+async def _read_chat_stream(lines, publish):
+    """Fold SSE deltas into the regular completion shape. Never retry a broken paid stream."""
+    answer, explanation, usage, finish = [], "", {}, None
+    size = 0
+    try:
+        async for raw in lines:
+            size += len(raw)
+            if size > 16 * 1024 * 1024:
+                break
+            if not raw.startswith(b"data:"):
+                continue
+            payload = raw[5:].strip()
+            if payload == b"[DONE]":
+                if not finish:
+                    break
+                message = {"content": "".join(answer), "reasoning": explanation}
+                return {"choices": [{"message": message, "finish_reason": finish}], "usage": usage}
+            if not payload:
+                continue
+            event = json.loads(payload)
+            if event.get("error"):
+                break
+            if isinstance(event.get("usage"), dict):
+                usage.update(event["usage"])
+            if not event.get("choices"):
+                continue
+            choice = event["choices"][0]
+            if choice.get("error") or choice.get("finish_reason") == "error":
+                break
+            finish = choice.get("finish_reason") or finish
+            delta = choice.get("delta") or choice.get("message") or {}
+            answer.append(_message_text(delta))
+            if len(explanation) >= 20000:
+                continue
+            part = delta.get("reasoning")
+            if not isinstance(part, str) or not part:
+                part = "".join(value for item in delta.get("reasoning_details") or []
+                               if isinstance(item, dict) and item.get("type") != "reasoning.encrypted"
+                               for value in [item.get("text") or item.get("summary")] if isinstance(value, str))
+            if part:
+                explanation = (explanation + part)[:20000]
+                publish(explanation)
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        pass
+    raise UnknownOutcome("Не удалось получить полный ответ от AI.")
+
+
 async def _generate_once(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, url: str = URL, **options) -> TextResult:
     try:
+        publish = options.pop("on_explanation", None)
+        body = request_body(config, model, mode, context, prompt, **options)
+        if publish and url == URL:
+            body.update(stream=True, stream_options={"include_usage": True})
         async with client_session(60) as session:
             async with session.post(
                 url,
                 proxy=proxy_url(),
                 headers=headers(config),
-                json=request_body(config, model, mode, context, prompt, **options),
+                json=body,
                 allow_redirects=False,
             ) as response:
                 if response.status in RETRY_STATUSES:
                     raise TransientError("GPTStudio временно перегружен. Попробуй позже.")
                 if response.status != 200:
                     raise await _status_error(response, "Выбранная модель недоступна. Попробуй позже.")
-                data = await response.json()
+                if body["stream"] and getattr(response, "content_type", "") == "text/event-stream":
+                    data = await _read_chat_stream(response.content, publish)
+                else:
+                    data = await response.json()
                 if not isinstance(data, dict):
                     raise AIError("Не удалось получить ответ от AI. Попробуй позже.")
                 if data.get("error"):  # OpenRouter may answer HTTP 200 with {"error": {...}} (provider failure mid-route)
