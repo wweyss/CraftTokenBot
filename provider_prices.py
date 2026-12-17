@@ -203,6 +203,33 @@ def parse_kie_embedded(page: str) -> dict:
     return out
 
 
+_SECOND_ROW = re.compile(r"(?:\$\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*credits?)\s*(?:/|per)\s*(?:s|sec|second)\b", re.I)
+
+
+def parse_kie_per_second(page: str) -> dict:
+    """{model name (lower case): USD per output second} from table rows priced per second (`$0.05 / s`, `10 credits per second`);
+    the cheapest figure of a name wins. Used only to scale a Kie price to a slot's own duration (5 s / 10 s)."""
+    out = {}
+    for row in re.findall(r"<tr\b.*?</tr>", page or "", re.S | re.I):
+        cells = [re.sub(r"\s+", " ", htmllib.unescape(_TAG.sub(" ", c))).strip() for c in re.findall(r"<t[dh]\b.*?</t[dh]>", row, re.S | re.I)]
+        cells = [c for c in cells if c]
+        if len(cells) < 2 or not cells[0] or _SECOND_ROW.search(cells[0]):
+            continue
+        for cell in cells[1:]:
+            m = _SECOND_ROW.search(cell)
+            if m:
+                usd = _usd((m.group(1) or "").replace(",", "")) if m.group(1) else None
+                if usd is None and m.group(2):
+                    credits = _usd(m.group(2).replace(",", ""))
+                    usd = credits * KIE_CREDIT_USD if credits else None
+                if usd:
+                    name = cells[0].lower()
+                    if name not in out or usd < Decimal(out[name]):
+                        out[name] = str(usd)
+                break
+    return out
+
+
 def kie_task_usd(data):
     """Actual USD of a completed Kie.ai task = credits consumed x $0.005 (recordInfo `data`); None when the response has no figure."""
     for source in (data, (data or {}).get("response") if isinstance(data, dict) else None):
@@ -265,7 +292,7 @@ async def _fetch_fal(endpoints) -> dict:
     return out
 
 
-async def _fetch_kie() -> dict:
+async def _fetch_kie(per_second=None) -> dict:
     """Both public Kie.ai price pages (/pricing and /v3-api-pricing), merged; the cheapest figure of a name wins. One page failing is
     tolerated, both failing raises."""
     out, failures = {}, 0
@@ -275,9 +302,14 @@ async def _fetch_kie() -> dict:
                 async with session.get(url, proxy=proxy_url(), allow_redirects=False) as response:
                     if response.status != 200:
                         raise ValueError(f"Kie.ai pricing HTTP {response.status}")
-                    for name, usd in parse_kie_pricing(await response.text()).items():
+                    page = await response.text()
+                    for name, usd in parse_kie_pricing(page).items():
                         if name not in out or Decimal(usd) < Decimal(out[name]):
                             out[name] = usd
+                    if per_second is not None:
+                        for name, usd in parse_kie_per_second(page).items():
+                            if name not in per_second or Decimal(usd) < Decimal(per_second[name]):
+                                per_second[name] = usd
             except (aiohttp.ClientError, ValueError, TimeoutError):
                 failures += 1
     if failures == len(KIE_PRICING_URLS):
@@ -289,7 +321,9 @@ async def _fetch_kie() -> dict:
 
 def fal_endpoints() -> list:
     import models_catalog as mc   # lazy: models_catalog imports this module
-    return sorted({s.model for s in mc.CATALOG if s.provider == "fal" and s.kind != "voice"})
+    own = {s.model for s in mc.CATALOG if s.provider == "fal" and s.kind != "voice"}
+    bench = {benchmark_endpoints(s)["fal_id"] for s in mc.CATALOG}
+    return sorted(own | {b for b in bench if b})
 
 
 # ------------------------------------------------------------------------------------------------ snapshot
@@ -317,12 +351,19 @@ async def fetch_live_provider_prices(force=False) -> dict:
             return cached
     last = await _load(LAST_KEY) or _memory["snap"] or {}
     errors = []
-    snap = {"openrouter": last.get("openrouter") or {}, "fal": last.get("fal") or {}, "kie": last.get("kie") or {}}
-    for name, call in (("openrouter", _fetch_openrouter), ("fal", lambda: _fetch_fal(fal_endpoints())), ("kie", _fetch_kie)):
+    snap = {"openrouter": last.get("openrouter") or {}, "fal": last.get("fal") or {}, "kie": last.get("kie") or {},
+            "kie_second": last.get("kie_second") or {}}
+    seconds = {}
+
+    async def fetch_kie():
+        return await _fetch_kie(seconds)
+    for name, call in (("openrouter", _fetch_openrouter), ("fal", lambda: _fetch_fal(fal_endpoints())), ("kie", fetch_kie)):
         try:
             got = await call()
             if got or name == "fal":
                 snap[name] = got or snap[name]
+            if name == "kie" and seconds:
+                snap["kie_second"] = seconds
         except Exception as error:
             errors.append(f"{name}: {type(error).__name__}")
             log.warning("%s price fetch failed: %s", name, type(error).__name__)
@@ -350,6 +391,9 @@ def _norm(text) -> str:
 _VERSION_TAIL = r"(?:-(?:\d{8}|\d{4}-\d{2}-\d{2}|\d{4}|preview|latest|beta|exp)|:[a-z0-9_-]+)+"
 
 
+MODEL_ALIASES = {"qwen/qwen-max": ("qwen/qwen3-max", "qwen/qwen-max-latest")}   # the same flagship listed under another slug
+
+
 def openrouter_row(table, model):
     """(slug, row) of an OpenRouter-routed model: the exact id, else the same id with a dated / preview / `:variant` suffix on either side
     (`google/gemini-3-pro-image` <-> `google/gemini-3-pro-image-preview`, `x/y` <-> `x/y-20260101`). Never a different model: `deepseek-r1`
@@ -357,19 +401,34 @@ def openrouter_row(table, model):
     table = table or {}
     if not isinstance(model, str) or not model:
         return None, None
-    if model in table:
-        return model, table[model]
-    hits = [k for k in table if re.fullmatch(re.escape(model) + _VERSION_TAIL, k) or re.fullmatch(re.escape(k) + _VERSION_TAIL, model)]
-    return (max(hits), table[max(hits)]) if hits else (None, None)
+    for candidate in (model,) + MODEL_ALIASES.get(model, ()):
+        if candidate in table:
+            return candidate, table[candidate]
+        hits = [k for k in table if re.fullmatch(re.escape(candidate) + _VERSION_TAIL, k) or re.fullmatch(re.escape(k) + _VERSION_TAIL, candidate)]
+        if hits:
+            return max(hits), table[max(hits)]
+    return None, None
 
 
-def kie_row(spec, kie) -> tuple:
+def openrouter_family_row(table, model, siblings=()):
+    """Benchmark-only fallback: exact / dated match first, else the shortest same-vendor slug that continues `model` with a separator
+    (`bytedance/seedance-2.5` -> `bytedance/seedance-2.5-pro`). Slugs that are other catalog models (`siblings`, e.g. the `-flash` twin)
+    are never taken. Never used for charging."""
+    slug, row = openrouter_row(table, model)
+    if row is not None or not isinstance(model, str) or not model:
+        return slug, row
+    taken = set(siblings) - {model}
+    hits = [k for k in (table or {}) if k not in taken and k.startswith(model) and k[len(model):len(model) + 1] in ("-", ".", ":", "_")]
+    return (min(hits, key=len), table[min(hits, key=len)]) if hits else (None, None)
+
+
+def kie_row(spec, kie, extra=()) -> tuple:
     """(name, USD) of the Kie.ai pricing row that belongs to a catalog model, else (None, None). Names are normalised (case, spaces, dashes,
     a trailing `api` / `ai`); the catalog title and the routed Kie model id (KIE_MEDIA_MODELS) both count; equality beats containment."""
     def clean(text):
         text = _norm(text)
         return re.sub(r"(?:api|ai)$", "", text) if len(text) > 6 else text
-    wants = {clean(spec.title)}
+    wants = {clean(spec.title)} | {clean(e) for e in extra if e}
     try:
         import kie_client
         kie_id = kie_client.media_route(spec.key)
@@ -475,6 +534,85 @@ def live_match(spec, snap=None) -> dict:
                 result.update(usd=per_second * spec.duration, matched=True)
             # no usable rate fields: the model exists but the catalog fallback USD stays in force
     return result
+
+
+# ------------------------------------------------------------------------------------------------ 3-provider USD comparison
+# Explicit equivalents of a catalog slot at the OTHER providers. Defaults come from the catalog (its own provider's id); an id is added here only
+# when it is verified, never guessed: a wrong id would show a wrong competitor price. Missing = that provider column shows "—".
+BENCHMARK_OVERRIDES = {
+    "kling_5": {"kie_match": "kling 2.1"}, "kling_10": {"kie_match": "kling 2.1"},
+    "seedance": {"kie_match": "seedance 2.5"}, "seedance_10": {"kie_match": "seedance 2.5"},
+    "seedance_flash": {"kie_match": "seedance 2.5 flash"},
+}
+COMPARE_KINDS = ("image", "edit", "video", "music", "voice")
+COMPARE_PROVIDERS = ("openrouter", "fal", "kie")
+
+
+def benchmark_endpoints(spec) -> dict:
+    """{openrouter_id, fal_id, kie_match} of one catalog slot for the price comparison (None = no known equivalent)."""
+    own_or = spec.model if spec.provider == "" and spec.kind in COMPARE_KINDS else None
+    own_fal = spec.model if spec.provider == "fal" else None
+    out = {"openrouter_id": own_or, "fal_id": own_fal, "kie_match": spec.title if spec.kind in ("image", "edit", "video", "music") else None}
+    out.update(BENCHMARK_OVERRIDES.get(spec.key, {}))
+    return out
+
+
+def _fal_scaled(spec, row):
+    """USD of the slot's base unit from a fal.ai pricing row: per-second x duration (video), flat per image / video / generation,
+    per-character x 1000 (voice: base unit 1000 chars). Unknown units -> None."""
+    price = _usd((row or {}).get("unit_price"))
+    unit = str((row or {}).get("unit") or "").lower().strip()
+    if price is None or not unit:
+        return None
+    if spec.kind == "voice":
+        m = re.match(r"(\d+)?\s*(?:k\b)?\s*(?:char|characters?)\b", unit)
+        if not m:
+            return None
+        count = Decimal(m.group(1) or 1) * (1000 if re.match(r"\d*\s*k\b", unit) else 1)
+        return price * Decimal(1000) / count if count else None
+    if unit == "second":
+        return price * spec.duration if spec.kind == "video" else None
+    if unit in ("image", "video", "generation", "request", "song", "audio", "track"):
+        return price
+    return None
+
+
+def benchmark(spec, snap=None) -> dict:
+    """{openrouter_usd, fal_usd, kie_usd} (Decimal | None) of ONE base unit of the catalog slot at each provider, from the cached snapshot."""
+    snap = snap if snap is not None else _memory["snap"]
+    out = {"openrouter_usd": None, "fal_usd": None, "kie_usd": None}
+    if not snap:
+        return out
+    ends = benchmark_endpoints(spec)
+    if ends["openrouter_id"] and spec.kind in ("image", "edit", "video"):
+        try:
+            import models_catalog as mc
+            siblings = {s.model for s in mc.CATALOG}
+        except Exception:
+            siblings = set()
+        _, row = openrouter_family_row(snap.get("openrouter"), ends["openrouter_id"], siblings)
+        if row:
+            if spec.kind == "video":
+                flat, per_second = _usd(row.get("generation")), _usd(row.get("second"))
+                out["openrouter_usd"] = flat or (per_second * spec.duration if per_second else None)
+            else:
+                price = _usd(row.get("image"))
+                out["openrouter_usd"] = price if price and price >= OPENROUTER_IMAGE_MIN_USD else None
+    if ends["fal_id"]:
+        out["fal_usd"] = _fal_scaled(spec, (snap.get("fal") or {}).get(ends["fal_id"]))
+    if ends["kie_match"] or spec.provider == "suno":
+        if spec.provider == "suno":
+            out["kie_usd"] = next((v for v in (_usd(u) for n, u in (snap.get("kie") or {}).items() if "suno" in n) if v), None)
+        else:
+            seconds = snap.get("kie_second") or {}
+            if spec.kind == "video" and seconds:
+                _, per_second = kie_row(spec, seconds, extra=(ends["kie_match"],))
+                if per_second:
+                    out["kie_usd"] = per_second * spec.duration
+            if out["kie_usd"] is None:
+                _, flat = kie_row(spec, snap.get("kie"), extra=(ends["kie_match"],))
+                out["kie_usd"] = flat
+    return out
 
 
 def record_kie_usd(slot_key, usd):

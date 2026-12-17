@@ -657,10 +657,12 @@ class AdminMixin:
                     live_credits = pricing.fixed_price(live_usd, cbr, spec.category)
             label = provider_prices.SOURCE_LABEL[provider]
             promo = provider_prices.promo_info(spec.key)
+            no_fal_key = provider == "fal" and not matched and not os.getenv("FAL_KEY", "").strip()
+            fallback_label = "🟡 Fallback (нет FAL_KEY)" if no_fal_key else "🟡 Fallback (slug не найден)"
             row = {"key": spec.key, "name": spec.title + (f" · {spec.duration} с" if spec.kind == "video" else ""), "category": spec.category,
                    "provider": label, "db_usd": float(cur.api_usd), "db_credits": cur.credits,
                    "live_usd": None, "live_credits": None, "drift_pct": None, "drift": False,
-                   "source": "live" if matched else "fallback", "source_label": f"🟢 API Live ({label})" if matched else "🟡 Fallback (slug не найден)",
+                   "source": "live" if matched else "fallback", "source_label": f"🟢 API Live ({label})" if matched else fallback_label,
                    "slug": spec.model, "promo_pct": promo["pct"] if promo else 0, "promo_active": bool(promo and promo["active"]),
                    "old_credits": cur.old_credits}
             if promo:   # the price a customer pays without / with the promo
@@ -670,8 +672,34 @@ class AdminMixin:
             if live_usd is not None:
                 drift = (live_credits - cur.credits) / cur.credits * 100 if cur.credits else 0
                 row.update(live_usd=float(live_usd), live_credits=live_credits, drift_pct=round(drift, 1), drift=abs(drift) >= self.DRIFT_PCT)
+            row.update(self.compare_fields(spec, snap, provider, live_usd if live_usd is not None else cur.api_usd))
             rows.append(row)
+        for spec in mc.CATALOG:   # edit / voice have no sellable live quote here: they appear for the USD comparison only
+            if spec.kind in ("edit", "voice"):
+                provider = provider_prices.primary_provider(spec)
+                row = {"key": spec.key, "name": spec.title, "category": spec.category, "provider": provider_prices.SOURCE_LABEL[provider],
+                       "db_usd": None, "db_credits": None, "live_usd": None, "live_credits": None, "drift_pct": None, "drift": False,
+                       "source": "fallback", "source_label": "⚪ Только сравнение", "slug": spec.model, "promo_pct": 0, "promo_active": False,
+                       "old_credits": None, "bench_only": True}
+                row.update(self.compare_fields(spec, snap, provider, None))
+                rows.append(row)
         return rows
+
+    @staticmethod
+    def compare_fields(spec, snap, provider, active_fallback):
+        """openrouter_usd / fal_usd / kie_usd of one base unit, the cheapest provider and the saving against the ACTIVE provider
+        (the one that serves the model and drives the margin): `savings_pct` > 0 only when another provider is cheaper."""
+        got = provider_prices.benchmark(spec, snap)
+        usd = {k: (float(v) if v is not None else None) for k, v in got.items()}
+        known = {p: usd[p + "_usd"] for p in provider_prices.COMPARE_PROVIDERS if usd[p + "_usd"] is not None}
+        active = usd.get(provider + "_usd")
+        if active is None and active_fallback is not None:
+            active = float(active_fallback)
+        cheapest = min(known, key=known.get) if known else None
+        savings = None
+        if cheapest and active and known[cheapest] < active:
+            savings = round((active - known[cheapest]) / active * 100, 1)
+        return {**usd, "cheapest": cheapest, "savings_pct": savings}
 
     @staticmethod
     async def promo_price(spec, cur, cbr, promo):
