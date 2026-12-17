@@ -2258,7 +2258,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    stage.append(...(ls?[ls]:[]),bar,box,feed);startFeed(feed,FEED_KIND[k]);sync();new MutationObserver(sync).observe(feed,{childList:true,attributes:true,attributeFilter:['hidden']});
    if(!gen&&state.user)api('/api/miniapp/history?limit=1').then(d=>{if(d&&d.ok&&(d.items||[]).length){setUiFlag('gs.st.gen',true);if(run===chatRun&&stage.isConnected)route()}}).catch(()=>{})}}
  if(!lib&&!mq.matches)ta.focus({preventScroll:true})}
-async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();const d=state.drafts[k],m=currentModel(k);notice('');
+async function send(k,resumed){const libraryOrigin=document.querySelector('.libdockhost .ucomposer');const fromLibrary=libEmbed&&!!libraryOrigin;if(k==='chat')return chatSendFn&&chatSendFn();const d=state.drafts[k],m=currentModel(k);notice('');
  if(!state.user){state.pending={k,model:m.key,price:m.price};openAuth();return}
  d.prompt=($('st-prompt')||{}).value??d.prompt;let text=d.prompt.trim();
  const pr=(state.presets||[]).find(p=>p.key===d.preset);
@@ -2282,7 +2282,7 @@ async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();con
  if(k==='voice'){if(m.key==='voice_clone')fd.append('sample',d.sample);else fd.append('voice',d.voice||'')}
  const b=$('st-go');if(b){b.disabled=true;b.classList.remove('retry')}
  try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}
-  if(r.status===202){if(j.generation_id){cvTrack.add(String(j.generation_id));rememberSent(String(j.generation_id),{files:d.files.slice(),preset:d.preset,ratio:d.ratio,count:d.count})}d.rid=null;d.enhDone=null;d.prompt='';d.files=[];if(k==='music'){d.lyrics='';const ly=document.querySelector('.ulyrics');if(ly){ly.value='';ly.dispatchEvent(new Event('input'))}}if(libEmbed){await refresh();if(location.hash.split('?')[0]==='#library'){state.lastKey=k;route();return}return}if(k==='video')route();const ta=$('st-prompt');if(ta){ta.value='';ta.dispatchEvent(new Event('input'))}await refresh();trialSync();await loadFeed();if(k==='editor')route()}
+  if(r.status===202){if(j.generation_id){cvTrack.add(String(j.generation_id));rememberSent(String(j.generation_id),{files:d.files.slice(),preset:d.preset,ratio:d.ratio,count:d.count})}d.rid=null;d.enhDone=null;d.prompt='';d.files=[];if(k==='music'){d.lyrics='';const ly=document.querySelector('.ulyrics');if(ly){ly.value='';ly.dispatchEvent(new Event('input'))}}if(fromLibrary){await refresh();if(libraryOrigin.isConnected){state.lastKey=k;const ta=libraryOrigin.querySelector('textarea#st-prompt');if(ta){ta.value='';ta.dispatchEvent(new Event('input'))}libraryOrigin.closest('.libdockhost').dispatchEvent(new Event('gs-library-refresh',{bubbles:true}))}return}if(k==='video')route();const ta=$('st-prompt');if(ta){ta.value='';ta.dispatchEvent(new Event('input'))}await refresh();trialSync();await loadFeed();if(k==='editor')route()}
   else if(r.status===401){state.pending={k,model:m.key,price:m.price};openAuth()}
   else if(r.status===402){notice((j.error||'Недостаточно монеток.')+' Откройте баланс справа вверху и нажмите «Пополнить баланс».')}
   else notice(j.error||'Не удалось отправить запрос.')}
@@ -2517,7 +2517,7 @@ function libraryView(v){let tab='lib',q='',kind='',order='new',fold='';window._l
  bulkFold.onclick=()=>pickFolder([...selected].map(e=>'w:'+e.j.id),()=>{bulkOff.onclick();drawFold()});
  bulkHide.onclick=async()=>{bulkHide.disabled=true;let bad=0;for(const e of [...selected]){const r=await api('/api/history/'+e.j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){e.c.remove();const n=items.indexOf(e);if(n>=0)items.splice(n,1);selected.delete(e)}else bad++}bulkHide.disabled=false;selUi();toast(bad?'Не все работы удалось переместить.':'Перенесено в корзину')};
  selBar.append(selTxt,bulkHide,bulkFold,bulkOff);
- root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),sortSel,el('span',{className:'csp'}),vtog,selPill),filt,foldBox),msg,grid,more,selBar,cap);v.append(root);mountCap();drawFold();selUi();reload()}
+ root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),sortSel,el('span',{className:'csp'}),vtog,selPill),filt,foldBox),msg,grid,more,selBar,cap);v.append(root);cap.addEventListener('gs-library-refresh',()=>{selected.clear();selMode=false;selUi();if(tab==='lib')reload()});mountCap();drawFold();selUi();reload()}
 // «Изменить / Оживить»: the photo becomes the reference of the library's studio capsule (images mode, a model that accepts references)
 function emptyLib(){const cloud=el('div',{className:'lcloud','aria-hidden':'true'}),small=matchMedia('(max-width:700px)').matches;
  // jittered grid over the whole background (centre left to the plate), cards repeat from the pool until every cell is covered: 50–100 cards
@@ -2786,11 +2786,11 @@ function trendCompare(w,t){w.textContent='';w.classList.add('tcmp');w.style.aspe
  w.append(a,b,bar,el('span',{className:'clb l',textContent:'Референс'}),el('span',{className:'clb r',textContent:'Результат'}),r);
  let v=50,raf=0;const paint=()=>{raf=0;w.style.setProperty('--p',v+'%');r.value=v},set=x=>{v=Math.max(0,Math.min(100,x));if(!raf)raf=requestAnimationFrame(paint)};
  paint();r.oninput=()=>set(+r.value);
- let drag=false;const at=e=>{const q=w.getBoundingClientRect();if(q.width)set((e.clientX-q.left)/q.width*100)};
- w.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||drag)at(e)});
- w.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||e.target.closest('.cc-col'))return;drag=true;try{w.setPointerCapture(e.pointerId)}catch(_){}at(e)});
+ let drag=false,moved=false,startX=0,startY=0;const at=e=>{const q=w.getBoundingClientRect();if(q.width)set((e.clientX-q.left)/q.width*100)};
+ w.addEventListener('pointermove',e=>{if(drag&&Math.hypot(e.clientX-startX,e.clientY-startY)>8)moved=true;if(e.pointerType==='mouse'||drag)at(e)});
+ w.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||e.target.closest('.cc-col'))return;drag=true;moved=false;startX=e.clientX;startY=e.clientY;try{w.setPointerCapture(e.pointerId)}catch(_){}at(e)});
  const up=()=>{drag=false};w.addEventListener('pointerup',up);w.addEventListener('pointercancel',up);w.addEventListener('dragstart',e=>e.preventDefault());
- w.addEventListener('click',e=>{if(e.target===r)e.stopPropagation()},true)}
+ w.addEventListener('click',e=>{if(moved||e.target===r){moved=false;e.stopPropagation()}},true)}
 const HEART_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8 3.4 4.8 6.6 4.8c1.9 0 3.5 1 4.4 2.5.9-1.5 2.5-2.5 4.4-2.5 3.2 0 5.1 3.2 3.9 6.5-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
 function likeStore(){try{const a=JSON.parse(localStorage.getItem('gs.likes')||'[]');return new Set(Array.isArray(a)?a.map(String):[])}catch(e){return new Set()}}
 function likeSave(id,on){const s=likeStore();on?s.add(String(id)):s.delete(String(id));try{localStorage.setItem('gs.likes',JSON.stringify([...s]))}catch(e){}}
