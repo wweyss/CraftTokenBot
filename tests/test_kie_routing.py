@@ -253,6 +253,47 @@ class PollingDeadlineTests(unittest.TestCase):
                 asyncio.run(kie_client._json_request(Sess(422), "POST", "/api/v1/jobs/createTask", json={}))
             self.assertNotIsInstance(cm.exception, (UnknownOutcome, TransientError))
 
+    def test_rejection_is_logged_with_code_and_message_but_users_get_a_generic_text(self):
+        class Reply:
+            status = 200
+
+            def __init__(self, code, msg):
+                self.code, self.msg = code, msg
+
+            async def json(self):
+                return {"code": self.code, "msg": self.msg, "data": None}
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+        class Sess:
+            def __init__(self, code, msg):
+                self.code, self.msg = code, msg
+
+            def request(self, *a, **k):
+                return Reply(self.code, self.msg)
+        with patch.dict(os.environ, {"KIE_API_KEY": "sekret-key"}, clear=True):
+            with self.assertLogs("kie_client", "WARNING") as logs, self.assertRaises(AIError) as cm:
+                asyncio.run(kie_client._json_request(Sess(422, "model sekret-key not supported " + "x" * 400), "POST", "/api/v1/generate", json={}))
+            text = "\n".join(logs.output)
+            self.assertIn("code=422", text)
+            self.assertNotIn("sekret-key", text)
+            self.assertLess(len(text), 600)
+            self.assertEqual(str(cm.exception), "Сервис отклонил запрос.")
+            kie_client._credits.update(at=0.0, logged=0.0)
+            with self.assertLogs("kie_client", "ERROR") as logs, self.assertRaises(AIError) as cm:
+                asyncio.run(kie_client._json_request(Sess(402, "Credits insufficient"), "POST", "/api/v1/generate", json={}))
+            self.assertTrue(any("credits exhausted" in line for line in logs.output))
+            self.assertGreater(kie_client.credits_exhausted_at(), 0)
+            for hidden in ("Kie", "kie", "402", "credits"):
+                self.assertNotIn(hidden, str(cm.exception))
+            with self.assertLogs("kie_client", "WARNING") as logs, self.assertRaises(AIError):   # second 402 inside the window: no second ALERT line
+                asyncio.run(kie_client._json_request(Sess(402, "Credits insufficient"), "POST", "/api/v1/generate", json={}))
+            self.assertFalse(any("credits exhausted" in line for line in logs.output))
+
     def test_run_media_persists_the_task_id_and_resumes_without_creating_a_second_task(self):
         env = {"KIE_API_KEY": "k", "KIE_MEDIA_MODELS": '{"kling_5": "kling/v2"}'}
         created, saved = [], []
