@@ -6,11 +6,14 @@ import datetime as dt
 import logging
 import os
 import re
+from decimal import Decimal
 
 from aiohttp import web
 
 import models_catalog as mc
+import openrouter_pricing
 import pricing
+import provider_prices
 from cbr_rate import get_usd_rub
 
 PANEL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "admin_panel.js")
@@ -219,6 +222,59 @@ class AdminMixin:
         await self.db.audit(uid, "limits_changed", "limits", {k: v for k, v in body.items() if k != "exempt_user"})
         return await self.admin_limits_get(request)
 
+    # ----------------------------------------------------------------- admin: live price reconciliation (Tokenomics V2.1)
+    DRIFT_PCT = 5   # a credit price that differs by this many percent (or more) from the live recalculation is highlighted
+
+    async def pricing_table(self, snap):
+        """One row per sellable model: the current DB price (API USD + credits) against the live-recalculated one."""
+        cbr = Decimal(str(snap.get("cbr_usd") or "0")) or await get_usd_rub()
+        catalog, media = await openrouter_pricing.get_catalog(), await openrouter_pricing.get_media_catalog()
+        rows = []
+        for spec in mc.CATALOG:
+            if spec.kind in ("edit", "voice"):
+                continue
+            cur = await mc.quote(spec, catalog, cbr, media)
+            live_usd, source = None, None
+            if spec.kind == "text":
+                rates = provider_prices.live_text_rates(spec, snap)
+                if rates:
+                    live_usd, source = pricing.start_cost_usd(rates) + spec.request_usd, "OpenRouter"
+                    live_credits = pricing.text_price(live_usd, cbr, spec.category)
+            else:
+                live_usd = provider_prices.live_flat_usd(spec, snap)
+                source = {"fal": "fal.ai", "suno": "Kie.ai"}.get(spec.provider, "OpenRouter")
+                if live_usd is not None:
+                    live_usd += pricing.ref_surcharge_usd(spec.ref_input_usd, 0)
+                    live_credits = pricing.fixed_price(live_usd, cbr, spec.category)
+            row = {"key": spec.key, "name": spec.title + (f" · {spec.duration} с" if spec.kind == "video" else ""), "category": spec.category,
+                   "provider": source or self.provider_of(spec.model), "db_usd": float(cur.api_usd), "db_credits": cur.credits,
+                   "live_usd": None, "live_credits": None, "drift_pct": None, "drift": False}
+            if live_usd is not None:
+                drift = (live_credits - cur.credits) / cur.credits * 100 if cur.credits else 0
+                row.update(live_usd=float(live_usd), live_credits=live_credits, drift_pct=round(drift, 1), drift=abs(drift) >= self.DRIFT_PCT)
+            rows.append(row)
+        return rows
+
+    async def pricing_payload(self, snap):
+        return {"ok": True, "cbr_usd": float(snap.get("cbr_usd") or 0), "synced_at": snap.get("synced_at"), "errors": snap.get("errors") or [],
+                "credit_rub": float(pricing.NET_RUB_PER_CREDIT), "rows": await self.pricing_table(snap)}
+
+    async def admin_pricing(self, request):
+        """GET /api/admin/pricing: CBR rate, last sync time and the reconciliation table (cached snapshot, no provider calls when fresh)."""
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        return web.json_response(await self.pricing_payload(await provider_prices.fetch_live_provider_prices()), headers={"Cache-Control": "no-store"})
+
+    async def admin_pricing_sync(self, request):
+        """POST /api/admin/pricing/sync: re-read the CBR rate and the OpenRouter / fal.ai / Kie.ai tariffs now (CSRF-checked admin write)."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        snap = await provider_prices.fetch_live_provider_prices(force=True)
+        await self.db.audit(uid, "pricing_sync", "pricing", {"cbr_usd": snap.get("cbr_usd"), "errors": snap.get("errors") or []})
+        return web.json_response(await self.pricing_payload(snap), headers={"Cache-Control": "no-store"})
+
     # ----------------------------------------------------------------- admin: provider spend and margin
     async def admin_finance(self, request):
         uid, denied = await self.admin_gate(request, False)
@@ -233,7 +289,7 @@ class AdminMixin:
         except Exception:
             log.warning("finance charts are unavailable", exc_info=True)
         return web.json_response({"ok": True, "today": summary, "all_time": {**sums, "spent_credits": total["spent_credits"],
-                                  "margin_usd": round(total["spent_credits"] * 0.5 / float(await get_usd_rub()) - sums["total_usd"], 4)}, **extra},
+                                  "margin_usd": round(total["spent_credits"] * float(pricing.NET_RUB_PER_CREDIT) / float(await get_usd_rub()) - sums["total_usd"], 4)}, **extra},
                                  headers={"Cache-Control": "no-store"})
 
     async def admin_finance_csv(self, request):
@@ -347,6 +403,6 @@ class AdminMixin:
         sums = self.provider_sums(totals["models"])
         usd_rub = await get_usd_rub()
         income_rub = totals["topup_stars"] * float(pricing.star_rub_rate(usd_rub))
-        revenue_usd = totals["spent_credits"] * 0.5 / float(usd_rub)  # a coin is worth ~0.50 RUB net (pricing.NET_RUB_PER_CREDIT)
+        revenue_usd = totals["spent_credits"] * float(pricing.NET_RUB_PER_CREDIT) / float(usd_rub)  # a coin is worth 0.10 RUB (pricing.NET_RUB_PER_CREDIT)
         return {"day": start.date().isoformat(), "topup_stars": totals["topup_stars"], "topup_rub": round(income_rub, 2),
                 "spent_credits": totals["spent_credits"], **sums, "margin_usd": round(revenue_usd - sums["total_usd"], 4)}

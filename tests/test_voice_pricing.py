@@ -12,10 +12,10 @@ from pricing import voice_cost_usd, voice_price
 CBR = Decimal(90)
 
 
-def formula(usd, margin="0.60"):
+def formula(usd, margin="0.68"):
     """The project's single margin formula, written out independently of pricing.py."""
     cost_rub = Decimal(usd) * CBR * Decimal("1.035") * Decimal("1.055") * Decimal("1.15")
-    return max(1, math.ceil(cost_rub / ((1 - Decimal(margin)) * Decimal("0.50"))))
+    return max(1, math.ceil(cost_rub / ((1 - Decimal(margin)) * Decimal("0.10"))))
 
 
 class VoicePricingTests(unittest.TestCase):

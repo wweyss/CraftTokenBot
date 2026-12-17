@@ -49,7 +49,7 @@ class BonusClaimTests(unittest.IsolatedAsyncioTestCase):
         main.db.claim_welcome_bonus.assert_not_awaited()
         first = msg.answer.await_args_list[0]
         button = first.kwargs["reply_markup"].inline_keyboard[0][0]
-        self.assertEqual((button.text, button.callback_data), ("🎁 Забрать 🪙 50 бонусных 🪙", "bonus:claim"))
+        self.assertEqual((button.text, button.callback_data), ("🎁 Забрать 🪙 250 бонусных 🪙", "bonus:claim"))
 
     async def test_claimed_user_sees_no_claim_button(self):
         main.db.welcome_bonus_claimed.return_value = True
@@ -142,7 +142,7 @@ class ReferralHandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_payment_reward_notifies_referrer(self):
         main.db.credit_stars_payment = AsyncMock(return_value=PaymentResult(True, 99))
-        pay = SimpleNamespace(invoice_payload="topup:p100:7", currency="XTR", total_amount=75, telegram_payment_charge_id="c1")
+        pay = SimpleNamespace(invoice_payload="topup:p1000:7", currency="XTR", total_amount=85, telegram_payment_charge_id="c1")
         msg = SimpleNamespace(from_user=user(), successful_payment=pay, answer=AsyncMock(),
                               bot=SimpleNamespace(send_message=AsyncMock()))
         await main.successful_payment(msg)
@@ -151,7 +151,7 @@ class ReferralHandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_payment_without_referrer_sends_no_notice(self):
         main.db.credit_stars_payment = AsyncMock(return_value=PaymentResult(True))
-        pay = SimpleNamespace(invoice_payload="topup:p100:7", currency="XTR", total_amount=75, telegram_payment_charge_id="c1")
+        pay = SimpleNamespace(invoice_payload="topup:p1000:7", currency="XTR", total_amount=75, telegram_payment_charge_id="c1")
         msg = SimpleNamespace(from_user=user(), successful_payment=pay, answer=AsyncMock(),
                               bot=SimpleNamespace(send_message=AsyncMock()))
         await main.successful_payment(msg)
@@ -233,18 +233,18 @@ class AdminStatsTests(unittest.IsolatedAsyncioTestCase):
              "api_usd_all": Decimal("2.5"), "api_usd_24h": Decimal("0.5"), "bonus_credits": 400, "bonus_holders": 8}
 
     def test_bonus_risk_formula(self):
-        # 400 credits * 0.50 RUB * (1 - 0.80) / (90 * 1.035 * 1.055 * 1.15)
-        self.assertAlmostEqual(float(bonus_risk_usd(400, 90)), 40 / (90 * 1.035 * 1.055 * 1.15), places=6)
+        # 400 credits * 0.10 RUB * (1 - 0.78) / (90 * 1.035 * 1.055 * 1.15)
+        self.assertAlmostEqual(float(bonus_risk_usd(400, 90)), 400 * 0.10 * 0.22 / (90 * 1.035 * 1.055 * 1.15), places=6)
         self.assertEqual(bonus_risk_usd(0, 90), 0)
 
     def test_report_contents(self):
         text = main.format_stats(self.STATS, Decimal(90), Decimal("42.5"))
-        for part in ("750 ⭐", "500.00 ₽", "$2.5000", "$0.5000", "$42.50", "🪙 400", "8 польз.", "$"):
+        for part in ("750 ⭐", "100.00 ₽", "$2.5000", "$0.5000", "$42.50", "🪙 400", "8 польз.", "$"):
             self.assertIn(part, text)
         self.assertNotIn("openrouter", text.lower())
         self.assertIn("Остаток на счёте AI-провайдера", text)
-        # margin = 500 RUB - 2.5 USD * 90 * 1.035
-        self.assertIn(f"{500 - 2.5 * 90 * 1.035:.2f} ₽", text)
+        # margin = 100 RUB - 2.5 USD * 90 * 1.035
+        self.assertIn(f"{100 - 2.5 * 90 * 1.035:.2f} ₽", text)
         self.assertIn("н/д", main.format_stats(self.STATS, Decimal(90), None))
 
     async def test_only_admins_get_stats(self):
@@ -279,7 +279,7 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(item["paid_only"], spec.paid_only)
             self.assertEqual(item["bonus_ok"], not spec.paid_only)
             self.assertIsInstance(item["price"], int)
-        self.assertEqual([k for k, i in items.items() if i["bonus_ok"]], ["primary", "haiku", "r1", "qwen3", "deepseek_flash", "qwen4_fast", "sonar_web"])
+        self.assertEqual([k for k, i in items.items() if i["bonus_ok"]], ["primary", "haiku", "qwen3", "deepseek_flash", "gemini4", "qwen4_fast", "sonar_web"])
         self.assertTrue(all(i["from"] for i in items.values() if i["kind"] == "text"))
         self.assertFalse(any(i["from"] for i in items.values() if i["kind"] != "text"))
         self.assertTrue(items["edit_speed"]["paid_only"] and items["edit_quality"]["paid_only"])
@@ -287,7 +287,7 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_compact_payload_is_signed_and_small(self):
         items = await self.storefront()
-        packages = [["p100", 100, 75], ["p300", 300, 199], ["p650", 650, 399], ["p1400", 1400, 799], ["p2800", 2800, 1499]]
+        packages = [["p1000", 100, 75], ["p2600", 300, 199], ["p5300", 650, 399], ["p11000", 1400, 799], ["p28500", 2800, 1499]]
         profile = {"v": 2, "id": 7_000_000_000, "name": "Я" * 32, "username": "u" * 32, "paid_credits": 123456,
                    "bonus_credits": 654321, "pk": packages, "c": mc.compact_catalog(items)}
         url = build_profile_url("https://wweyss.github.io/CraftTokenBot/index.html", profile, "1234567890:" + "A" * 35)

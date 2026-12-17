@@ -82,3 +82,22 @@ async def get_usd_rub() -> Decimal:
 def last_known() -> Decimal:
     """Synchronous best effort for code that cannot await: the last rate fetched by this process, else the fallback."""
     return _memory["last"] or FALLBACK_RATE
+
+
+async def refresh_usd_rub() -> Decimal:
+    """Admin sync: bypass the 6 h cache, read the CBR now and store it; on a network error keep the last known value."""
+    log = logging.getLogger(__name__)
+    try:
+        rate = await _fetch()
+    except Exception as error:
+        log.warning("CBR rate refresh failed: %s", type(error).__name__)
+        return await get_usd_rub()
+    _memory["last"] = rate
+    try:
+        redis = _client()
+        if redis is not None:
+            await redis.set(CACHE_KEY, str(rate), ex=CACHE_TTL)
+            await redis.set(LAST_KEY, str(rate))
+    except Exception:
+        log.warning("redis unavailable for CBR cache")
+    return rate

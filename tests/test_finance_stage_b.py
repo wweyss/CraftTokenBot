@@ -207,7 +207,7 @@ class PaymentTests(unittest.IsolatedAsyncioTestCase):
     def test_intent_payload_round_trip(self):
         iid = "33333333-3333-4333-8333-333333333333"
         self.assertEqual(payments.intent_id_from_payload(payments.intent_payload(iid)), iid)
-        self.assertIsNone(payments.intent_id_from_payload("topup:p100:7"))
+        self.assertIsNone(payments.intent_id_from_payload("topup:p1000:7"))
 
 
 class PrivacyTests(unittest.TestCase):

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 import openrouter_pricing
+import provider_prices
 from cbr_rate import get_usd_rub
 from pricing import PAID_ONLY_CATEGORIES, credit_coefficient, fixed_price, ref_surcharge_usd, start_cost_usd, text_price, tokens_cost_usd, voice_cost_usd, voice_price
 
@@ -68,9 +69,9 @@ TEXT = (
     ModelSpec("haiku", "text", "anthropic/claude-haiku-5.5", "Claude Haiku 5.5", "mass_text",
               "Claude Haiku 5.5 — Быстрый и дешёвый Claude", "✳", brand="anthropic", hint="быстрый и дешёвый Claude",
               bonus_ok=True, reserves=("anthropic/claude-haiku-4.5",), fallback_rates=("1", "5"), is_new=True, vision=True, reasoning="toggleable"),
-    ModelSpec("r1", "text", "deepseek/deepseek-r1", "DeepSeek R1 Логика", "mass_text",
+    ModelSpec("r1", "text", "deepseek/deepseek-r1", "DeepSeek R1 Логика", "flagship_text",
               "DeepSeek R1 • Пошаговое рассуждение, математика и сложный код", "R", brand="deepseek", hint="логика и математика",
-              bonus_ok=True, reserves=("deepseek/deepseek-r1-0528",), fallback_rates=("0.55", "2.19"), reasoning="always_on"),
+              reserves=("deepseek/deepseek-r1-0528",), fallback_rates=("0.55", "2.19"), reasoning="always_on"),
     ModelSpec("gpt4o", "text", "openai/gpt-4o", "GPT-4o", "flagship_text",
               "OpenAI GPT-4o • Универсальный флагман для текстов и аналитики", "GPT", brand="openai", hint="универсальный флагман",
               reserves=("openai/gpt-4o-2024-11-20",), fallback_rates=("2.50", "10"), vision=True),
@@ -101,9 +102,9 @@ TEXT = (
     ModelSpec("sol62", "text", "openai/gpt-6.2-sol", "GPT Sol 6.2", "flagship_text",
               "OpenAI GPT Sol 6.2 — Мощный GPT по доступной цене", "GPT", brand="openai", hint="мощный GPT",
               fallback_rates=("2", "10"), is_new=True, vision=True, reasoning="toggleable"),
-    ModelSpec("gemini4", "text", "google/gemini-4-neon", "Gemini 4 Neon", "flagship_text",
+    ModelSpec("gemini4", "text", "google/gemini-4-neon", "Gemini 4 Neon", "mass_text",
               "Google Gemini 4 Neon — Мультимодальный флагман, контекст 1M", "G", brand="google", hint="флагман Google",
-              fallback_rates=("3", "15"), is_new=True, vision=True, reasoning="toggleable"),
+              bonus_ok=True, fallback_rates=("3", "15"), is_new=True, vision=True, reasoning="toggleable"),
     ModelSpec("qwen4_max", "text", "qwen/qwen4-max", "Qwen4 Max", "flagship_text",
               "Qwen4 Max — Новый флагман Alibaba для кода и логики", "Q", brand="qwen", hint="флагман Alibaba",
               fallback_rates=("1.425", "4.275"), is_new=True, reasoning="toggleable"),
@@ -127,22 +128,22 @@ TEXT = (
 # provider invoices before launch.
 IMAGE = (
     ModelSpec("flux", "image", "google/gemini-3.1-flash-lite-image", "Nano Banana Lite", "image",
-              "Nano Banana Lite — Быстрый арт", "G", brand="google", hint="быстрый арт", fallback_usd=Decimal("0.020"), legacy_media=True),
+              "Nano Banana Lite — Быстрый арт", "G", brand="google", hint="быстрый арт", fallback_usd=Decimal("0.026"), legacy_media=True),
     ModelSpec("seedream", "image", "bytedance-seed/seedream-5-0-flash", "Seedream 5.0", "image",
-              "Seedream 5.0 — Аниме и стилизация", "S", brand="bytedance", hint="аниме и стилизация", fallback_usd=Decimal("0.020"), recommended=True,
+              "Seedream 5.0 — Аниме и стилизация", "S", brand="bytedance", hint="аниме и стилизация", fallback_usd=Decimal("0.026"), recommended=True,
               ref_image=True, max_refs=4),
     ModelSpec("gemini_image", "image", "google/gemini-2.5-flash-image", "Nano Banana 2", "image",
-              "Nano Banana 2 — Фотореализм и текст", "G", brand="google", hint="фотореализм и текст", fallback_usd=Decimal("0.067"), legacy_media=True),
-    ModelSpec("gpt_image", "image", "openai/gpt-image-2", "GPT Image 2", "image",
-              "GPT Image 2 — Премиум-дизайн и точный текст", "P", brand="openai", hint="премиум-дизайн", fallback_usd=Decimal("0.100"),
+              "Nano Banana 2 — Фотореализм и текст", "G", brand="google", hint="фотореализм и текст", fallback_usd=Decimal("0.035"), legacy_media=True),
+    ModelSpec("gpt_image", "image", "openai/gpt-image-2", "GPT Image 2", "image_pro",
+              "GPT Image 2 — Премиум-дизайн и точный текст", "P", brand="openai", hint="премиум-дизайн", fallback_usd=Decimal("0.058"),
               legacy_media=True, ref_image=True, max_refs=4),  # OpenRouter 2026-12-14: tokens $30/M output image (~$0.03-0.12 per 1024px image by quality)
-    ModelSpec("banana3", "image", "google/gemini-nano-banana-3", "Nano Banana 3", "image",
-              "Nano Banana 3 — Новое поколение фотореализма", "G", brand="google", hint="новое поколение", fallback_usd=Decimal("0.100"),
+    ModelSpec("banana3", "image", "google/gemini-nano-banana-3", "Nano Banana 3", "image_pro",
+              "Nano Banana 3 — Новое поколение фотореализма", "G", brand="google", hint="новое поколение", fallback_usd=Decimal("0.045"),
               recommended=True, is_new=True, ref_image=True, max_refs=4),
-    ModelSpec("banana_pro", "image", "google/gemini-3-pro-image-preview", "Nano Banana Pro", "image",
+    ModelSpec("banana_pro", "image", "google/gemini-3-pro-image-preview", "Nano Banana Pro", "image_pro",
               "Nano Banana Pro — Премиум-генерация и редактура с высокой детализацией", "G", brand="google",
-              hint="премиум-детализация", reserves=("google/gemini-3-pro-image",), reserve_usd=Decimal("0.134"),
-              fallback_usd=Decimal("0.134"), is_new=True, ref_image=True, max_refs=4),
+              hint="премиум-детализация", reserves=("google/gemini-3-pro-image",), reserve_usd=Decimal("0.058"),
+              fallback_usd=Decimal("0.058"), is_new=True, ref_image=True, max_refs=4),
 )
 
 # fal.ai image models (FAL_KEY): browser studio only. FLUX.1 [dev]: fal-ai/flux/dev (text-to-image) and
@@ -154,7 +155,7 @@ IMAGE_WEB = (
     # tokens $30 per 1M output image tokens like GPT Image 2: ~$0.04 for a medium and ~$0.12 for a high-quality 1024px image).
     ModelSpec("gpt_image26", "image", "openai/gpt-image-2.6-flare", "GPT Image 2.6 Flash", "image",
               "GPT Image 2.6 — Новейший GPT Image: быстрые кадры, точный текст и правка по фото", "P", brand="openai",
-              hint="новейший GPT Image", fallback_usd=Decimal("0.100"), ref_image=True, max_refs=4, web_only=True, is_new=True),
+              hint="новейший GPT Image", fallback_usd=Decimal("0.034"), ref_image=True, max_refs=4, web_only=True, is_new=True),
     ModelSpec("flux_dev", "image", FLUX_DEV_MODEL, "FLUX.1 Dev", "image",
               "FLUX.1 Dev — Открытая модель Black Forest Labs: детальные кадры, стили и img2img по референсу", "F", brand="flux",
               hint="детальные кадры и референс", fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True,
@@ -168,7 +169,7 @@ IMAGE_WEB = (
     ModelSpec("flux31_fast", "image", "blackforestlabs/flux-3.1/fast/text-to-image", "FLUX 3.1 Fast", "image",
               "FLUX 3.1 Fast — Лёгкая быстрая версия FLUX 3.1 для черновиков и серий", "F", brand="flux", hint="быстрый FLUX",
               fallback_usd=Decimal("0.015"), provider="fal", web_only=True, is_new=True, ref_image=True, max_refs=4),
-    ModelSpec("seedream55", "image", "bytedance/seedream/v5.5/text-to-image", "Seedream 5.5", "image",
+    ModelSpec("seedream55", "image", "bytedance/seedream/v5.5/text-to-image", "Seedream 5.5", "image_pro",
               "Seedream 5.5 — ByteDance: яркие иллюстрации, стили и тексты на картинке", "S", brand="bytedance", hint="иллюстрации и стили",
               fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True,
               # fal.ai docs (bytedance/seedream/v5.5/edit, 2026-12): up to 10 input images (the product sends at most 4); $0.03 per output at 1K/1.5K
@@ -565,7 +566,7 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
         return Quote(spec, spec.model, usd, voice_price(count, spec.usd_per_1k, cbr), available=fal_enabled())
     if spec.kind == "music" or spec.provider in ("fal", "suno"):
         # fal.ai / Suno models: flat USD per generation; sellable only while FAL_KEY is configured (never swapped for another model)
-        usd = effective_usd(None, spec.fallback_usd) + ref_surcharge_usd(spec.ref_input_usd, refs)
+        usd = effective_usd(provider_prices.cached_override_usd(spec), spec.fallback_usd) + ref_surcharge_usd(spec.ref_input_usd, refs)  # a live tariff may only raise the price
         return Quote(spec, spec.model, usd, fixed_price(usd, cbr, spec.category), available=provider_enabled(spec))
     if spec.kind == "text":
         # Text may fall back to a same-family reserve (shown to the user by name); media models are never swapped.

@@ -37,13 +37,13 @@ class Quote:
 class TokenCapTests(unittest.TestCase):
     def test_cap_never_costs_more_than_budget_and_keeps_margin(self):
         q = Quote()
-        for budget in (5, 20, 80):
+        for budget in (40, 200, 800):
             tokens = mc.completion_token_cap(q, 90, budget, 2000)
             usd = q.rates[0] * 2000 + q.rates[1] * tokens
             self.assertLessEqual(text_price(usd, 90, q.spec.category), budget)
             full = mc.completion_token_cap(q, 90, budget, 2000, hard_max=10**6)
             self.assertLess(tokens, full + 1)
-        self.assertLess(mc.completion_token_cap(q, 90, 5, 2000), mc.completion_token_cap(q, 90, 20, 2000))
+        self.assertLess(mc.completion_token_cap(q, 90, 40, 2000), mc.completion_token_cap(q, 90, 200, 2000))
 
     def test_hard_ceiling_and_empty_budget(self):
         q = Quote()
@@ -156,33 +156,33 @@ class BudgetTests(unittest.IsolatedAsyncioTestCase):
         jobs = web_jobs.WebJobs.__new__(web_jobs.WebJobs)
         jobs.db = DB()
         spec = mc.ALL["gpt4o"]
-        q = mc.Quote(spec, spec.model, Decimal("0.001"), 2, Quote.rates, True, True, Decimal(0), 128000, ceiling=40)
+        q = mc.Quote(spec, spec.model, Decimal("0.001"), 20, Quote.rates, True, True, Decimal(0), 128000, ceiling=400)
         with mock.patch.object(mc, "get_usd_rub", mock.AsyncMock(return_value=Decimal(90))):
             return await jobs._text_budget(1, spec, q, "привет", [], 0, True, length)
 
     async def test_ceiling_is_cut_to_the_balance(self):
         full = await self.budget(1000)
-        self.assertEqual(full, {"credits": 35, "by_balance": False})
-        low = await self.budget(15)
-        self.assertEqual(low, {"credits": 15, "by_balance": True})
+        self.assertEqual(full, {"credits": 173, "by_balance": False})
+        low = await self.budget(150)
+        self.assertEqual(low, {"credits": 150, "by_balance": True})
 
     async def test_answer_length_sets_the_price_ceiling(self):
-        # live rates (2.5 / 10 USD per 1M tokens): input of this request + ~400 / ~1800 / ~4500 answer tokens, never above the model ceiling 40
-        for length, credits in (("short", 6), ("medium", 16), ("long", 35)):
+        # live rates (2.5 / 10 USD per 1M tokens): input of this request + ~400 / ~1800 / ~4500 answer tokens, never above the model ceiling 400 (flagship text minimum 35 credits)
+        for length, credits in (("short", 35), ("medium", 77), ("long", 173)):
             got = await self.budget(1000, length=length)
             if got is not None:  # the short budget may be too small for a useful answer on this model: refused up front
                 self.assertEqual(got, {"credits": credits, "by_balance": False})
         import web_jobs
         spec = mc.ALL["gpt4o"]
-        q = mc.Quote(spec, spec.model, Decimal("0.001"), 2, None, True, True, Decimal(0), 128000, ceiling=40)
+        q = mc.Quote(spec, spec.model, Decimal("0.001"), 20, None, True, True, Decimal(0), 128000, ceiling=400)
         # without live rates the legacy start price x factor fallback applies
-        self.assertEqual([web_jobs.WebJobs.length_ceiling(q, x) for x in ("short", "medium", "long")], [2, 10, 40])
+        self.assertEqual([web_jobs.WebJobs.length_ceiling(q, x) for x in ("short", "medium", "long")], [20, 100, 400])
         import dataclasses
-        q = dataclasses.replace(q, ceiling=15)  # the model's own ceiling still caps the long answer
-        self.assertEqual([web_jobs.WebJobs.length_ceiling(q, x) for x in ("short", "medium", "long")], [2, 10, 15])
+        q = dataclasses.replace(q, ceiling=150)  # the model's own ceiling still caps the long answer
+        self.assertEqual([web_jobs.WebJobs.length_ceiling(q, x) for x in ("short", "medium", "long")], [20, 100, 150])
 
     async def test_paid_only_models_use_the_paid_balance(self):
-        self.assertEqual((await self.budget(1000, paid=9))["credits"], 9)
+        self.assertEqual((await self.budget(1000, paid=90))["credits"], 90)
 
 
 if __name__ == "__main__":

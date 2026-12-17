@@ -55,8 +55,8 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         results = await asyncio.gather(*(self.db.claim_welcome_bonus(123) for _ in range(10)))
         self.assertEqual(sum(results), 1)
         self.assertTrue(await self.db.welcome_bonus_claimed(123))
-        self.assertEqual(await self.db.balances(123), {"paid_credits": 0, "bonus_credits": 50, "balance": 50})
-        self.assertEqual([r["amount"] for r in await self.db.ledger(123)], [50])
+        self.assertEqual(await self.db.balances(123), {"paid_credits": 0, "bonus_credits": 250, "balance": 250})
+        self.assertEqual([r["amount"] for r in await self.db.ledger(123)], [250])
         async with self.db.engine.connect() as conn:
             row = (await query(conn, "SELECT bonus_expires_at, bonus_expiring_credits FROM wallets WHERE user_id=123")).one()
         self.assertEqual(tuple(row), (None, 0))  # welcome bonus is permanent
@@ -70,7 +70,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         await self.expire_bonus(123)
         self.assertEqual(await self.db.balances(123), {"paid_credits": 20, "bonus_credits": 0, "balance": 20})
         rows = await self.db.ledger(123)
-        self.assertEqual((rows[0]["amount"], "Сгорание" in rows[0]["reason"]), (-50, True))
+        self.assertEqual((rows[0]["amount"], "Сгорание" in rows[0]["reason"]), (-250, True))
         self.assertEqual(len(await self.db.ledger(123)), 3)
         await self.db.balances(123)  # burned once only
         self.assertEqual(len(await self.db.ledger(123)), 3)
@@ -140,7 +140,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         await self.user()
         with self.assertRaises(IntegrityError):
             await self.db.change_balance(123, -10, None)
-        self.assertEqual(await self.db.ensure_user(123, "test"), 50)
+        self.assertEqual(await self.db.ensure_user(123, "test"), 250)
         self.assertEqual(len(await self.db.ledger(123)), 1)
 
     async def test_model_switch_requires_new_consent(self):
@@ -151,7 +151,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await self.db.ai_enabled(123))
         self.assertEqual(await self.db.model_slot(123), "sonnet55")  # the legacy alias "claude" is stored as its successor
         self.assertEqual(await self.db.ai_context(123), [])
-        self.assertEqual(await self.db.ensure_user(123, "test"), 50)
+        self.assertEqual(await self.db.ensure_user(123, "test"), 250)
         self.assertFalse(await self.db.select_model(123, "claude"))
         await self.db.set_ai_enabled(123, True)
         self.assertTrue(await self.db.select_model(123, "primary"))
@@ -331,12 +331,12 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_starter_bonus_is_bonus_credits(self):
         await self.user()
-        self.assertEqual(await self.db.balances(123), {"paid_credits": 0, "bonus_credits": 50, "balance": 50})
+        self.assertEqual(await self.db.balances(123), {"paid_credits": 0, "bonus_credits": 250, "balance": 250})
 
     async def test_spend_bonus_first_then_paid(self):
         await self.user()
         await self.db.admin_credit(1, 123, 20)  # -> paid_credits
-        self.assertTrue(await self.db.change_balance(123, -60, "x"))
+        self.assertTrue(await self.db.change_balance(123, -260, "x"))
         self.assertEqual(await self.db.balances(123), {"paid_credits": 10, "bonus_credits": 0, "balance": 10})
 
     async def test_paid_only_ignores_bonus(self):
@@ -345,13 +345,13 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         await self.db.admin_credit(1, 123, 10)
         res = await self.db.reserve_credits(123, 7, "claude", paid_only=True)
         self.assertEqual((res.paid, res.bonus), (7, 0))
-        self.assertEqual((await self.db.balances(123))["bonus_credits"], 50)
+        self.assertEqual((await self.db.balances(123))["bonus_credits"], 250)
 
     async def test_reserve_capture_returns_rest_and_records_api_usd(self):
         await self.user()
         res = await self.db.reserve_credits(123, 7, "m")
         self.assertEqual(await self.db.capture_credits(123, res, 3, "m", api_usd=Decimal("0.001"), model="a/b"), 3)
-        self.assertEqual((await self.db.balances(123))["balance"], 47)
+        self.assertEqual((await self.db.balances(123))["balance"], 247)
         async with self.db.engine.connect() as conn:
             row = (await query(conn, "SELECT amount, api_usd, model FROM ledger WHERE id=:i", i=res.ledger_id)).one()
         self.assertEqual((row[0], row[1], row[2]), (-3, Decimal("0.00100000"), "a/b"))
@@ -359,10 +359,10 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
     async def test_refund_restores_exact_split(self):
         await self.user()
         await self.db.admin_credit(1, 123, 10)
-        res = await self.db.reserve_credits(123, 55, "m")
-        self.assertEqual((res.bonus, res.paid), (50, 5))
+        res = await self.db.reserve_credits(123, 255, "m")
+        self.assertEqual((res.bonus, res.paid), (250, 5))
         await self.db.refund_credits(123, res, "refund")
-        self.assertEqual(await self.db.balances(123), {"paid_credits": 10, "bonus_credits": 50, "balance": 60})
+        self.assertEqual(await self.db.balances(123), {"paid_credits": 10, "bonus_credits": 250, "balance": 260})
 
     # ------------------------------------------------------------------ Stage A: durable operations (idempotency, queue, budget, bonuses)
     async def promo(self, uid, amount):
@@ -475,11 +475,11 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((wallet["paid_credits"], wallet["bonus_credits"], wallet["bonus_expiring_credits"]), (10, 10, 10))
 
     async def test_permanent_bonus_stays_permanent_on_refund(self):
-        await self.user()  # welcome bonus 50: permanent
+        await self.user()  # welcome bonus 250: permanent
         res = await self.db.reserve_credits(123, 20, "m")
         await self.db.refund_credits(123, res, "refund")
         wallet = await self.wallet(123)
-        self.assertEqual((wallet["bonus_credits"], wallet["bonus_expiring_credits"], wallet["bonus_expires_at"]), (50, 0, None))
+        self.assertEqual((wallet["bonus_credits"], wallet["bonus_expiring_credits"], wallet["bonus_expires_at"]), (250, 0, None))
 
     async def test_bonus_that_expires_during_generation_burns_instead_of_turning_permanent(self):
         import dataclasses
@@ -558,7 +558,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_stars_payment_uses_frozen_intent_terms_and_is_idempotent(self):
         await self.user(bonus=False)
-        intent = await self.db.create_payment_intent(123, "telegram_stars", "p100", 100, 75, "XTR")
+        intent = await self.db.create_payment_intent(123, "telegram_stars", "p1000", 100, 75, "XTR")
         from database import PaymentMismatch
         with self.assertRaises(PaymentMismatch):  # a different amount / user / credits than invoiced
             await self.db.credit_stars_payment(123, 100, 1, "bad1", intent_id=intent["id"])
@@ -571,7 +571,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_stars_refund_takes_credits_back_once_and_never_goes_negative(self):
         await self.user(bonus=False)
-        intent = await self.db.create_payment_intent(123, "telegram_stars", "p100", 100, 75, "XTR")
+        intent = await self.db.create_payment_intent(123, "telegram_stars", "p1000", 100, 75, "XTR")
         await self.db.credit_stars_payment(123, 100, 75, "ch-r", intent_id=intent["id"])
         await self.db.change_balance(123, -30, "spent", paid_only=True)
         first = await self.db.refund_stars_payment(123, "ch-r")

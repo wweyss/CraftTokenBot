@@ -150,7 +150,7 @@ class RetentionApi(PlatformCase):
         body = await r.json()
         self.assertEqual(r.status, 200)
         self.assertFalse(body["methods"]["yookassa"] or body["methods"]["promo"])
-        self.assertTrue(body["packages"] and all(set(p) == {"key", "credits", "stars", "bonus"} for p in body["packages"]))
+        self.assertTrue(body["packages"] and all(set(p) == {"key", "credits", "stars", "rub", "bonus"} for p in body["packages"]))
         self.assertEqual({p["bonus"] for p in body["packages"]}, {0})
 
     def test_trash_sql_is_update_only_and_owner_scoped(self):

@@ -6,7 +6,7 @@ from decimal import Decimal
 SPREAD = Decimal("1.035")
 GATEWAY_FEE = Decimal("1.055")
 VOLATILITY_BUFFER = Decimal("1.15")
-NET_RUB_PER_CREDIT = Decimal("0.50")
+NET_RUB_PER_CREDIT = Decimal("0.10")   # V2.1: 10 credits = 1 RUB
 
 # One Telegram Star is worth about 0.013 USD to the seller; its RUB value follows the official CBR USD rate.
 STAR_USD = Decimal("0.013")
@@ -28,15 +28,18 @@ def star_rub_rate(usd_rub) -> Decimal:
 
 # Target margins per category; every credit price is derived from these on the fly.
 MARGINS = {
-    "mass_text": Decimal("0.80"),
+    "mass_text": Decimal("0.78"),
     "flagship_text": Decimal("0.68"),
-    "image": Decimal("0.68"),
+    "image": Decimal("0.63"),       # locomotive / base images
+    "image_pro": Decimal("0.68"),   # flagship pro images
     "video": Decimal("0.48"),
-    "music": Decimal("0.60"),
-    "voice": Decimal("0.60"),
+    "music": Decimal("0.68"),
+    "voice": Decimal("0.68"),
 }
+# Category minimum charge in credits (mass text 1.00 RUB, flagship text 3.50 RUB).
+CATEGORY_MIN = {"mass_text": 10, "flagship_text": 35}
 # Categories that may only be paid from paid_credits.
-PAID_ONLY_CATEGORIES = {"flagship_text", "image", "video", "music", "voice"}
+PAID_ONLY_CATEGORIES = {"flagship_text", "image", "image_pro", "video", "music", "voice"}
 # Any billable operation costs at least one credit (a rounding floor, not a price list).
 MIN_CHARGE = 1
 # Token volumes used to derive the "from X" start price of a text request.
@@ -45,7 +48,7 @@ START_COMPLETION_TOKENS = 400
 
 
 def calc_credits(api_usd, cbr_usd, margin) -> int:
-    """ROUNDUP((API_USD * (CBR_USD * 1.035) * 1.055 * 1.15) / ((1 - margin) * 0.50))."""
+    """ROUNDUP((API_USD * (CBR_USD * 1.035) * 1.055 * 1.15) / ((1 - margin) * 0.10))."""
     margin = Decimal(str(margin))
     if not 0 <= margin < 1:
         raise ValueError("margin must be in [0, 1)")
@@ -54,13 +57,13 @@ def calc_credits(api_usd, cbr_usd, margin) -> int:
 
 
 def text_price(api_usd, cbr_usd, category) -> int:
-    """Credits for a text answer, never below the one-credit floor."""
-    return max(MIN_CHARGE, calc_credits(api_usd, cbr_usd, MARGINS[category]))
+    """Credits for a text answer, never below the category minimum."""
+    return max(MIN_CHARGE, CATEGORY_MIN.get(category, 0), calc_credits(api_usd, cbr_usd, MARGINS[category]))
 
 
 def fixed_price(api_usd, cbr_usd, category) -> int:
     """Exact credits for a per-generation operation (photo, edit, video, music)."""
-    return max(MIN_CHARGE, calc_credits(api_usd, cbr_usd, MARGINS[category]))
+    return max(MIN_CHARGE, CATEGORY_MIN.get(category, 0), calc_credits(api_usd, cbr_usd, MARGINS[category]))
 
 
 def ref_surcharge_usd(per_ref_usd, refs) -> Decimal:
@@ -109,7 +112,7 @@ def actual_api_usd(usage, rates) -> Decimal:
 
 def bonus_risk_usd(bonus_credits, usd_rub) -> Decimal:
     """Worst-case API spend (USD) if every active bonus credit is spent on mass text (the only bonus-eligible
-    category): each credit then costs 0.50 RUB x (1 - margin) of API cost, converted back through the reserves."""
+    category): each credit then costs 0.10 RUB x (1 - margin) of API cost, converted back through the reserves."""
     reserves = Decimal(str(usd_rub)) * SPREAD * GATEWAY_FEE * VOLATILITY_BUFFER
     return Decimal(int(bonus_credits)) * NET_RUB_PER_CREDIT * (1 - MARGINS["mass_text"]) / reserves
 

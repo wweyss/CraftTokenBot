@@ -62,8 +62,8 @@ class LengthCeilingTests(unittest.TestCase):
 
     def test_ceilings_grow_with_length_input_and_thinking(self):
         short, medium, long = (self.price(x) for x in ("short", "medium", "long"))
-        self.assertEqual((short, medium, long), (6, 16, 35))
-        self.assertEqual([self.price(x, True) for x in ("short", "medium", "long")], [12, 34, 70])
+        self.assertEqual((short, medium, long), (35, 77, 173))  # the flagship text minimum is 35 credits
+        self.assertEqual([self.price(x, True) for x in ("short", "medium", "long")], [56, 166, 349])
         self.assertGreater(self.price("medium", tokens_in=20000), medium)  # a growing dialogue / attached document costs more
         self.assertLess(self.price("long", share=0.5), long)
 
@@ -77,7 +77,7 @@ class LengthCeilingTests(unittest.TestCase):
         for length in ("short", "medium", "long"):
             for thinking in (False, True):
                 tin, out = 1512, pricing.length_out_tokens(length, thinking)
-                self.assertEqual(max(1, -(-int(round((k[0] * tin + k[1] * out) * 1e6)) // 10 ** 6)), self.price(length, thinking), (length, thinking))
+                self.assertEqual(max(35, -(-int(round((k[0] * tin + k[1] * out) * 1e6)) // 10 ** 6)), self.price(length, thinking), (length, thinking))
 
     def test_storefront_exposes_modes_and_coefficients_for_text_only(self):
         import asyncio

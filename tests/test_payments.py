@@ -10,10 +10,10 @@ import main
 from database import Database, query
 from payments import PACKAGES, invoice_kwargs, package_from_payload, payment_valid
 
-EXPECTED = [(100, 75), (300, 199), (650, 399), (1400, 799), (2800, 1499)]
+EXPECTED = [(1000, 85), (2600, 210), (5300, 420), (11000, 840), (28500, 2090)]  # 10 credits = 1 RUB; 100/250/500/1000/2500 RUB
 
 
-def payment(key="p100", uid=7, currency="XTR", amount=None, charge="ch1"):
+def payment(key="p1000", uid=7, currency="XTR", amount=None, charge="ch1"):
     pkg = PACKAGES[key]
     return SimpleNamespace(invoice_payload=f"topup:{key}:{uid}", currency=currency,
                            total_amount=pkg.stars if amount is None else amount, telegram_payment_charge_id=charge)
@@ -24,19 +24,19 @@ class InvoiceTests(unittest.TestCase):
         self.assertEqual([(p.credits, p.stars) for p in PACKAGES.values()], EXPECTED)
 
     def test_invoice_is_stars(self):
-        kw = invoice_kwargs(7, PACKAGES["p300"])
+        kw = invoice_kwargs(7, PACKAGES["p2600"])
         self.assertEqual(kw["currency"], "XTR")
         self.assertEqual(kw["provider_token"], "")
-        self.assertEqual([(p.amount) for p in kw["prices"]], [199])
-        self.assertEqual(kw["payload"], "topup:p300:7")
+        self.assertEqual([(p.amount) for p in kw["prices"]], [210])
+        self.assertEqual(kw["payload"], "topup:p2600:7")
 
     def test_payload_bound_to_user_and_package(self):
-        self.assertIs(package_from_payload("topup:p100:7", 7), PACKAGES["p100"])
-        for bad in ("topup:p100:8", "topup:p999:7", "x:p100:7", "garbage", None):
+        self.assertIs(package_from_payload("topup:p1000:7", 7), PACKAGES["p1000"])
+        for bad in ("topup:p1000:8", "topup:p999:7", "x:p1000:7", "garbage", None):
             self.assertIsNone(package_from_payload(bad, 7))
 
     def test_payment_validation(self):
-        self.assertIs(payment_valid(payment(), 7), PACKAGES["p100"])
+        self.assertIs(payment_valid(payment(), 7), PACKAGES["p1000"])
         self.assertIsNone(payment_valid(payment(currency="USD"), 7))
         self.assertIsNone(payment_valid(payment(amount=1), 7))
         self.assertIsNone(payment_valid(payment(), 8))
@@ -57,7 +57,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         main.db.credit_stars_payment = AsyncMock(return_value=True)
         msg = self.message(payment())
         await main.successful_payment(msg)
-        main.db.credit_stars_payment.assert_awaited_once_with(7, 100, 75, "ch1", intent_id=None)
+        main.db.credit_stars_payment.assert_awaited_once_with(7, 1000, 85, "ch1", intent_id=None)
         self.assertIn("Зачислено на основной баланс", msg.answer.await_args.args[0])
 
     async def test_duplicate_is_silent(self):
@@ -76,7 +76,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         ok = SimpleNamespace(from_user=SimpleNamespace(id=7), answer=AsyncMock(), **{k: v for k, v in vars(payment()).items() if k != "telegram_payment_charge_id"})
         await main.pre_checkout(ok)
         ok.answer.assert_awaited_once_with(ok=True)
-        bad = SimpleNamespace(from_user=SimpleNamespace(id=8), answer=AsyncMock(), invoice_payload="topup:p100:7", currency="XTR", total_amount=75)
+        bad = SimpleNamespace(from_user=SimpleNamespace(id=8), answer=AsyncMock(), invoice_payload="topup:p1000:7", currency="XTR", total_amount=85)
         await main.pre_checkout(bad)
         self.assertFalse(bad.answer.await_args.kwargs["ok"])
 
@@ -95,13 +95,13 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         from test_mini_app import signed, TOKEN
         msg = self.message(None)
         msg.answer_invoice = AsyncMock()
-        msg.web_app_data = SimpleNamespace(data=json.dumps({"action": "topup", "package": "p650", "init_data": signed()}))
+        msg.web_app_data = SimpleNamespace(data=json.dumps({"action": "topup", "package": "p5300", "init_data": signed()}))
         with patch.dict(os.environ, {"BOT_TOKEN": TOKEN}):
             await main.mini_app_data(msg)
             kw = msg.answer_invoice.await_args.kwargs
-            self.assertEqual((kw["currency"], kw["prices"][0].amount, kw["payload"]), ("XTR", 399, "pi:11111111-1111-4111-8111-111111111111"))
+            self.assertEqual((kw["currency"], kw["prices"][0].amount, kw["payload"]), ("XTR", 420, "pi:11111111-1111-4111-8111-111111111111"))
             msg.answer_invoice.reset_mock()
-            msg.web_app_data.data = json.dumps({"action": "topup", "package": "p650", "init_data": signed(user_id=8)})
+            msg.web_app_data.data = json.dumps({"action": "topup", "package": "p5300", "init_data": signed(user_id=8)})
             await main.mini_app_data(msg)
             msg.answer_invoice.assert_not_awaited()
 
@@ -110,25 +110,25 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         from urllib.parse import parse_qs, urlsplit
         from test_mini_app import TOKEN
         q = parse_qs(urlsplit(build_profile_url("https://example.com/app", {"id": 7}, TOKEN)).query)
-        payload = {"action": "topup", "package": "p100", "init_data": "",
+        payload = {"action": "topup", "package": "p1000", "init_data": "",
                    "profile_data": q["data"][0], "profile_sig": q["sig"][0]}
         msg = self.message(None)
         msg.answer_invoice = AsyncMock()
         msg.web_app_data = SimpleNamespace(data=json.dumps(payload))
         with patch.dict(os.environ, {"BOT_TOKEN": TOKEN}):
             await main.mini_app_data(msg)
-            self.assertEqual(msg.answer_invoice.await_args.kwargs["prices"][0].amount, 75)
+            self.assertEqual(msg.answer_invoice.await_args.kwargs["prices"][0].amount, 85)
             msg.answer_invoice.reset_mock()
             msg.from_user.id = 8
             await main.mini_app_data(msg)
             msg.answer_invoice.assert_not_awaited()
 
     async def test_buy_sends_invoice(self):
-        cb = SimpleNamespace(data="topup:buy:p650", from_user=SimpleNamespace(id=7, username=None, full_name="x"),
+        cb = SimpleNamespace(data="topup:buy:p5300", from_user=SimpleNamespace(id=7, username=None, full_name="x"),
                              answer=AsyncMock(), message=SimpleNamespace(answer_invoice=AsyncMock()))
         await main.topup_buy(cb)
         kw = cb.message.answer_invoice.await_args.kwargs
-        self.assertEqual((kw["currency"], kw["prices"][0].amount), ("XTR", 399))
+        self.assertEqual((kw["currency"], kw["prices"][0].amount), ("XTR", 420))
 
 
 @unittest.skipUnless(os.environ.get("TEST_DATABASE_URL"), "needs disposable PostgreSQL (TEST_DATABASE_URL)")

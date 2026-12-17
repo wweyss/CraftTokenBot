@@ -338,7 +338,7 @@ class WebPlatform(AdminMixin):
         channel = self.config.channel_url
         return reply(200, {"ok": True, "bot": bot, "channel": channel, "support": self.config.support_url,
                            "methods": {"stars": bool(bot), "yookassa": False, "promo": False},
-                           "packages": [{"key": p.key, "credits": p.credits, "stars": p.stars, "bonus": 0} for p in PACKAGES.values()]})
+                           "packages": [{"key": p.key, "credits": p.credits, "stars": p.stars, "rub": p.rub, "bonus": 0} for p in PACKAGES.values()]})
 
     async def me(self, request):
         uid, token = await self.session(request)
@@ -2173,6 +2173,8 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/admin/limits", self.admin_limits_get)
         add("POST", "/api/admin/limits", self.admin_limits_set)
         add("GET", "/api/admin/finance", self.admin_finance)
+        add("GET", "/api/admin/pricing", self.admin_pricing)
+        add("POST", "/api/admin/pricing/sync", self.admin_pricing_sync)
         add("GET", "/api/admin/finance-report.csv", self.admin_finance_csv)
         add("GET", "/api/public/trends-feed", self.trends_feed)
         add("POST", "/api/history/{gid}/unpublish", self.trend_unpublish)
