@@ -251,7 +251,8 @@ def public_dialog(row):
 
 
 def public_message(row):
-    return {"id": str(row["id"]), "role": row["role"], "content": row["content"], "model": row.get("model_slot"), "created_at": row["created_at"].isoformat()}
+    return {**({"reasoning": row["reasoning"]} if row["role"] == "assistant" and row.get("reasoning") else {}),
+            "id": str(row["id"]), "role": row["role"], "content": row["content"], "model": row.get("model_slot"), "created_at": row["created_at"].isoformat()}
 
 
 
@@ -832,7 +833,12 @@ class WebPlatform(AdminMixin):
         row = await self.db.get_generation(uid, request.match_info["gid"])
         if row is None:
             return reply(404, {"ok": False, "error": "Не найдено."})
-        return reply(200, {"ok": True, "item": public_job(row, await self.watermark_job_id(uid))})
+        item = public_job(row, await self.watermark_job_id(uid))
+        if row["status"] == "running" and row["action"] == "text_request":
+            preview = getattr(self.jobs, "live_explanations", {}).get((uid, str(row["id"])))
+            if isinstance(preview, str) and preview:
+                item["reasoning_preview"] = preview
+        return reply(200, {"ok": True, "item": item})
 
     # ----------------------------------------------------------------- web chat dialogs (owner only; same tables as the bot)
     @staticmethod
