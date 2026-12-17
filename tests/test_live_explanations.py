@@ -71,6 +71,7 @@ class DialogTests(unittest.IsolatedAsyncioTestCase):
 
             with patch.object(db, "engine", SimpleNamespace(begin=scoped, connect=scoped)):
                 await db.ensure_user(uid, "test_dialog")
+                await db.ensure_user(uid + 1, "other_user")
                 did = await db.new_dialog(uid)
                 await db.save_exchange(uid, "question", "answer", kind="ai", reasoning="explanation")
                 user, assistant = await db.dialog_messages(uid, did)
