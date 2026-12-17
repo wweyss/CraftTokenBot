@@ -1429,6 +1429,8 @@ body[data-active-view=library] .libdockhost[hidden]{display:none!important}
 @media(max-width:899px){body[data-active-view=library] .lib:has(.libdockhost:not([hidden])){padding-bottom:calc(280px + var(--dock-h,0px))}}
 .ustage.start:has(.uwel:not([hidden])){overflow:hidden!important}
 .ucomposer .mpick.up .mppanel{box-sizing:border-box}
+
+.famsub:not(.inline){max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
 </style>
 <script defer src="/gs-mobile.js?v=2"></script>
 <script defer src="/gs-studio.js?v=1"></script>
@@ -1664,8 +1666,8 @@ function familyPicker({id,k,items,get,set}){const root=el('div',{className:'mpic
   const narrow=matchMedia('(max-width:640px)').matches;
   sub.classList.remove('inline','flip');sub.style.top='';
   if(narrow){sub.classList.add('inline');rowEl.after(sub)}else{if(sub.parentNode!==panel)panel.append(sub);sub.hidden=false;const ph=panel.getBoundingClientRect();
-   if(innerWidth-ph.right<280){if(ph.left>=280)sub.classList.add('flip');else{sub.classList.add('inline');rowEl.after(sub)}}
-   if(!sub.classList.contains('inline')){const sh=sub.offsetHeight;sub.style.top=Math.max(0,Math.min(rowEl.getBoundingClientRect().top-ph.top-6,ph.height-sh))+'px'}}
+   const sw=sub.getBoundingClientRect().width+16;if(innerWidth-ph.right<sw){if(ph.left>=sw)sub.classList.add('flip');else{sub.classList.add('inline');rowEl.after(sub)}}
+   if(!sub.classList.contains('inline')){const sh=sub.offsetHeight;sub.style.top=Math.max(8-ph.top,Math.min(rowEl.getBoundingClientRect().top-ph.top-6,innerHeight-ph.top-sh-8))+'px'}}
   sub.hidden=false;fam.rowEl=rowEl;root.querySelectorAll('.frow.fam').forEach(r=>r.classList.toggle('on',r===rowEl))};
  const famRow=fam=>{const m0=fam.items[0];const b=el('button',{type:'button',className:'frow fam','aria-haspopup':'true'},logoEl(m0),el('span',{className:'fm'},el('span',{className:'ft'},el('span',{className:'fn',textContent:fam.name})),el('span',{className:'fs',textContent:fam.by})),el('span',{className:'fch',textContent:'›'}));
   b.onclick=e=>{e.stopPropagation();if(!sub.hidden&&fam.rowEl===b){sub.hidden=true;b.classList.remove('on')}else showSub(fam,b)};if(matchMedia('(hover:hover)').matches)b.onmouseenter=()=>{if(!matchMedia('(max-width:640px)').matches)showSub(fam,b)};return b};
