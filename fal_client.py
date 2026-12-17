@@ -81,9 +81,10 @@ async def _submit(session, endpoint, body):
             if response.status in RETRY_STATUSES:
                 raise UnknownOutcome("Сервис генерации не подтвердил запуск.")
             if response.status not in (200, 201, 202):
-                log.warning("fal submit HTTP %s", response.status)
-                # 422 = validation / content_policy_violation: the provider's reason goes to `raw` (classifier -> refund notice)
-                raise _raw_error("Не удалось запустить генерацию. Попробуйте позже.", f"fal submit HTTP {response.status}: {await _body_text(response)}")
+                detail = await _body_text(response, 600)   # 422 = validation ("Field required: reference_audio_url" ...) / content_policy_violation
+                log.warning("fal submit HTTP %s endpoint=%s: %s", response.status, endpoint, detail)
+                # the provider's reason goes to `raw` (classifier -> refund notice); never shown to users as-is
+                raise _raw_error("Не удалось запустить генерацию. Попробуйте позже.", f"fal submit HTTP {response.status}: {detail}")
             job = await response.json()
     except aiohttp.ClientConnectorError:
         raise TransientError("Не удалось запустить генерацию. Попробуйте позже.") from None  # never connected: nothing was sent

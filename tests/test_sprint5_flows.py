@@ -486,33 +486,17 @@ class SearchSurchargeCostTests(Base):
         self.assertEqual(self.db.captured["api_usd"], Decimal("0.4"))
 
 
-class ReserveVersionTests(Base):
+class NoSubstitutionTests(Base):
     catalog = {"deepseek/deepseek-r1-0528": {"prompt": "0.0000005", "completion": "0.00000215"}}
 
-    async def test_quote_names_the_real_version(self):
+    async def test_a_family_slug_never_replaces_the_chosen_model(self):
         q = await mc.quote(mc.ALL["r1"])
-        self.assertEqual(q.model, "deepseek/deepseek-r1-0528")
-        self.assertEqual(q.display, "DeepSeek R1 Логика (deepseek-r1-0528)")
-        self.assertTrue(q.available)
-        self.assertEqual((await mc.quote(mc.ALL["primary"], {"deepseek/deepseek-chat": {"prompt": "1", "completion": "1"}})).display, "DeepSeek V4")
+        self.assertEqual(q.model, "deepseek/deepseek-r1")   # the 0528 build is listed, but it is another model: never swapped in
+        self.assertFalse(q.available)
 
-    async def test_user_sees_the_actual_version_while_it_works(self):
-        await self.ask("r1")
-        self.assertIn("deepseek-r1-0528", self.msg.answer.await_args_list[0].args[0])
-        self.assertIn("deepseek-r1-0528", self.msg.answer.await_args_list[-1].args[0] + self.msg.answer.await_args_list[0].args[0])
-
-    async def test_storefront_and_signed_payload_carry_the_version(self):
+    async def test_storefront_carries_no_substitute_version(self):
         items = {i["key"]: i for i in await mc.storefront()}
-        self.assertEqual(items["r1"]["actual"], "deepseek-r1-0528")
-        self.assertNotIn("actual", items["gpt4o"])
-        row = next(r for r in mc.compact_catalog(list(items.values())) if r[0] == "r1")
-        self.assertEqual(row[3], "deepseek-r1-0528")
-        self.assertEqual(len(next(r for r in mc.compact_catalog(list(items.values())) if r[0] == "gpt4o")), 3)
-
-    async def test_enhance_helper_shows_the_actual_version(self):
-        self.api.return_value = TextResult("промпт", {"cost": 0.0001})
-        await main.run_enhance(self.msg, 7, dict(target_type="photo", target_model="seedream", text_model="r1", idea="кот"))
-        self.assertIn("deepseek-r1-0528", self.msg.answer.await_args.args[0])
+        self.assertNotIn("actual", items["r1"])
 
 
 class ReplayProtectionTests(Base):

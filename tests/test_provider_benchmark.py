@@ -119,3 +119,39 @@ class VideoTierAndSwitchTests(unittest.TestCase):
         import provider_routing as pr
         self.assertEqual(pr.order("k", ["openrouter", "kie"], "openrouter", pinned="kie"), ["kie", "openrouter"])
         self.assertEqual(pr.order("k", ["openrouter", "kie"], "openrouter"), ["openrouter", "kie"])
+
+
+class ActualBillingTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        from web_jobs import WebJobs
+        self.actual = WebJobs.actual_credits
+
+    async def quote(self, key):
+        return await mc.quote(mc.ALL[key], {}, Decimal(90), {})
+
+    async def test_reported_cost_lowers_the_charge_never_raises_it(self):
+        from pricing import fixed_price
+        q = await self.quote("banana3") if "banana3" in mc.ALL else await self.quote("gemini_image")
+        spec = q.spec
+        with mock.patch.object(mc, "get_usd_rub", mock.AsyncMock(return_value=Decimal(90))):
+            cheap = await self.actual(spec, q, Decimal("0.001"))
+            self.assertEqual(cheap, fixed_price(Decimal("0.001"), Decimal(90), spec.category))
+            self.assertLessEqual(cheap, q.credits)
+            self.assertEqual(await self.actual(spec, q, Decimal("500")), q.credits)       # a dearer run is capped at the hold
+            for none in (None, 0, Decimal("-1"), "x"):
+                self.assertEqual(await self.actual(spec, q, none), q.credits)              # absent / invalid cost -> the quoted price
+
+    async def test_hidden_provider_discount_is_not_passed_on(self):
+        q = await self.quote("gemini_image")
+        spec = q.spec
+        with mock.patch.object(mc, "get_usd_rub", mock.AsyncMock(return_value=Decimal(90))), \
+                mock.patch("provider_prices.charge_factor", return_value=Decimal(2)):
+            from pricing import fixed_price
+            self.assertEqual(await self.actual(spec, q, Decimal("0.01")), min(q.credits, fixed_price(Decimal("0.02"), Decimal(90), spec.category)))
+
+    def test_minimax_body_matches_the_v15_schema(self):
+        import music_provider as mp
+        self.assertEqual(mp.MINIMAX_ENDPOINT, "fal-ai/minimax-music/v1.5")
+        _, _, body = mp.music_request_body("minimax_music", "lo-fi chill beat", "")
+        self.assertEqual(set(body), {"prompt", "lyrics_prompt"})   # lyrics (10-600) + style (10-3000), both required
+        self.assertTrue(10 <= len(body["prompt"]) <= 600 and 10 <= len(body["lyrics_prompt"]) <= 3000)

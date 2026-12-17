@@ -48,7 +48,7 @@ class MatrixTests(unittest.TestCase):
 
     def test_nano_banana_pro_never_sells_below_documented_provider_cost(self):
         spec = mc.ALL["banana_pro"]
-        self.assertEqual((spec.fallback_usd, spec.reserve_usd), (Decimal("0.134"), Decimal("0.134")))
+        self.assertEqual((spec.fallback_usd, spec.reserve_usd), (Decimal("0.134"), None))
         self.assertFalse(mc.ALL["gemini4"].bonus_ok)
         self.assertTrue(mc.ALL["gemini4"].paid_only)
 

@@ -1,7 +1,6 @@
 """Music generation: Suno through Kie.ai (vocal tracks, writes its own lyrics or uses the given ones, returns cover art) and
 MiniMax Music and the fast ACE-Step on fal.ai (fal-ai/minimax-music, fal-ai/ace-step). Suno is enabled only when KIE_API_KEY
-(or the legacy SUNO_API_KEY) is set; MiniMax only when FAL_KEY is set. Suno falls back to MiniMax, then ACE-Step, inside the same
-job (one reservation, one capture); tracks and covers are copied to our storage at once (Kie links live 14 days).
+(or the legacy SUNO_API_KEY) is set; MiniMax only when FAL_KEY is set. A failed model never hands the job to another one: the job fails and is refunded in full; tracks and covers are copied to our storage at once (Kie links live 14 days).
 Kie Suno request shape (docs.kie.ai, not verifiable offline - check on the first real call): POST /api/v1/generate with prompt,
 style, title, customMode, instrumental, model, callBackUrl; in custom mode `prompt` carries the lyrics."""
 import asyncio
@@ -14,11 +13,12 @@ from decimal import Decimal
 import aiohttp
 
 import fal_client
+import provider_prices
 import kie_client
 import provider_routing
 from ai_provider import AIError, TransientError, UnknownOutcome, with_retry
 
-MINIMAX_ENDPOINT = "fal-ai/minimax-music"
+MINIMAX_ENDPOINT = "fal-ai/minimax-music/v1.5"   # v1 requires reference_audio_url (fal: "Field required"); v1.5 takes prompt = lyrics 10-600, lyrics_prompt = style 10-3000
 ACE_ENDPOINT = "fal-ai/ace-step"
 ACE_SECONDS = 60
 SUNO_POLL_INTERVAL = 4.0
@@ -126,7 +126,7 @@ async def _suno_submit(session, body):
     return task_id
 
 
-async def _suno_poll(session, task_id, deadline, interval=None):
+async def _suno_poll(session, task_id, deadline, interval=None, usd_out=None):
     """Hard deadline: an expired wait or a polling outage raises UnknownOutcome (the accepted Suno task may still finish and be charged:
     no blind refund, no second paid track from a backup provider); a task Kie reports as failed is a plain AIError (refund)."""
     interval = SUNO_POLL_INTERVAL if interval is None else interval
@@ -145,6 +145,10 @@ async def _suno_poll(session, task_id, deadline, interval=None):
             tracks = (((data or {}).get("response") or {}).get("sunoData")) or []
             track = next((t for t in tracks if isinstance(t, dict) and (t.get("audioUrl") or t.get("audio_url"))), None)
             if track and status == "SUCCESS":
+                if usd_out is not None:   # actual Kie credits consumed x $0.005, when the record reports them
+                    usd = provider_prices.kie_task_usd(data) or provider_prices.kie_task_usd(track)
+                    if usd:
+                        usd_out.append(usd)
                 return track
         if status in SUNO_FAILED:
             raise AIError("Не удалось выполнить генерацию музыки. Попробуйте позже.")
@@ -175,33 +179,28 @@ async def _generate_suno(prompt: str, lyrics: str, *, on_request=None, resume=No
             task_id = str(resume) if resume and SUNO_TASK_ID.fullmatch(str(resume)) else await with_retry(lambda: _suno_submit(session, body), attempts=3)
             if resume is None and on_request is not None:
                 await on_request(task_id)
-            track = await _suno_poll(session, task_id, SUNO_DEADLINE)
+            usd_box = []
+            track = await _suno_poll(session, task_id, SUNO_DEADLINE, usd_out=usd_box)
             audio_url = track.get("audioUrl") or track.get("audio_url")
             audio = await with_retry(lambda: _suno_fetch(session, audio_url, "трек"), attempts=2)
             if not audio:
                 raise AIError("Suno не вернула аудиофайл. Попробуйте позже.")
             cover_url = track.get("imageUrl") or track.get("image_url")
             cover = await _suno_fetch(session, cover_url, "обложка") if cover_url else None
-            return MusicResult(audio, cover=cover)
+            return MusicResult(audio, cover=cover, api_usd=usd_box[0] if usd_box else None)
     except (aiohttp.ClientError, TimeoutError):
         raise UnknownOutcome("Не удалось выполнить генерацию музыки. Попробуйте позже.") from None
 
 
-FALLBACKS = {"suno": ("minimax_music", "ace_step"), "minimax_music": ("ace_step",), "ace_step": ()}
+FALLBACKS: dict = {}   # intentionally empty: Suno / MiniMax / ACE-Step never substitute one another (the job fails and the coins go back)
 
 
 async def generate_music(prompt: str, lyrics: str = "", model: str = "minimax_music", **kw) -> MusicResult:
     """model: 'suno' (Kie.ai; writes its own lyrics when `lyrics` is empty, returns cover art), 'minimax_music' or 'ace_step' (fal.ai).
-    On a transient / plain failure of the first backend the track is made by the next one (Suno -> MiniMax -> ACE-Step) inside the same
-    job: one reservation, one capture. An unknown outcome of the first POST is never re-sent. `duration` is accepted and ignored."""
+    ONLY the chosen model runs: on any failure the error propagates (the job is refunded in full), no other model makes the track.
+    `duration` is accepted and ignored."""
     kw.pop("duration", None)
     runners = {"suno": _generate_suno, "minimax_music": _generate_minimax, "ace_step": _generate_ace}
     if model not in runners:
         raise AIError("Неизвестная музыкальная модель.")
-    attempts = {model: lambda: runners[model](prompt, lyrics, **kw)}
-    for name in FALLBACKS[model]:
-        if model_enabled(name):
-            # a backup run is a fresh job of another provider: the first provider's task id / resume handle does not apply
-            attempts[name] = (lambda n=name: runners[n](prompt, lyrics, **{k: v for k, v in kw.items() if k == "to_disk"}))
-    result, _ = await provider_routing.run_chain("music:" + model, attempts, model)
-    return result
+    return await runners[model](prompt, lyrics, **kw)

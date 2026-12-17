@@ -25,7 +25,7 @@ class ModelSpec:
     desc: str = ""
     glyph: str = ""
     bonus_ok: bool = False        # text only: may be paid with bonus_credits
-    reserves: tuple = ()          # same-family backup IDs if `model` is not in the OpenRouter API
+    reserves: tuple = ()          # retired: a model is never replaced by another slug (kept empty everywhere)
     fallback_usd: Decimal | None = None   # flat USD per generation
     fallback_rates: tuple | None = None   # text: USD per 1M tokens (prompt, completion)
     brand: str = ""               # local SVG icon id in the Mini App
@@ -72,16 +72,14 @@ def _m(value):
 TEXT = (
     ModelSpec("primary", "text", "deepseek/deepseek-chat", "DeepSeek V4", "mass_text",
               "DeepSeek V4 • Быстрые диалоги, код и повседневные задачи", "D", brand="deepseek", hint="быстрые ответы",
-              bonus_ok=True, reserves=("deepseek/deepseek-chat-v3.1", "deepseek/deepseek-v3.2"), fallback_rates=("0.30", "1.20")),
+              bonus_ok=True, fallback_rates=("0.30", "1.20")),
     ModelSpec("haiku", "text", "anthropic/claude-haiku-5.5", "Claude Haiku 5.5", "mass_text",
               "Claude Haiku 5.5 — Быстрый и дешёвый Claude", "✳", brand="anthropic", hint="быстрый и дешёвый Claude",
-              bonus_ok=True, reserves=("anthropic/claude-haiku-4.5",), fallback_rates=("1", "5"), is_new=True, vision=True, reasoning="toggleable"),
+              bonus_ok=True, fallback_rates=("1", "5"), is_new=True, vision=True, reasoning="toggleable"),
     ModelSpec("r1", "text", "deepseek/deepseek-r1", "DeepSeek R1 Логика", "flagship_text",
-              "DeepSeek R1 • Пошаговое рассуждение, математика и сложный код", "R", brand="deepseek", hint="логика и математика",
-              reserves=("deepseek/deepseek-r1-0528",), fallback_rates=("0.55", "2.19"), reasoning="always_on"),
+              "DeepSeek R1 • Пошаговое рассуждение, математика и сложный код", "R", brand="deepseek", hint="логика и математика", fallback_rates=("0.55", "2.19"), reasoning="always_on"),
     ModelSpec("gpt4o", "text", "openai/gpt-4o", "GPT-4o", "flagship_text",
-              "OpenAI GPT-4o • Универсальный флагман для текстов и аналитики", "GPT", brand="openai", hint="универсальный флагман",
-              reserves=("openai/gpt-4o-2024-11-20",), fallback_rates=("2.50", "10"), vision=True),
+              "OpenAI GPT-4o • Универсальный флагман для текстов и аналитики", "GPT", brand="openai", hint="универсальный флагман", fallback_rates=("2.50", "10"), vision=True),
     ModelSpec("astra", "text", "openai/gpt-6.3-astra", "GPT Astra 6.3", "flagship_text",
               "OpenAI GPT Astra 6.3 • Новый флагман для сложных задач и аналитики", "GPT", brand="openai", hint="новый флагман OpenAI",
               fallback_rates=("8", "40"), recommended=True, is_new=True, vision=True, reasoning="toggleable"),
@@ -104,8 +102,7 @@ TEXT = (
               "Claude Fable 5.2 — Топовый Claude для сложных задач", "✳", brand="anthropic", hint="топовый Claude",
               fallback_rates=("8", "40"), is_new=True, vision=True, reasoning="toggleable"),
     ModelSpec("opus55", "text", "anthropic/claude-opus-5.5", "Claude Opus 5.5", "flagship_text",
-              "Claude Opus 5.5 — Самый глубокий Claude: сложный код, анализ и длинные тексты", "✳", brand="anthropic", hint="глубокий анализ и код",
-              reserves=("anthropic/claude-opus-4.5",), fallback_rates=("5", "25"), is_new=True, vision=True, reasoning="toggleable", web_only=True),  # fallback rates are an estimate: live OpenRouter prices win
+              "Claude Opus 5.5 — Самый глубокий Claude: сложный код, анализ и длинные тексты", "✳", brand="anthropic", hint="глубокий анализ и код", fallback_rates=("5", "25"), is_new=True, vision=True, reasoning="toggleable", web_only=True),  # fallback rates are an estimate: live OpenRouter prices win
     ModelSpec("sol62", "text", "openai/gpt-6.2-sol", "GPT Sol 6.2", "flagship_text",
               "OpenAI GPT Sol 6.2 — Мощный GPT по доступной цене", "GPT", brand="openai", hint="мощный GPT",
               fallback_rates=("2", "10"), is_new=True, vision=True, reasoning="toggleable"),
@@ -149,7 +146,7 @@ IMAGE = (
               recommended=True, is_new=True, ref_image=True, max_refs=4),
     ModelSpec("banana_pro", "image", "google/gemini-3-pro-image-preview", "Nano Banana Pro", "image_pro",
               "Nano Banana Pro — Премиум-генерация и редактура с высокой детализацией", "G", brand="google",
-              hint="премиум-детализация", reserves=("google/gemini-3-pro-image",), reserve_usd=Decimal("0.134"),
+              hint="премиум-детализация",
               fallback_usd=Decimal("0.134"), is_new=True, ref_image=True, max_refs=4),
 )
 
@@ -195,7 +192,7 @@ IMAGE_WEB = (
 
 VIDEO = (
     ModelSpec("wan", "video", "alibaba/happywan", "HappyWan 4.0", "video",
-              "HappyWan 4.0 — Быстрое видео", "W", brand="qwen", hint="быстрое видео 5 сек", reserves=("alibaba/wan-2.1",),
+              "HappyWan 4.0 — Быстрое видео", "W", brand="qwen", hint="быстрое видео 5 сек",
               fallback_usd=Decimal("0.25"), legacy_media=True, resolution="480p", group="wan"),
     ModelSpec("seedance", "video", "bytedance/seedance-2.5", "Seedance 2.5", "video",
               "Seedance 2.5 — Тренды и люди", "Sd", brand="bytedance", hint="тренды и люди 5 сек",
@@ -209,7 +206,7 @@ VIDEO = (
               supports_portrait_refs=False),  # Google Veo blocks / refuses start frames with realistic people (personGeneration policy)
 )
 
-MINIMAX_MODEL = "fal-ai/minimax-music"
+MINIMAX_MODEL = "fal-ai/minimax-music/v1.5"   # v1 (no suffix) demands reference_audio_url; v1.5 takes prompt (lyrics) + lyrics_prompt (style)
 ACE_MODEL = "fal-ai/ace-step"   # fast and cheap; ~$0.0002 per audio second (60 s slot ~ $0.012), estimate to re-check against invoices
 SUNO_MODEL = "suno/api"   # not a fal.ai endpoint: served by Kie.ai (KIE_API_KEY, legacy SUNO_API_KEY; base https://api.kie.ai)
 # Telegram-bot music slots (the browser studio has the unified suno / minimax_music models below).
@@ -235,7 +232,7 @@ VIDEO_WEB = (
 # against /api/v1/videos/models on 2026-12-14: happywan 480p $0.05/s, seedance-2.5 token formula ~$0.103/s); invoices still decide.
 VIDEO_LONG = (
     ModelSpec("wan_10", "video", "alibaba/happywan", "HappyWan 4.0", "video", "HappyWan 4.0 — Быстрое видео", "W", brand="qwen",
-              hint="быстрое видео", reserves=("alibaba/wan-2.1",), fallback_usd=Decimal("0.50"), duration=10, resolution="480p",
+              hint="быстрое видео", fallback_usd=Decimal("0.50"), duration=10, resolution="480p",
               group="wan", web_only=True),
     ModelSpec("seedance_10", "video", "bytedance/seedance-2.5", "Seedance 2.5", "video", "Seedance 2.5 — Тренды и люди", "Sd",
               brand="bytedance", hint="тренды и люди", fallback_usd=Decimal("1.04"), duration=10, resolution="480p", group="seedance",
@@ -403,11 +400,9 @@ def voice_public():
 # Photo editor: two quality tiers (priced as separate slots) and eight quick scenarios sharing one hidden-prompt scheme.
 EDIT = (
     ModelSpec("edit_speed", "edit", "google/gemini-3.1-flash-lite-image", "⚡ Скорость", "image",
-              "Скорость • Быстрая правка фото", "⚡", brand="editor", hint="мгновенная правка для соцсетей",
-              reserves=("google/gemini-2.5-flash-image",), reserve_usd=Decimal("0.067"), fallback_usd=Decimal("0.025"), legacy_media=True),
+              "Скорость • Быстрая правка фото", "⚡", brand="editor", hint="мгновенная правка для соцсетей", fallback_usd=Decimal("0.025"), legacy_media=True),
     ModelSpec("edit_quality", "edit", "google/gemini-3-pro-image", "💎 Качество", "image",
-              "Качество • Высокая детализация и ретушь", "💎", brand="editor", hint="высокая детализация и ретушь",
-              reserves=("google/gemini-2.5-flash-image",), reserve_usd=Decimal("0.067"), fallback_usd=Decimal("0.067"), legacy_media=True),
+              "Качество • Высокая детализация и ретушь", "💎", brand="editor", hint="высокая детализация и ретушь", fallback_usd=Decimal("0.067"), legacy_media=True),
 )
 EDIT_TIERS = {"speed": EDIT[0], "quality": EDIT[1]}
 DEFAULT_EDIT_TIER = "speed"

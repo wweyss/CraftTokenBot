@@ -225,7 +225,7 @@ class RequestBodyTests(unittest.TestCase):
 
     def test_catalog_entries(self):
         suno, mm, k5, k10 = (mc.ALL[k] for k in ("suno", "minimax_music", "kling_5", "kling_10"))
-        self.assertEqual((suno.title, suno.provider, mm.title, mm.provider, mm.model), ("Suno", "suno", "MiniMax Music", "fal", "fal-ai/minimax-music"))
+        self.assertEqual((suno.title, suno.provider, mm.title, mm.provider, mm.model), ("Suno", "suno", "MiniMax Music", "fal", "fal-ai/minimax-music/v1.5"))
         self.assertNotIn("ace_30", mc.ALL)
         self.assertEqual((k5.title, k5.duration, k10.duration, k5.provider), ("Kling 2.1", 5, 10, "fal"))
         self.assertTrue(all(s.web_only for s in (suno, mm, k5, k10)))
