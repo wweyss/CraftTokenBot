@@ -1354,6 +1354,16 @@ footer.legal{background:rgba(8,10,15,.96);-webkit-backdrop-filter:blur(20px);bac
 }
 .lcell:has(>.ltime)>.cc-badge{bottom:32px}
 .lcell>.ltime{max-width:calc(100% - 16px);white-space:nowrap}
+
+/* Mobile studio: consistent geometry and active theme surfaces. */
+@media(max-width:899px){
+ .umodes{border-radius:22px!important;overflow:hidden;background:color-mix(in srgb,var(--panel) 94%,var(--ac-hi) 6%)!important;border-color:rgba(var(--ac),.22)!important}
+ .umodes button{border-radius:16px!important;min-width:0}
+ .msg.ai .mbody{border-radius:18px;background:color-mix(in srgb,var(--panel) 96%,var(--ac-hi) 4%);border-color:rgba(var(--ac),.14)}
+ body .ucomp,body.studiofloat .ucomp,body.lite .ucomp{background:color-mix(in srgb,var(--panel) 94%,var(--ac-hi) 6%)!important;border-color:rgba(var(--ac),.24)!important}
+ .aur .a2{background:radial-gradient(ellipse at 50% 50%,rgba(var(--ac),.95),rgba(var(--ac-hi-rgb),.45) 50%,transparent 72%)}
+}
+#ppop .pm-theme-toggle::before{content:'';display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--ac-hi);margin-right:8px;vertical-align:middle}
 </style>
 <script defer src="/gs-mobile.js?v=2"></script>
 <script defer src="/gs-studio.js?v=1"></script>
