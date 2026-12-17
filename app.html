@@ -3100,7 +3100,7 @@ async function restoreStudioHandoff(){
     if(!bytes.length||bytes.length>10485760)throw Error('frame');
     files.push(new File([bytes],'frame.'+h.frame.mime.split('/')[1],{type:h.frame.mime}))
   }catch(e){await route();notice('Не удалось восстановить стартовый кадр. Генерация не запущена.');return true}}
-  state.drafts[k]={prompt:h.prompt,model:model.key,preset:'',files,count:[1,2,4].includes(h.count)?h.count:1,long};
+  state.drafts[k]={prompt:h.prompt,model:model.key,preset:'',files,count:[1,2,4].includes(h.count)?h.count:1,ratio:RATIOS.some(r=>r[0]===h.ratio)?h.ratio:'1:1',long};
   history.replaceState(null,'','/app#'+k);await route();notice('Черновик перенесён. Проверь настройки и стоимость перед запуском.');return true
 }
 async function heroHandoff(){if(await restoreStudioHandoff())return true;let h=null;try{h=JSON.parse(sessionStorage.getItem('gs.hero')||'null');sessionStorage.removeItem('gs.hero')}catch(e){}
