@@ -1905,7 +1905,9 @@ class WebBackend:
     def available(self):
         return bool(ai_config)
 
-    async def quote(self, spec, chars=None, refs=0):
+    async def quote(self, spec, chars=None, refs=0, resolution=""):
+        if resolution:
+            return await mc.quote(spec, refs=refs, resolution=resolution)  # a priced resolution tier (image models that sell tiers)
         if refs:
             return await mc.quote(spec, refs=refs)  # reference photos are billed per input image by some providers (Seedream 5.5)
         return await (mc.quote(spec, chars=chars) if chars is not None else mc.quote(spec))
@@ -1932,9 +1934,11 @@ class WebBackend:
         result, _ = await provider_routing.run_chain(f"{kind}:{slot}", {first: native, "kie": lambda: kie_call(slot)}, first, pinned=pinned)
         return result
 
-    async def image(self, model, prompt, ratio, refs=None):
+    async def image(self, model, prompt, ratio, refs=None, resolution=""):
         async def kie_call(slot):  # text-to-image only (references would need Kie file upload)
             payload = {"prompt": prompt, "output_format": "png"}
+            if resolution:
+                payload["resolution"] = resolution   # the tier that was priced (Kie: 1K / 2K / 4K)
             if ratio in ("1:1", "4:5", "3:4", "4:3", "16:9", "9:16"):
                 payload["aspect_ratio"] = ratio
             paid = []
@@ -1942,14 +1946,22 @@ class WebBackend:
             if paid:
                 result = dataclasses.replace(result, api_usd=paid[0])   # actual Kie credits x $0.005 -> ledger.api_usd (a real cost, not an estimate)
             return result
+        if resolution:   # a priced tier is served by the provider that tier was priced for: no silent switch to another route
+            slot = self._slot(model)
+            spec = mc.ALL.get(slot)
+            if spec is not None and spec.res_route == "kie":
+                if refs or not kie_client.media_route(slot):
+                    raise AIError("Сервис временно недоступен.")
+                return await kie_call(slot)
+            return await self._image_native(model, prompt, ratio, refs, resolution)
         return await self._routed("image", model, lambda: self._image_native(model, prompt, ratio, refs), kie_call, not refs)
 
-    async def _image_native(self, model, prompt, ratio, refs=None):
+    async def _image_native(self, model, prompt, ratio, refs=None, resolution=""):
         if fal_client.is_image_endpoint(model):  # FLUX 3.1 / Seedream 5.5 / Kling Image (fal.ai): text-to-image, or the edit endpoint with references
-            return await fal_client.generate_image(model, prompt, ratio, refs)
+            return await fal_client.generate_image(model, prompt, ratio, refs, resolution)
         if mc.is_fal_model(model):  # FLUX.1 Dev (fal.ai): text-to-image, or image-to-image when a reference photo is attached
             return await fal_client.generate_flux(prompt, ratio, refs)
-        return await generate_image(ai_config, model, prompt, ratio, refs)
+        return await generate_image(ai_config, model, prompt, ratio, refs, resolution)
 
     async def voice(self, mode, text, voice="", sample=None, on_request=None, resume=None, to_disk=False):
         return await fal_client.generate_voice(mode, text, voice, sample, on_request=on_request, resume=resume, to_disk=to_disk)

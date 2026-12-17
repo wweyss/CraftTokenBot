@@ -52,6 +52,8 @@ class ModelSpec:
     supports_portrait_refs: bool = True   # False: the provider is known to reject / block reference photos with people's faces
     audio: bool = False           # video: native audio is requested from the provider and priced (generate_audio=true)
     web_search: bool = False      # text: the answer is grounded in a live internet search (Perplexity Sonar)
+    res_usd: tuple = ()           # image: ((tier, USD per output image), ...) verified provider tariffs; empty = no resolution choice
+    res_route: str = ""           # image: "kie" = a chosen tier is served ONLY by the Kie.ai twin (never by the native provider, whose tier cost is unverified)
     reasoning: str = "none"       # text: none = no chain of thought | toggleable = hybrid, can be switched off (off by default) | always_on = cannot be disabled
 
     @property
@@ -61,8 +63,30 @@ class ModelSpec:
         return self.resolution or "720p" if self.kind == "video" else ""
 
     @property
+    def resolutions(self) -> tuple:
+        return tuple(tier for tier, _ in self.res_usd)
+
+    @property
     def paid_only(self):
         return self.category in PAID_ONLY_CATEGORIES and not self.bonus_ok
+
+
+def tier_route_ready(spec) -> bool:
+    """A kie-only tier needs the Kie.ai twin of the slot (KIE_MEDIA_MODELS + KIE_API_KEY); other slots keep their own provider."""
+    if spec.res_route != "kie":
+        return True
+    import kie_client
+    return bool(kie_client.media_route(spec.key))
+
+
+def tiers(**usd) -> tuple:
+    """res_usd of a slot: tiers(**{"1K": "0.03", "2K": "0.06"}) -> (("1K", Decimal), ("2K", Decimal))."""
+    return tuple((tier, Decimal(value)) for tier, value in usd.items())
+
+
+def res_tier_usd(spec, resolution):
+    """Provider USD of the requested tier; None when the slot does not sell that tier."""
+    return dict(spec.res_usd).get(resolution) if resolution else None
 
 
 def _m(value):
@@ -143,7 +167,9 @@ IMAGE = (
               legacy_media=True, ref_image=True, max_refs=4),  # OpenRouter 2026-12-14: tokens $30/M output image (~$0.03-0.12 per 1024px image by quality)
     ModelSpec("banana3", "image", "google/gemini-nano-banana-3", "Nano Banana 3", "image_pro",
               "Nano Banana 3 — Новое поколение фотореализма", "G", brand="google", hint="новое поколение", fallback_usd=Decimal("0.045"),
-              recommended=True, is_new=True, ref_image=True, max_refs=4),
+              recommended=True, is_new=True, ref_image=True, max_refs=4,
+              # Kie.ai nano-banana-3 tier tariff (provided by the owner): a chosen tier is served by the Kie twin only, never by OpenRouter (token-priced, unverified per tier)
+              res_usd=tiers(**{"1K": "0.020", "2K": "0.030", "4K": "0.045"}), res_route="kie"),
     ModelSpec("banana_pro", "image", "google/gemini-3-pro-image-preview", "Nano Banana Pro", "image_pro",
               "Nano Banana Pro — Премиум-генерация и редактура с высокой детализацией", "G", brand="google",
               hint="премиум-детализация",
@@ -169,7 +195,8 @@ IMAGE_WEB = (
     # Seedream 5.5 $0.03 for outputs up to 2 601 123 px (we always request ~1.5 MP), Kling Image O3 $0.028 at 1K/2K.
     ModelSpec("flux31", "image", "blackforestlabs/flux-3.1/text-to-image", "FLUX 3.1", "image",
               "FLUX 3.1 — Флагман Black Forest Labs: точные детали, свет и референсы", "F", brand="flux", hint="флагман FLUX",
-              fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True, recommended=True, ref_image=True, max_refs=4),
+              fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True, recommended=True, ref_image=True, max_refs=4,
+              res_usd=tiers(**{"1K": "0.03", "2K": "0.06", "4K": "0.28"})),   # fal.ai flux-3.1 page 2026-12: price depends only on the tier
     ModelSpec("flux31_fast", "image", "blackforestlabs/flux-3.1/fast/text-to-image", "FLUX 3.1 Fast", "image",
               "FLUX 3.1 Fast — Лёгкая быстрая версия FLUX 3.1 для черновиков и серий", "F", brand="flux", hint="быстрый FLUX",
               fallback_usd=Decimal("0.015"), provider="fal", web_only=True, is_new=True, ref_image=True, max_refs=4),
@@ -178,16 +205,19 @@ IMAGE_WEB = (
               fallback_usd=Decimal("0.030"), provider="fal", web_only=True, is_new=True,
               # fal.ai docs (bytedance/seedream/v5.5/edit, 2026-12): up to 10 input images (the product sends at most 4); $0.03 per output at 1K/1.5K
               # plus $0.012 per input image for every output: the surcharge is priced transparently through the image margin formula
-              ref_image=True, max_refs=4, ref_input_usd=Decimal("0.012")),
+              ref_image=True, max_refs=4, ref_input_usd=Decimal("0.012"),
+              res_usd=tiers(**{"1K": "0.03", "2K": "0.0525", "4K": "0.1185"})),   # fal.ai seedream v5.5: 1K ~1.5 MP $0.03, <=4.62 MP $0.0525, <=8.29 MP $0.1185
     ModelSpec("kling_image", "image", "fal-ai/kling-image/o3/text-to-image", "Kling Image O3", "image",
               "Kling Image O3 — Карточки товаров и рекламные кадры, редактирование по фото", "K", brand="kling", hint="карточки товаров",
-              fallback_usd=Decimal("0.028"), provider="fal", web_only=True, is_new=True, ref_image=True, max_refs=4, max_prompt=2500),
+              fallback_usd=Decimal("0.028"), provider="fal", web_only=True, is_new=True, ref_image=True, max_refs=4, max_prompt=2500,
+              res_usd=tiers(**{"1K": "0.028", "2K": "0.028"})),   # fal.ai: $0.028 at 1K and 2K (4K is not sold: its tariff is not confirmed)
     # Added 2026-12-15. OpenRouter /api/v1/images/models/x-ai/grok-imagine-image-2.0/endpoints (USD): output 1K low $0.04, medium $0.06,
     # 2K medium $0.08, every input (reference) image $0.01. The request pins quality=medium + resolution=1K ($0.06); the listing's
     # "image: 0.01" is the INPUT image price, so it is NOT used as the generation price. API takes 5 references, the product sends <= 4.
     ModelSpec("grok_image", "image", "x-ai/grok-imagine-image-2.0", "Grok Imagine Image 2.0", "image",
               "Grok Imagine 2.0 — xAI: быстрые яркие кадры и правка по фото-референсам", "G", brand="grok", hint="яркие кадры и правка по фото",
-              fallback_usd=Decimal("0.060"), ref_input_usd=Decimal("0.01"), ref_image=True, max_refs=4, web_only=True, is_new=True),
+              fallback_usd=Decimal("0.060"), ref_input_usd=Decimal("0.01"), ref_image=True, max_refs=4, web_only=True, is_new=True,
+              res_usd=tiers(**{"1K": "0.06", "2K": "0.08"})),   # OpenRouter endpoints: medium quality 1K $0.06, 2K $0.08; the request sends the same tier
 )
 
 VIDEO = (
@@ -355,8 +385,8 @@ def ref_matrix() -> dict:
 # Music (browser studio): Suno (own lyrics or custom, cover art) and MiniMax Music (fal.ai). The USD figures are provider list-price
 # ESTIMATES (Suno gateway ~0.06 per generation, MiniMax Music ~0.03): re-check against real invoices; the credit price includes the music margin.
 MUSIC_WEB = (
-    ModelSpec("suno", "music", SUNO_MODEL, "Suno", "music", "Suno — песня с вокалом: свой текст или автотекст, обложка", "♪",
-              brand="music", hint="вокал, текст и обложка", fallback_usd=Decimal("0.06"), provider="suno", web_only=True, is_new=True, recommended=True),
+    ModelSpec("suno", "music", SUNO_MODEL, "Suno", "music", "Suno — песня с вокалом: свой текст или автотекст, обложка. 2 полноценных трека за генерацию", "♪",
+              brand="music", hint="2 полноценных трека за генерацию", fallback_usd=Decimal("0.06"), provider="suno", web_only=True, is_new=True, recommended=True),
     ModelSpec("ace_step", "music", ACE_MODEL, "ACE-Step", "music", "ACE-Step — быстрый и доступный трек по стилю, с текстом песни или инструментал", "♪",
               brand="music", hint="быстро и недорого", fallback_usd=Decimal("0.012"), provider="fal", web_only=True),
     ModelSpec("minimax_music", "music", MINIMAX_MODEL, "MiniMax Music", "music", "MiniMax Music — трек по описанию стиля, со своим текстом или инструментал", "♪",
@@ -594,11 +624,14 @@ def media_state(spec: ModelSpec, media, model=None) -> tuple[bool, Decimal]:
     return True, Decimal(usd5) if usd5 else Decimal(0)
 
 
-async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None, refs=0) -> Quote:
+async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None, refs=0, resolution="") -> Quote:
     """Resolve the model against the live OpenRouter catalogs and price it dynamically."""
     if catalog is None:
         catalog = await openrouter_pricing.get_catalog()
     cbr = cbr if cbr is not None else await get_usd_rub()
+    tier_usd = res_tier_usd(spec, resolution)
+    if resolution and (spec.kind != "image" or tier_usd is None or not tier_route_ready(spec)):
+        return Quote(spec, spec.model, Decimal(0), 0, available=False)   # a tier the slot does not sell / cannot serve is never swapped for another one
     if spec.kind == "voice":
         # per-character tariff: `chars` = the exact length of the text being voiced (None -> the 1000-character reference price)
         count = 1000 if chars is None else int(chars)
@@ -609,6 +642,8 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
     if spec.kind == "music" or spec.provider in ("fal", "suno"):
         # fal.ai / Suno models: flat USD per generation; sellable only while FAL_KEY is configured (never swapped for another model)
         usd = live_or_fallback(provider_prices.cached_override_usd(spec), spec.fallback_usd)  # a live tariff moves the price up and down
+        if tier_usd is not None:
+            usd = max(tier_usd, usd)   # the verified tier tariff; a higher live tariff still wins (never sell below cost)
         usd, old, pct = _promo_usd(spec, usd)
         extra_usd = ref_surcharge_usd(spec.ref_input_usd, refs)
         return _pinned(spec, Quote(spec, spec.model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=provider_enabled(spec),
@@ -653,7 +688,9 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
     if reserve_used and spec.reserve_usd:
         usd = max(usd, spec.reserve_usd)  # the reserve may cost more than the preferred model
     switched = provider_prices.switched_usd(spec)   # the admin moved this slot to Kie: the price follows Kie's live tariff
-    if switched:
+    if tier_usd is not None:
+        usd = tier_usd if spec.res_route == "kie" else max(tier_usd, floor)   # a chosen tier is priced from its own verified tariff, never from the 1K price or a switched tariff
+    elif switched:
         usd = switched
     usd, old, pct = _promo_usd(spec, usd)
     extra_usd = ref_surcharge_usd(spec.ref_input_usd, refs)
@@ -677,6 +714,12 @@ async def storefront() -> list[dict]:
                 "recommended": spec.recommended, "is_new": spec.is_new}
         if spec.ref_input_usd > 0:  # exact prices for 0..N attached photos: the live calculator under the capsule shows the surcharge, never an estimate
             item["refprices"] = [fixed_price(q.api_usd + ref_surcharge_usd(spec.ref_input_usd, n), cbr, spec.category) for n in range(ref_limit(spec) + 1)]
+        if spec.res_usd and tier_route_ready(spec):   # exact coins of every tier (x photos when the provider bills references): the live estimate never guesses
+            limit = ref_limit(spec) if spec.ref_input_usd > 0 else 0
+            item["resolutions"] = list(spec.resolutions)
+            item["resprices"] = {t: [(await quote(spec, catalog, cbr, media, refs=n, resolution=t)).credits for n in range(limit + 1)] for t in spec.resolutions}
+            if spec.res_route == "kie":
+                item["resnorefs"] = True   # the Kie twin is text-to-image only: a tier cannot be combined with reference photos
         if spec.kind == "text" and q.ceiling and q.ceiling > q.credits:
             item["ceil"] = q.ceiling
         if spec.kind == "text":

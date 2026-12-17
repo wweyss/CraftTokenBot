@@ -1251,9 +1251,17 @@ class Database:
         where, params = "user_id=:uid AND hidden_at IS NULL AND NOT (status = 'failed' AND COALESCE(refunded, false)) AND created_at > now() - make_interval(secs => :secs)", {"uid": user_id, "lim": limit + 1}
         # a refunded failure is not clutter-worthy work; an UNrefunded one stays visible so the user can report it
         if kind:
-            if kind not in self.HISTORY_KINDS and kind != "photo":
+            if kind not in self.HISTORY_KINDS and kind not in ("photo", "visual", "audio"):
                 raise ValueError("unknown history kind")
-            if kind == "photo":  # generated photos and photo edits
+            if kind == "visual":  # the library «Все»: only pictures, photo edits and videos (music and voice live in «Музыка и голос»)
+                import models_catalog as mc
+                where += " AND (action = 'photo_edit' OR (action = 'generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))))"
+                params["slots"] = [k for k, spec in mc.ALL.items() if spec.kind in ("image", "video")]
+            elif kind == "audio":  # «Музыка и голос»: tracks and voiceovers
+                import models_catalog as mc
+                where += " AND action = 'generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))"
+                params["slots"] = [k for k, spec in mc.ALL.items() if spec.kind in ("music", "voice")]
+            elif kind == "photo":  # generated photos and photo edits
                 import models_catalog as mc
                 where += " AND (action = 'photo_edit' OR (action = 'generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))))"
                 params["slots"] = [k for k, spec in mc.ALL.items() if spec.kind == "image"]

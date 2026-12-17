@@ -227,6 +227,15 @@ def _public_error(stored):
     return user if user and "Кредиты" not in user and len(user) <= 200 else SAFE_ERROR
 
 
+def _public_tracks(result):
+    """[{title, lyrics}] of a music job, one entry per audio file in order (Suno returns two tracks per generation)."""
+    out = []
+    for t in (result.get("tracks") or [])[:4]:
+        if isinstance(t, dict):
+            out.append({"title": str(t.get("title") or "")[:120], "lyrics": str(t.get("lyrics") or "")[:5000]})
+    return out
+
+
 def public_job(row, watermark_job=None):
     """Never exposes storage keys, provider ids or internal ledger data. `watermark_job`: id of the account's free-trial job (still watermarked)."""
     result = row.get("result") if isinstance(row.get("result"), dict) else {}
@@ -238,6 +247,7 @@ def public_job(row, watermark_job=None):
             "provider": "fal.ai" if getattr(mc.ALL.get(row["model_slot"]), "provider", "") == "fal" or getattr(mc.ALL.get(row["model_slot"]), "kind", "") in ("music", "voice") else "OpenRouter", "credits": row["charged_credits"], "refunded": bool(row["refunded"]), "trend": row.get("trend_status") or "none",
             "created_at": row["created_at"].isoformat(), "files": files if ready else [],
             "text": result.get("text") if ready else None,
+            "tracks": _public_tracks(result) if ready else [],
             "reasoning": result.get("reasoning") if ready and isinstance(result.get("reasoning"), str) else None,
             "truncated": bool(ready and result.get("truncated")),
             "stop_reason": (result.get("stop_reason") if result.get("stop_reason") in STOP_REASONS
@@ -959,7 +969,7 @@ class WebPlatform(AdminMixin):
         except ValueError:
             return reply(400, {"ok": False, "error": "Некорректный лимит."})
         kind = request.query.get("kind")
-        if kind and kind not in ("text", "image", "video", "edit", "music", "voice", "photo"):
+        if kind and kind not in ("text", "image", "video", "edit", "music", "voice", "photo", "visual", "audio"):
             return reply(400, {"ok": False, "error": "Некорректный раздел."})
         search = request.query.get("q", "")[:100]
         order = request.query.get("order", "new")
