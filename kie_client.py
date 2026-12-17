@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import re
+import time
 from urllib.parse import quote
 
 import aiohttp
@@ -94,6 +95,34 @@ async def download(sess, url, label, *, to_disk=False):
     return await fal_client._download(sess, url, label, to_disk=to_disk)
 
 
+CREDITS_ALERT_EVERY = 1800   # one loud log line per 30 minutes while the Kie balance is empty
+_credits = {"at": 0.0, "logged": 0.0}
+
+
+def credits_exhausted_at() -> float:
+    """Unix time of the last Kie `402 insufficient credits` answer (0.0 = never since start): lets an admin screen show the state."""
+    return _credits["at"]
+
+
+def _safe_msg(value) -> str:
+    """Kie's own message for the SERVER log only: whitespace collapsed, the API key removed, 200 characters at most."""
+    text = " ".join(str(value or "").split())
+    key = api_key()
+    if key:
+        text = text.replace(key, "***")
+    return text[:200]
+
+
+def _note_rejection(method, path, code, msg):
+    log.warning("kie %s %s rejected: code=%s msg=%s", method, path.split("?")[0], code, _safe_msg(msg))
+    if code == 402:
+        now = time.time()
+        _credits["at"] = now
+        if now - _credits["logged"] >= CREDITS_ALERT_EVERY:   # Telegram stays reserved for top-ups / daily reports: the alert is an ERROR log line
+            _credits["logged"] = now
+            log.error("ALERT kie credits exhausted (code 402): top up the Kie.ai balance, Kie-routed generations are failing")
+
+
 async def _json_request(sess, method, path, **kw):
     try:
         async with sess.request(method, base_url() + path, proxy=proxy_url(), headers=auth(), allow_redirects=False, **kw) as response:
@@ -102,7 +131,8 @@ async def _json_request(sess, method, path, **kw):
             if response.status in RETRY_STATUSES:
                 raise (UnknownOutcome if method == "POST" else TransientError)("Сервис не подтвердил запрос.")
             if response.status != 200:
-                raise AIError("Сервис недоступен. Попробуйте позже.")
+                _note_rejection(method, path, response.status, "")
+                raise AIError("Сервис временно недоступен. Попробуйте позже." if response.status == 402 else "Сервис недоступен. Попробуйте позже.")
             payload = await response.json()
     except aiohttp.ClientConnectorError:
         raise TransientError("Не удалось связаться с сервисом. Попробуйте позже.") from None
@@ -116,6 +146,9 @@ async def _json_request(sess, method, path, **kw):
     if code in RETRY_STATUSES:   # a server error INSIDE an HTTP 200: a task may exist and may still be charged
         raise (UnknownOutcome if method == "POST" else TransientError)("Сервис не подтвердил запрос.")
     if code is not None and code != 200:
+        _note_rejection(method, path, code, payload.get("msg"))
+        if code == 402:   # insufficient Kie credits: our balance problem, never the user's request
+            raise AIError("Сервис временно недоступен. Попробуйте позже.")
         raise AIError("Сервис отклонил запрос.")
     return payload.get("data")
 
