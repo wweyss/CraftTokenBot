@@ -1443,16 +1443,16 @@ body[data-active-view=library] .libdockhost[hidden]{display:none!important}
 /* Library owns its viewport: header, scrollable history, composer. */
 body.libmode main#view{height:calc(100dvh - 72px - var(--dock-h,0px));min-height:0;display:flex;flex-direction:column;overflow:hidden}
 body.libmode .lib{flex:1;min-height:0;min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;padding:0!important;overflow:hidden}
-body.libmode .lib>.lglass{position:relative;inset:auto;z-index:6}
-body.libmode .lib-history{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:12px clamp(12px,2vw,28px)}
+body.libmode .lib>.lglass{grid-row:1;position:relative;inset:auto;z-index:6}
+body.libmode .lib-history{grid-row:2;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:12px clamp(12px,2vw,28px)}
 body.libmode .lib-history>.lgrid{padding:0;gap:12px}
 body.libmode .lib-history:has(.lempty){display:flex;flex-direction:column}
 body.libmode .lib-history>.lgrid:has(.lempty){flex:1;display:grid;grid-template-columns:minmax(0,1fr);align-items:center}
 body.libmode .lib:has(.lempty) .lempty{position:relative;inset:auto;min-height:0;padding:16px;background:none}
-body.libmode .lib>.libdockhost{position:relative;inset:auto;min-width:0;z-index:5;padding:8px 12px 12px;background:transparent;max-height:65dvh;overflow-y:auto;overflow-x:hidden}
+body.libmode .lib>.libdockhost{grid-row:4;position:relative;inset:auto;min-width:0;z-index:5;padding:8px 12px 12px;background:transparent;max-height:65dvh;overflow-y:auto;overflow-x:hidden}
 body.libmode .lib>.libdockhost[hidden]{display:none!important}
 body.libmode .lib .libdock{position:relative;inset:auto;transform:none;margin:0 auto;width:min(860px,100%);max-width:100%;padding-bottom:0}
-body.libmode .lib>.lselbar{position:relative;inset:auto;transform:none;width:max-content;max-width:100%;margin:4px auto;flex-wrap:wrap}
+body.libmode .lib>.lselbar{grid-row:3;position:relative;inset:auto;transform:none;width:max-content;max-width:100%;margin:4px auto;flex-wrap:wrap}
 @media(max-height:540px){body.libmode .lib>.libdockhost{max-height:50dvh}}
 
 
