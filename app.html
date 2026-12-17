@@ -1481,8 +1481,8 @@ body.libmode .lib>.lglass{min-width:0;background:transparent}
  body.libmode .lib>.libdockhost{max-height:none;overflow:visible;padding:6px 12px}
  .lib-toggle{display:block;width:min(480px,100%);min-height:44px;margin:auto}
  body.libmode .lib:not(.editing) .libdock{display:none}
- body.libmode .lib.editing>:not(.libdockhost){display:none}
- body.libmode .lib.editing>.libdockhost{grid-row:1/-1;display:flex;flex-direction:column;overflow:auto;gap:8px}
+ body.libmode .lib.editing>.lib-history{display:block}
+ body.libmode .lib.editing>.libdockhost{display:flex;flex-direction:column;gap:8px}
  body.libmode .editing .lib-toggle{flex:none;margin:0 auto}
  body.libmode .editing .libdock{flex:none;margin:auto auto 0;max-height:none;overflow:visible}
  body.libmode .libdock .ucomp-bar{flex-wrap:wrap}
@@ -1496,6 +1496,33 @@ body.libmode .lib>.lglass{min-width:0;background:transparent}
 
 
 .famsub:not(.inline){max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
+.lib-settings-btn{display:none}
+@media(max-width:899px){
+ body.libmode .libdock .lib-settings-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:40px;min-height:40px}
+ body.libmode .libdock .ucomp:not(.lib-settings-open) .upills{display:none}
+ body.libmode .libdock .ucomp.lib-settings-open .upills{display:flex;order:5;flex:1 0 100%;flex-wrap:wrap}
+ body.libmode .libdock .uright{margin-left:auto;min-width:0}
+ .fswitch,.fsw-list,.fsw-btn{min-width:0;max-width:100%;box-sizing:border-box}
+ .fsw-list button{min-width:0;max-width:100%;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere}
+ .fsw-btn small{min-width:0;overflow-wrap:anywhere;text-align:right}
+}
+@media(max-width:640px){
+ .ustage.start>.uwel:not([hidden]){box-sizing:border-box;width:min(560px,100%);min-width:0;margin:0 auto;flex:0 1 auto;overscroll-behavior:contain}
+ .ustage.start .uquick{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ustage.start .uq{min-width:0;white-space:normal;overflow-wrap:anywhere}
+ body.studiomode .ucomp .lib-settings-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:40px;min-height:40px}
+ body.studiomode .ucomp:not(.lib-settings-open) .upills{display:none}
+ body.studiomode .ucomp.lib-settings-open .upills{display:flex;order:5;flex:1 0 100%;flex-wrap:wrap}
+ body.studiomode .ucomp .ucomp-bar{flex-wrap:wrap}
+}
+/* Library feed and composer share one viewport. */
+body.libmode .lib{position:relative;grid-template-rows:auto minmax(0,1fr) auto}
+body.libmode .lib>.libdockhost{position:absolute;inset:auto 0 0;grid-row:auto;max-height:65%;overflow-y:auto;overflow-x:hidden;pointer-events:none;z-index:5}
+body.libmode .lib>.libdockhost>*{pointer-events:auto}
+body.libmode .lib-history{padding-bottom:var(--lib-overlay-height,220px);scroll-padding-bottom:var(--lib-overlay-height,220px)}
+body.libmode .lib>.lselbar{z-index:7}
+@media(max-width:899px),(max-height:700px){body.libmode .lib:not(.editing) .lib-history{padding-bottom:76px}body.libmode .lib.editing>.libdockhost{max-height:65%;overflow-y:auto}body.libmode .editing .libdock{margin:0 auto}body.libmode .lib.editing .lib-history{padding-bottom:var(--lib-overlay-height,220px)}}
+
 </style>
 <script defer src="/gs-mobile.js?v=3"></script>
 <script defer src="/gs-studio.js?v=1"></script>
@@ -2291,7 +2318,9 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const mic=voiceBtn(ta);
  const mp=k==='voice'?Object.assign(el('span',{className:'vmp'}),{refresh(){}}):k==='editor'?modelPicker({id:'st-model',pill:true,up:true,...pickOpts}):familyPicker({id:'st-model',k,...pickOpts});
  const price=el('div',{className:'uprow'},el('span',{className:'uprill'},pl,pv,cnt));
- ucomp.append(...head,el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,pills,el('div',{className:'uright'},mp,mic,go)),...(lh?[lh]:[]),note);
+ const settingsB=el('button',{type:'button',className:'lib-settings-btn ibtn','aria-label':'Настройки генерации','aria-expanded':'false',title:'Настройки генерации',textContent:'⚙'});
+ settingsB.onclick=()=>{const open=ucomp.classList.toggle('lib-settings-open');settingsB.setAttribute('aria-expanded',String(open))};
+ ucomp.append(...head,el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,settingsB,pills,el('div',{className:'uright'},mp,mic,go)),...(lh?[lh]:[]),note);
  const memo=el('div',{className:'refmemo',role:'note',hidden:true,textContent:'Загружайте только свои фото или материалы, на использование которых у вас есть разрешение. Входные фото автоматически удаляются сразу после генерации.'});
  const tr0=k==='images'&&trialOn()&&models.some(x=>x.key===state.user.trial.model)?el('div',{className:'trialhint',role:'status'},'🎁 1 бесплатная пробная генерация · '+(state.user.trial.model_name||(models.find(x=>x.key===state.user.trial.model)||{}).name||'')+' · с водяным знаком'):null;
  comp.append(tabs,...(tr0?[tr0]:[]),...(docHint?[docHint]:[]),warn,ucomp,price,memo);
@@ -2594,6 +2623,8 @@ function libraryView(v){let tab='lib',q='',kind='',order='new',fold='';window._l
  const cap=el('div',{className:'libdockhost'});const toggle=el('button',{type:'button',className:'btn lib-toggle','aria-controls':'lib-generator'});
  const setEditing=open=>{root.classList.toggle('editing',open);toggle.setAttribute('aria-expanded',String(open));toggle.textContent=open?'← К работам':'+ Создать в библиотеке';cap.scrollTop=0};
  toggle.onclick=()=>setEditing(!root.classList.contains('editing'));
+ const syncDockHeight=()=>{root.style.setProperty('--lib-overlay-height',Math.ceil(cap.getBoundingClientRect().height+16)+'px')};
+ if(typeof ResizeObserver!=='undefined'){const dockObserver=new ResizeObserver(()=>{if(!root.isConnected){dockObserver.disconnect();return}syncDockHeight()});dockObserver.observe(cap)}
  const mountCap=(key)=>{cap.replaceChildren(toggle);setEditing(!!key);cap.hidden=false;studioView(cap,key||(KIND[state.lastKey]?state.lastKey:'images'),true)};cap.hidden=true;let st=0;search.oninput=()=>{clearTimeout(st);st=setTimeout(()=>{q=search.value.trim();reload()},300)};
  const items=[];const cell=(j,rm)=>{const f=j.files&&j.files[0];const c=el('div',{className:'lcell'});
   if(tab==='trash'){const rs=el('button',{type:'button',className:'btn sm main',textContent:'Восстановить'});
