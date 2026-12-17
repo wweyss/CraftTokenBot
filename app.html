@@ -117,7 +117,7 @@ body.collapsed #legal-footer{margin-left:var(--side-c)!important}@media (max-wid
 .ib,.btn,.abtn,#auth-x,.thumbs button,.drop,select,textarea,input,aside a,.card,.st{transition:all .2s ease}
 @media (hover:hover) and (pointer:fine){.ib:hover{border-color:var(--copper);color:var(--copper2)}.btn:not(:disabled):hover{border-color:var(--copper);transform:translateY(-1px)}.btn.main:not(:disabled):hover{filter:brightness(1.08)}
 .abtn:not([aria-disabled=true]):hover{border-color:var(--copper);transform:translateY(-1px)}.abtn.tg:hover{filter:brightness(1.1)}#auth-x:hover{border-color:var(--copper);color:var(--copper2)}
-.thumbs button:hover{border-color:#ff8a80;color:#ff8a80}.drop:hover{border-color:var(--copper)}select:hover,textarea:hover,input:hover{border-color:var(--copper)}footer.legal a:hover{color:var(--copper2)}
+.thumbs button:hover{border-color:#ff8a80;color:#ff8a80}.drop:hover{border-color:var(--copper)}select:hover,textarea:hover,input:hover{border-color:var(--copper)}footer.legal a:hover{color:var(--copper2);opacity:1}
 .card:hover{transform:translateY(-3px);border-color:rgba(var(--cu),.5)}.card:hover::before{opacity:1}aside a:hover{color:var(--text);background:rgba(255,255,255,.04)}}
 :focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
 @media (max-width:640px){#section-title{display:none}}
@@ -1281,6 +1281,8 @@ body[data-active-view=trends] .tmas.twall{padding-inline:24px;box-sizing:border-
 .stylep .sty{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}.stylep .sty:hover{background:rgba(255,255,255,.09)}.stylep .sty.sel{border-color:rgba(var(--ac),.8);background:rgba(var(--ac),.14)}
 .stylep .sty .pvt{width:52px;height:52px}
 /* solid dark footer: separates cleanly from the colourful background */
+footer.legal{flex-direction:column;gap:10px}footer.legal nav{display:flex;flex-wrap:wrap;gap:8px 22px}footer.legal a{color:var(--text);opacity:.82;text-decoration:none;transition:color .2s,opacity .2s}footer.legal a:hover,footer.legal a:focus-visible{opacity:1;color:var(--copper2)}footer.legal .fmail a{color:var(--muted);opacity:1}
+.pt.clip{cursor:pointer}.pfull{white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto;margin:12px 0;line-height:1.5;user-select:text}.pfull-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 footer.legal{background:rgba(8,10,15,.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid rgba(255,255,255,.08);position:relative;z-index:2}
 </style>
 <link rel="stylesheet" href="/themes.css">
@@ -1545,7 +1547,7 @@ body.libmode .lib>.lselbar{z-index:7}
 <aside id="side" aria-label="Разделы кабинета"></aside>
 <div class="backdrop" id="backdrop"></div>
 <main id="view" tabindex="-1"></main>
-<footer class="legal" id="legal-footer" style="margin-left:var(--side);padding:16px 28px"><a href="#models">Тарифы</a> · <a href="/legal/offer">Оферта</a> · <a href="/legal/tariffs">Тарифы и возврат</a> · <a href="/legal/privacy">Конфиденциальность</a> · <a href="/legal/terms">Соглашение</a> · <a href="/legal/requisites">Реквизиты</a> · <a href="mailto:support@gptstudioai.ru">support@gptstudioai.ru</a> · <a href="mailto:info@gptstudioai.ru">info@gptstudioai.ru</a></footer>
+<footer class="legal" id="legal-footer" style="margin-left:var(--side);padding:20px 28px"><nav class="flinks" aria-label="Правовая информация"><a href="/legal/offer">Оферта</a><a href="/legal/tariffs">Тарифы и возврат</a><a href="/legal/privacy">Конфиденциальность</a><a href="/legal/terms">Соглашение</a><a href="/legal/requisites">Реквизиты</a></nav><nav class="fmail" aria-label="Контакты"><a href="mailto:support@gptstudioai.ru">support@gptstudioai.ru</a><a href="mailto:info@gptstudioai.ru">info@gptstudioai.ru</a></nav></footer>
 <dialog id="auth" aria-modal="true" aria-labelledby="auth-title">
  <button id="auth-x" type="button" aria-label="Закрыть">✕</button>
  <h2 id="auth-title">Вход в GPT Studio</h2>
@@ -1818,7 +1820,7 @@ function promptLibrary({category,onInsert}){const root=el('div',{className:'plib
    const menu=el('div',{className:'umenu',hidden:true,role:'menu'});
    [['chat','Вставить в Чат'],['images','Вставить в Изображения'],['video','Вставить в Видео'],['editor','Вставить в Фоторедактор']].forEach(([k,t])=>menu.append(el('button',{type:'button',role:'menuitem',textContent:t,onclick:()=>{menu.hidden=true;use.setAttribute('aria-expanded','false');fillPrompt(k,p.prompt_text)}})));
    use.onclick=e=>{e.stopPropagation();const open=menu.hidden;document.querySelectorAll('.umenu').forEach(m=>{m.hidden=true});use.setAttribute('aria-expanded',String(open));menu.hidden=!open};
-   list.append(el('div',{className:'pcard'},x,ask,el('div',{className:'ph'},dup?null:el('h3',{textContent:p.title}),catb,cmenu),el('p',{className:'pt'+(dup?' only':''),textContent:p.prompt_text}),
+   list.append(el('div',{className:'pcard'},x,ask,el('div',{className:'ph'},dup?null:el('h3',{textContent:p.title}),catb,cmenu),el('p',{className:'pt clip'+(dup?' only':''),textContent:p.prompt_text,tabIndex:0,role:'button',title:'Открыть полный текст','aria-label':'Открыть полный текст шаблона',onclick:()=>openFullPrompt(p),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openFullPrompt(p)}}}),
     el('div',{className:'pbar'},cp,el('div',{className:'pusewrap'},use,menu))))})};
  if(!window._umenuClose){window._umenuClose=true;document.addEventListener('click',()=>document.querySelectorAll('.umenu').forEach(m=>{m.hidden=true}))}
  const catSel=el('select',{className:'lsort','aria-label':'Категория'},el('option',{value:'',textContent:'Все категории'}),...PCAT.map(([c,t])=>el('option',{value:c,textContent:t})));catSel.onchange=()=>{cat=catSel.value;draw()};
@@ -1838,6 +1840,11 @@ function promptLibrary({category,onInsert}){const root=el('div',{className:'plib
   if(r.status===401){list.textContent='';list.append(el('div',{className:'note',textContent:'Войдите, чтобы пользоваться личной библиотекой шаблонов.'}));nb.hidden=true;return}
   if(!r.ok){msg.textContent=r.error||'Не удалось загрузить шаблоны.';return}items=r.prompts||[];draw()}
  load();return root}
+function openFullPrompt(p){const dlg=el('dialog',{className:'pdlg','aria-label':'Полный текст шаблона'});
+ const cp=el('button',{type:'button',className:'btn sm',textContent:'Копировать',onclick:async()=>{await copyText(p.prompt_text);cp.textContent='Скопировано ✓';setTimeout(()=>{cp.textContent='Копировать'},1400)}});
+ const k=PCAT_SECTION[p.category],use=el('button',{type:'button',className:'btn sm main',textContent:'Использовать',hidden:!k,onclick:()=>{dlg.close();fillPrompt(k,p.prompt_text)}});
+ dlg.append(el('header',{},el('span',{textContent:p.title||'Шаблон'}),el('button',{type:'button',className:'cbtn',textContent:'✕','aria-label':'Закрыть',onclick:()=>dlg.close()})),el('div',{className:'pfull',textContent:p.prompt_text}),el('div',{className:'pfull-bar'},cp,use));
+ dlg.addEventListener('close',()=>dlg.remove());dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});document.body.append(dlg);dlg.showModal()}
 function insertSaved(p){const k=PCAT_SECTION[p.category];if(k)fillPrompt(k,p.prompt_text)}
 function openPromptPicker(category){const dlg=el('dialog',{className:'pdlg','aria-label':'Мои шаблоны'});
  dlg.append(el('header',{},el('span',{textContent:'Мои шаблоны · '+pcatLabel(category)}),el('button',{type:'button',className:'cbtn',textContent:'✕','aria-label':'Закрыть',onclick:()=>dlg.close()})),

@@ -659,7 +659,10 @@ class AdminMixin:
             promo = provider_prices.promo_info(spec.key)
             no_fal_key = provider == "fal" and not matched and not os.getenv("FAL_KEY", "").strip()
             fallback_label = "🟡 Fallback (нет FAL_KEY)" if no_fal_key else "🟡 Fallback (slug не найден)"
-            row = {"key": spec.key, "name": spec.title + (f" · {spec.duration} с" if spec.kind == "video" else ""), "category": spec.category,
+            row = {"key": spec.key, "name": spec.title + (f" · {spec.duration}с · {spec.res_label}" if spec.kind == "video" else ""),
+                   "providers": [{"id": p, "label": provider_prices.SOURCE_LABEL[p]} for p in provider_prices.available_providers(spec)],
+                   "provider_id": provider, "provider_default": provider_prices.default_provider(spec),
+                   "provider_pinned": provider_prices.provider_override(spec.key) == provider, "category": spec.category,
                    "provider": label, "db_usd": float(cur.api_usd), "db_credits": cur.credits,
                    "live_usd": None, "live_credits": None, "drift_pct": None, "drift": False,
                    "source": "live" if matched else "fallback", "source_label": f"🟢 API Live ({label})" if matched else fallback_label,
@@ -695,6 +698,9 @@ class AdminMixin:
         active = usd.get(provider + "_usd")
         if active is None and active_fallback is not None:
             active = float(active_fallback)
+        if usd.get(provider + "_usd") is None and active_fallback is not None:
+            usd[provider + "_usd"] = float(active_fallback)   # the provider that really serves the model always shows its price
+            known[provider] = usd[provider + "_usd"]
         cheapest = min(known, key=known.get) if known else None
         savings = None
         if cheapest and active and known[cheapest] < active:
@@ -730,6 +736,29 @@ class AdminMixin:
         snap = await provider_prices.fetch_live_provider_prices(force=True)
         await provider_prices.refresh_promos(self.db, snap)
         await self.db.audit(uid, "pricing_sync", "pricing", {"cbr_usd": snap.get("cbr_usd"), "errors": snap.get("errors") or []})
+        return web.json_response(await self.pricing_payload(snap), headers={"Cache-Control": "no-store"})
+
+    async def admin_model_provider(self, request):
+        """POST /api/admin/models/{model_key}/provider {provider}: 1-click switch of the provider that serves ONE model (persisted in
+        app_settings, no restart). Only providers that are really available for the model (API key set, Kie route configured) are accepted;
+        the default provider clears the override."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        key = request.match_info.get("model_key", "")
+        spec = mc.ALL.get(key)
+        try:
+            body = await request.json()
+            provider = body.get("provider") if isinstance(body, dict) else None
+            if spec is None or spec.kind in ("edit", "voice") or provider not in provider_prices.SOURCE_LABEL:
+                raise ValueError
+        except (ValueError, TypeError):
+            return web.json_response({"ok": False, "error": "Некорректный запрос."}, status=400)
+        if provider not in provider_prices.available_providers(spec):
+            return web.json_response({"ok": False, "error": "Провайдер недоступен для этой модели (нет ключа или маршрута)."}, status=409)
+        await provider_prices.save_override(self.db, key, None if provider == provider_prices.default_provider(spec) else provider)
+        await self.db.audit(uid, "model_provider", key, {"provider": provider})
+        snap = await provider_prices.fetch_live_provider_prices()
         return web.json_response(await self.pricing_payload(snap), headers={"Cache-Control": "no-store"})
 
     async def admin_promo_toggle(self, request):

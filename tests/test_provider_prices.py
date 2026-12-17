@@ -166,9 +166,9 @@ class LiveGuardTests(unittest.TestCase):
         self.assertEqual(pp.openrouter_row({"deepseek/deepseek-r1-distill-llama-70b": {}}, "deepseek/deepseek-r1"), (None, None))
 
     def test_openrouter_video_rate_is_scaled_to_the_slot_duration_and_falls_back_safely(self):
-        payload = {"data": [{"id": "alibaba/happywan", "pricing_skus": {"duration_seconds_720p": "0.05"}}, {"id": "x/odd", "pricing_skus": {"tokens": "1"}}]}
+        payload = {"data": [{"id": "alibaba/happywan", "pricing_skus": {"duration_seconds_480p": "0.05", "duration_seconds_1080p": "0.20"}}, {"id": "x/odd", "pricing_skus": {"tokens": "1"}}]}
         parsed = pp.parse_openrouter_videos(payload)
-        self.assertEqual(Decimal(parsed["alibaba/happywan"]["second"]), Decimal("0.05"))
+        self.assertEqual(Decimal(parsed["alibaba/happywan"]["second"]), Decimal("0.20"))   # legacy most-expensive-tier figure, no longer used for pricing
         self.assertEqual(parsed["x/odd"], {})
         snap = {"openrouter": parsed}
         self.assertEqual(pp.live_match(mc.ALL["wan"], snap)["usd"], Decimal("0.25"))        # 5 s slot

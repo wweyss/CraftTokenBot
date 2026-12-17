@@ -55,6 +55,12 @@ class ModelSpec:
     reasoning: str = "none"       # text: none = no chain of thought | toggleable = hybrid, can be switched off (off by default) | always_on = cannot be disabled
 
     @property
+    def res_label(self) -> str:
+        """Video resolution tier of the slot for price matching / labels: the requested one, else the standard 720p tier
+        (display only: it is never sent to a provider that was not asked for a resolution)."""
+        return self.resolution or "720p" if self.kind == "video" else ""
+
+    @property
     def paid_only(self):
         return self.category in PAID_ONLY_CATEGORIES and not self.bonus_ok
 

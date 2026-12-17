@@ -48,19 +48,21 @@ def is_down(provider, now=None) -> bool:
     return _down.get(provider, 0) > (time.monotonic() if now is None else now)
 
 
-def order(key, available, default_first, now=None) -> list:
-    """Providers to try, in order. `available` = configured providers for this model; healthy ones first, cooling-down ones last."""
+def order(key, available, default_first, now=None, pinned=None) -> list:
+    """Providers to try, in order. `available` = configured providers for this model; healthy ones first, cooling-down ones last.
+    `pinned` = the provider the admin chose: it goes first whatever the cost table says (the others stay as a fallback)."""
     table = costs().get(key) or {}
     pool = [p for p in available]
-    pool.sort(key=lambda p: (table.get(p, Decimal("1E9")), p != default_first))
+    pool.sort(key=lambda p: (p != pinned, table.get(p, Decimal("1E9")), p != default_first))
     healthy = [p for p in pool if not is_down(p, now)]
-    return healthy + [p for p in pool if p not in healthy]
+    ranked = healthy + [p for p in pool if p not in healthy]
+    return [pinned] + [p for p in ranked if p != pinned] if pinned in pool else ranked
 
 
-async def run_chain(key, attempts: dict, default_first):
+async def run_chain(key, attempts: dict, default_first, pinned=None):
     """attempts: {provider: async callable}. -> (result, provider). Falls back on TransientError / AIError; never after UnknownOutcome."""
     last = None
-    for provider in order(key, list(attempts), default_first):
+    for provider in order(key, list(attempts), default_first, pinned=pinned):
         try:
             return await attempts[provider](), provider
         except UnknownOutcome:

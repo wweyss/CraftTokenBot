@@ -58,3 +58,64 @@ class BenchmarkTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VideoTierAndSwitchTests(unittest.TestCase):
+    SKUS = {"duration_seconds_480p": "0.05", "duration_seconds_720p": "0.10", "duration_seconds_1080p": "0.20"}
+
+    def test_openrouter_video_uses_own_resolution_tier(self):
+        row = {"skus": self.SKUS}
+        wan, wan3 = SPEC["wan"], SPEC["wan3"]
+        self.assertEqual(wan.res_label, "480p")
+        self.assertEqual(pp.openrouter_video_tier_usd(row, wan), Decimal("0.25"))   # 480p x 5 s, never the 1080p $1.00
+        self.assertEqual(pp.openrouter_video_tier_usd(row, SPEC["veo"]), Decimal("0.40"))   # 720p x 4 s
+        self.assertEqual(SPEC["kling_5"].res_label, "720p")
+        snap = {"openrouter": {"alibaba/wan-3.0": row}}
+        self.assertEqual(pp.benchmark(wan3, snap)["openrouter_usd"], Decimal("0.25"))
+        self.assertEqual(pp.live_match(wan3, snap)["usd"], Decimal("0.25"))
+
+    def test_parse_openrouter_videos_keeps_tiers(self):
+        out = pp.parse_openrouter_videos({"data": [{"id": "a/b", "pricing_skus": self.SKUS}]})
+        self.assertEqual(out["a/b"]["skus"], self.SKUS)
+
+    def test_kie_rows_of_other_tiers_are_ignored(self):
+        kie = {"seedance 2.5 1080p": "1.00", "seedance 2.5 720p": "0.52", "seedance 2.5 480p 5s": "0.30"}
+        self.assertEqual(pp.kie_row(SPEC["seedance"], kie)[1], Decimal("0.30"))
+        self.assertEqual(pp.kie_row(SPEC["seedance_10"], {"seedance 2.5 480p 5s": "0.30"})[1], None)
+
+    def test_fal_chunk_isolates_a_bad_endpoint(self):
+        import asyncio, json as _json
+
+        class Resp:
+            def __init__(self, status, body): self.status, self._b = status, body
+            async def text(self): return self._b
+            async def __aenter__(self): return self
+            async def __aexit__(self, *a): return False
+
+        class Sess:
+            def get(self, url, params=None, **kw):
+                ids = [v for k, v in params if k == "endpoint_id"]
+                if "bad" in ids:
+                    return Resp(400, "{}")
+                return Resp(200, _json.dumps({"prices": [{"endpoint_id": i, "unit_price": 0.1, "unit": "image", "currency": "USD"} for i in ids]}))
+        out = {}
+        asyncio.run(pp._fal_chunk(Sess(), "k", ["a", "bad", "c"], out))
+        self.assertEqual(sorted(out), ["a", "c"])
+
+    def test_provider_override_and_availability(self):
+        spec = SPEC["kling_5"]
+        pp.set_overrides({})
+        with mock.patch.dict(os.environ, {"FAL_KEY": "x", "KIE_API_KEY": "k", "KIE_MEDIA_MODELS": '{"kling_5": "kling/v2-1-standard"}'}):
+            self.assertEqual(pp.available_providers(spec), ["fal", "kie"])
+            self.assertEqual(pp.primary_provider(spec), "kie")   # the env route is the default
+            pp.set_overrides({"kling_5": "fal"})
+            self.assertEqual(pp.primary_provider(spec), "fal")
+        with mock.patch.dict(os.environ, {"FAL_KEY": "x", "KIE_API_KEY": "", "SUNO_API_KEY": "", "KIE_MEDIA_MODELS": ""}):
+            pp.set_overrides({"kling_5": "kie"})
+            self.assertEqual(pp.primary_provider(spec), "fal")   # an override of an unavailable provider is ignored
+        pp.set_overrides({})
+
+    def test_pinned_provider_goes_first(self):
+        import provider_routing as pr
+        self.assertEqual(pr.order("k", ["openrouter", "kie"], "openrouter", pinned="kie"), ["kie", "openrouter"])
+        self.assertEqual(pr.order("k", ["openrouter", "kie"], "openrouter"), ["openrouter", "kie"])
