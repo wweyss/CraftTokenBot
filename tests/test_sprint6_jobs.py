@@ -3,6 +3,7 @@ import asyncio
 import os
 import tempfile
 import unittest
+from unittest import mock
 import uuid
 from decimal import Decimal
 from types import SimpleNamespace
@@ -505,12 +506,29 @@ class TelegramLinkTests(JobCase):
 
 
 class LegalTests(JobCase):
-    async def test_legal_pages_are_drafts(self):
-        for name in ("offer", "privacy", "tariffs", "requisites"):
-            r = await self.client.get(f"/legal/{name}")
+    async def test_legal_pages_are_drafts_until_approved(self):
+        for name in ("offer", "privacy", "terms", "tariffs", "requisites", "paysupport"):
+            r = await self.client.get("/paysupport" if name == "paysupport" else f"/legal/{name}")
+            text = await r.text()
             self.assertEqual(r.status, 200)
-            self.assertIn("ЧЕРНОВИК", await r.text())
+            self.assertIn("Проект документа", text)
+            self.assertIn('content="noindex"', text)
         self.assertEqual((await self.client.get("/legal/../x")).status, 404)
+
+    async def test_legal_pages_render_from_env_and_publish_the_tariffs(self):
+        env = {"LEGAL_APPROVED": "1", "LEGAL_SELLER_NAME": "Иванов И. И.", "LEGAL_TAX_ID": "123456789012", "LEGAL_LOCATION": "г. Москва",
+               "LEGAL_SUPPORT_EMAIL": "s@example.test", "LEGAL_EFFECTIVE_DATE": "2026-12-20", "LEGAL_SUPPORT_BOT": "@my_support_bot"}
+        with mock.patch.dict("os.environ", env):
+            offer = await (await self.client.get("/legal/offer")).text()
+            tariffs = await (await self.client.get("/legal/tariffs")).text()
+        self.assertNotIn("Проект документа", offer)
+        self.assertIn("Иванов И. И.", offer)
+        self.assertIn("https://t.me/my_support_bot", offer)
+        self.assertNotIn("{{", offer + tariffs)
+        for credits, rub in (("1 000", "100"), ("2 500", "250"), ("5 000", "500"), ("10 000", "1 000"), ("25 000", "2 500")):
+            self.assertIn(f"{rub} ₽", tariffs)
+            self.assertIn(credits, tariffs)
+        self.assertIn("неиспользованные оплаченные 🪙 / исходное число оплаченных 🪙", tariffs)
 
 
 if __name__ == "__main__":

@@ -585,7 +585,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
 
     async def legal(request):
         import legal_docs
-        body = legal_docs.render(request.match_info["name"])
+        body = legal_docs.render(request.match_info.get("name") or "paysupport")
         if body is None:
             raise web.HTTPNotFound()
         return web.Response(text=body, content_type="text/html", headers=headers)
@@ -841,6 +841,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     if web_on:
         app.router.add_get("/app", workspace)
         app.router.add_get("/legal/{name}", legal)
+        app.router.add_get("/paysupport", legal)
         app.router.add_get("/glossary", glossary)
         platform.install(app)
         app.router.add_post("/api/miniapp/history", mini_history)

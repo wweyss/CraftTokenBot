@@ -149,9 +149,12 @@ class RetentionApi(PlatformCase):
         r = await self.client.get("/api/web/topup")
         body = await r.json()
         self.assertEqual(r.status, 200)
-        self.assertFalse(body["methods"]["yookassa"] or body["methods"]["promo"])
-        self.assertTrue(body["packages"] and all(set(p) == {"key", "credits", "stars", "rub", "bonus"} for p in body["packages"]))
+        self.assertFalse(body["methods"]["yookassa"] or body["methods"]["crypto"] or body["methods"]["promo"])   # nothing configured in the test env
+        self.assertTrue(body["packages"] and all(set(p) == {"key", "name", "credits", "stars", "rub", "bonus"} for p in body["packages"]))
         self.assertEqual({p["bonus"] for p in body["packages"]}, {0})
+        self.assertEqual([(p["credits"], p["rub"]) for p in body["packages"]], [(1000, 100), (2500, 250), (5000, 500), (10000, 1000), (25000, 2500)])
+        self.assertFalse(body["legal"]["ready"])
+        self.assertEqual(set(body["legal"]["links"]), {"offer", "tariffs", "privacy", "terms", "requisites"})
 
     def test_trash_sql_is_update_only_and_owner_scoped(self):
         src = (ROOT / "database.py").read_text(encoding="utf-8")

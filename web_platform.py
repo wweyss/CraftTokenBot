@@ -27,6 +27,8 @@ import models_catalog as mc
 from database import BudgetExceeded, TELEGRAM_LINK_BONUS, THEME_ALIASES, THEMES
 import moderation
 import web_auth as wa
+import legal_docs
+import payment_gateways as pg
 from web_admin import AdminMixin, web_label, not_found, VIRTUAL_BASE
 from ai_provider import AIError
 from web_jobs import SAFE_ERROR, TRIAL_MODEL, split_error
@@ -339,9 +341,142 @@ class WebPlatform(AdminMixin):
         from payments import PACKAGES
         bot = self.config.bot_username if self.config.methods()["telegram"] else ""
         channel = self.config.channel_url
-        return reply(200, {"ok": True, "bot": bot, "channel": channel, "support": self.config.support_url,
-                           "methods": {"stars": bool(bot), "yookassa": False, "promo": False},
-                           "packages": [{"key": p.key, "credits": p.credits, "stars": p.stars, "rub": p.rub, "bonus": 0} for p in PACKAGES.values()]})
+        yk, cp = pg.YooKassa.from_env(), pg.CryptoPay.from_env()
+        support_bot = legal_docs.support_bot() or (self.config.bot_username if re.fullmatch(r"[A-Za-z0-9_]{4,32}", self.config.bot_username or "") else "")
+        return reply(200, {"ok": True, "bot": bot, "support_bot": support_bot, "channel": channel, "support": self.config.support_url,
+                           "methods": {"stars": bool(bot), "yookassa": yk.shop_visible, "crypto": cp.configured, "promo": False},
+                           "legal": legal_docs.public_summary(),
+                           "packages": [{"key": p.key, "name": p.name, "credits": p.credits, "stars": p.stars, "rub": p.rub, "bonus": 0} for p in PACKAGES.values()]})
+
+    # ----------------------------------------------------------------- RUB (YooKassa) and crypto checkout
+    async def _checkout(self, request, provider):
+        """Create a provider payment for a package: price and credits are frozen server-side in a payment intent together with the
+        legal edition the user accepted. The browser only receives the provider's payment page URL."""
+        from payments import PACKAGES, rub_minor
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы пополнить баланс."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        body = await self._json(request)
+        package = PACKAGES.get(body.get("package")) if body and isinstance(body.get("package"), str) else None
+        if package is None:
+            return reply(400, {"ok": False, "error": "Выберите пакет."})
+        if body.get("consent") is not True:
+            return reply(400, {"ok": False, "error": "Подтвердите согласие с офертой, тарифами и политикой конфиденциальности."})
+        gateway = pg.YooKassa.from_env() if provider == "yookassa" else pg.CryptoPay.from_env()
+        if not gateway.configured:
+            return reply(503, {"ok": False, "error": "Этот способ оплаты сейчас недоступен."})
+        if not legal_docs.ready():
+            return reply(503, {"ok": False, "error": "Оплата откроется после публикации юридических документов."})
+        key = body.get("request_id")
+        key = key if isinstance(key, str) and re.fullmatch(r"[0-9A-Za-z-]{8,64}", key) else pg.new_key()
+        intent = await self.db.create_payment_intent(uid, provider, package.key, package.credits, rub_minor(package), "RUB",
+                                                     idempotency_key=f"{provider}:{key}", legal=legal_docs.version())
+        if intent["provider"] != provider or intent["package_key"] != package.key or intent["status"] != "pending":
+            return reply(409, {"ok": False, "error": "Этот платёж уже обработан. Обновите страницу."})
+        title = f"GPT Studio: {package.credits} монеток ({package.name})"
+        return_url = f"{self.public_base()}/app?pay=return"
+        try:
+            if provider == "yookassa":
+                email = body.get("email") if isinstance(body.get("email"), str) else ""
+                if not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,255}", email.strip()):
+                    profile = await self.db.account_profile(uid)
+                    email = (profile or {}).get("email") or "" if isinstance(profile, dict) else ""
+                created = await gateway.create_payment(intent, title, return_url, (email or "").strip() or None)
+            else:
+                created = await gateway.create_invoice(intent, title, return_url)
+            if not await self.db.set_intent_external(intent["id"], created["id"]):
+                raise pg.GatewayError("payment id could not be bound to its intent")
+        except pg.GatewayError as exc:
+            log.warning("%s checkout failed for intent %s: %s", provider, intent["id"], exc)
+            await self.db.intent_status(intent["id"], "failed", "gateway error")
+            return reply(502, {"ok": False, "error": "Не удалось создать платёж. Попробуйте позже или выберите другой способ."})
+        return reply(200, {"ok": True, "url": created["url"], "intent": str(intent["id"])})
+
+    async def topup_yookassa(self, request):
+        return await self._checkout(request, "yookassa")
+
+    async def topup_crypto(self, request):
+        return await self._checkout(request, "cryptobot")
+
+    async def _credit_intent(self, provider, intent_id, charge_id, amount_minor, currency, label):
+        """Credit exactly what the frozen intent promised, once per charge id. Returns 'credited' | 'duplicate' | 'mismatch'."""
+        from database import PaymentMismatch
+        intent = await self.db.payment_intent(intent_id)
+        if intent is None or intent["provider"] != provider:
+            log.error("%s payment %s: unknown intent %s", provider, charge_id, intent_id)
+            return "mismatch"
+        if intent["amount_minor"] != amount_minor or intent["currency"] != currency:
+            log.error("%s payment %s: amount %s %s differs from intent %s", provider, charge_id, amount_minor, currency, intent_id)
+            return "mismatch"
+        try:
+            result = await self.db.credit_stars_payment(intent["user_id"], intent["credits"], intent["amount_minor"], charge_id,
+                                                        intent_id=intent["id"], currency=currency, provider=provider, reason=label)
+        except PaymentMismatch:
+            log.error("%s payment %s does not match its intent %s", provider, charge_id, intent_id)
+            return "mismatch"
+        return "credited" if result else "duplicate"
+
+    async def yookassa_webhook(self, request):
+        """YooKassa notification. The body is never trusted: the payment is re-read from the API (authoritative) before anything is credited.
+        Set YOOKASSA_VERIFY_IP=1 to additionally require the published YooKassa source networks (needs a correct X-Real-IP from Nginx)."""
+        if os.getenv("YOOKASSA_VERIFY_IP", "").strip() == "1":
+            ip = request.headers.get("X-Real-IP") or request.headers.get("X-Forwarded-For", "").split(",")[0] or request.remote
+            if not pg.yookassa_ip_ok(ip):
+                return reply(403, {"ok": False})
+        gateway = pg.YooKassa.from_env()
+        if not gateway.configured or (request.content_length or 0) > 65536:
+            return reply(400, {"ok": False})
+        try:
+            body = await request.json()
+        except ValueError:
+            return reply(400, {"ok": False})
+        obj = body.get("object") if isinstance(body, dict) else None
+        event = body.get("event") if isinstance(body, dict) else None
+        if not isinstance(obj, dict) or event not in ("payment.succeeded", "payment.canceled"):
+            return reply(200, {"ok": True})   # waiting_for_capture, refunds, etc.: nothing to credit
+        try:
+            payment = await gateway.get_payment(obj.get("id"))
+        except pg.GatewayError as exc:
+            log.warning("yookassa webhook: status lookup failed: %s", exc)
+            return reply(502, {"ok": False})   # YooKassa retries
+        meta = payment.get("metadata") if isinstance(payment.get("metadata"), dict) else {}
+        intent_id = str(meta.get("intent_id") or "")
+        if payment.get("status") == "canceled":
+            if intent_id:
+                await self.db.intent_status(intent_id, "cancelled", "yookassa canceled")
+            return reply(200, {"ok": True})
+        amount = payment.get("amount") if isinstance(payment.get("amount"), dict) else {}
+        if payment.get("status") != "succeeded" or payment.get("paid") is not True or not intent_id:
+            return reply(200, {"ok": True})
+        outcome = await self._credit_intent("yookassa", intent_id, f"yk:{payment['id']}", pg.minor_from(amount.get("value")),
+                                            str(amount.get("currency") or ""), f"Пополнение ЮKassa (платёж {payment['id']})")
+        return reply(200, {"ok": True, "result": outcome})
+
+    async def cryptobot_webhook(self, request):
+        """Crypto Pay `invoice_paid` update: HMAC signature over the raw body, then the invoice is re-read from the API."""
+        gateway = pg.CryptoPay.from_env()
+        raw = await request.read() if (request.content_length or 0) <= 65536 else b""
+        if not gateway.configured or not raw or not gateway.signature_ok(raw, request.headers.get("crypto-pay-api-signature")):
+            return reply(403, {"ok": False})
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            return reply(400, {"ok": False})
+        payload = body.get("payload") if isinstance(body, dict) and body.get("update_type") == "invoice_paid" else None
+        if not isinstance(payload, dict):
+            return reply(200, {"ok": True})
+        try:
+            invoice = await gateway.get_invoice(payload.get("invoice_id"))
+        except pg.GatewayError as exc:
+            log.warning("cryptobot webhook: invoice lookup failed: %s", exc)
+            return reply(502, {"ok": False})
+        if invoice.get("status") != "paid" or invoice.get("currency_type") != "fiat" or invoice.get("fiat") != "RUB":
+            return reply(200, {"ok": True})
+        outcome = await self._credit_intent("cryptobot", str(invoice.get("payload") or ""), f"cp:{invoice['invoice_id']}",
+                                            pg.minor_from(invoice.get("amount")), "RUB", f"Пополнение криптовалютой (счёт {invoice['invoice_id']})")
+        return reply(200, {"ok": True, "result": outcome})
 
     async def me(self, request):
         uid, token = await self.session(request)
@@ -866,6 +1001,7 @@ class WebPlatform(AdminMixin):
             body = None
         text = body.get("text") if isinstance(body, dict) else None
         report = isinstance(body, dict) and body.get("kind") == "report"
+        ticket = isinstance(body, dict) and body.get("kind") == "ticket"   # «Создать обращение»: a free-form request of a signed-in user
         job_review = isinstance(body, dict) and body.get("kind") == "job_review"  # «🛡 Проверить через поддержку» on a long-running job
         job_error = isinstance(body, dict) and (body.get("kind") == "job_error" or job_review)
         job_id = str(body.get("job_id") or "") if job_error else ""
@@ -878,11 +1014,14 @@ class WebPlatform(AdminMixin):
             if not re.fullmatch(r"[0-9a-fA-F-]{36}", job_id):
                 return reply(400, {"ok": False, "error": "Не удалось отправить жалобу."})
             text = ""
+        elif ticket:
+            if not isinstance(text, str) or not 5 <= len(text.strip()) <= 500:
+                return reply(400, {"ok": False, "error": "Опишите вопрос: от 5 до 500 символов."})
         elif not isinstance(text, str) or not 2 <= len(text.strip()) <= 200 or body.get("kind") not in ("model_request", "term_request"):
             return reply(400, {"ok": False, "error": "Напишите название нейросети или слово (до 200 символов)."})
         uid, _ = await self.session(request)
-        if (report or job_error) and uid is None:
-            return reply(401, {"ok": False, "error": "Войдите, чтобы отправить жалобу."})
+        if (report or job_error or ticket) and uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы отправить обращение."})
         job_note = ""
         ctx = {}   # ticket context, read on the SERVER from the user's own rows (never trusted from the browser)
         if report:
@@ -926,6 +1065,29 @@ class WebPlatform(AdminMixin):
         except Exception:
             log.warning("support note was not stored")
             return reply(503, {"ok": False, "error": "Не удалось отправить. Попробуйте позже."})
+        return reply(200, {"ok": True, "id": int(rid) if rid is not None else None})
+
+    async def support_user_reply(self, request):
+        """POST /api/web/support/{rid}/reply {text}: the owner continues their own open ticket thread."""
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы ответить."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        body = await self._json(request)
+        text = " ".join(str(body.get("text") or "").split()) if body else ""
+        rid = request.match_info["rid"]
+        if not rid.isdigit() or len(rid) > 18 or not 2 <= len(text) <= 1000:
+            return reply(400, {"ok": False, "error": "Ответ: от 2 до 1000 символов."})
+        now, window = asyncio.get_running_loop().time(), self.SUPPORT_LIMIT[1]
+        recent = [t for t in self._support_log.get(f"ur{uid}", []) if now - t < window]
+        if len(recent) >= 20:   # replies inside own threads: a looser cap than new tickets
+            return reply(429, {"ok": False, "error": "Слишком много сообщений. Попробуйте позже."})
+        self._support_log[f"ur{uid}"] = [*recent, now]
+        outcome = await self.db.add_user_support_message(rid, uid, text)
+        if outcome != "ok":
+            errors = {"closed": "Обращение закрыто. Создайте новое.", "full": "В обращении слишком много сообщений. Создайте новое."}
+            return reply(404 if outcome == "missing" else 409, {"ok": False, "error": errors.get(outcome, "Обращение не найдено.")})
         return reply(200, {"ok": True})
 
     async def support_threads(self, request):
@@ -2124,6 +2286,10 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/voice/quote", self.voice_quote)
         add("GET", "/api/auth/me", self.me)
         add("GET", "/api/web/topup", self.topup)
+        add("POST", "/api/web/topup/yookassa", self.topup_yookassa)
+        add("POST", "/api/web/topup/crypto", self.topup_crypto)
+        add("POST", "/api/webhooks/yookassa", self.yookassa_webhook)
+        add("POST", "/api/webhooks/cryptobot", self.cryptobot_webhook)
         add("GET", "/api/user/avatar", self.user_avatar)
         add("POST", "/api/auth/logout", self.logout)
         add("POST", "/api/auth/logout-all", self.logout_all)
@@ -2199,6 +2365,8 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/admin/support/{rid}/context", self.admin_support_context)
         add("GET", "/api/admin/support/{rid}/file", self.admin_support_file)
         add("POST", "/api/admin/support/{rid}/recheck", self.admin_support_recheck)
+        add("GET", "/api/admin/support/{rid}/assets", self.admin_support_assets)
+        add("POST", "/api/admin/support/{rid}/attach-result", self.admin_support_attach_result)
         add("POST", "/api/admin/support/{rid}/refund", self.admin_support_refund)
         add("POST", "/api/admin/support/{rid}/reply", self.admin_support_reply)
         add("DELETE", "/api/admin/support/{rid}", self.admin_support_delete)
@@ -2217,6 +2385,7 @@ class WebPlatform(AdminMixin):
         add("GET", "/s/{token}/media", self.share_media)
         add("POST", "/api/web/support", self.support)
         add("GET", "/api/web/support/threads", self.support_threads)
+        add("POST", "/api/web/support/{rid}/reply", self.support_user_reply)
         add("GET", "/api/web/dialogs", self.dialogs)
         add("POST", "/api/web/dialogs", self.dialog_new)
         add("GET", "/api/web/dialogs/{did}/messages", self.dialog_messages)
