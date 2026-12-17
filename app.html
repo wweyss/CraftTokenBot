@@ -817,6 +817,7 @@ dialog.mdlg .cbtn:focus:not(:focus-visible){outline:none;box-shadow:none}
 .pp2.plen .mplist,.pp2.thinkpp .mplist{gap:0;padding:6px 10px 10px}.pp2.plen .opt,.pp2.thinkpp .opt{border-radius:16px;padding:12px 14px;margin:4px 0;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.04)}.pp2.plen .opt.sel,.pp2.thinkpp .opt.sel{background:rgba(var(--ac-hi-rgb),.12);border-color:rgba(var(--ac-hi-rgb),.4)}
 .pp2.plen .mppanel{border-radius:22px!important;box-shadow:0 24px 64px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06)!important;width:min(340px,calc(100vw - 32px))}
 @media (max-width:640px){.pp2.plen{position:static}.pp2.plen .mppanel{position:absolute;left:0;right:0;width:auto!important;max-width:none;bottom:calc(100% + 8px)}}
+.opt .vprev{flex:none;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:var(--text);font-size:11px;line-height:1;cursor:pointer}.opt .vprev:hover,.opt .vprev:focus-visible{background:rgba(255,255,255,.18);outline:none}
 .opt .otw{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;text-align:left}.opt .od{font-size:12px;line-height:1.35;color:var(--muted);white-space:normal}
 .thinkw{display:inline-flex;align-items:center}.thinkw[hidden],.thinkw [hidden]{display:none}
 .thinkp,.thinkbd{display:inline-flex;align-items:center;white-space:nowrap;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:var(--muted);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;transition:background .2s,border-color .2s,color .2s}
@@ -1531,6 +1532,30 @@ body.libmode .lib-history{padding-bottom:var(--lib-overlay-height,220px);scroll-
 body.libmode .lib>.lselbar{z-index:7}
 @media(max-width:899px),(max-height:700px){body.libmode .lib:not(.editing) .lib-history{padding-bottom:76px}body.libmode .lib.editing>.libdockhost{max-height:65%;overflow-y:auto}body.libmode .editing .libdock{margin:0 auto}body.libmode .lib.editing .lib-history{padding-bottom:var(--lib-overlay-height,220px)}}
 
+/* ===== studio music/voice + header polish ===== */
+/* library music card: full-bleed cover, compact controls (play + scrub + duration); model badge and download come from cardChrome */
+.lcell>.lau{position:absolute;inset:0;padding:0;gap:0;display:block}
+.lau .aplr.compact{position:absolute;inset:0;display:block;padding:0;margin:0;border:0;border-radius:0;background:none;max-width:none}
+.lau .aplr.compact .ap-cover{position:absolute;inset:0;width:100%;height:100%;border-radius:0;box-shadow:none}
+.lau .aplr.compact .ap-note{font-size:42px}
+.lau .aplr.compact .ap-body{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:26px 10px 10px;gap:0;background:linear-gradient(to top,rgba(8,9,13,.88),rgba(8,9,13,0))}
+.lau .aplr.compact .ap-title,.lau .aplr.compact .ap-sub,.lau .aplr.compact .ap-row .ap-t:nth-child(2){display:none}
+.lau .aplr.compact .ap-play{width:32px;height:32px;font-size:12px}.lau .aplr.compact .ap-t{color:rgba(255,255,255,.85);font-size:11px}
+.lcell:has(>.lau)>.ltime{display:none}
+.lcell:has(>.lau)>.cc-badge{right:auto;left:46px;top:12px;bottom:auto;max-width:calc(100% - 104px);transform:none}
+/* pending card: the status chip clears the model logo that appears on hover */
+.lcell.lpend{padding-top:48px}
+/* «Трек готов»: the download lives in the toolbar only, the model badge sits in the flow (never clipped by the frame) */
+.cvframe.cvaud .ap-dl{display:none}
+.cvframe.cvaud .cvmodel{position:static;align-self:center;opacity:1;max-width:100%;transform:none}
+.cvframe.cvaud{align-items:center}
+/* header: bell clears the balance chip; theme swatch opens downwards */
+.acct>.ncwrap{margin-right:10px;vertical-align:middle}.acct:not([hidden]){display:inline-flex;align-items:center}
+.top>.tq,.top>.ny-snow-btn{margin-right:2px}.top .tq .tqp{bottom:auto;top:calc(100% + 10px)}
+/* length pill: aligned with the other composer pills (the old .plen counter rule pulled it up) */
+.pp2.plen{margin-top:0;text-align:left;font-size:inherit;align-self:center}.pp2.plen>.ibtn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+/* share dialog = the studio glass dialog */
+dialog.mdlg.glassdlg.pdlg.sharedlg{width:min(520px,94vw);max-height:none;overflow:visible;padding:20px;border-radius:24px}
 </style>
 <script defer src="/gs-mobile.js?v=3"></script>
 <script defer src="/gs-studio.js?v=1"></script>
@@ -2059,9 +2084,14 @@ function popPill(build){const root=el('div',{className:'pp2'}),btn=el('button',{
  document.addEventListener('gs-closepop',()=>{if(root.isConnected)close()});document.addEventListener('click',e=>{if(root.isConnected&&!root.contains(e.target))close()});
  root.addEventListener('keydown',e=>{if(e.key==='Escape'){close();btn.focus()}});
  root.append(btn,panel);root.setLabel=(...k)=>{btn.textContent='';btn.append(...k)};root.close=close;return root}
-function optList(panel,close,rows,cur,pick,icon){const l=el('div',{className:'mplist'});rows.forEach(([val,title,sub,off,desc])=>{const on=val===cur;const b=el('button',{type:'button',className:'opt'+(on?' sel':''),disabled:!!off,role:'menuitemradio','aria-checked':String(on)},
-  icon?el('span',{className:'oi'},ico(icon)):null,(desc?el('span',{className:'otw'},el('span',{className:'ot',textContent:title}),el('span',{className:'od',textContent:desc})):el('span',{className:'ot',textContent:title})),typeof sub==='number'?el('small',{className:'op'},sub+' ',coin()):(sub?el('small',{className:'op',textContent:sub}):null),el('span',{className:'rad','aria-hidden':'true'}));
+function optList(panel,close,rows,cur,pick,icon){const l=el('div',{className:'mplist'});rows.forEach(([val,title,sub,off,desc,pre])=>{const on=val===cur;const b=el('button',{type:'button',className:'opt'+(on?' sel':''),disabled:!!off,role:'menuitemradio','aria-checked':String(on)},
+  icon?el('span',{className:'oi'},ico(icon)):null,(desc?el('span',{className:'otw'},el('span',{className:'ot',textContent:title}),el('span',{className:'od',textContent:desc})):el('span',{className:'ot',textContent:title})),typeof sub==='number'?el('small',{className:'op'},sub+' ',coin()):(sub?el('small',{className:'op',textContent:sub}):null),pre?voicePrev(pre):null,el('span',{className:'rad','aria-hidden':'true'}));
   b.dataset.v=String(val);b.onclick=()=>{pick(val);close()};l.append(b)});panel.append(l)}
+// ▶/⏸ sample of a preset voice: a static file (static/voices/<id>.mp3), one shared <audio>, never a paid request
+let _vpa=null,_vpb=null;function voicePrev(id){const s=el('span',{className:'vprev',role:'button',tabIndex:0,title:'Прослушать голос','aria-label':'Прослушать голос',textContent:'▶'});
+ const stop=()=>{if(_vpa){_vpa.pause();_vpa.currentTime=0}if(_vpb){_vpb.textContent='▶';_vpb.setAttribute('aria-label','Прослушать голос')}_vpb=null};
+ const tog=e=>{e.preventDefault();e.stopPropagation();if(_vpb===s){stop();return}stop();if(!_vpa){_vpa=new Audio();_vpa.preload='none';_vpa.onended=stop;_vpa.onerror=stop}_vpa.src='/static/voices/'+encodeURIComponent(id)+'.mp3';_vpa.currentTime=0;_vpb=s;s.textContent='⏸';s.setAttribute('aria-label','Остановить');const r=_vpa.play();if(r&&r.catch)r.catch(stop)};
+ s.onclick=tog;s.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')tog(e)};return s}
 function ratioPill(d,mode){const rt=v=>v==='auto'?'Авто':v;
  const p=popPill((panel,close)=>optList(panel,close,mode==='video'?[['','Авто','Определяет нейросеть',false],...RATIOS.filter(x=>x[0]!=='auto').map(([r,t])=>[r,r+(t?' ('+t+')':''),'скоро',true])]:RATIOS.map(([r,t])=>[r,t&&r!=='auto'?r+' ('+t+')':(r==='auto'?'Авто':r),r==='auto'?'Решает нейросеть':'',false]),mode==='video'?'':(d.ratio||'auto'),v=>{d.ratio=v;lab()},'ratio'));
  const lab=()=>p.setLabel(ico('ratio'),mode==='video'?'Авто':rt(d.ratio||'auto'));lab();p.title='Формат';p.heading='Соотношение сторон';return p}
@@ -2173,7 +2203,7 @@ function lenEstimate(m,len,tin,think){const y=lenCeilLive(m,len,tin,think),o=LEN
 function lenCeil(m,len,tin,think){return lenCeilLive(m,len,tin==null?SYS_TOK+60:tin,think)}
 function textBudget(m,len,tin,think){const u=state.user,r=lenEstimate(m,len||'medium',tin==null?SYS_TOK+60:tin,think);if(!u)return{from:m.price,est:r.est,std:r.ceil,max:r.ceil,byBal:false};const bal=m.paid_only?(u.paid||0):((u.paid||0)+(u.bonus||0));return{from:m.price,est:r.est,std:r.ceil,max:Math.min(r.ceil,bal),byBal:bal<r.ceil}}
 function lenPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),tin=tokensIn(d,document.querySelector('.ucomposer textarea'),m),th=thinkOn(m,d);optList(panel,close,LENS.map(([v,t,ds])=>[v,t,m?'до '+lenCeil(m,v,tin,th)+' 🪙':'',false,ds]),lenOf(d),v=>p.pick(v))});
- p.refresh=()=>p.setLabel(ico('spark'),lenName(lenOf(d)));p.pick=v=>{if(!LEN_MAX[v])return;d.len=v;d.rid=null;p.refresh();onPick()};p.refresh();p.title='Длина ответа';p.heading='Длина ответа';p.classList.add('plen');return p}
+ p.refresh=()=>p.setLabel(ico('spark'),'Длина ответа: '+lenName(lenOf(d)));p.pick=v=>{if(!LEN_MAX[v])return;d.len=v;d.rid=null;p.refresh();onPick()};p.refresh();p.title='Длина ответа';p.heading='Длина ответа';p.classList.add('plen');return p}
 // «🧠 Размышления»: none -> hidden; toggleable -> off by default, a pill the user can switch on; always_on -> an info badge
 function thinkPill(d,k,onPick){const root=el('span',{className:'thinkw'}),
  pp=popPill((panel,close)=>{const m=currentModel(k),noOff=m&&m.reasoning_off===false;optList(panel,close,THINKS.filter(x=>!(noOff&&x[0]==='')).map(([v,t,ds])=>[v,t,'',false,ds]),d.think||(noOff?'medium':''),v=>{d.think=v;d.rid=null;root.refresh();onPick()})}),
@@ -2208,7 +2238,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const pv=el('span',{className:'uprice',id:'st-price'}),pl=el('span',{id:'st-price-l',textContent:'Стоимость: '});
  const cnt=el('span',{className:'ulen',id:'st-len'});
  // the prompt limit follows the chosen model (models_catalog.prompt_cap: ~2500 for Kling, 4000 for Nano Banana / Seedream / Veo / FLUX / GPT Image)
- const lenSync=()=>{if(k==='chat'||k==='music'||k==='voice'){cnt.textContent='';return}const m=currentModel(k),cap=(m&&m.maxprompt)||MEDIA_MAX,n=ta.value.length;ta.maxLength=cap;cnt.textContent=' · '+n+' / '+cap+' симв.';cnt.classList.toggle('near',n>cap*.9);cnt.classList.toggle('over',n>cap)};const go=el('button',{className:'usend',id:'st-go',type:'submit','aria-label':k==='chat'?'Отправить':'Запустить',});go.innerHTML='<svg class="arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12h15M13.5 6l6 6-6 6"/></svg>';
+ const lenSync=()=>{if(k==='chat'||k==='voice'){cnt.textContent='';return}const m=currentModel(k),cap=k==='music'?((d.mmode==='lyrics'?m&&m.style_cap:m&&m.style_cap_auto)||500):(m&&m.maxprompt)||MEDIA_MAX;if(k==='music'&&ta.value.length>cap){ta.value=ta.value.slice(0,cap);d.prompt=ta.value}const n=ta.value.length;ta.maxLength=cap;cnt.textContent=' · '+n+' / '+cap+' симв.';cnt.classList.toggle('near',n>cap*.9);cnt.classList.toggle('over',n>cap)};const go=el('button',{className:'usend',id:'st-go',type:'submit','aria-label':k==='chat'?'Отправить':'Запустить',});go.innerHTML='<svg class="arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12h15M13.5 6l6 6-6 6"/></svg>';
  const ctx={onModel:null};
  const warn=el('div',{className:'refwarn',role:'status',hidden:true});
  ctx.warn=()=>{warn.textContent='';const m=currentModel(k),n=(k==='images'||k==='video')?d.files.length:0,t=refIssue(k,m,n);if(!t){warn.hidden=true;return}
@@ -2282,7 +2312,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    const lyr=el('textarea',{className:'ulyrics',rows:5,maxLength:capOf(),placeholder:'Вставьте текст песни: куплеты и припев.','aria-label':'Текст песни',value:d.lyrics||''});
    const lcnt=el('div',{className:'mcnt','aria-live':'polite'}),hint=el('div',{className:'mhint',role:'note'});
    const lw=el('div',{className:'ulyr',hidden:d.mmode!=='lyrics'},lyr,lcnt);
-   const syncLyr=()=>{const cap=capOf();lyr.maxLength=cap;if(lyr.value.length>cap){lyr.value=lyr.value.slice(0,cap);d.lyrics=lyr.value}lcnt.textContent=lyr.value.length+' / '+cap+' симв.';lcnt.classList.toggle('near',lyr.value.length>cap*.9);
+   const syncLyr=()=>{upd();const cap=capOf();lyr.maxLength=cap;if(lyr.value.length>cap){lyr.value=lyr.value.slice(0,cap);d.lyrics=lyr.value}lcnt.textContent=lyr.value.length+' / '+cap+' симв.';lcnt.classList.toggle('near',lyr.value.length>cap*.9);
     const mini=(currentModel(k)||{}).key==='minimax_music';lw.hidden=d.mmode!=='lyrics';d.lyricsOn=d.mmode==='lyrics';
     const ace=(currentModel(k)||{}).key==='ace_step';hint.textContent=d.mmode==='lyrics'?'Модель споёт ваш текст. Лимит для '+(ace?'ACE-Step — 2000':mini?'MiniMax — 600':'Suno — 3000')+' символов.':(ace?'ACE-Step быстро соберёт трек по описанию; для песни со словами выберите «Свой текст песни».':mini?'MiniMax в режиме авто-текста делает инструментальную композицию (без слов).':'Suno сам напишет слова и споёт их по вашему описанию.')};
    [['auto','По описанию (Авто-текст)'],['lyrics','Свой текст песни (Custom Lyrics)']].forEach(([key,t])=>{const b=el('button',{type:'button',role:'radio',className:'mseg-b','aria-checked':String(d.mmode===key),textContent:t});b.dataset.m=key;
@@ -2300,7 +2330,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    head.push(seg);
    if(!clone){
     const voices=m0.voices||[];if(!voices.some(v=>v.id===d.voice))d.voice=(voices[0]||{}).id||'';
-    const vp=popPill((panel,close)=>optList(panel,close,voices.map(v=>[v.id,v.name,v.hint,false]),d.voice,x=>{d.voice=x;d.rid=null;vlab()},'mic'));
+    const vp=popPill((panel,close)=>optList(panel,close,voices.map(v=>[v.id,v.name,v.hint,false,'',v.preview?v.id:'']),d.voice,x=>{d.voice=x;d.rid=null;vlab()},'mic'));
     const vlab=()=>{const v=voices.find(z=>z.id===d.voice)||{};vp.setLabel(ico('mic'),'Голос: '+(v.name||'—'))};vlab();vp.title='Голос диктора';vp.heading='Голос диктора';vp.classList.add('pvoice');pills.append(vp)}
    else{
     const fi=el('input',{type:'file',accept:'audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav',hidden:true,'aria-label':'Образец голоса'});
@@ -2564,7 +2594,7 @@ const isMedia=j=>j.status==='succeeded'&&j.action!=='text_request'&&(j.files||[]
 async function publishTrend(j){const r=await api('/api/history/'+j.id+'/trend',{method:'POST',body:'{}'});toast(r.ok?(r.message||'Готово'):(r.error||'Не удалось опубликовать.'))}
 // «🔗 Поделиться»: a private link (/s/<token>?ref=<code>) — the work does NOT enter the public showcase
 async function openShare(j){const r=await api('/api/history/'+j.id+'/share',{method:'POST',body:'{}'});if(!r.ok){toast(r.error||'Не удалось создать ссылку.');return}
- const dlg=el('dialog',{className:'pdlg sharedlg','aria-label':'Поделиться работой'});
+ const dlg=el('dialog',{className:'mdlg glassdlg pdlg sharedlg','aria-label':'Поделиться работой'});
  const ta=el('textarea',{rows:6,maxLength:600,className:'sharetxt','aria-label':'Текст приглашения',value:'Посмотри, что у меня получилось в GPT Studio с помощью нейросети '+(r.model||'')+'! Попробуй повторить запрос по моей ссылке и получи бонус на старт: '+r.url});
  const msg=el('div',{className:'muted',role:'status'});
  const cp=el('button',{type:'button',className:'btn main',textContent:'Скопировать текст и ссылку',onclick:async()=>{let t=ta.value;if(!t.includes(r.url))t+=(t?'\n':'')+r.url;await copyText(t);msg.textContent='Скопировано ✓'}});
@@ -3403,6 +3433,7 @@ function setTheme(t,manual){if(!THEMES.some(x=>x[0]===t))return;document.documen
 function themeDots(){const box=el('div',{className:'tdots',role:'radiogroup','aria-label':'Тема оформления'});THEMES.forEach(([t,n])=>{const b=el('button',{type:'button',role:'radio',title:n,'aria-label':n,'aria-checked':String(curTheme()===t),onclick:e=>{e.stopPropagation();setTheme(t,true)}});b.dataset.t=t;b.style.setProperty('--sw',THEME_SW[t]);box.append(b)});return box}
 function themeQuick(){const w=el('span',{className:'tq'}),b=el('button',{type:'button','aria-haspopup':'true','aria-expanded':'false','aria-label':'Тема оформления',title:'Тема оформления'},el('i')),p=el('div',{className:'tqp',hidden:true},themeDots());
  b.onclick=e=>{e.preventDefault();e.stopPropagation();p.hidden=!p.hidden;b.setAttribute('aria-expanded',String(!p.hidden))};document.addEventListener('click',e=>{if(!w.isConnected){return}if(!w.contains(e.target)){p.hidden=true;b.setAttribute('aria-expanded','false')}});w.append(b,p);return w}
+(function(){const a=document.getElementById('acct');if(a&&a.parentNode&&!document.querySelector('.top>.tq')&&typeof themeQuick==='function')a.parentNode.insertBefore(themeQuick(),a)})();
 function themeSwitch(){const box=el('div',{className:'thsw',role:'radiogroup','aria-label':'Тема оформления'});THEMES.forEach(([t,n])=>{const b=el('button',{type:'button',role:'radio',textContent:n,'aria-checked':String(curTheme()===t),onclick:()=>setTheme(t,true)});b.dataset.t=t;b.style.setProperty('--sw',THEME_SW[t]);b.prepend(el('i',{className:'sw'}));box.append(b)});return box}
 fetch('/api/public/theme-config',{credentials:'same-origin'}).then(r=>r.json()).then(c=>{if(c&&c.ok){const g=c.glow==='classic'?'classic':'ribbons',h=document.documentElement;g==='classic'?h.setAttribute('data-glow','classic'):h.removeAttribute('data-glow');try{localStorage.setItem('gs_glow',g)}catch(e){}}}).catch(()=>{});
 (function themeInit(){const finish=()=>themeEvent('view');
@@ -3441,11 +3472,11 @@ function audioPlayer(j,o={}){const {a,c}=musicIdx(j),voice=isVoice(j),title=Stri
  const paint=()=>{const d=au.duration;if(!drag&&isFinite(d)&&d>0)seek.value=String(Math.round(au.currentTime/d*1000));cur.textContent=fmtT(au.currentTime)};
  au.addEventListener('loadedmetadata',()=>{tot.textContent=fmtT(au.duration)});au.addEventListener('durationchange',()=>{tot.textContent=fmtT(au.duration)});
  au.addEventListener('timeupdate',paint);
- au.addEventListener('play',()=>{if(apCur&&apCur!==au)apCur.pause();apCur=au;play.textContent='❚❚';play.setAttribute('aria-label','Пауза');root.classList.add('playing')});
- const off=()=>{play.textContent='▶';play.setAttribute('aria-label','Воспроизвести');root.classList.remove('playing')};au.addEventListener('pause',off);au.addEventListener('ended',()=>{off();seek.value='0'});
+ au.addEventListener('play',()=>{au.dataset.started='1';if(apCur&&apCur!==au)apCur.pause();apCur=au;play.textContent='❚❚';play.setAttribute('aria-label','Пауза');root.classList.add('playing')});
+ const off=()=>{play.textContent='▶';play.setAttribute('aria-label','Воспроизвести');root.classList.remove('playing')};au.addEventListener('pause',off);au.addEventListener('ended',()=>{off();seek.value='0';au.currentTime=0;delete au.dataset.started});
  au.addEventListener('error',()=>{tot.textContent='—';play.disabled=true;play.title='Не удалось загрузить аудио'});
- play.onclick=e=>{e.stopPropagation();if(au.paused){const p=au.play();if(p&&p.catch)p.catch(()=>{})}else au.pause()};
- seek.oninput=()=>{drag=true;const d=au.duration;if(isFinite(d)&&d>0){au.currentTime=seek.value/1000*d;cur.textContent=fmtT(au.currentTime)}};seek.onchange=()=>{drag=false};
+ play.onclick=e=>{e.stopPropagation();if(au.paused){if(au.ended||!au.dataset.started)au.currentTime=0;const p=au.play();if(p&&p.catch)p.catch(()=>{})}else au.pause()};
+ seek.oninput=()=>{drag=true;au.dataset.started='1';const d=au.duration;if(isFinite(d)&&d>0){au.currentTime=seek.value/1000*d;cur.textContent=fmtT(au.currentTime)}};seek.onchange=()=>{drag=false};
  vol.oninput=()=>{au.volume=vol.value/100;au.muted=au.volume===0;mute.textContent=au.muted?'🔇':'🔊'};
  mute.onclick=()=>{au.muted=!au.muted;mute.textContent=au.muted?'🔇':'🔊';mute.setAttribute('aria-label',au.muted?'Включить звук':'Выключить звук')};
  root.append(au);root.audio=au;return root}

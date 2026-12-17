@@ -55,6 +55,7 @@ def model_enabled(model: str) -> bool:
 
 LYRICS_LIMIT = {"suno": 3000, "minimax_music": 600, "ace_step": 2000}
 STYLE_LIMIT = {"suno": 1000, "minimax_music": 3000, "ace_step": 500}
+AUTO_STYLE_LIMIT = {"suno": 500}   # Kie Suno in auto-lyrics mode takes the description in `prompt` (<=500); other models keep STYLE_LIMIT
 
 
 def music_request_body(model: str, prompt: str, lyrics: str = ""):
