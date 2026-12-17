@@ -418,6 +418,15 @@ VOICES = (
     ("George", "Джордж", "male", "тёплый мужской, рассказчик"),
     ("Brian", "Брайан", "male", "глубокий мужской"),
     ("Daniel", "Дэниел", "male", "официальный мужской"),
+    # added 2026-12: ElevenLabs premade voices (the endpoint takes the voice NAME as a plain string, default "Rachel")
+    ("Rachel", "Рэйчел", "female", "спокойный женский, диктор"),
+    ("Charlotte", "Шарлотта", "female", "выразительный женский, реклама"),
+    ("Matilda", "Матильда", "female", "тёплый женский, рассказчик"),
+    ("Charlie", "Чарли", "male", "непринуждённый мужской"),
+    ("Callum", "Каллум", "male", "хрипловатый мужской, персонажи"),
+    ("Liam", "Лиам", "male", "чёткий мужской, диктор"),
+    ("Will", "Уилл", "male", "дружелюбный мужской"),
+    ("Eric", "Эрик", "male", "плавный мужской, рассказчик"),
 )
 VOICE_KEYS = tuple(v[0] for v in VOICES)
 DEFAULT_VOICE = "Aria"
