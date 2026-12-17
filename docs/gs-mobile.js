@@ -316,7 +316,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       const r = e.target.closest('.ribbon')
       if (!r || !e.isPrimary || e.button !== 0) return
       hold()
-      if (e.pointerType === 'mouse')
+      if (e.pointerType === 'mouse' && !e.target.closest('.compare'))
         drag = { r, id: e.pointerId, x: e.clientX, left: r.scrollLeft }
     },
     { passive: true },
@@ -404,6 +404,13 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
  .row strong{font-size:19px}.flow,select{border-radius:22px;background:var(--panel-hi,#24171e);padding:0 10px;font-size:13px;border:1px solid #ffffff19}
  .flow svg{width:16px;margin-right:4px}.ribbon{overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x pan-y pinch-zoom;scrollbar-width:none;user-select:none;cursor:grab}
  .belt,.group{display:flex;width:max-content}.card{width:clamp(128px,41cqw,190px);aspect-ratio:3/4;border-radius:17px;overflow:hidden;position:relative;margin-right:10px;background:var(--panel-hi,#341b26);cursor:grab}
+ .compare{position:relative;width:100%;height:100%;touch-action:pan-y;cursor:ew-resize}
+ .compare img{position:absolute;inset:0;pointer-events:none}
+ .compare img+img{clip-path:inset(0 calc(100% - var(--split,50%)) 0 0)}
+ .compare::after{content:"";position:absolute;inset:0 auto 0 var(--split,50%);width:1.5px;background:white;pointer-events:none}
+ .card span{pointer-events:none}
+ dialog .compare{height:34dvh}dialog .compare img,dialog video{width:100%;height:34dvh;object-fit:contain}
+ dialog .close{z-index:2}
  .card img{width:100%;height:100%;object-fit:cover;pointer-events:none}.card span{position:absolute;inset:auto 0 0;text-align:left;padding:36px 10px 12px;background:linear-gradient(transparent,color-mix(in srgb,var(--bg,#10090d) 96%,transparent));font-size:14px;font-weight:650;overflow-wrap:anywhere}
  [hidden]{display:none!important}.drag *{cursor:grabbing}.note{font-size:14px;color:var(--ac-hi,#ffc2d2)}
  @container(max-width:335px){.root{padding-inline:8px}.box{padding:10px}.tools{grid-template-columns:repeat(6,1fr)}.tools button{grid-column:span 2}.tools button:nth-child(4){grid-column:2/span 2}.row strong{width:100%}}
@@ -548,7 +555,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     dialog.innerHTML =
       '<button class="close" aria-label="Закрыть">×</button><img alt=""><h2></h2><b></b><textarea readonly aria-label="Промпт"></textarea><p></p><button class="copy">Копировать промпт</button><button class="go">В студию</button>'
     const get = (sel) => dialog.querySelector(sel)
-    get('img').src = t.media_url
+    get('img').replaceWith(trendVisual(t, true))
     get('h2').textContent = t.title
     get('b').textContent = t.badge
     get('textarea').value = t.prompt
@@ -620,8 +627,8 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
   function fillGallery() {
     if (!gallery) return
     gallery.querySelector('[role=status]').textContent = items.length
-      ? 'Фото · ' + items.length
-      : 'Нет доступных фото'
+      ? 'Тренды · ' + items.length
+      : 'Нет доступных трендов'
     gallery.querySelector('.go').hidden = !!items.length
     const grid = gallery.querySelector('.tiles')
     grid.replaceChildren()
@@ -639,20 +646,72 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       )
     return list
   }
+  function trendVisual(t, expanded = false) {
+    const img = new Image()
+    img.alt = ''
+    img.loading = 'lazy'
+    img.decoding = 'async'
+    if (t.kind === 'video') {
+      const poster = t.media_url + (t.media_url.includes('?') ? '&' : '?') + 'part=poster'
+      if (!expanded) {
+        img.src = poster
+        return img
+      }
+      const video = document.createElement('video')
+      video.controls = video.playsInline = true
+      video.poster = poster
+      video.src = t.media_url
+      return video
+    }
+    img.src = t.media_url
+    if (!t.before_url) return img
+    const box = document.createElement('div')
+    box.className = 'compare'
+    const before = new Image()
+    before.loading = 'lazy'
+    before.alt = 'До'
+    before.src = t.before_url
+    box.append(img, before)
+    let start = null, moved = false
+    const place = (x) => box.style.setProperty('--split', Math.min(100, Math.max(0, x)) + '%')
+    box.onpointerdown = (e) => {
+      if (!e.isPrimary || e.button !== 0) return
+      start = e.clientX
+      moved = false
+      box.setPointerCapture(e.pointerId)
+    }
+    box.onpointermove = (e) => {
+      if (start === null && e.pointerType !== 'mouse') return
+      if (start !== null && Math.abs(e.clientX - start) > 6) moved = true
+      const rect = box.getBoundingClientRect()
+      place((e.clientX - rect.left) * 100 / rect.width)
+    }
+    box.onpointercancel = box.onpointerup = () => { start = null }
+    box.onclick = (e) => {
+      if (moved) e.stopPropagation()
+      moved = false
+    }
+    if (expanded) {
+      box.tabIndex = 0
+      box.setAttribute('aria-label', 'Сравнить до и после')
+      box.onkeydown = (e) => {
+        if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return
+        e.preventDefault()
+        place(parseFloat(box.style.getPropertyValue('--split') || '50') + (e.key === 'ArrowLeft' ? -5 : 5))
+      }
+    }
+    return box
+  }
   function addCards(group, list) {
     for (const t of list) {
       const card = document.createElement('button'),
-        img = new Image(),
         label = document.createElement('span')
       card.type = 'button'
       card.className = 'card'
       card.dataset.id = t.id
-      img.alt = ''
-      img.loading = 'lazy'
-      img.decoding = 'async'
-      img.src = t.media_url
+
       label.textContent = t.title.slice(0, 52)
-      card.append(img, label)
+      card.append(trendVisual(t), label)
       group.append(card)
     }
   }
@@ -673,7 +732,9 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       group.offsetWidth <= r.clientWidth ||
       document.documentElement.classList.contains('gs-lite')
     if (!pref.lite && !reduced.matches) {
-      const clone = group.cloneNode(true)
+      const clone = document.createElement('div')
+      clone.className = 'group'
+      addCards(clone, sortedItems($('select')).slice(0, 10))
       clone.setAttribute('aria-hidden', 'true')
       clone.querySelectorAll('button').forEach((b) => (b.tabIndex = -1))
       belt.append(clone)
@@ -741,16 +802,17 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
             /^\/api\/public\/site-trends\/\d+\/media(?:\?|$)/.test(
               t.media_url,
             ) &&
-            (!t.mode || t.mode === 'image') &&
-            (!t.kind || t.kind === 'image') &&
+            (!t.mode || ['image', 'video'].includes(t.mode)) &&
+            (!t.kind || ['image', 'before_after', 'video'].includes(t.kind)) &&
             typeof t.prompt === 'string' &&
             t.prompt.trim(),
         )
         .map((t) => ({
           id: String(t.id),
-          mode: 'image',
-          kind: 'image',
-          title: String(t.title || 'Фото'),
+          mode: t.kind === 'video' ? 'video' : 'image',
+          kind: t.kind === 'video' ? 'video' : t.before_url ? 'before_after' : 'image',
+          before_url: /^\/api\/public\/site-trends\/\d+\/media\?part=before(?:&|$)/.test(t.before_url) ? t.before_url : '',
+          title: String(t.title || (t.kind === 'video' ? 'Видео' : 'Фото')),
           prompt: t.prompt,
           media_url: t.media_url,
           model: String(t.model || ''),
