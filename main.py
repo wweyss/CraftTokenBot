@@ -1850,7 +1850,7 @@ async def web_submit(uid, form):
     elif action == "generate":
         async def work(chat):
             if spec.kind == "image":
-                await run_image(chat, uid, prompt, "1:1", spec.key, studio=True)
+                await run_image(chat, uid, prompt, form.get("ratio", "1:1"), spec.key, studio=True)
             else:
                 await run_video(chat, uid, spec.key, prompt, studio=True)
     elif action == "text_request":
