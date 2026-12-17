@@ -745,8 +745,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
                 raise FormError("Эта модель не поддерживает выбранную длительность.")
             draft = {"mode": model.kind, "model": model.key, "prompt": form["prompt"],
                      "count": count, "duration": duration}
-            if model.kind == "image":
-                draft["ratio"] = form.get("ratio", "1:1")
+            if model.kind == "image" and "ratio" in form:
+                draft["ratio"] = form["ratio"]
             if images:
                 frame, mime = await asyncio.to_thread(shrink_image, images[0])
                 if len(frame) > MAX_IMAGE_FILE:
