@@ -1364,6 +1364,20 @@ footer.legal{background:rgba(8,10,15,.96);-webkit-backdrop-filter:blur(20px);bac
  .aur .a2{background:radial-gradient(ellipse at 50% 50%,rgba(var(--ac),.95),rgba(var(--ac-hi-rgb),.45) 50%,transparent 72%)}
 }
 #ppop .pm-theme-toggle::before{content:'';display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--ac-hi);margin-right:8px;vertical-align:middle}
+
+/* Desktop chat rail: one persistent pair of controls, clipped by the animated sidebar width. */
+@media(min-width:900px){
+ body.inchat aside .sidechats{display:flex!important;overflow:hidden;padding-inline:5px}
+ body.inchat aside .sidechats>.sc-mini{display:flex!important;flex-direction:column;align-items:stretch;gap:6px;flex:none;min-width:0}
+ body.inchat aside .sidechats>.cdnewb{display:none!important}
+ body.inchat aside .sc-mini button{display:flex;align-items:center;justify-content:flex-start;gap:0;width:100%;min-width:0;height:36px;padding:0;overflow:hidden;white-space:nowrap;transition:background .22s ease,border-color .22s ease}
+ .sc-mini .sc-icon{width:34px;flex:0 0 34px;text-align:center;font-size:20px}
+ .sc-mini .sc-label{font-size:13px;white-space:nowrap;opacity:0;transform:translateX(-5px);transition:opacity .22s ease,transform .22s ease}
+ body.inchat aside:is(:hover,:focus-within,:has(a:focus-visible)) .sc-label{opacity:1;transform:none}
+ body.inchat aside .sidechats>:is(.sc-h,.cdsw,.cdl){display:block!important;min-width:0;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s ease,visibility 0s linear .22s}
+ body.inchat aside:is(:hover,:focus-within,:has(a:focus-visible)) .sidechats>:is(.sc-h,.cdsw,.cdl){opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease,visibility 0s}
+}
+@media(min-width:900px) and (prefers-reduced-motion:reduce){.sc-mini .sc-label,body.inchat aside .sidechats>:is(.sc-h,.cdsw,.cdl){transition:none!important}}
 </style>
 <script defer src="/gs-mobile.js?v=2"></script>
 <script defer src="/gs-studio.js?v=1"></script>
@@ -2285,7 +2299,8 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   if(!r.ok){dItems=[];dNote=r.error||'Войдите, чтобы увидеть чаты.'}else{dNote='';dItems=r.items||[];dCur=r.current}drawList()};
  const newChat=async()=>{if(busy){say('Дождитесь ответа, затем начинайте новый чат.');return false}say('');const r=await api('/api/web/dialogs',{method:'POST',body:'{}'});if(!r.ok){say(r.error||'Не удалось создать чат.');return false}closeDr();wrapF.textContent='';lastModel='';welcome(true);openList();return true};
  nb.onclick=async()=>{if(await newChat())ta.focus()};
- const mini=el('div',{className:'sc-mini'},el('button',{type:'button',title:'Новый чат','aria-label':'Новый чат',textContent:'+',onclick:()=>nb.click()}),el('button',{type:'button',title:'История чатов','aria-label':'История чатов',textContent:'↶',onclick:()=>{side.classList.toggle('sc-open');sq.focus()}}));
+ const railAction=(label,symbol,action)=>el('button',{type:'button',title:label,'aria-label':label,onclick:action},el('span',{className:'sc-icon','aria-hidden':'true',textContent:symbol}),el('span',{className:'sc-label','aria-hidden':'true',textContent:label}));
+ const mini=el('div',{className:'sc-mini'},railAction('Новый чат','+',()=>nb.click()),railAction('История чатов','↶',()=>{mini.querySelector('button:last-child').focus();sq.focus()}));
  side.prepend(mini);
 
  {const old=$('side-chats');if(old)old.remove();const sd=$('side');sd.insertBefore(side,sd.querySelector('.gap'));document.body.classList.add('inchat')}
