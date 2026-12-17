@@ -1435,6 +1435,11 @@ body[data-active-view=library] .libdockhost[hidden]{display:none!important}
 .studio-compose-tab{flex:none;align-self:center;z-index:25;width:64px;height:26px;margin:0 auto;padding:0;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;background:var(--panel);color:var(--ac-hi,var(--text));box-shadow:0 -4px 18px rgba(var(--ac),.14);cursor:pointer}
 .studio-compose-tab[hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.studio-compose-fold{transition:none}}
+.chat-list-row{display:flex;align-items:center;gap:4px;min-width:0}
+.chat-list-row>.ditem{flex:1;min-width:0}
+.chat-delete{flex:none;width:30px;height:30px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:20px;cursor:pointer}
+.chat-delete:hover,.chat-delete:focus-visible{color:#ff8585;border-color:#ff8585}
+@media(hover:hover) and (pointer:fine){.chat-delete{opacity:0}.chat-list-row:hover .chat-delete,.chat-list-row:focus-within .chat-delete{opacity:1}}
 /* Library owns its viewport: header, scrollable history, composer. */
 body.libmode main#view{height:calc(100dvh - 72px - var(--dock-h,0px));min-height:0;display:flex;flex-direction:column;overflow:hidden}
 body.libmode .lib{flex:1;min-height:0;min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;padding:0!important;overflow:hidden}
@@ -2376,7 +2381,10 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   const ql=sq.value.trim().toLowerCase(),vis=dItems.filter(x=>!ql||String(x.title).toLowerCase().includes(ql));
   if(!vis.length){dl.append(el('div',{className:'note',textContent:ql?'Ничего не найдено.':'Сохранённых чатов пока нет.'}));return}
   vis.forEach(x=>{const b=el('button',{type:'button',className:'ditem'+(x.id===dCur?' cur':'')},el('b',{textContent:x.title}),el('span',{textContent:relative(x.updated_at)+' · сообщений: '+x.count}));
-   b.onclick=async()=>{if(busy){say('Дождитесь ответа, затем переключайте чат.');return}say('');const s=await api('/api/web/dialogs/'+x.id+'/select',{method:'POST',body:'{}'});if(!s.ok){say(s.error||'Не удалось открыть чат.');return}closeDr();await loadMsgs(x.id);dCur=x.id;drawList()};dl.append(b)})};
+   b.onclick=async()=>{if(busy){say('Дождитесь ответа, затем переключайте чат.');return}say('');const s=await api('/api/web/dialogs/'+x.id+'/select',{method:'POST',body:'{}'});if(!s.ok){say(s.error||'Не удалось открыть чат.');return}closeDr();await loadMsgs(x.id);dCur=x.id;drawList()};
+   const del=el('button',{type:'button',className:'chat-delete',title:'Удалить чат','aria-label':'Удалить чат: '+x.title,textContent:'×'});
+   del.onclick=async()=>{if(busy||del.disabled)return;if(!window.confirm('Удалить чат «'+x.title+'» из истории?'))return;del.disabled=true;try{const r=await api('/api/web/dialogs/'+x.id+'/hide',{method:'POST',body:'{}'});if(run!==chatRun)return;if(!r.ok){say(r.error||'Не удалось удалить чат.');return}if(dCur===x.id){dCur=null;lastModel='';welcome(false)}await openList()}catch(e){say('Не удалось обновить историю.')}finally{del.disabled=false}};
+   dl.append(el('div',{className:'chat-list-row'},b,del))})};
  sq.oninput=drawList;
  const openList=async()=>{const r=await api('/api/web/dialogs');if(run!==chatRun)return;
   if(!r.ok){dItems=[];dNote=r.error||'Войдите, чтобы увидеть чаты.'}else{dNote='';dItems=r.items||[];dCur=r.current}drawList()};
