@@ -1424,6 +1424,11 @@ body[data-active-view=library] .libdock{max-width:calc(100vw - 32px);overflow:vi
 .ucomposer .mpick.up .mppanel{left:auto;right:0;width:min(400px,calc(100vw - 32px));max-width:calc(100vw - 32px)}
 .ucomposer .mpick.up .mplist{max-height:min(380px,40dvh);overflow-y:auto;overflow-x:hidden}
 @media(max-height:520px){.ucomposer .mpick.up .mplist{max-height:28dvh}}
+
+body[data-active-view=library] .libdockhost[hidden]{display:none!important}
+@media(max-width:899px){body[data-active-view=library] .lib:has(.libdockhost:not([hidden])){padding-bottom:calc(280px + var(--dock-h,0px))}}
+.ustage.start:has(.uwel:not([hidden])){overflow:hidden!important}
+.ucomposer .mpick.up .mppanel{box-sizing:border-box}
 </style>
 <script defer src="/gs-mobile.js?v=2"></script>
 <script defer src="/gs-studio.js?v=1"></script>
@@ -2277,7 +2282,7 @@ async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();con
  if(k==='voice'){if(m.key==='voice_clone')fd.append('sample',d.sample);else fd.append('voice',d.voice||'')}
  const b=$('st-go');if(b){b.disabled=true;b.classList.remove('retry')}
  try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}
-  if(r.status===202){if(j.generation_id){cvTrack.add(String(j.generation_id));rememberSent(String(j.generation_id),{files:d.files.slice(),preset:d.preset,ratio:d.ratio,count:d.count})}d.rid=null;d.enhDone=null;d.prompt='';d.files=[];if(k==='music'){d.lyrics='';const ly=document.querySelector('.ulyrics');if(ly){ly.value='';ly.dispatchEvent(new Event('input'))}}if(libEmbed){await refresh();if(location.hash.split('?')[0]==='#library'){route();return}return}if(k==='video')route();const ta=$('st-prompt');if(ta){ta.value='';ta.dispatchEvent(new Event('input'))}await refresh();trialSync();await loadFeed();if(k==='editor')route()}
+  if(r.status===202){if(j.generation_id){cvTrack.add(String(j.generation_id));rememberSent(String(j.generation_id),{files:d.files.slice(),preset:d.preset,ratio:d.ratio,count:d.count})}d.rid=null;d.enhDone=null;d.prompt='';d.files=[];if(k==='music'){d.lyrics='';const ly=document.querySelector('.ulyrics');if(ly){ly.value='';ly.dispatchEvent(new Event('input'))}}if(libEmbed){await refresh();if(location.hash.split('?')[0]==='#library'){state.lastKey=k;route();return}return}if(k==='video')route();const ta=$('st-prompt');if(ta){ta.value='';ta.dispatchEvent(new Event('input'))}await refresh();trialSync();await loadFeed();if(k==='editor')route()}
   else if(r.status===401){state.pending={k,model:m.key,price:m.price};openAuth()}
   else if(r.status===402){notice((j.error||'Недостаточно монеток.')+' Откройте баланс справа вверху и нажмите «Пополнить баланс».')}
   else notice(j.error||'Не удалось отправить запрос.')}
@@ -2785,7 +2790,7 @@ function trendCompare(w,t){w.textContent='';w.classList.add('tcmp');w.style.aspe
  w.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||drag)at(e)});
  w.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||e.target.closest('.cc-col'))return;drag=true;try{w.setPointerCapture(e.pointerId)}catch(_){}at(e)});
  const up=()=>{drag=false};w.addEventListener('pointerup',up);w.addEventListener('pointercancel',up);w.addEventListener('dragstart',e=>e.preventDefault());
- w.addEventListener('click',e=>{if(drag&&e.pointerType!=='mouse')e.stopPropagation()},true)}
+ w.addEventListener('click',e=>{if(e.target===r)e.stopPropagation()},true)}
 const HEART_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8 3.4 4.8 6.6 4.8c1.9 0 3.5 1 4.4 2.5.9-1.5 2.5-2.5 4.4-2.5 3.2 0 5.1 3.2 3.9 6.5-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
 function likeStore(){try{const a=JSON.parse(localStorage.getItem('gs.likes')||'[]');return new Set(Array.isArray(a)?a.map(String):[])}catch(e){return new Set()}}
 function likeSave(id,on){const s=likeStore();on?s.add(String(id)):s.delete(String(id));try{localStorage.setItem('gs.likes',JSON.stringify([...s]))}catch(e){}}
