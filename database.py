@@ -2114,7 +2114,7 @@ class Database:
         if status not in self.SUPPORT_STATUSES:
             raise ValueError("bad status")
         async with self.engine.begin() as conn:
-            return (await query(conn, "UPDATE support_requests SET status=:s, resolved_at=CASE WHEN :s IN ('done','rejected') THEN now() ELSE resolved_at END "
+            return (await query(conn, "UPDATE support_requests SET status=CAST(:s AS varchar), resolved_at=CASE WHEN CAST(:s AS varchar) IN ('done','rejected') THEN now() ELSE resolved_at END "
                                       "WHERE id=:i RETURNING id", s=status, i=int(request_id))).scalar_one_or_none() is not None
 
     async def add_support_reply(self, request_id, author, text, status, admin_id=None):
