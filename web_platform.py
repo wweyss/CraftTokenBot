@@ -251,7 +251,8 @@ def public_dialog(row):
 
 
 def public_message(row):
-    return {"id": str(row["id"]), "role": row["role"], "content": row["content"], "model": row.get("model_slot"), "created_at": row["created_at"].isoformat()}
+    return {**({"reasoning": row["reasoning"]} if row["role"] == "assistant" and row.get("reasoning") else {}),
+            "id": str(row["id"]), "role": row["role"], "content": row["content"], "model": row.get("model_slot"), "created_at": row["created_at"].isoformat()}
 
 
 
@@ -279,6 +280,8 @@ class WebPlatform(AdminMixin):
         self._support_log = {}
         self.guard = guard  # anti_abuse.AbuseGuard (hourly spend cap, circuit breaker, per-IP limit); optional
         self.db, self.config, self.jobs = db, config, jobs
+        self._poster_lock = asyncio.Lock()
+        self._poster_cache = {}
         self.enhance_prices = enhance_prices  # () -> {mode: credits}, the daily OpenRouter-derived price (main.py)
         self.enhancer = enhancer  # async (mode, kind, prompt) -> (text, api_usd, estimated, model), supplied by main.py
         self._enhancing = set()
@@ -832,7 +835,12 @@ class WebPlatform(AdminMixin):
         row = await self.db.get_generation(uid, request.match_info["gid"])
         if row is None:
             return reply(404, {"ok": False, "error": "Не найдено."})
-        return reply(200, {"ok": True, "item": public_job(row, await self.watermark_job_id(uid))})
+        item = public_job(row, await self.watermark_job_id(uid))
+        if row["status"] == "running" and row["action"] == "text_request":
+            preview = getattr(self.jobs, "live_explanations", {}).get((uid, str(row["id"])))
+            if isinstance(preview, str) and preview:
+                item["reasoning_preview"] = preview
+        return reply(200, {"ok": True, "item": item})
 
     # ----------------------------------------------------------------- web chat dialogs (owner only; same tables as the bot)
     @staticmethod
@@ -938,6 +946,17 @@ class WebPlatform(AdminMixin):
         if did is None or not await self.db.activate_dialog(uid, did):
             return reply(404, {"ok": False, "error": "Не найдено."})
         return reply(200, {"ok": True, "current": str(did)})
+
+    async def dialog_hide(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы управлять чатами."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        did = self._dialog_id(request)
+        if did is None or not await self.db.hide_dialog(uid, did):
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        return reply(200, {"ok": True})
 
     # ----------------------------------------------------------------- history retention / manual clear (owner only)
     async def history_settings(self, request):
@@ -1345,8 +1364,50 @@ class WebPlatform(AdminMixin):
         return web.FileResponse(path, headers={"Cache-Control": cache, "X-Content-Type-Options": "nosniff", "Content-Type": mime,
                                                "Content-Disposition": "inline", "Referrer-Policy": "no-referrer"})
 
+    async def _trend_poster(self, path):
+        """One bounded decoder per process. Call only after checking public visibility."""
+        import subprocess
+        import time
+
+        def decode():
+            try:
+                result = subprocess.run(
+                    ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
+                     "-format_whitelist", "mov,matroska,webm", "-threads", "1", "-i", os.fspath(path),
+                     "-an", "-sn", "-frames:v", "1", "-vf",
+                     "scale=480:480:force_original_aspect_ratio=decrease,thumbnail=12",
+                     "-threads", "1", "-q:v", "4", "-f", "image2pipe", "-vcodec", "mjpeg", "-"],
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=6, check=True)
+                if result.stdout.startswith(bytes.fromhex("ffd8")) and len(result.stdout) <= 512 * 1024:
+                    return result.stdout
+            except (OSError, subprocess.SubprocessError):
+                return None
+
+        try:
+            stat = os.stat(path)
+        except OSError:
+            return web.Response(status=404)
+        key = (os.fspath(path), stat.st_mtime_ns, stat.st_size)
+        async with self._poster_lock:
+            expires, data = self._poster_cache.get(key, (0, None))
+            if expires <= time.monotonic():
+                data = await asyncio.to_thread(decode)
+                if len(self._poster_cache) >= 128:
+                    self._poster_cache.pop(next(iter(self._poster_cache)))
+                self._poster_cache[key] = (time.monotonic() + (3600 if data else 60), data)
+        if not data:
+            return web.Response(status=404)
+        return web.Response(body=data, content_type="image/jpeg",
+                            headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"})
+
     async def public_trend_media(self, request):
-        return await self.media_response_marked(await self.db.get_trend(request.match_info["gid"]) or {}, "public, max-age=300")
+        row = await self.db.get_trend(request.match_info["gid"]) or {}
+        if request.query.get("part") == "poster":
+            path, mime = self.work_file(row)
+            if path and (mime or "").startswith("video/"):
+                return await self._trend_poster(path)
+            return web.Response(status=404)
+        return await self.media_response_marked(row, "public, max-age=300")
 
     # ----------------------------------------------------------------- admin-managed trend cards (hero «летающие карточки» + «Тренды»)
     SITE_IMAGE_MAX, SITE_VIDEO_MAX, SITE_TEXT_MAX = 8 * 1024 * 1024, 20 * 1024 * 1024, 20000
@@ -1425,6 +1486,10 @@ class WebPlatform(AdminMixin):
         path = storage.path(key) if storage and row and row["enabled"] and key else None
         if not path or not os.path.isfile(path):
             return reply(404, {"ok": False, "error": "Не найдено."})
+        if part == "poster":
+            if not (mime or "").startswith("video/"):
+                return web.Response(status=404)
+            return await self._trend_poster(path)
         return web.FileResponse(path, headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff", "Content-Type": mime,
                                                "Content-Disposition": "inline", "Referrer-Policy": "no-referrer"})
 
@@ -2120,3 +2185,4 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/web/dialogs", self.dialog_new)
         add("GET", "/api/web/dialogs/{did}/messages", self.dialog_messages)
         add("POST", "/api/web/dialogs/{did}/select", self.dialog_select)
+        add("POST", "/api/web/dialogs/{did}/hide", self.dialog_hide)

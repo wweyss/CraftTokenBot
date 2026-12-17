@@ -1,5 +1,4 @@
-"""Brand watermark of the free trial result: a calm semi-transparent «gptstudioai.ru» in the bottom-right corner.
-The original file stays untouched on the server; the mark is drawn on a copy for every delivery (Pillow, no network)."""
+"""Repeated diagonal branding on delivered copies of free trial images."""
 import io
 
 from PIL import Image, ImageDraw, ImageFont
@@ -26,18 +25,28 @@ def apply(data: bytes, mime: str):
         source.load()
         base = source.convert("RGBA")
     width, height = base.size
-    size = max(14, round(min(width, height) * 0.045))
+    size = max(8, round(min(width, height) * 0.036))
     font = _font(size)
-    layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(layer)
-    box = draw.textbbox((0, 0), TEXT, font=font)
-    tw, th = box[2] - box[0], box[3] - box[1]
-    pad = max(8, size // 2)
-    x, y = width - tw - pad * 2, height - th - pad * 2
-    # soft dark plate + light text: readable on any picture without shouting
-    draw.rounded_rectangle((x - pad, y - pad // 2, x + tw + pad, y + th + pad), radius=pad, fill=(0, 0, 0, 78))
-    draw.text((x - box[0], y - box[1]), TEXT, font=font, fill=(255, 255, 255, 190))
-    out = Image.alpha_composite(base, layer)
+    left, top, right, bottom = font.getbbox(TEXT)
+    pad = max(2, size // 6)
+    tile = Image.new("RGBA", (right - left + 2 * pad, bottom - top + 2 * pad))
+    draw = ImageDraw.Draw(tile)
+    draw.text((pad - left, pad - top), TEXT, font=font, fill=(255, 255, 255, 96),
+              stroke_width=max(1, size // 28), stroke_fill=(0, 0, 0, 28))
+    tile = tile.rotate(40, resample=Image.Resampling.BICUBIC, expand=True)
+    # Anchor a complete mark in the centre and stagger adjacent rows.
+    step_x, step_y = tile.width + size * 4, max(1, round(tile.height * 0.87))
+    cx, cy = (width - tile.width) // 2, (height - tile.height) // 2
+    for row in range(-height // step_y - 1, height // step_y + 2):
+        y = cy + row * step_y
+        if y >= height or y + tile.height <= 0:
+            continue
+        x = (cx + (row % 2) * (step_x // 2)) % step_x - step_x
+        while x < width:
+            if x + tile.width > 0:
+                base.alpha_composite(tile, (x, y))
+            x += step_x
+    out = base
     buffer = io.BytesIO()
     if fmt == "JPEG":
         out.convert("RGB").save(buffer, "JPEG", quality=90)

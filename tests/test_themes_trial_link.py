@@ -45,7 +45,7 @@ class StarRateTests(unittest.TestCase):
 
 
 class WatermarkTests(unittest.TestCase):
-    def test_mark_is_drawn_on_a_copy_in_the_corner_only(self):
+    def test_trial_copy_has_repeated_diagonal_marks(self):
         src = Image.new("RGB", (800, 600), (40, 80, 160))
         buf = io.BytesIO()
         src.save(buf, "PNG")
@@ -53,8 +53,14 @@ class WatermarkTests(unittest.TestCase):
         self.assertEqual(mime, "image/png")
         img = Image.open(io.BytesIO(out)).convert("RGB")
         self.assertEqual(img.size, (800, 600))
-        self.assertEqual(img.getpixel((10, 10)), (40, 80, 160))           # the rest of the picture is untouched
-        self.assertNotEqual(img.getpixel((780, 585)), (40, 80, 160))      # the plate sits in the bottom-right corner
+        from PIL import ImageChops
+        diff = ImageChops.difference(img, src)
+        for x in (0, 400):
+            for y in (0, 300):
+                self.assertIsNotNone(diff.crop((x, y, x + 400, y + 300)).getbbox())
+        self.assertIsNotNone(diff.crop((330, 240, 470, 360)).getbbox())
+        self.assertGreater(diff.convert('L').histogram()[0], 800 * 600 * 0.7)
+        self.assertEqual(Image.open(io.BytesIO(buf.getvalue())).getpixel((400, 300)), (40, 80, 160))
         self.assertNotEqual(out, buf.getvalue())
 
     def test_jpeg_webp_and_non_images(self):
