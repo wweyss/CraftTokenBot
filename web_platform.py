@@ -939,6 +939,17 @@ class WebPlatform(AdminMixin):
             return reply(404, {"ok": False, "error": "Не найдено."})
         return reply(200, {"ok": True, "current": str(did)})
 
+    async def dialog_hide(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите, чтобы управлять чатами."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        did = self._dialog_id(request)
+        if did is None or not await self.db.hide_dialog(uid, did):
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        return reply(200, {"ok": True})
+
     # ----------------------------------------------------------------- history retention / manual clear (owner only)
     async def history_settings(self, request):
         uid, _ = await self.session(request)
@@ -2120,3 +2131,4 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/web/dialogs", self.dialog_new)
         add("GET", "/api/web/dialogs/{did}/messages", self.dialog_messages)
         add("POST", "/api/web/dialogs/{did}/select", self.dialog_select)
+        add("POST", "/api/web/dialogs/{did}/hide", self.dialog_hide)
