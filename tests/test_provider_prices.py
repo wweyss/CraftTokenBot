@@ -545,5 +545,58 @@ class ProviderSwitchTests(AdminTrendCase):
         self.assertEqual((await self.post({"provider": "fal"})).status, 404)
 
 
+class KieRoutesAdminTests(ProviderSwitchTests):
+    """DB-stored Kie routes: per-slot id, bulk enable, validation, admin-only."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        import kie_client
+        self.kc = kie_client
+        kie_client.set_db_routes({})
+        self.addCleanup(lambda: kie_client.set_db_routes({}))
+
+    async def routes(self, body, csrf=True):
+        return await self.client.post("/api/admin/pricing/kie-routes", json=body, headers=await self.hdr_csrf() if csrf else self.hdr())
+
+    async def test_set_id_enables_the_kie_option_and_persists(self):
+        spec = mc.ALL["kling_10"]
+        with mock.patch.dict(os.environ, {"KIE_MEDIA_MODELS": ""}):
+            self.assertEqual({o["id"]: o["note"] for o in pp.provider_options(spec)}["kie"], "нет роута")
+            r = await self.routes({"key": "kling_10", "kie_id": "kling/v2-1"})
+            self.assertEqual(r.status, 200)
+            row = next(x for x in (await r.json())["rows"] if x["key"] == "kling_10")
+            self.assertEqual(row["kie_id"], "kling/v2-1")
+            self.assertTrue(next(o for o in row["providers"] if o["id"] == "kie")["selectable"])
+            self.db.set_setting.assert_awaited_with(pp.KIE_ROUTES_SETTING, '{"kling_10":"kling/v2-1"}')
+            r = await self.routes({"key": "kling_10", "kie_id": ""})   # empty id removes the route
+            self.assertEqual(r.status, 200)
+            self.assertIsNone(self.kc.media_route("kling_10"))
+
+    async def test_enable_all_persists_known_routes_and_supplied_ids_only(self):
+        r = await self.routes({"enable_all": True, "ids": {"kling_10": "kling/v2-1"}})
+        self.assertEqual(r.status, 200)
+        self.assertEqual(self.kc.db_routes(), {"kling_5": "kling/v2", "kling_10": "kling/v2-1"})   # env route copied, nothing guessed
+        with mock.patch.dict(os.environ, {"KIE_MEDIA_MODELS": ""}):
+            self.assertEqual(self.kc.media_route("kling_5"), "kling/v2")   # now served from the DB
+
+    async def test_bad_ids_keys_and_roles_are_rejected(self):
+        for bad in ({"key": "kling_5", "kie_id": "bad id!"}, {"key": "nope", "kie_id": "a/b"}, {"key": "suno", "kie_id": "a/b"},
+                    {"key": "primary", "kie_id": "a/b"}, {"key": "kling_5", "kie_id": 5}, {"enable_all": True, "ids": {"kling_5": "x y"}},
+                    {"enable_all": True, "ids": {"primary": "a/b"}}, {"enable_all": True, "ids": []}, {}):
+            self.assertEqual((await self.routes(bad)).status, 400, bad)
+        self.assertEqual(self.kc.db_routes(), {})
+        self.assertEqual((await self.routes({"enable_all": True}, csrf=False)).status, 403)
+        self.db.tg[self.uid] = 5
+        self.assertEqual((await self.routes({"enable_all": True})).status, 404)
+
+    async def test_db_map_is_loaded_from_settings_and_ignores_garbage(self):
+        self.db.get_settings = mock.AsyncMock(return_value={pp.KIE_ROUTES_SETTING: '{"kling_5":"a/b","x":"bad id"}'})
+        await pp.load_kie_routes(self.db)
+        self.assertEqual(self.kc.db_routes(), {"kling_5": "a/b"})
+        self.db.get_settings = mock.AsyncMock(return_value={pp.KIE_ROUTES_SETTING: "not json"})
+        await pp.load_kie_routes(self.db)
+        self.assertEqual(self.kc.db_routes(), {"kling_5": "a/b"})   # a bad stored value never wipes working routes
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2403,6 +2403,7 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/admin/pricing/sync", self.admin_pricing_sync)
         add("POST", "/api/admin/pricing/promo", self.admin_promo_toggle)
         add("POST", "/api/admin/models/{model_key}/provider", self.admin_model_provider)
+        add("POST", "/api/admin/pricing/kie-routes", self.admin_kie_routes)
         add("GET", "/api/admin/finance-report.csv", self.admin_finance_csv)
         add("GET", "/api/public/trends-feed", self.trends_feed)
         add("POST", "/api/history/{gid}/unpublish", self.trend_unpublish)
