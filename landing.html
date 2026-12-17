@@ -540,6 +540,25 @@ details.fq.on summary::after{transform:rotate(135deg)}
  .bar .acct .pchip{min-width:0;overflow:hidden}
 }
 
+/* Compact header progressively removes secondary labels, not controls. */
+@media(max-width:1199px){
+ #top .bar{gap:clamp(6px,1vw,14px)}
+ #top .bar>.logo,#top .bar>#cta-main,#top .bar>#login-link,#top .bar>.menu{flex-shrink:0;white-space:nowrap}
+ #top .bar>.sp{min-width:0}
+ #top .acct .pchip .pn,#top .acct .pchip .pp{display:none}
+ #top .acct .pchip{padding-right:6px;flex-shrink:0}
+}
+@media(min-width:901px) and (max-width:1199px){
+ #top #nav{gap:10px}
+ #top #nav>a,#top #nav .ddb{white-space:nowrap;font-size:13px}
+}
+@media(max-width:760px){
+ #top .logo .lg-t{display:none}
+ #top #cta-main .arr{display:none}
+}
+@media(max-width:560px){
+ #top #cta-main:not(.guest){border-radius:14px!important;white-space:nowrap}
+}
 /* Desktop layout fixes: keep mobile and Mini App unchanged. */
 @media (min-width:900px){
  #ppop:not([hidden]){max-height:calc(100dvh - 92px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(var(--ac),.5) transparent;gap:4px;padding:8px}
