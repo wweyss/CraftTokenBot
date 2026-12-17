@@ -530,6 +530,16 @@ details.fq.on summary::after{transform:rotate(135deg)}
 .ddm,.ppop,.tpop{background:rgba(13,15,22,.94)!important;-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.1);border-radius:18px;box-shadow:0 24px 64px rgba(0,0,0,.58)}
 #faq details.fq:last-of-type,#faq details.fq:last-of-type:hover{border-bottom:0}/* the footer draws the only divider */
 
+/* Keep the landing header CTA intact at intermediate viewport widths. */
+@media (min-width:561px) and (max-width:900px){
+ .bar{gap:clamp(6px,1.2vw,12px)}
+ .bar>#cta-main{flex-shrink:0;white-space:nowrap;border-radius:14px!important;padding-inline:12px;justify-content:center}
+ .bar>.menu{flex-shrink:0;white-space:nowrap}
+ .bar>.sp{min-width:0}
+ .bar .acct{min-width:0;flex:0 1 auto}
+ .bar .acct .pchip{min-width:0;overflow:hidden}
+}
+
 /* Desktop layout fixes: keep mobile and Mini App unchanged. */
 @media (min-width:900px){
  #ppop:not([hidden]){max-height:calc(100dvh - 92px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(var(--ac),.5) transparent;gap:4px;padding:8px}
