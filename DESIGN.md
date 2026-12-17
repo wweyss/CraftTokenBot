@@ -1,6 +1,6 @@
 # DESIGN.md — GPT Studio
 
-Dark, warm-copper, glassmorphism UI. Source of truth: `app.html` (= `docs/index.html` copy), `landing.html`, `admin_panel.js`, `themes.css`. Reuse what exists; do not invent new styles.
+Dark, warm-copper, glassmorphism UI. Source of truth: `app.html`, `index.html` (= `docs/index.html`), `landing.html`, `admin_panel.js`, `themes.css`. Reuse what exists; do not invent new styles.
 
 ## 1. Color Palette & Tokens
 Base `:root` (app.html / landing.html):
@@ -53,4 +53,4 @@ Themes (`themes.css`): `html[data-theme=indigo|burgundy|emerald|sapphire|ruby|or
 - Mobile (<900px): sidebar becomes off-canvas drawer (`body.drawer`, backdrop `rgba(0,0,0,.55)`), ☰ button, single-column cards, 16px side gutters, no horizontal scroll. Overlays/pickers on phones open as bottom sheets, full-width, top radius ≥18px.
 - Breakpoints in use: 520/560, 640, 700, 860, 899/900, 1100px. Landing nav collapses at 900px.
 - Touch targets ≥36px (primary 44–46px). Respect `prefers-reduced-motion` and `@media (hover:hover)` for hover effects.
-- **Rule:** reuse existing CSS variables and component classes. New UI needs a class in the stylesheet using tokens above; no ad-hoc inline `style`, hardcoded accent colors, or new radius/blur values. Keep `app.html` and `docs/index.html` identical.
+- **Rule:** reuse existing CSS variables and component classes. New UI needs a class in the stylesheet using tokens above; no ad-hoc inline `style`, hardcoded accent colors, or new radius/blur values. Keep `index.html` and `docs/index.html` identical.
