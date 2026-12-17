@@ -128,7 +128,7 @@ details:hover{border-bottom-color:rgba(var(--cu),.5)}summary:hover{color:var(--c
 footer a{transition:all .2s ease}footer a:hover{color:var(--copper2)}
 .pmodes button:not([aria-pressed=true]):hover{color:var(--text);border-color:var(--copper)}details p{color:var(--muted);margin:10px 0 0;max-width:46em}
 footer{background:rgba(8,10,15,.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid rgba(255,255,255,.08);position:relative;z-index:2;padding:40px 0 60px;color:var(--muted);font-size:14px}
-footer .fgrid{display:grid;grid-template-columns:1.2fr 1fr 1.4fr;gap:36px;padding-bottom:28px}footer .fcol h4{margin:0 0 12px;color:var(--text);font-size:15px}footer .fcol ul{list-style:none;margin:0;padding:0;display:grid;gap:9px}footer .fcol p{margin:8px 0 14px;max-width:320px;line-height:1.5}footer .flogo{font-weight:700;font-size:20px}footer .fcont li{display:grid;gap:2px}footer .fcont span{font-size:13px}footer .flegal{margin:0;padding-top:20px;border-top:1px solid var(--line);font-size:13px}
+footer .fgrid{display:grid;grid-template-columns:1.2fr 1fr 1.4fr;gap:36px;padding-bottom:28px}footer .fcol h4{margin:0 0 12px;color:var(--text);font-size:15px}footer .fcol ul{list-style:none;margin:0;padding:0;display:grid;gap:9px}footer .fcol p{margin:8px 0 14px;max-width:320px;line-height:1.5}footer .flogo{font-weight:700;font-size:20px}footer .fcont li{display:grid;gap:2px}footer .fcont span{font-size:13px}footer .flegal{margin:0;padding-top:20px;border-top:1px solid var(--line);font-size:13px}footer .flegal:not(:has(a:not([hidden]))){display:none}
 @media (max-width:760px){footer .fgrid{grid-template-columns:1fr;gap:24px}}
 footer .flinks{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0;padding:20px 0 16px;border-top:1px solid var(--line);font-size:13.5px}footer .flinks a{color:var(--text);opacity:.82}footer .flinks a:hover{opacity:1;color:var(--copper2)}footer .fbottom{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);line-height:1.5}footer .fbottom .fseller{margin:0;text-align:right}@media (max-width:760px){footer .fbottom{flex-direction:column}footer .fbottom .fseller{text-align:left}}footer .cols{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:16px}footer a{color:var(--text)}
 .reveal{opacity:1}.js .reveal{opacity:0;transform:translateY(16px);transition:opacity var(--motion-slow) var(--ease-premium),transform var(--motion-slow) var(--ease-premium)}
@@ -258,7 +258,7 @@ body{overflow-x:clip}/* aurora borealis */
 .esend{position:absolute;right:5px;top:50%;transform:translateY(-50%);border:0;border-radius:8px;background:rgba(255,138,61,.16);color:#ffb87f;font-family:inherit;font-weight:600;font-size:13px;line-height:1;font-family:inherit;padding:8px 10px;cursor:pointer;white-space:nowrap}.esend:disabled{opacity:.7;cursor:default;color:#a9a9b3;background:rgba(255,255,255,.08)}
 #auth-err.ok{color:#10b981;background:rgba(16,185,129,.14);border-radius:8px;padding:6px 10px}
 #email-go{width:100%;padding:14px;font-size:16px;outline:0;box-shadow:none}#email-go:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.pkgs{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:22px 0 18px}
+.pkgs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:22px 0 18px}
 .pk{display:flex;flex-direction:column;gap:8px;padding:18px 16px;border:1px solid rgba(255,255,255,.1);border-radius:18px;background:rgba(255,255,255,.04);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
 .pk b{font-size:26px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-variant-numeric:tabular-nums}.pk small{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}.pk .pk-n{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}.pkcons{max-width:760px;margin:18px auto 0;text-align:center;font-size:13px;color:var(--muted)}.pkcons a{color:var(--copper2,#ffb87f)}.flegal a{color:var(--text)}.fseller{margin:6px 0}.pk .bn{align-self:flex-start;font-size:12px;font-weight:700;color:#10b981;background:rgba(16,185,129,.14);border-radius:999px;padding:2px 9px}
 .pk .btn{justify-content:center;margin-top:auto}
@@ -299,7 +299,7 @@ nav .ddm a{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radi
 .pk.pop .gbtn{background:linear-gradient(135deg,var(--ga),var(--gb),var(--gc));color:var(--on-ac);border-color:transparent;box-shadow:0 8px 22px rgba(var(--ac),.35)}
 .pk.pop .gbtn:hover,.pk.pop .gbtn:focus-visible{filter:brightness(1.08);box-shadow:0 10px 26px rgba(var(--ac),.5)}
 @media (prefers-reduced-motion:reduce){.pk,.pk-ic,.ddm,.car{transition:none}}
-@media (max-width:820px){.pkgs{grid-template-columns:repeat(2,1fr)}}@media (max-width:420px){.pkgs{grid-template-columns:1fr}}
+@media (max-width:1180px){.pkgs{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (max-width:820px){.pkgs{grid-template-columns:repeat(2,1fr)}}@media (max-width:420px){.pkgs{grid-template-columns:1fr}}
 
 /* balance chip: plain amount + caret; top-up button lives inside the popover */
 .acc-bal .plus{display:none}.acc-bal .car{font-size:10px;opacity:.7;margin-left:2px;transition:transform .22s cubic-bezier(.22,1,.36,1)}
@@ -466,7 +466,7 @@ body.lv-out{opacity:0;transition:opacity .28s ease}
 .mchip2 svg{width:24px;height:24px;flex:none}.mchip2 span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mchip2:hover,.mchip2:focus-visible{border-color:rgba(var(--ac),.6);background:rgba(var(--ac),.1);transform:translateY(-1px)}.mchip2:focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
 .fextra{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;padding:22px 0;border-top:1px solid var(--line)}
-.tgcard{display:flex;align-items:center;gap:14px;max-width:460px;padding:14px 18px;border-radius:18px;border:1px solid rgba(34,158,217,.5);background:rgba(34,158,217,.12);color:var(--text);transition:border-color .2s,background .2s,transform .2s}
+.fcol .tgcard{margin-top:16px;max-width:none}.tgcard[hidden]{display:none}.tgcard{display:flex;align-items:center;gap:14px;max-width:460px;padding:14px 18px;border-radius:18px;border:1px solid rgba(34,158,217,.5);background:rgba(34,158,217,.12);color:var(--text);transition:border-color .2s,background .2s,transform .2s}
 .tgcard:hover,.tgcard:focus-visible{border-color:#229ED9;background:rgba(34,158,217,.2);transform:translateY(-1px)}
 .tgcard svg{width:36px;height:36px;flex:none}.tgcard b{display:block;font-size:15px;color:var(--text)}.tgcard small{display:block;margin-top:2px;color:var(--muted);font-size:13px}
 .thsw{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
@@ -533,6 +533,13 @@ details.fq.on summary::after{transform:rotate(135deg)}
 .pm-refa{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pm-refc{border:0;cursor:pointer;border-radius:999px;padding:6px 13px;font:600 12.5px/1 inherit;background:linear-gradient(135deg,var(--ga),var(--gb),var(--gc));color:var(--on-ac)}.pm-refd{border:0;background:none;color:var(--copper2);cursor:pointer;font-size:12.5px;padding:4px 2px}.pm-refd:hover{text-decoration:underline}
 .ddm,.ppop,.tpop{background:rgba(13,15,22,.94)!important;-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.1);border-radius:18px;box-shadow:0 24px 64px rgba(0,0,0,.58)}
 #faq details.fq:last-of-type,#faq details.fq:last-of-type:hover{border-bottom:0}/* the footer draws the only divider */
+/* FAQ: every item is an elevated dark glass card (same rounded glass language as .pk / .tgcard), so orbit lines never bleed through the text */
+#faq details.fq{margin:0 0 12px;padding:18px 22px;background:rgba(11,17,29,.80);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.08);border-radius:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+#faq details.fq:hover,#faq details.fq.on{border-color:rgba(var(--cu),.4)}
+#faq details.fq:last-of-type,#faq details.fq:last-of-type:hover{margin-bottom:0;border-bottom:1px solid rgba(255,255,255,.08)}
+#faq details.fq summary{color:#f8fafc}
+#faq details.fq .fqb p,#faq details.fq .fqb li{color:rgba(226,232,240,.88);line-height:1.65}
+#faq details.fq summary:focus-visible{outline:2px solid var(--copper2);outline-offset:4px;border-radius:8px}
 
 /* Keep the landing header CTA intact at intermediate viewport widths. */
 @media (min-width:561px) and (max-width:900px){
@@ -703,10 +710,8 @@ details.fq.on summary::after{transform:rotate(135deg)}
   <li><a href="/app?tab=models">Нейросети</a></li><li><a href="#pricing">Тарифы</a></li><li><a href="/glossary">Словарь ИИ-терминов</a></li><li><a id="ft-support" href="#" hidden target="_blank" rel="noopener">Поддержка в Telegram</a></li></ul></div>
  <div class="fcol"><h4>Контакты</h4><ul class="fcont">
   <li><a href="mailto:support@gptstudioai.ru">support@gptstudioai.ru</a><span>Поддержка пользователей, возвраты и помощь с генерациями</span></li>
-  <li><a href="mailto:info@gptstudioai.ru">info@gptstudioai.ru</a><span>Общие вопросы, сотрудничество и предложения</span></li></ul></div>
- </div>
- <div class="fextra">
-  <a class="tgcard" id="tg-card" href="#" hidden target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#229ED9"/><path fill="#fff" d="M5.4 11.9l11.5-4.4c.5-.2 1 .1.8.9l-2 9.2c-.1.7-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2-.1-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.1-.9z"/></svg><span><b>Открыть в Telegram · Mini App и Бот →</b><small>Удобно пользоваться прямо в Telegram — единый баланс и история</small></span></a>
+  <li><a href="mailto:info@gptstudioai.ru">info@gptstudioai.ru</a><span>Общие вопросы, сотрудничество и предложения</span></li></ul>
+  <a class="tgcard" id="tg-card" href="#" hidden target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#229ED9"/><path fill="#fff" d="M5.4 11.9l11.5-4.4c.5-.2 1 .1.8.9l-2 9.2c-.1.7-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2-.1-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.1-.9z"/></svg><span><b>Открыть в Telegram · Mini App и Бот →</b><small>Удобно пользоваться прямо в Telegram — единый баланс и история</small></span></a></div>
  </div>
  <p class="flegal"><a id="lite-back" href="#" hidden>Вернуть эффекты</a></p>
  <nav class="flinks" aria-label="Документы"><a href="/legal/offer">Публичная оферта</a><a href="/legal/tariffs">Тарифы и возврат</a><a href="/legal/privacy">Политика конфиденциальности</a><a href="/legal/terms">Пользовательское соглашение</a><a href="/legal/requisites">Реквизиты</a><a id="ft-support2" href="#" hidden target="_blank" rel="noopener">Поддержка в Telegram</a></nav>
@@ -1207,8 +1212,8 @@ const ic=document.createElement('span');ic.className='pk-ic';ic.setAttribute('da
 if(p.name){const pn=document.createElement('span');pn.className='pk-n';pn.textContent=p.name;c.append(pn)}
 const b=document.createElement('b');b.textContent=p.credits.toLocaleString('ru-RU')+' ';const co=document.createElementNS(NS,'svg');co.setAttribute('class','coin');co.setAttribute('aria-hidden','true');const u=document.createElementNS(NS,'use');u.setAttribute('href','#i-gcoin');co.append(u);b.append(co);
 const sm=document.createElement('small');sm.textContent=Number(p.rub).toLocaleString('ru-RU')+' ₽ · '+Number(p.stars).toLocaleString('ru-RU')+' ⭐';c.append(b,sm);
-const wt=document.createElement('div');wt.className='pk-w-t';wt.textContent='На что хватит (примерно)';const ul=document.createElement('ul');ul.className='pk-w';
-[['~'+fmt(p.credits/5)+' фото в Nano Banana 3'],['~'+fmt(p.credits/20)+' видеоклипов'],['~'+fmt(p.credits)+' ответов в чате']].forEach(t=>{const li=document.createElement('li');li.textContent=t[0];ul.append(li)});c.append(wt,ul);
+const ex=Array.isArray(p.examples)?p.examples:[];if(ex.length){const wt=document.createElement('div');wt.className='pk-w-t';wt.textContent='На что хватит (примерно)';wt.title='Расчёт по текущим ценам сервиса, число округляется вниз';const ul=document.createElement('ul');ul.className='pk-w';
+ex.forEach(t=>{const li=document.createElement('li');li.textContent='~'+fmt(t.count)+' '+t.label;ul.append(li)});c.append(wt,ul)}
 const btn=document.createElement('button');btn.type='button';btn.className='gbtn';btn.textContent='Пополнить';btn.onclick=()=>window.gsAuth.open('/app#wallet');c.append(btn);box.append(c)})}).catch(()=>{box.hidden=true})})();
 
 // ---- tools dropdown (click/keyboard; hover handled in CSS)

@@ -660,7 +660,7 @@ class AdminMixin:
             no_fal_key = provider == "fal" and not matched and not os.getenv("FAL_KEY", "").strip()
             fallback_label = "🟡 Fallback (нет FAL_KEY)" if no_fal_key else "🟡 Fallback (slug не найден)"
             row = {"key": spec.key, "name": spec.title + (f" · {spec.duration}с · {spec.res_label}" if spec.kind == "video" else ""),
-                   "providers": [{"id": p, "label": provider_prices.SOURCE_LABEL[p]} for p in provider_prices.available_providers(spec)],
+                   "providers": provider_prices.provider_options(spec), "price_pinned": provider_prices.price_pin(spec.key),
                    "provider_id": provider, "provider_default": provider_prices.default_provider(spec),
                    "provider_pinned": provider_prices.provider_override(spec.key) == provider, "category": spec.category,
                    "provider": label, "db_usd": float(cur.api_usd), "db_credits": cur.credits,
@@ -738,10 +738,28 @@ class AdminMixin:
         await self.db.audit(uid, "pricing_sync", "pricing", {"cbr_usd": snap.get("cbr_usd"), "errors": snap.get("errors") or []})
         return web.json_response(await self.pricing_payload(snap), headers={"Cache-Control": "no-store"})
 
+    async def provider_switch_preview(self, spec, provider, snap):
+        """What switching ONE slot to `provider` does to the coin price: the current price (a kept pin included) against the price that the
+        new provider's live USD + the category margin give. `recalc` needs a matched live USD; `keep` must not leave a price below the
+        recalculated one (that would sell under the target margin)."""
+        cbr = Decimal(str(snap.get("cbr_usd") or "0")) or await get_usd_rub()
+        cur = await mc.quote(spec, await openrouter_pricing.get_catalog(), cbr, await openrouter_pricing.get_media_catalog())
+        match = provider_prices.live_match(spec, snap, provider=provider)
+        new_credits = new_usd = None
+        if match["matched"] and match["usd"] is not None:
+            new_usd = match["usd"] + pricing.ref_surcharge_usd(spec.ref_input_usd, 0)
+            new_credits = pricing.fixed_price(new_usd, cbr, spec.category)
+        return {"provider": provider, "current_credits": cur.credits, "current_usd": float(cur.api_usd),
+                "new_credits": new_credits, "new_usd": float(new_usd) if new_usd is not None else None,
+                "recalc_allowed": new_credits is not None,
+                "keep_allowed": new_credits is None or cur.credits >= new_credits,
+                "pinned": provider_prices.price_pin(spec.key)}
+
     async def admin_model_provider(self, request):
-        """POST /api/admin/models/{model_key}/provider {provider}: 1-click switch of the provider that serves ONE model (persisted in
-        app_settings, no restart). Only providers that are really available for the model (API key set, Kie route configured) are accepted;
-        the default provider clears the override."""
+        """POST /api/admin/models/{model_key}/provider {provider, price_mode?, preview?}: switch the provider that serves ONE model (persisted in
+        app_settings, no restart). Only providers with a configured key AND a real runtime route are accepted; the default provider clears the
+        override. `preview: true` only returns the price consequences. `price_mode`: `recalc` = the coin price follows the new provider's live USD +
+        the target margin (the pin is cleared); `keep` = the current coin price stays as a floor (refused when it is below the recalculated one)."""
         uid, denied = await self.admin_gate(request, True)
         if denied:
             return denied
@@ -749,15 +767,28 @@ class AdminMixin:
         spec = mc.ALL.get(key)
         try:
             body = await request.json()
-            provider = body.get("provider") if isinstance(body, dict) else None
-            if spec is None or spec.kind in ("edit", "voice") or provider not in provider_prices.SOURCE_LABEL:
+            body = body if isinstance(body, dict) else {}
+            provider, mode, preview = body.get("provider"), body.get("price_mode", "recalc"), body.get("preview") is True
+            if spec is None or spec.kind in ("edit", "voice", "text") or provider not in provider_prices.SOURCE_LABEL or mode not in ("recalc", "keep"):
                 raise ValueError
         except (ValueError, TypeError):
             return web.json_response({"ok": False, "error": "Некорректный запрос."}, status=400)
-        if provider not in provider_prices.available_providers(spec):
-            return web.json_response({"ok": False, "error": "Провайдер недоступен для этой модели (нет ключа или маршрута)."}, status=409)
+        option = next((o for o in provider_prices.provider_options(spec) if o["id"] == provider), None)
+        if option is None or not option["selectable"] or provider not in provider_prices.available_providers(spec):
+            why = f" ({option['note']})" if option and option["note"] else ""
+            return web.json_response({"ok": False, "error": f"Провайдер недоступен для этой модели{why}."}, status=409)
+        snap = await provider_prices.fetch_live_provider_prices()
+        info = await self.provider_switch_preview(spec, provider, snap)
+        if preview:
+            return web.json_response({"ok": True, "preview": info}, headers={"Cache-Control": "no-store"})
+        if mode == "recalc" and not info["recalc_allowed"]:
+            return web.json_response({"ok": False, "error": "У выбранного провайдера нет живой цены: пересчёт невозможен. Оставьте текущую цену."}, status=409)
+        if mode == "keep" and not info["keep_allowed"]:
+            return web.json_response({"ok": False, "error": "Текущая цена ниже расчётной для этого провайдера: она не обеспечит целевую маржу. Выберите пересчёт."}, status=409)
         await provider_prices.save_override(self.db, key, None if provider == provider_prices.default_provider(spec) else provider)
-        await self.db.audit(uid, "model_provider", key, {"provider": provider})
+        await provider_prices.save_pin(self.db, key, info["current_credits"] if mode == "keep" else None)
+        await self.db.audit(uid, "model_provider", key, {"provider": provider, "price_mode": mode, "credits_before": info["current_credits"],
+                                                         "credits_recalc": info["new_credits"]})
         snap = await provider_prices.fetch_live_provider_prices()
         return web.json_response(await self.pricing_payload(snap), headers={"Cache-Control": "no-store"})
 

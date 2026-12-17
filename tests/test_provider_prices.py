@@ -142,6 +142,158 @@ class KieParserTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("kie: ValueError", snap["errors"])
 
 
+VEO_PAGE = """<table>
+<tr><th>Model</th><th>Resolution</th><th>Duration</th><th>Audio</th><th>Price</th></tr>
+<tr><td>Veo 3.1</td><td>720p</td><td>4s</td><td>No audio</td><td>$0.0250</td></tr>
+<tr><td>Veo 3.1</td><td>720p</td><td>4s</td><td>With audio</td><td>$0.40</td></tr>
+<tr><td>Veo 3.1</td><td>1080p</td><td>8s</td><td>With audio</td><td>$1.20</td></tr>
+<tr><td>Veo 3.1 Fast</td><td>720p</td><td>4s</td><td>With audio</td><td>$0.10</td></tr>
+</table>"""
+
+
+class KieTierTests(unittest.TestCase):
+    def spec(self, **kw):
+        base = mc.ALL["veo31"]
+        import dataclasses
+        return dataclasses.replace(base, **kw)
+
+    def test_rows_are_keyed_by_name_resolution_duration_and_audio(self):
+        got = pp.parse_kie_pricing(VEO_PAGE)
+        self.assertEqual(got["veo 3.1 | 720p | 4s | no audio"], "0.0250")
+        self.assertEqual(got["veo 3.1 | 720p | 4s | with audio"], "0.40")
+        self.assertEqual(got["veo 3.1 | 1080p | 8s | with audio"], "1.20")
+        self.assertEqual(got["veo 3.1 fast | 720p | 4s | with audio"], "0.10")
+
+    def test_exact_tier_wins_and_the_cheap_silent_sku_is_never_taken_for_audio(self):
+        kie = pp.parse_kie_pricing(VEO_PAGE)
+        self.assertEqual(pp.kie_row(self.spec(resolution="720p", duration=4, audio=True), kie)[1], Decimal("0.40"))
+        self.assertEqual(pp.kie_row(self.spec(resolution="720p", duration=4, audio=False), kie)[1], Decimal("0.0250"))
+        self.assertEqual(pp.kie_row(self.spec(resolution="1080p", duration=8, audio=True), kie)[1], Decimal("1.20"))
+
+    def test_missing_tier_gives_none_not_the_cheapest_unrelated_tier(self):
+        kie = pp.parse_kie_pricing(VEO_PAGE)
+        self.assertEqual(pp.kie_row(self.spec(resolution="1080p", duration=4, audio=True), kie), (None, None))
+        self.assertEqual(pp.kie_row(self.spec(resolution="720p", duration=6, audio=True), kie), (None, None))
+
+    def test_fast_and_lite_variants_never_take_the_base_model_row(self):
+        kie = {"veo 3.1 | 720p | 4s | with audio": "0.40"}
+        fast = self.spec(key="veo31_fast", title="Veo 3.1 Fast", resolution="720p", duration=4, audio=True)
+        self.assertEqual(pp.kie_row(fast, kie), (None, None))
+
+    def test_cyrillic_s_is_seconds(self):
+        spec = self.spec(resolution="720p", duration=4, audio=True)
+        self.assertFalse(pp.kie_tier_ok("veo 3.1 720p 8с", spec))
+        self.assertTrue(pp.kie_tier_ok("veo 3.1 720p 4с", spec))
+        got = pp.parse_kie_pricing("<table><tr><td>Veo 3.1</td><td>720p</td><td>4с</td><td>$0.40</td></tr></table>")
+        self.assertIn("veo 3.1 | 720p | 4s", got)
+
+
+class FalResilienceTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        pp._fal_dead.clear()
+        pp._memory.pop("fal_issues", None)
+        for patcher in (mock.patch.dict(os.environ, {"FAL_KEY": "k"}), mock.patch.object(pp.asyncio, "sleep", mock.AsyncMock())):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def session(handler):
+        calls = []
+
+        class Resp:
+            def __init__(self, status, body, headers=None):
+                self.status, self.body, self.headers = status, body, headers or {}
+
+            async def text(self):
+                return self.body
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+        class Sess:
+            def get(self, url, params=None, **kw):
+                ids = [v for k, v in params if k == "endpoint_id"]
+                calls.append(ids)
+                return Resp(*handler(ids))
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+        return Sess(), calls
+
+    @staticmethod
+    def rows(ids):
+        return json.dumps({"prices": [{"endpoint_id": i, "unit_price": 0.05, "unit": "image", "currency": "USD"} for i in ids]})
+
+    async def test_404_id_is_isolated_cached_for_6h_and_not_asked_again(self):
+        def handler(ids):
+            return (404, "") if "fal-ai/gone" in ids else (200, self.rows(ids))
+        sess, calls = self.session(handler)
+        with mock.patch.object(pp, "_session", return_value=sess):
+            out = await pp._fetch_fal(["fal-ai/a", "fal-ai/gone", "fal-ai/b"])
+            self.assertEqual(sorted(out), ["fal-ai/a", "fal-ai/b"])
+            self.assertEqual(pp._memory["fal_issues"], [])
+            first = len(calls)
+            await pp._fetch_fal(["fal-ai/a", "fal-ai/gone", "fal-ai/b"])
+        self.assertTrue(all("fal-ai/gone" not in c for c in calls[first:]))
+        with mock.patch.object(pp.time, "time", return_value=pp._fal_dead["fal-ai/gone"] + pp.FAL_DEAD_TTL + 1):
+            self.assertFalse(pp._fal_is_dead("fal-ai/gone"))
+
+    async def test_429_is_retried_with_backoff_then_succeeds(self):
+        state = {"n": 0}
+
+        def handler(ids):
+            state["n"] += 1
+            return (429, "") if state["n"] < 3 else (200, self.rows(ids))
+        sess, calls = self.session(handler)
+        with mock.patch.object(pp, "_session", return_value=sess):
+            out = await pp._fetch_fal(["fal-ai/a"])
+        self.assertEqual(list(out), ["fal-ai/a"])
+        self.assertEqual(len(calls), 3)
+        self.assertEqual([c.args[0] for c in pp.asyncio.sleep.await_args_list], [1.0, 2.0])
+
+    async def test_persistent_429_keeps_already_fetched_prices_and_reports(self):
+        def handler(ids):
+            return (200, self.rows(ids)) if "fal-ai/m0" in ids else (429, "")
+        sess, calls = self.session(handler)
+        with mock.patch.object(pp, "_session", return_value=sess):
+            out = await pp._fetch_fal([f"fal-ai/m{i}" for i in range(120)])
+        self.assertEqual(len(out), 50)
+        self.assertTrue(pp._memory["fal_issues"] and "частично" in pp._memory["fal_issues"][0])
+
+    async def test_401_stops_at_once_with_a_clear_message(self):
+        sess, calls = self.session(lambda ids: (401, ""))
+        with mock.patch.object(pp, "_session", return_value=sess):
+            out = await pp._fetch_fal([f"fal-ai/m{i}" for i in range(120)])
+        self.assertEqual((out, len(calls)), ({}, 1))
+        self.assertIn("FAL_KEY", pp._memory["fal_issues"][0])
+        self.assertIn("401", pp._memory["fal_issues"][0])
+
+    async def test_partial_fetch_merges_with_last_known_and_lists_the_issue(self):
+        pp._memory["snap"] = {"fal": {"old": {"unit_price": "1", "unit": "image"}}, "openrouter": {}, "kie": {}}
+
+        async def partial(_):
+            pp._memory["fal_issues"] = ["fal: ограничение или сбой (HTTP 429), цены обновлены частично"]
+            return {"new": {"unit_price": "2", "unit": "image"}}
+        with mock.patch.object(pp, "_client", return_value=None), \
+             mock.patch.object(pp, "_fetch_openrouter", mock.AsyncMock(return_value={"a/b": {"prompt": "1"}})), \
+             mock.patch.object(pp, "_fetch_fal", partial), mock.patch.object(pp, "_fetch_kie", mock.AsyncMock(return_value={"suno": "0.06"})), \
+             mock.patch.object(cbr_rate, "refresh_usd_rub", mock.AsyncMock(return_value=Decimal("90"))):
+            snap = await pp.fetch_live_provider_prices(force=True)
+        self.assertEqual(sorted(snap["fal"]), ["new", "old"])
+        self.assertIn("fal: ограничение или сбой (HTTP 429), цены обновлены частично", snap["errors"])
+
+    def test_bare_kling_id_is_never_asked(self):
+        ids = pp.fal_endpoints()
+        self.assertNotIn("fal-ai/kling-video/v2.1/standard", ids)
+        self.assertIn("fal-ai/kling-video/v2.1/standard/text-to-video", ids)
+
+
 class LiveGuardTests(unittest.TestCase):
     def tearDown(self):
         pp._memory["observed"].clear()
@@ -294,6 +446,103 @@ class AdminPricingTests(AdminTrendCase):
         self.assertTrue(row["drift"] and row["drift_pct"] > 100)
         flat = next(x for x in body["rows"] if x["key"] == "flux31")
         self.assertEqual((flat["live_usd"], flat["drift"]), (None, False))
+
+
+class ProviderSwitchTests(AdminTrendCase):
+    SNAP = {"cbr_usd": "90", "synced_at": 1765000000, "errors": [], "openrouter": {}, "kie": {"kling 2.1": "0.30"},
+            "fal": {"fal-ai/kling-video/v2.1/standard/text-to-video": {"unit_price": "0.05", "unit": "second"}}}
+    ENV = {**ADMIN, "FAL_KEY": "f", "KIE_API_KEY": "k", "KIE_MEDIA_MODELS": '{"kling_5": "kling/v2"}'}
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.db.set_setting = mock.AsyncMock()
+        self.db.tg[self.uid] = 777
+        for patcher in (mock.patch.dict(os.environ, self.ENV), mock.patch.object(pp, "fetch_live_provider_prices", mock.AsyncMock(return_value=self.SNAP)),
+                        mock.patch("web_admin.openrouter_pricing.get_catalog", mock.AsyncMock(return_value={})),
+                        mock.patch("web_admin.openrouter_pricing.get_media_catalog", mock.AsyncMock(return_value={}))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        pp._memory["snap"] = self.SNAP
+        pp.set_overrides({})
+        pp.set_pins({})
+        self.addCleanup(lambda: (pp.set_overrides({}), pp.set_pins({}), pp._memory.update(snap=None)))
+
+    async def post(self, body, key="kling_5", csrf=True):
+        return await self.client.post(f"/api/admin/models/{key}/provider", json=body, headers=await self.hdr_csrf() if csrf else self.hdr())
+
+    def credits(self, usd):
+        return pricing.fixed_price(Decimal(usd), Decimal(90), "video")
+
+    async def test_rows_list_every_mapped_provider_and_mark_missing_key_or_route(self):
+        spec = mc.ALL["kling_5"]
+        opts = {o["id"]: o for o in pp.provider_options(spec)}
+        self.assertTrue(opts["kie"]["selectable"] and opts["fal"]["selectable"])
+        with mock.patch.dict(os.environ, {"FAL_KEY": ""}):
+            self.assertEqual(({o["id"]: o["note"] for o in pp.provider_options(spec)}), {"fal": "нет ключа", "kie": ""})
+        with mock.patch.dict(os.environ, {"KIE_MEDIA_MODELS": "{}"}):
+            self.assertEqual({o["id"]: o["note"] for o in pp.provider_options(spec)}["kie"], "нет роута")
+        with mock.patch.dict(os.environ, {"KIE_API_KEY": "", "SUNO_API_KEY": ""}):
+            self.assertEqual({o["id"]: o["note"] for o in pp.provider_options(spec)}["kie"], "нет ключа")
+        flux = pp.provider_options(mc.ALL["flux_dev"])
+        self.assertTrue(flux and flux[0]["id"] == "fal")   # a single-provider row still lists its provider
+        r = await self.client.get("/api/admin/pricing", headers=self.hdr())
+        row = next(x for x in (await r.json())["rows"] if x["key"] == "kling_5")
+        self.assertEqual({o["id"] for o in row["providers"]}, {"fal", "kie"})
+
+    async def test_preview_shows_both_prices_and_changes_nothing(self):
+        r = await self.post({"provider": "fal", "preview": True})
+        body = await r.json()
+        self.assertEqual(r.status, 200)
+        self.assertEqual((body["preview"]["current_credits"], body["preview"]["new_credits"]), (self.credits("0.30"), self.credits("0.25")))
+        self.assertTrue(body["preview"]["recalc_allowed"] and body["preview"]["keep_allowed"])
+        self.db.set_setting.assert_not_awaited()
+        self.assertIsNone(pp.provider_override("kling_5"))
+
+    async def test_recalc_follows_the_new_provider_and_clears_a_pin(self):
+        pp.set_pins({"kling_5": 99999})
+        r = await self.post({"provider": "fal", "price_mode": "recalc"})
+        self.assertEqual(r.status, 200)
+        self.assertEqual((pp.provider_override("kling_5"), pp.price_pin("kling_5")), ("fal", None))
+        self.assertEqual((await mc.quote(mc.ALL["kling_5"], {}, Decimal(90), {})).credits, self.credits("0.25"))
+
+    async def test_keep_pins_the_current_coin_price_as_a_floor(self):
+        r = await self.post({"provider": "fal", "price_mode": "keep"})
+        self.assertEqual(r.status, 200)
+        self.assertEqual(pp.price_pin("kling_5"), self.credits("0.30"))
+        self.assertEqual((await mc.quote(mc.ALL["kling_5"], {}, Decimal(90), {})).credits, self.credits("0.30"))   # cheaper provider, same user price
+        pp._memory["snap"] = {**self.SNAP, "fal": {"fal-ai/kling-video/v2.1/standard/text-to-video": {"unit_price": "0.20", "unit": "second"}}}
+        self.assertEqual((await mc.quote(mc.ALL["kling_5"], {}, Decimal(90), {})).credits, self.credits("1.00"))   # a pin never undercuts the live price
+
+    async def test_keep_is_refused_when_it_would_sell_below_the_target_margin(self):
+        pp.set_overrides({"kling_5": "fal"})   # current price follows fal $0.25, kie costs $0.30
+        r = await self.post({"provider": "kie", "price_mode": "keep"})
+        self.assertEqual(r.status, 409)
+        self.assertIsNone(pp.price_pin("kling_5"))
+        self.assertEqual((await self.post({"provider": "kie", "price_mode": "recalc"})).status, 200)
+
+    async def test_recalc_is_refused_without_a_live_price_but_keep_still_works(self):
+        pp._memory["snap"] = {**self.SNAP, "fal": {}}
+        snap = {**self.SNAP, "fal": {}}
+        with mock.patch.object(pp, "fetch_live_provider_prices", mock.AsyncMock(return_value=snap)):
+            self.assertEqual((await self.post({"provider": "fal", "price_mode": "recalc"})).status, 409)
+            self.assertEqual((await self.post({"provider": "fal", "price_mode": "keep"})).status, 200)
+
+    async def test_unconfigured_unrouted_unknown_providers_and_bad_input_are_rejected(self):
+        with mock.patch.dict(os.environ, {"FAL_KEY": ""}):
+            r = await self.post({"provider": "fal", "price_mode": "recalc"})
+            self.assertEqual(r.status, 409)
+            self.assertIn("нет ключа", (await r.json())["error"])
+        self.assertEqual((await self.post({"provider": "openrouter", "price_mode": "recalc"})).status, 409)   # mapped nowhere / no runtime route
+        for bad in ({"provider": "nope"}, {"provider": "fal", "price_mode": "free"}, {}):
+            self.assertEqual((await self.post(bad)).status, 400)
+        self.assertEqual((await self.post({"provider": "fal"}, key="nope")).status, 400)
+        self.assertEqual((await self.post({"provider": "openrouter"}, key="primary")).status, 400)   # text models cannot be switched
+        self.assertIsNone(pp.provider_override("kling_5"))
+
+    async def test_admin_only_and_csrf_checked(self):
+        self.assertEqual((await self.post({"provider": "fal"}, csrf=False)).status, 403)
+        self.db.tg[self.uid] = 5
+        self.assertEqual((await self.post({"provider": "fal"})).status, 404)
 
 
 if __name__ == "__main__":

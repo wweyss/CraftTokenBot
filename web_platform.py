@@ -336,17 +336,43 @@ class WebPlatform(AdminMixin):
     async def methods(self, request):
         return reply(200, {"ok": True, "methods": self.config.methods()})
 
+    TOPUP_EXAMPLE_SLOTS = (("banana3", "фото в Nano Banana 3"), ("kling_5", "видео по 5 с (Kling 2.1)"), ("primary", "ответов в чате (DeepSeek V4)"))
+    TOPUP_EXAMPLE_TTL = 300
+
+    async def topup_unit_prices(self):
+        """{slot key: credits of ONE generation} for the landing «На что хватит» lines: the same quote() that charges, so the promise follows
+        live provider prices, the CBR rate and the category margin. Cached for a few minutes; an unavailable / unpriced slot is left out."""
+        import time as _time
+        cache = getattr(self, "_topup_units", None)
+        if cache and _time.monotonic() - cache[0] < self.TOPUP_EXAMPLE_TTL:
+            return cache[1]
+        units = {}
+        for key, _ in self.TOPUP_EXAMPLE_SLOTS:
+            spec = mc.ALL.get(key)
+            try:
+                q = await mc.quote(spec) if spec else None
+            except Exception:
+                log.warning("topup example price failed: %s", key)
+                q = None
+            if q is not None and q.available and q.credits > 0:
+                units[key] = int(q.credits)
+        self._topup_units = (_time.monotonic(), units)
+        return units
+
     async def topup(self, request):
         """Display-only packages for the top-up window. The price, the credit amount and the payment itself stay on the server/bot side."""
         from payments import PACKAGES
         bot = self.config.bot_username if self.config.methods()["telegram"] else ""
         channel = self.config.channel_url
         yk, cp = pg.YooKassa.from_env(), pg.CryptoPay.from_env()
+        units = await self.topup_unit_prices()
         support_bot = legal_docs.support_bot() or (self.config.bot_username if re.fullmatch(r"[A-Za-z0-9_]{4,32}", self.config.bot_username or "") else "")
         return reply(200, {"ok": True, "bot": bot, "support_bot": support_bot, "channel": channel, "support": self.config.support_url,
                            "methods": {"stars": bool(bot), "yookassa": yk.shop_visible, "crypto": cp.configured, "promo": False},
                            "legal": legal_docs.public_summary(),
-                           "packages": [{"key": p.key, "name": p.name, "credits": p.credits, "stars": p.stars, "rub": p.rub, "bonus": 0} for p in PACKAGES.values()]})
+                           "packages": [{"key": p.key, "name": p.name, "credits": p.credits, "stars": p.stars, "rub": p.rub, "bonus": 0,
+                                         "examples": [{"label": label, "count": p.credits // units[key]} for key, label in self.TOPUP_EXAMPLE_SLOTS
+                                                      if key in units and p.credits // units[key] >= 1]} for p in PACKAGES.values()]})
 
     # ----------------------------------------------------------------- RUB (YooKassa) and crypto checkout
     async def _checkout(self, request, provider):

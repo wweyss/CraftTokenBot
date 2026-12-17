@@ -35,7 +35,8 @@ CACHE_TTL = 6 * 3600
 FAL_UNITS = ("image", "second", "video")
 
 _redis = None
-_memory = {"snap": None, "observed": {}, "promos": {}, "overrides": {}}
+_memory = {"snap": None, "observed": {}, "promos": {}, "overrides": {}, "pins": {}}
+PINS_SETTING = "price_pins"   # app_settings JSON {catalog key: credits}: a coin price kept as is after a provider switch
 OVERRIDES_SETTING = "provider_overrides"   # app_settings JSON {catalog key: provider}
 PROMO_THRESHOLD = Decimal("0.85")   # a live price at or below 85% of the base price (a >= 15% cut) is a provider discount
 log = logging.getLogger(__name__)
@@ -127,6 +128,33 @@ _UNIT_WORD = re.compile(r"\b(?:per|/)\s*([a-z]+)", re.I)
 _NOT_FLAT_UNITS = ("second", "sec", "s", "minute", "min", "hour", "token", "tokens", "million", "m", "1k", "k", "thousand", "character", "char", "chars")
 
 
+_TIER_RES = re.compile(r"\b(480p|720p|1080p|2k|4k)\b", re.I)
+_TIER_SECS = re.compile(r"(?<![\d.])(\d{1,2})\s*(?:s|sec|seconds?|с|сек\w*)(?![a-zа-яё0-9])", re.I)   # Latin `s` and Cyrillic `с` / `сек`
+_TIER_AUDIO = re.compile(r"\b(?:with|incl\w*)\s+audio\b|со\s+звук", re.I)
+_TIER_MUTE = re.compile(r"\b(?:no|without|silent)\s+audio\b|\bmute\b|без\s+звук", re.I)
+
+
+def _kie_tier_key(cells) -> str:
+    """`name | 720p | 4s | with audio`: the row name plus the resolution / duration / audio tier found in ITS OTHER cells (kie.ai prints
+    them as separate columns). Only tiers the name does not already state are appended, so rows of one model never merge into the
+    cheapest SKU. A row without tier cells keeps the bare name."""
+    name = cells[0].lower()
+    rest = " ".join(cells[1:])
+    parts = []
+    res = _TIER_RES.search(rest)
+    if res and not _TIER_RES.search(name):
+        parts.append(res.group(1).lower())
+    secs = _TIER_SECS.search(rest)
+    if secs and not _TIER_SECS.search(name):
+        parts.append(f"{int(secs.group(1))}s")
+    if not (_TIER_AUDIO.search(name) or _TIER_MUTE.search(name)):
+        if _TIER_MUTE.search(rest):
+            parts.append("no audio")
+        elif _TIER_AUDIO.search(rest):
+            parts.append("with audio")
+    return " | ".join([name] + parts)
+
+
 def _kie_row_usd(cells):
     """USD of ONE generation from the cells after the model name, or None. Understands the three layouts of kie.ai:
     `N credits` (legacy), a `$X` cell (`Our Price (USD)` / `from $X per image`) and a bare `N per model` credit figure."""
@@ -169,7 +197,7 @@ def parse_kie_pricing(page: str) -> dict:
             continue
         usd = _kie_row_usd(cells)
         if usd:
-            name = cells[0].lower()
+            name = _kie_tier_key(cells)
             if name not in out or usd < Decimal(out[name]):
                 out[name] = str(usd)
     for name, usd in parse_kie_embedded(page).items():
@@ -238,7 +266,7 @@ def parse_kie_per_second(page: str) -> dict:
                     credits = _usd(m.group(2).replace(",", ""))
                     usd = credits * KIE_CREDIT_USD if credits else None
                 if usd:
-                    name = cells[0].lower()
+                    name = _kie_tier_key(cells)
                     if name not in out or usd < Decimal(out[name]):
                         out[name] = str(usd)
                 break
@@ -290,24 +318,75 @@ async def _fetch_openrouter() -> dict:
     return data
 
 
-async def _fal_chunk(session, key, chunk, out, depth=0):
-    """One pricing request. A rejected chunk (HTTP 4xx: usually one unknown / retired endpoint id) or an unreadable body is split in
-    halves until the bad id is isolated and skipped, so a single stale id never blanks the whole fal.ai column."""
-    cursor, pages = None, 0
-    while pages < 10:
-        params = [("endpoint_id", e) for e in chunk] + ([("cursor", cursor)] if cursor else [])
+FAL_DEAD_TTL = 6 * 3600          # an endpoint id that fal.ai answered 404 for is not asked again for 6 hours
+FAL_RETRIES = 3                  # attempts per request on 429 / 5xx / network errors
+FAL_BACKOFF = 1.0                # seconds, doubled per attempt (Retry-After wins, capped)
+_fal_dead = {}                   # {endpoint id: unix time of the 404}
+
+
+class FalAccessError(Exception):
+    """fal.ai rejected the key (401 / 403): every further request would fail the same way."""
+
+
+class FalThrottled(Exception):
+    """429 / 5xx / network failure that outlived the retries: stop asking, keep what was fetched."""
+
+
+def _fal_is_dead(endpoint) -> bool:
+    at = _fal_dead.get(endpoint)
+    if at is None:
+        return False
+    if time.time() - at > FAL_DEAD_TTL:
+        _fal_dead.pop(endpoint, None)
+        return False
+    return True
+
+
+async def _fal_get(session, key, params):
+    """One pricing GET with backoff on 429 / 5xx / network errors. Returns (status, body); 401 / 403 raise FalAccessError."""
+    for attempt in range(FAL_RETRIES):
+        wait = FAL_BACKOFF * (2 ** attempt)
         try:
             async with session.get(FAL_PRICING_URL, params=params, proxy=proxy_url(), headers={"Authorization": f"Key {key}"},
                                    allow_redirects=False) as response:
                 status, text = response.status, await response.text()
-            if status in (401, 403, 429) or status >= 500:
-                raise aiohttp.ClientError(f"fal.ai pricing HTTP {status}")   # not the ids' fault: no point splitting
+                retry_after = response.headers.get("Retry-After") if getattr(response, "headers", None) else None
+        except (aiohttp.ClientError, TimeoutError):
+            status, text, retry_after = None, "", None
+        if status in (401, 403):
+            raise FalAccessError(status)
+        if status is not None and status != 429 and status < 500:
+            return status, text
+        if attempt + 1 < FAL_RETRIES:
+            try:
+                wait = min(float(retry_after), 10.0) if retry_after else wait
+            except ValueError:
+                pass
+            await asyncio.sleep(wait)
+    raise FalThrottled(status)
+
+
+async def _fal_chunk(session, key, chunk, out, depth=0):
+    """One pricing request. A rejected chunk (HTTP 4xx: usually one unknown / retired endpoint id) or an unreadable body is split in
+    halves until the bad id is isolated; an isolated 404 id is remembered for FAL_DEAD_TTL and skipped, so a stale id neither blanks the
+    fal.ai column nor is asked again. FalAccessError / FalThrottled propagate to _fetch_fal, which keeps everything fetched so far."""
+    chunk = [e for e in chunk if not _fal_is_dead(e)]
+    if not chunk:
+        return
+    cursor, pages = None, 0
+    while pages < 10:
+        params = [("endpoint_id", e) for e in chunk] + ([("cursor", cursor)] if cursor else [])
+        status, text = await _fal_get(session, key, params)
+        try:
             if status != 200:
                 raise ValueError(f"fal.ai pricing HTTP {status}")
             payload = json.loads(text)
         except ValueError:   # includes json.JSONDecodeError
             if len(chunk) == 1 or depth > 6:
-                log.warning("fal.ai pricing skipped endpoint %s", chunk[0] if len(chunk) == 1 else f"({len(chunk)} ids)")
+                if status == 404:
+                    for endpoint in chunk:
+                        _fal_dead[endpoint] = time.time()
+                log.warning("fal.ai pricing skipped endpoint %s (HTTP %s)", chunk[0] if len(chunk) == 1 else f"({len(chunk)} ids)", status)
                 return
             half = len(chunk) // 2
             await _fal_chunk(session, key, chunk[:half], out, depth + 1)
@@ -321,14 +400,25 @@ async def _fal_chunk(session, key, chunk, out, depth=0):
 
 
 async def _fetch_fal(endpoints) -> dict:
+    """{endpoint: price row}. Problems do not discard fetched rows: they go to _memory["fal_issues"] (shown in the admin `errors`)."""
     key = os.getenv("FAL_KEY", "").strip()
     endpoints = sorted({e for e in endpoints if e})
+    _memory["fal_issues"] = []
     if not key or not endpoints:
         return {}
     out = {}
     async with _session() as session:
         for i in range(0, len(endpoints), FAL_CHUNK):
-            await _fal_chunk(session, key, endpoints[i:i + FAL_CHUNK], out)
+            try:
+                await _fal_chunk(session, key, endpoints[i:i + FAL_CHUNK], out)
+            except FalAccessError as error:
+                _memory["fal_issues"].append(f"fal: ключ отклонён (HTTP {error.args[0]}), проверьте FAL_KEY и права на pricing")
+                log.warning("fal.ai pricing: key rejected (HTTP %s)", error.args[0])
+                break
+            except FalThrottled as error:
+                _memory["fal_issues"].append(f"fal: ограничение или сбой (HTTP {error.args[0] or 'сеть'}), цены обновлены частично")
+                log.warning("fal.ai pricing stopped after retries (HTTP %s): %s ids fetched", error.args[0], len(out))
+                break
     return out
 
 
@@ -364,8 +454,13 @@ FAL_PRICING_IDS = {"fal-ai/kling-video/v2.1/standard": ("fal-ai/kling-video/v2.1
 
 
 def fal_pricing_ids(spec) -> tuple:
-    """fal.ai endpoint ids under which the pricing API may list a catalog model (the bare id first as a last resort)."""
+    """fal.ai endpoint ids under which a snapshot may hold a catalog model's price (the bare id last, tolerated when present)."""
     return FAL_PRICING_IDS.get(spec.model, ()) + (spec.model,)
+
+
+def fal_fetch_ids(spec) -> tuple:
+    """Ids ASKED from the fal.ai pricing API: a model priced per sub-endpoint (Kling 2.1) is asked only by those; its bare id 404s."""
+    return FAL_PRICING_IDS.get(spec.model) or (spec.model,)
 
 
 def fal_pricing_id(spec) -> str:
@@ -379,9 +474,9 @@ def fal_row(snap, spec):
 
 def fal_endpoints() -> list:
     import models_catalog as mc   # lazy: models_catalog imports this module
-    own = {i for s in mc.CATALOG if s.provider == "fal" and s.kind != "voice" for i in fal_pricing_ids(s)}
+    own = {i for s in mc.CATALOG if s.provider == "fal" and s.kind != "voice" for i in fal_fetch_ids(s)}
     bench = {benchmark_endpoints(s)["fal_id"] for s in mc.CATALOG}
-    return sorted(own | {b for b in bench if b})
+    return sorted((own | {b for b in bench if b}) - set(FAL_PRICING_IDS))   # bare ids that only exist as sub-endpoints are never asked
 
 
 # ------------------------------------------------------------------------------------------------ snapshot
@@ -418,8 +513,12 @@ async def fetch_live_provider_prices(force=False) -> dict:
     for name, call in (("openrouter", _fetch_openrouter), ("fal", lambda: _fetch_fal(fal_endpoints())), ("kie", fetch_kie)):
         try:
             got = await call()
-            if got or name == "fal":
-                snap[name] = got or snap[name]
+            if name == "fal":
+                issues = _memory.pop("fal_issues", None) or []
+                errors.extend(issues)
+                snap["fal"] = {**snap["fal"], **got} if issues else (got or snap["fal"])   # a partial fetch never drops the last known prices
+            elif got:
+                snap[name] = got
             if name == "kie" and seconds:
                 snap["kie_second"] = seconds
         except Exception as error:
@@ -481,7 +580,8 @@ def openrouter_family_row(table, model, siblings=()):
 
 
 _KIE_RES = re.compile(r"\b(480p|720p|1080p|2k|4k)\b", re.I)
-_KIE_SECS = re.compile(r"\b(\d{1,2})\s*(?:s|sec|seconds?)\b", re.I)
+_KIE_SECS = re.compile(r"(?<![\d.])(\d{1,2})\s*(?:s|sec|seconds?|с|сек\w*)(?![a-zа-яё0-9])", re.I)   # Latin `s` and Cyrillic `с` / `сек`
+_KIE_VARIANT = ("fast", "lite", "pro", "turbo", "mini", "max", "ultra", "plus", "standard", "master", "flash", "preview", "light", "quality", "std")
 
 
 def kie_tier_ok(name, spec) -> bool:
@@ -521,13 +621,16 @@ def kie_row(spec, kie, extra=()) -> tuple:
     if not wants:
         return None, None
     best = None
+    def sibling(have, w):   # `veo31` vs `veo31lite`: the leftover names another variant of the model, never the same one
+        left = have.replace(w, "", 1) if w in have else w.replace(have, "", 1)
+        return any(v in left for v in _KIE_VARIANT)
     for name, usd in (kie or {}).items():
-        have = clean(name)
+        have = clean(str(name).split(" | ")[0])
         if not have or not kie_tier_ok(name, spec):
             continue
         if have in wants:
             score = 10_000
-        elif len(have) >= 4 and any(have in w or w in have for w in wants if len(w) >= 4):
+        elif len(have) >= 4 and any((have in w or w in have) and not sibling(have, w) for w in wants if len(w) >= 4):
             score = min(len(have), min(len(w) for w in wants))
         else:
             continue
@@ -618,11 +721,74 @@ def primary_provider(spec) -> str:
 SOURCE_LABEL = {"openrouter": "OpenRouter", "kie": "Kie", "fal": "Fal"}
 
 
-def live_match(spec, snap=None) -> dict:
+def provider_options(spec) -> list:
+    """Every provider MAPPED to a catalog slot (it has a known equivalent), with whether it can be selected right now:
+    [{id, label, selectable, note}], note `нет ключа` (API key missing) / `нет роута` (the runtime has no route to it: only the native provider
+    and a Kie twin from KIE_MEDIA_MODELS can serve a request). Text / edit / voice / Suno have exactly one."""
+    native = native_provider(spec)
+    if spec.kind in ("text", "edit", "voice", "music") or spec.provider == "suno":
+        only = default_provider(spec)
+        return [{"id": only, "label": SOURCE_LABEL[only], "selectable": True, "note": ""}]
+    ends = benchmark_endpoints(spec)
+    mapped = [native] + [p for p, ok in (("openrouter", ends["openrouter_id"]), ("fal", ends["fal_id"]), ("kie", ends["kie_match"])) if ok and p != native]
+    try:
+        import kie_client
+        kie_key, kie_route = kie_client.enabled(), bool(kie_client._load_map("KIE_MEDIA_MODELS").get(spec.key))
+    except Exception:
+        kie_key, kie_route = False, False
+    out = []
+    for p in mapped:
+        key_ok = {"openrouter": True, "fal": bool(os.getenv("FAL_KEY", "").strip()), "kie": kie_key}[p]
+        route_ok = p == native or (p == "kie" and kie_route)
+        note = "нет ключа" if not key_ok else "" if route_ok else "нет роута"
+        out.append({"id": p, "label": SOURCE_LABEL[p], "selectable": key_ok and route_ok, "note": note})
+    return out
+
+
+def switched_usd(spec):
+    """models_catalog.quote: live USD of the provider the admin switched ONE native OpenRouter media slot to (Kie), else None (no change)."""
+    chosen = provider_override(spec.key)
+    if not chosen or chosen == native_provider(spec) or primary_provider(spec) != chosen:
+        return None
+    match = live_match(spec)
+    return match["usd"] if match["matched"] else None
+
+
+def price_pin(key):
+    """Credits the admin kept after a provider switch (higher margin), or None. Applied as a floor: the price never drops below the pin
+    and never below what the live tariff + target margin require."""
+    value = _memory["pins"].get(key)
+    return value if isinstance(value, int) and value > 0 else None
+
+
+def set_pins(mapping):
+    _memory["pins"] = {str(k): int(v) for k, v in (mapping or {}).items() if isinstance(v, int) and not isinstance(v, bool) and v > 0}
+
+
+async def load_pins(db):
+    try:
+        raw = (await db.get_settings(PINS_SETTING)).get(PINS_SETTING)
+        data = json.loads(raw) if raw else {}
+        set_pins(data if isinstance(data, dict) else {})
+    except Exception:
+        log.warning("price pins were not loaded", exc_info=True)
+
+
+async def save_pin(db, key, credits):
+    current = dict(_memory["pins"])
+    if credits:
+        current[key] = int(credits)
+    else:
+        current.pop(key, None)
+    await db.set_setting(PINS_SETTING, json.dumps(current, separators=(",", ":")))
+    set_pins(current)
+
+
+def live_match(spec, snap=None, provider=None) -> dict:
     """{provider, usd, matched, slug}: the live USD of ONE generation from the model's primary provider; `matched` False = no live row
     was found (the catalog fallback price is in force)."""
     snap = snap if snap is not None else _memory["snap"]
-    provider = primary_provider(spec)
+    provider = provider or primary_provider(spec)
     result = {"provider": provider, "usd": None, "matched": False, "slug": spec.model}
     if not snap:
         return result
@@ -874,6 +1040,7 @@ async def refresh_loop(db, interval=6 * 3600):
     while True:
         try:
             await load_overrides(db)
+            await load_pins(db)
             snap = await fetch_live_provider_prices()
             await refresh_promos(db, snap)
             import reasoning_caps
