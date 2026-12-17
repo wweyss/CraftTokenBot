@@ -678,6 +678,21 @@ class Database:
             await query(conn, "UPDATE preferences SET dialog_id=:d WHERE user_id=:uid", d=dialog_id, uid=user_id)
             return True
 
+    async def hide_dialog(self, user_id, dialog_id) -> bool:
+        """Hide an owned dialog and detach it from the active preference atomically."""
+        async with self.engine.begin() as conn:
+            await self._lock_preferences(conn, user_id)
+            changed = (await query(conn, """
+                UPDATE dialogs SET hidden_at=now()
+                WHERE id=:d AND user_id=:uid AND hidden_at IS NULL RETURNING id
+            """, d=dialog_id, uid=user_id)).first()
+            if changed is None:
+                return False
+            await query(conn, """
+                UPDATE preferences SET dialog_id=NULL WHERE user_id=:uid AND dialog_id=:d
+            """, uid=user_id, d=dialog_id)
+            return True
+
     async def fresh_dialog(self, user_id):
         """Start an empty dialog; an already-empty current dialog is reused so repeated clicks do not pile up rows."""
         async with self.engine.begin() as conn:
