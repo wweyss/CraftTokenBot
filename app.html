@@ -1496,6 +1496,16 @@ body.libmode .lib>.lglass{min-width:0;background:transparent}
 
 
 .famsub:not(.inline){max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
+.lib-settings-btn{display:none}
+@media(max-width:899px){
+ body.libmode .libdock .lib-settings-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:40px;min-height:40px}
+ body.libmode .libdock .ucomp:not(.lib-settings-open) .upills{display:none}
+ body.libmode .libdock .ucomp.lib-settings-open .upills{display:flex;order:5;flex:1 0 100%;flex-wrap:wrap}
+ body.libmode .libdock .uright{margin-left:auto;min-width:0}
+ .fswitch,.fsw-list,.fsw-btn{min-width:0;max-width:100%;box-sizing:border-box}
+ .fsw-list button{min-width:0;max-width:100%;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere}
+ .fsw-btn small{min-width:0;overflow-wrap:anywhere;text-align:right}
+}
 /* Library feed and composer share one viewport. */
 body.libmode .lib{position:relative;grid-template-rows:auto minmax(0,1fr) auto}
 body.libmode .lib>.libdockhost{position:absolute;inset:auto 0 0;grid-row:auto;max-height:65%;overflow-y:auto;overflow-x:hidden;pointer-events:none;z-index:5}
@@ -2299,7 +2309,9 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const mic=voiceBtn(ta);
  const mp=k==='voice'?Object.assign(el('span',{className:'vmp'}),{refresh(){}}):k==='editor'?modelPicker({id:'st-model',pill:true,up:true,...pickOpts}):familyPicker({id:'st-model',k,...pickOpts});
  const price=el('div',{className:'uprow'},el('span',{className:'uprill'},pl,pv,cnt));
- ucomp.append(...head,el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,pills,el('div',{className:'uright'},mp,mic,go)),...(lh?[lh]:[]),note);
+ const settingsB=el('button',{type:'button',className:'lib-settings-btn ibtn','aria-label':'Настройки генерации','aria-expanded':'false',title:'Настройки генерации',textContent:'⚙'});
+ settingsB.onclick=()=>{const open=ucomp.classList.toggle('lib-settings-open');settingsB.setAttribute('aria-expanded',String(open))};
+ ucomp.append(...head,el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,settingsB,pills,el('div',{className:'uright'},mp,mic,go)),...(lh?[lh]:[]),note);
  const memo=el('div',{className:'refmemo',role:'note',hidden:true,textContent:'Загружайте только свои фото или материалы, на использование которых у вас есть разрешение. Входные фото автоматически удаляются сразу после генерации.'});
  const tr0=k==='images'&&trialOn()&&models.some(x=>x.key===state.user.trial.model)?el('div',{className:'trialhint',role:'status'},'🎁 1 бесплатная пробная генерация · '+(state.user.trial.model_name||(models.find(x=>x.key===state.user.trial.model)||{}).name||'')+' · с водяным знаком'):null;
  comp.append(tabs,...(tr0?[tr0]:[]),...(docHint?[docHint]:[]),warn,ucomp,price,memo);
