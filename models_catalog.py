@@ -461,8 +461,14 @@ def provider_enabled(spec) -> bool:
     return suno_enabled() if spec.provider == "suno" else fal_enabled()
 
 
-def is_fal_model(model: str) -> bool:
-    return isinstance(model, str) and model.startswith("fal-ai/")
+def is_fal_model(model) -> bool:
+    """Served by fal.ai: a spec with provider == "fal", or a model id that is one (`fal-ai/...` or a fal endpoint of the catalog such as
+    `blackforestlabs/flux-3.1/...`, `bytedance/seedream/v5.5/...`, `kling/v4/...`)."""
+    if hasattr(model, "provider"):
+        return model.provider == "fal"
+    if not isinstance(model, str):
+        return False
+    return model.startswith("fal-ai/") or any(s.provider == "fal" and s.model == model for s in CATALOG)
 
 
 def thinking_on(spec, requested=False) -> bool:

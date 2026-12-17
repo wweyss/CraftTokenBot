@@ -14,7 +14,7 @@ from database import Database, query
 from payments import PACKAGES, invoice_kwargs, package_from_payload, payment_valid
 
 CBR = Decimal("83.7233")   # every Stars price below is ceil(RUB / (0.013 x CBR)) at this rate
-EXPECTED = [(1000, 92), (2600, 230), (5300, 460), (11000, 919), (28500, 2297)]  # 10 credits = 1 RUB; 100/250/500/1000/2500 RUB
+EXPECTED = [(1000, 92), (2500, 230), (5000, 460), (10000, 919), (25000, 2297)]  # 10 credits = 1 RUB; 100/250/500/1000/2500 RUB
 
 
 def fixed_rate(case):
@@ -52,11 +52,11 @@ class InvoiceTests(unittest.TestCase):
             self.assertEqual(PACKAGES["p1000"].stars, 50)
 
     def test_invoice_is_stars(self):
-        kw = invoice_kwargs(7, PACKAGES["p2600"])
+        kw = invoice_kwargs(7, PACKAGES["p2500"])
         self.assertEqual(kw["currency"], "XTR")
         self.assertEqual(kw["provider_token"], "")
         self.assertEqual([(p.amount) for p in kw["prices"]], [230])
-        self.assertEqual(kw["payload"], "topup:p2600:7")
+        self.assertEqual(kw["payload"], "topup:p2500:7")
 
     def test_payload_bound_to_user_and_package(self):
         self.assertIs(package_from_payload("topup:p1000:7", 7), PACKAGES["p1000"])
@@ -124,13 +124,13 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         from test_mini_app import signed, TOKEN
         msg = self.message(None)
         msg.answer_invoice = AsyncMock()
-        msg.web_app_data = SimpleNamespace(data=json.dumps({"action": "topup", "package": "p5300", "init_data": signed()}))
+        msg.web_app_data = SimpleNamespace(data=json.dumps({"action": "topup", "package": "p5000", "init_data": signed()}))
         with patch.dict(os.environ, {"BOT_TOKEN": TOKEN}):
             await main.mini_app_data(msg)
             kw = msg.answer_invoice.await_args.kwargs
             self.assertEqual((kw["currency"], kw["prices"][0].amount, kw["payload"]), ("XTR", 460, "pi:11111111-1111-4111-8111-111111111111"))
             msg.answer_invoice.reset_mock()
-            msg.web_app_data.data = json.dumps({"action": "topup", "package": "p5300", "init_data": signed(user_id=8)})
+            msg.web_app_data.data = json.dumps({"action": "topup", "package": "p5000", "init_data": signed(user_id=8)})
             await main.mini_app_data(msg)
             msg.answer_invoice.assert_not_awaited()
 
@@ -153,7 +153,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
             msg.answer_invoice.assert_not_awaited()
 
     async def test_buy_sends_invoice(self):
-        cb = SimpleNamespace(data="topup:buy:p5300", from_user=SimpleNamespace(id=7, username=None, full_name="x"),
+        cb = SimpleNamespace(data="topup:buy:p5000", from_user=SimpleNamespace(id=7, username=None, full_name="x"),
                              answer=AsyncMock(), message=SimpleNamespace(answer_invoice=AsyncMock()))
         await main.topup_buy(cb)
         kw = cb.message.answer_invoice.await_args.kwargs

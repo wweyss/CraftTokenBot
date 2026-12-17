@@ -19,7 +19,10 @@ import cbr_rate
 import openrouter_pricing
 from ai_provider import proxy_url
 
-OPENROUTER_URL = "https://openrouter.ai/api/v1/models?output_modalities=all"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/models"                                  # text & chat
+OPENROUTER_IMAGE_URL = "https://openrouter.ai/api/v1/models?output_modalities=image"    # image generation & editing
+OPENROUTER_VIDEO_URL = "https://openrouter.ai/api/v1/videos/models"                    # async video generation
+OPENROUTER_URLS = (OPENROUTER_URL, OPENROUTER_IMAGE_URL, OPENROUTER_VIDEO_URL)
 FAL_PRICING_URL = "https://api.fal.ai/v1/models/pricing"
 KIE_PRICING_URL = "https://kie.ai/pricing"
 KIE_PRICING_URLS = (KIE_PRICING_URL, "https://kie.ai/v3-api-pricing")
@@ -63,6 +66,25 @@ def parse_openrouter(payload) -> dict:
     """{slug: {prompt, completion, image}} (USD strings; per token for prompt/completion, per image for image)."""
     rows = openrouter_pricing.parse_models(payload)
     return {slug: {k: v for k, v in row.items() if k in ("prompt", "completion", "image")} for slug, row in rows.items()}
+
+
+def parse_openrouter_videos(payload) -> dict:
+    """{slug: {"second": USD per output second}} from GET /api/v1/videos/models. The price per second is the most expensive per-second SKU
+    (openrouter_pricing.video_usd); a flat per-generation price (`pricing.request`) is kept as "generation". Rows with neither are
+    kept without a price: the model is known to OpenRouter, the catalog fallback USD stays in force."""
+    out = {}
+    for row in payload.get("data", []) if isinstance(payload, dict) else []:
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+            continue
+        entry = {}
+        per_second = openrouter_pricing.video_usd(row, 1)
+        if per_second is not None and per_second > 0:
+            entry["second"] = str(per_second)
+        flat = _usd((row.get("pricing") if isinstance(row.get("pricing"), dict) else {}).get("request"))
+        if flat:
+            entry["generation"] = str(flat)
+        out[row["id"]] = entry
+    return out
 
 
 def parse_fal(payload) -> dict:
@@ -193,15 +215,31 @@ def kie_task_usd(data):
 
 
 # ------------------------------------------------------------------------------------------------ fetchers
+async def _get_json(session, url):
+    async with session.get(url, proxy=proxy_url(), allow_redirects=False) as response:
+        if response.status != 200:
+            raise ValueError(f"OpenRouter HTTP {response.status}")
+        return json.loads(await response.text())
+
+
 async def _fetch_openrouter() -> dict:
+    """Merge the three official discovery endpoints by id: /models (text), /models?output_modalities=image and /videos/models.
+    The text list is mandatory; a failing image or video list only keeps the previously known rows of those models (logged)."""
     async with _session() as session:
-        async with session.get(OPENROUTER_URL, proxy=proxy_url(), allow_redirects=False) as response:
-            if response.status != 200:
-                raise ValueError(f"OpenRouter HTTP {response.status}")
-            payload = json.loads(await response.text())
-    data = parse_openrouter(payload)
-    if not data:
-        raise ValueError("OpenRouter returned nothing")
+        payload = await _get_json(session, OPENROUTER_URL)
+        data = parse_openrouter(payload)
+        if not data:
+            raise ValueError("OpenRouter returned nothing")
+        try:
+            for slug, row in parse_openrouter(await _get_json(session, OPENROUTER_IMAGE_URL)).items():
+                data[slug] = {**data.get(slug, {}), **row}
+        except (aiohttp.ClientError, ValueError, TimeoutError) as error:
+            log.warning("OpenRouter image model list failed: %s", type(error).__name__)
+        try:
+            for slug, row in parse_openrouter_videos(await _get_json(session, OPENROUTER_VIDEO_URL)).items():
+                data[slug] = {**data.get(slug, {}), **row}
+        except (aiohttp.ClientError, ValueError, TimeoutError) as error:
+            log.warning("OpenRouter video model list failed: %s", type(error).__name__)
     try:
         import reasoning_caps
         reasoning_caps.observe_support(reasoning_caps.parse_support(payload))   # real `supported_parameters`, applied in memory at once
@@ -309,20 +347,49 @@ def _norm(text) -> str:
     return re.sub(r"[^a-z0-9]+", "", str(text).lower())
 
 
+_VERSION_TAIL = r"(?:-(?:\d{8}|\d{4}-\d{2}-\d{2}|\d{4}|preview|latest|beta|exp)|:[a-z0-9_-]+)+"
+
+
+def openrouter_row(table, model):
+    """(slug, row) of an OpenRouter-routed model: the exact id, else the same id with a dated / preview / `:variant` suffix on either side
+    (`google/gemini-3-pro-image` <-> `google/gemini-3-pro-image-preview`, `x/y` <-> `x/y-20260101`). Never a different model: `deepseek-r1`
+    does not match `deepseek-r1-distill-...`. The newest suffix wins on several hits. (None, None) when OpenRouter does not list it."""
+    table = table or {}
+    if not isinstance(model, str) or not model:
+        return None, None
+    if model in table:
+        return model, table[model]
+    hits = [k for k in table if re.fullmatch(re.escape(model) + _VERSION_TAIL, k) or re.fullmatch(re.escape(k) + _VERSION_TAIL, model)]
+    return (max(hits), table[max(hits)]) if hits else (None, None)
+
+
 def kie_row(spec, kie) -> tuple:
-    """(name, USD) of the Kie.ai pricing row that belongs to a catalog model (title equality first, then containment), else (None, None)."""
-    want = _norm(spec.title)
-    if len(want) < 3:
+    """(name, USD) of the Kie.ai pricing row that belongs to a catalog model, else (None, None). Names are normalised (case, spaces, dashes,
+    a trailing `api` / `ai`); the catalog title and the routed Kie model id (KIE_MEDIA_MODELS) both count; equality beats containment."""
+    def clean(text):
+        text = _norm(text)
+        return re.sub(r"(?:api|ai)$", "", text) if len(text) > 6 else text
+    wants = {clean(spec.title)}
+    try:
+        import kie_client
+        kie_id = kie_client.media_route(spec.key)
+    except Exception:
+        kie_id = None
+    for ident in (kie_id,):
+        if ident:
+            wants.update({clean(ident), clean(str(ident).rsplit("/", 1)[-1])})
+    wants = {w for w in wants if len(w) >= 3}
+    if not wants:
         return None, None
     best = None
     for name, usd in (kie or {}).items():
-        have = _norm(name)
+        have = clean(name)
         if not have:
             continue
-        if have == want:
+        if have in wants:
             score = 10_000
-        elif len(have) >= 4 and (have in want or want in have):
-            score = min(len(have), len(want))
+        elif len(have) >= 4 and any(have in w or w in have for w in wants if len(w) >= 4):
+            score = min(len(have), min(len(w) for w in wants))
         else:
             continue
         value = _usd(usd)
@@ -332,19 +399,22 @@ def kie_row(spec, kie) -> tuple:
 
 
 def primary_provider(spec) -> str:
-    """The provider that really serves a catalog model: text -> openrouter; Suno / a model listed in KIE_MEDIA_MODELS -> kie;
-    other fal.ai endpoints -> fal; everything else (OpenRouter media) -> openrouter."""
+    """The provider that really serves a catalog model: text / edit and every OpenRouter-native image or video model -> openrouter (a
+    KIE_MEDIA_MODELS entry for them is only a runtime fallback twin, never a re-labelling); Suno -> kie; a fal.ai model is shown as kie only
+    when KIE_MEDIA_MODELS routes it there; other fal.ai endpoints -> fal."""
     if spec.kind in ("text", "edit"):
         return "openrouter"
     if spec.provider == "suno":
         return "kie"
-    try:
-        import kie_client
-        if kie_client.media_route(spec.key):
-            return "kie"
-    except Exception:
-        pass
-    return "fal" if spec.provider == "fal" else "openrouter"
+    if spec.provider == "fal":
+        try:
+            import kie_client
+            if kie_client.media_route(spec.key):
+                return "kie"
+        except Exception:
+            pass
+        return "fal"
+    return "openrouter"
 
 
 SOURCE_LABEL = {"openrouter": "OpenRouter", "kie": "Kie", "fal": "Fal"}
@@ -387,9 +457,23 @@ def live_match(spec, snap=None) -> dict:
             if usd:
                 result.update(usd=usd, matched=True)
     else:
-        price = _usd(((snap.get("openrouter") or {}).get(spec.model) or {}).get("image")) if spec.kind == "image" else None
-        if price and price >= OPENROUTER_IMAGE_MIN_USD:   # below that it is a per-image-TOKEN rate (3e-7 ...): the catalog fallback stays in force
-            result.update(usd=price, matched=True)
+        slug, row = openrouter_row(snap.get("openrouter"), spec.model)
+        if row is not None:
+            result["slug"] = slug
+        if row is not None and spec.kind == "image":
+            price = _usd(row.get("image"))
+            if price and price >= OPENROUTER_IMAGE_MIN_USD:
+                result.update(usd=price, matched=True)
+            elif spec.fallback_usd is not None:
+                # listed by OpenRouter but billed per image TOKEN (pricing.image < 0.005): the safe catalog USD is the per-image estimate
+                result.update(usd=spec.fallback_usd, matched=True)
+        elif row is not None and spec.kind == "video":
+            flat, per_second = _usd(row.get("generation")), _usd(row.get("second"))
+            if flat:
+                result.update(usd=flat, matched=True)
+            elif per_second:   # scaled to the slot's own base duration (5 s / 10 s)
+                result.update(usd=per_second * spec.duration, matched=True)
+            # no usable rate fields: the model exists but the catalog fallback USD stays in force
     return result
 
 
@@ -409,7 +493,7 @@ def live_flat_usd(spec, snap=None):
 def live_text_rates(spec, snap=None):
     """(USD/prompt token, USD/completion token) of a text model from the snapshot, else None."""
     snap = snap if snap is not None else _memory["snap"]
-    row = ((snap or {}).get("openrouter") or {}).get(spec.model)
+    row = openrouter_row((snap or {}).get("openrouter"), spec.model)[1]
     if not row or "prompt" not in row or "completion" not in row:
         return None
     return Decimal(row["prompt"]), Decimal(row["completion"])

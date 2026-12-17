@@ -53,7 +53,7 @@ button{font:inherit;color:inherit;cursor:pointer}.coin{width:1.15em;height:1.15e
 .acc-sep{width:1px;background:var(--line);margin:7px 0}
 .acct .pchip{border:0;border-radius:0 999px 999px 0;padding:4px 12px 4px 6px;margin:0;transition:background .2s ease}
 .acc-bal:hover,.acc-bal:focus-visible,.acct .pchip:hover,.acct .pchip:focus-visible{background:rgba(var(--ac),.12)}
-.bpop{position:absolute;top:calc(100% + 10px);left:0;min-width:230px;padding:12px 14px;border-radius:14px;background:linear-gradient(160deg,#2b1e0b,#16100a);border:1px solid rgba(var(--ac),.4);box-shadow:0 14px 34px rgba(0,0,0,.5);font-weight:500;font-size:14px;line-height:1.7;opacity:0;visibility:hidden;transform:translateY(-4px);pointer-events:none;transition:opacity .2s ease,transform .2s ease,visibility .2s;z-index:40}
+.bpop{position:absolute;top:calc(100% + 10px);left:auto;right:0;max-width:calc(100vw - 24px);min-width:230px;padding:12px 14px;border-radius:14px;background:linear-gradient(160deg,#2b1e0b,#16100a);border:1px solid rgba(var(--ac),.4);box-shadow:0 14px 34px rgba(0,0,0,.5);font-weight:500;font-size:14px;line-height:1.7;opacity:0;visibility:hidden;transform:translateY(-4px);pointer-events:none;transition:opacity .2s ease,transform .2s ease,visibility .2s;z-index:40}
 .bpop::before{content:"";position:absolute;left:0;right:0;top:-10px;height:10px}
 .bpop div{display:flex;justify-content:space-between;gap:12px;white-space:nowrap}.bpop b{display:inline-flex;align-items:center;gap:4px}
 .logo,.logo:link,.logo:visited,.logo:hover,.logo:focus,.logo:focus-visible,.logo *{text-decoration:none!important}
@@ -62,7 +62,7 @@ button{font:inherit;color:inherit;cursor:pointer}.coin{width:1.15em;height:1.15e
 .thint{margin:8px 2px 0;font-size:13px;color:var(--copper2);line-height:1.4}
 body.gated main,body.gated aside,body.gated #legal-footer{filter:blur(8px) brightness(.6);pointer-events:none;user-select:none}
 #auth-back{display:inline-block;margin-top:14px;color:var(--muted);font-size:14px;text-decoration:none}#auth-back:hover{color:var(--copper2)}
-@media (max-width:640px){.acct .pchip .pn,.acct .pchip .pp{display:none}.acct .pchip{padding-right:6px}.bpop{left:-8px;min-width:210px}}
+@media (max-width:640px){.acct .pchip .pn,.acct .pchip .pp{display:none}.acct .pchip{padding-right:6px}.bpop{left:auto;right:0;min-width:210px}}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 14px;font-weight:600}.btn.main{background:linear-gradient(135deg,var(--copper),var(--copper2));color:var(--on-ac);border:0}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 aside{position:fixed;top:72px;bottom:0;left:0;width:var(--side);background:var(--panel);border-right:1px solid var(--line);z-index:25;overflow:auto;overflow-x:hidden;transition:width 240ms var(--ease-premium),transform 240ms var(--ease-premium);padding:12px 10px;display:flex;flex-direction:column;gap:5px}
@@ -250,7 +250,7 @@ body:has(.lempty) #ny-snow-canvas{display:none}
 body{background:var(--bg)}
 @keyframes drift{to{transform:translate3d(6vw,4vw,0)}}
 .card,.pcard,.fcard{box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
-.balwrap{position:relative;display:inline-flex}.balwrap .bpop{left:0}.balwrap:hover .bpop,.balwrap:focus-within .bpop{opacity:1;visibility:visible;transform:none;pointer-events:auto}
+.balwrap{position:relative;display:inline-flex}.balwrap .bpop{left:auto;right:0;max-width:calc(100vw - 24px)}.balwrap:hover .bpop,.balwrap:focus-within .bpop{opacity:1;visibility:visible;transform:none;pointer-events:auto}
 .linkbtn{background:none;border:0;padding:0;color:var(--copper2);text-decoration:underline;font-size:13px;cursor:pointer}
 body.studiomode main{padding:0;max-width:none;height:calc(100vh - 72px);height:calc(100dvh - 72px);display:flex;flex-direction:column;overflow:hidden}body.studiomode #legal-footer{display:none}
 .ustage{flex:1;min-height:0;overflow-y:auto;padding:18px clamp(12px,2.5vw,32px) 8px;position:relative}
@@ -475,7 +475,7 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
 .lbatch .bcell .lov button,.lbatch .bcell .lov a{width:26px;height:26px}.lbatch .bcell .lov svg{width:14px;height:14px}
 .bcell{cursor:pointer}.bcell:focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
 .sup{max-width:760px;display:grid;gap:14px}.sup .scard{border:1px solid var(--line);border-radius:20px;padding:20px;background:rgba(255,255,255,.05);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
-.sup a.btn{text-decoration:none;color:var(--on-ac)}.sup h2{margin:0 0 6px;font-size:19px}.sup p{margin:0 0 12px;color:var(--muted)}.sup details{border-top:1px solid var(--line);padding:10px 0}.sup details:first-of-type{border-top:0}.sup summary{cursor:pointer;font-weight:600}.sup details p{margin:8px 0 0}
+.sup{--accent:var(--ac-hi)}.sup a:not(.btn){color:var(--accent);text-decoration:underline;text-underline-offset:2px}.sup a.btn{text-decoration:none;color:var(--on-ac)}.sup input[type=text],.sup textarea{background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:10px 12px;font:inherit}.sup h2{margin:0 0 6px;font-size:19px}.sup p{margin:0 0 12px;color:var(--muted)}.sup details{border-top:1px solid var(--line);padding:10px 0}.sup details:first-of-type{border-top:0}.sup summary{cursor:pointer;font-weight:600}.sup details p{margin:8px 0 0}
 .ewrap{position:relative;display:block;margin:6px 0 10px}.ewrap input{margin:0!important;padding-right:150px!important}
 .esend{position:absolute;right:5px;top:50%;transform:translateY(-50%);border:0;border-radius:8px;background:rgba(255,138,61,.16);color:#ffb87f;font-family:inherit;font-weight:600;font-size:13px;line-height:1;font-family:inherit;padding:8px 10px;cursor:pointer;white-space:nowrap}.esend:disabled{opacity:.7;cursor:default;color:#a9a9b3;background:rgba(255,255,255,.08)}
 #auth-err.ok{color:#10b981;background:rgba(16,185,129,.14);border-radius:8px;padding:6px 10px}
@@ -1407,7 +1407,7 @@ footer.legal{background:rgba(8,10,15,.96);-webkit-backdrop-filter:blur(20px);bac
 .topupdlg .pkb{display:flex!important;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;min-width:76px;height:auto}
 .topupdlg .pkb .pkic{position:relative!important;inset:auto!important;display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;margin:0!important;overflow:hidden}
 .topupdlg .pkb .pkic svg{display:block;width:100%!important;height:100%!important;max-width:100%;max-height:100%;position:static!important;transform:none!important}
-.topupdlg .pkb>span:not(.pkic){position:static;line-height:1.25}
+.topupdlg .pkb>span:not(.pkic){position:static;line-height:1.25}.topupdlg .pkb,.topupdlg .pkb span,.topupdlg .pkb small{white-space:nowrap;font-variant-numeric:tabular-nums}.topupdlg .pkb small{font-size:11.5px}.topupdlg .pkms{display:grid;gap:8px}.topupdlg .pkm{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);font:inherit;cursor:pointer;text-align:left}.topupdlg .pkm[aria-pressed=true]{border-color:rgba(var(--ac),.6);background:rgba(var(--ac),.1)}.topupdlg .pkm small{color:var(--muted)}.topupdlg .pkcons{display:flex;gap:8px;align-items:flex-start;margin:12px 0 4px;font-size:12.5px;line-height:1.45;color:var(--muted)}.topupdlg .pkcons input{margin-top:2px;flex:0 0 auto;width:18px;height:18px;accent-color:var(--ac-hi)}.topupdlg .pkcons a,.topupdlg .pklegal a{color:var(--ac-hi)}.topupdlg .pklegal{display:flex;flex-wrap:wrap;gap:4px 12px;margin:10px 0 0;font-size:12px}.topupdlg .pkseller{margin:6px 0 0;font-size:11.5px;color:var(--muted)}
 @media(hover:hover){body.inchat aside .sc-mini button:hover{background:rgba(var(--ac),.16);border-color:var(--ac-hi);color:var(--text)}}
 body.inchat aside .sc-mini button:focus-visible{border-color:var(--ac-hi);outline-offset:-2px}
 .tmodel{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;line-height:1.25;padding:5px 8px;max-width:calc(100% - 76px)}
@@ -1545,7 +1545,7 @@ body.libmode .lib>.lselbar{z-index:7}
 <aside id="side" aria-label="Разделы кабинета"></aside>
 <div class="backdrop" id="backdrop"></div>
 <main id="view" tabindex="-1"></main>
-<footer class="legal" id="legal-footer" style="margin-left:var(--side);padding:16px 28px"><a href="#models">Тарифы</a> · <a href="mailto:support@gptstudioai.ru">support@gptstudioai.ru</a> · <a href="mailto:info@gptstudioai.ru">info@gptstudioai.ru</a></footer>
+<footer class="legal" id="legal-footer" style="margin-left:var(--side);padding:16px 28px"><a href="#models">Тарифы</a> · <a href="/legal/offer">Оферта</a> · <a href="/legal/tariffs">Тарифы и возврат</a> · <a href="/legal/privacy">Конфиденциальность</a> · <a href="/legal/terms">Соглашение</a> · <a href="/legal/requisites">Реквизиты</a> · <a href="mailto:support@gptstudioai.ru">support@gptstudioai.ru</a> · <a href="mailto:info@gptstudioai.ru">info@gptstudioai.ru</a></footer>
 <dialog id="auth" aria-modal="true" aria-labelledby="auth-title">
  <button id="auth-x" type="button" aria-label="Закрыть">✕</button>
  <h2 id="auth-title">Вход в GPT Studio</h2>
@@ -1673,7 +1673,7 @@ function paintBalanceExtra(u){const box=$('bp-extra');if(!box)return;box.textCon
  rows.forEach(t=>box.append(el('div',{textContent:t})));box.hidden=!rows.length}
 async function refresh(){const d=await api('/api/auth/me');if(d.status===0||d.status>=500)return; // network / server failure: keep the last known balance, never reset it to 0
  state.user=d.user||null;state.csrf=d.csrf||'';state.links=d.links||{};state.bonusCfg=d.bonus||{};if(state.user&&state.user.panel)loadPanel(state.user.panel);if(d.enhance_prices)state.enhancePrices={...state.enhancePrices,...d.enhance_prices};
- $('acct').hidden=!state.user;$('balance').textContent=state.user?String(state.user.paid??0):'—';$('bp-paid').textContent=state.user?String(state.user.paid??0):'0';$('bp-bonus').textContent=state.user?String(state.user.bonus??0):'0';paintBalanceExtra(state.user);
+ $('acct').hidden=!state.user;$('balance').textContent=state.user?String(state.user.paid_credits??state.user.paid??0):'—';$('bp-paid').textContent=state.user?String(state.user.paid_credits??state.user.paid??0):'0';$('bp-bonus').textContent=state.user?String(state.user.bonus_credits??state.user.bonus??0):'0';paintBalanceExtra(state.user);
  $('login-btn').textContent='Войти';$('login-btn').hidden=!!state.user;fillChip($('pchip'),state.user);if(typeof ncSync==='function')ncSync()}
 $('bonus-info').onclick=e=>{e.preventDefault();openBonusInfo()};
 $('nc-bell').onclick=e=>{e.stopPropagation();const pn=$('nc-panel'),o=pn.hidden;pn.hidden=!o;$('nc-bell').setAttribute('aria-expanded',String(o));if(o){ncPaint();ncPoll()}};
@@ -1962,7 +1962,7 @@ function qrSvg(text){const M=qrMatrix(text);if(!M)return '';const n=M.length,q=2
 let botDlg=null;
 function botUi(d,link,onBack){const status=el('div',{className:'muted',role:'status',textContent:'Ожидаем подтверждение в Telegram…'});
  const box=el('div',{className:'botpanel'},el('h2',{textContent:link?'Привязать Telegram':'Вход через Telegram'}),...(link&&tgBadge()?[el('div',{className:'tgb-line'},tgBadge(),el('span',{className:'muted',textContent:' разовый бонус за привязку'}))]:[]),
-  el('a',{className:'btn main botgo',href:d.link,target:'_blank',rel:'noopener',textContent:'Открыть бота @'+(d.bot||'CraftToken_bot')+' →'}),
+  el('a',{className:'btn main botgo',href:d.link,target:'_blank',rel:'noopener',textContent:d.bot?'Открыть бота @'+d.bot+' →':'Открыть бота в Telegram →'}),
   el('div',{className:'botcode',textContent:d.code.slice(0,3)+' '+d.code.slice(3)}),
   el('p',{className:'muted',textContent:'Нажмите Start в боте или отправьте ему этот код (или команду /code '+d.code+'). Код действует 5 минут.'}),
   el('div',{className:'botqr',innerHTML:qrSvg(d.link)}),status);
@@ -2710,23 +2710,41 @@ let payPoll=0;
 async function openTopup(){if(!state.user){openAuth();return}const dlg=modalShell('Пополнение','topupdlg');const body=el('div',{});dlg.append(body);dlg.showModal();body.textContent='Загрузка…';
  let t;try{t=await fetch('/api/web/topup').then(r=>r.json())}catch(e){t=null}
  if(!t||!t.ok||!(t.packages||[]).length){body.textContent='Пополнение временно недоступно.';return}
- let sel=t.packages[Math.min(1,t.packages.length-1)];body.textContent='';
+ const M=t.methods||{},lg=t.legal||{},linked=!!state.user.telegram_linked,rid=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2);
+ const methods=[];if(M.yookassa)methods.push({id:'yookassa',label:'💳 Банковские карты РФ и СБП',cur:'rub',unit:'₽',cap:'Рубли'});if(M.crypto)methods.push({id:'crypto',label:'🪙 Криптовалюта',cur:'rub',unit:'₽',cap:'Рубли · оплата в крипте'});if(M.stars)methods.push({id:'stars',label:'⭐ Telegram Stars',cur:'stars',unit:'⭐',cap:'Telegram Stars'});
+ let sel=t.packages[Math.min(1,t.packages.length-1)],method=methods[0]||null,busy=false;body.textContent='';
  const grid=el('div',{className:'pk',role:'group','aria-label':'Пакеты монеток'});const pay=el('button',{type:'button',className:'btn main paycap',style:'width:100%'});const msg=el('div',{className:'err',role:'status'});
- const bonusTxt=el('span',{}),linked=!!state.user.telegram_linked;
- const amount=(label,unit,caption)=>{const input=el('input',{type:'text',inputMode:'numeric',maxLength:9,'aria-label':label,autocomplete:'off'});return {input,box:el('label',{className:'pkamount'},el('span',{className:'muted',textContent:label}),el('span',{className:'pkamountval'},input,unit),el('small',{className:'muted',textContent:caption}))}};
- const receive=amount('Вы получите',coin(),'Монеток'),cost=amount('Вы заплатите','⭐','Telegram Stars');
- const sync=()=>{grid.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(t.packages[i]===sel)));bonusTxt.textContent=sel?(sel.bonus?'+'+sel.bonus+' монеток':'нет'):'—';pay.disabled=!sel||!t.methods.stars||!linked;pay.textContent=sel?'Оплатить '+sel.stars+' ⭐':'Выберите доступный пакет';msg.textContent=!sel?'Введите сумму одного из доступных пакетов.':!t.methods.stars?'Оплата сейчас недоступна.':''};
- const choose=p=>{sel=p;receive.input.value=String(p.credits);cost.input.value=String(p.stars);sync()};
- const edit=(source,other,key,otherKey)=>{source.value=source.value.replace(/[^0-9]/g,'');sel=t.packages.find(p=>String(p[key])===source.value)||null;other.value=sel?String(sel[otherKey]):'';sync()};
- receive.input.oninput=()=>edit(receive.input,cost.input,'credits','stars');cost.input.oninput=()=>edit(cost.input,receive.input,'stars','credits');
- t.packages.forEach(p=>{const ki=({2600:0,5300:1,11000:2,28500:3,1000:4})[p.credits],b=el('button',{type:'button',className:'pkb','aria-pressed':'false'},(ki!==undefined&&window.gsPkIcon)?el('span',{className:'pkic',innerHTML:window.gsPkIcon(ki)}):null,el('span',{style:'display:inline-flex;align-items:center;gap:4px'},String(p.credits)+' ',coin()),el('small',{textContent:(p.rub?p.rub+' ₽ · ':'')+p.stars+' ⭐'}),p.bonus?el('span',{className:'bn',textContent:'+'+p.bonus+' бонусных'}):null);b.onclick=()=>choose(p);grid.append(b)});
- const row=el('div',{className:'bonrow'},el('button',{type:'button',className:'linkbtn',textContent:'Бонусы ⓘ',onclick:()=>openBonusInfo()}),bonusTxt);
- body.append(el('div',{className:'pkamounts'},receive.box,cost.box),el('div',{className:'muted pklabel',textContent:'Быстрый выбор'}),grid,el('div',{className:'muted pklabel',textContent:'Способ оплаты'}),el('div',{className:'pkmethod'},el('span',{textContent:'⭐ Telegram Stars'}),el('span',{textContent:t.methods.stars?'✓':'Недоступно'})),row);
- if(t.methods.promo)body.append(el('input',{type:'text',placeholder:'Промокод',maxLength:32,'aria-label':'Промокод'}));
- if(t.methods.stars&&!linked)body.append(el('button',{type:'button',className:'btn pklink',textContent:'Привязать Telegram',onclick:()=>{dlg.close();location.hash='#profile'}}));
- pay.onclick=()=>{if(!sel||!linked||!t.methods.stars)return;window.open('https://t.me/'+t.bot+'?start=topup_'+sel.key,'_blank','noopener');msg.textContent='Откройте счёт в Telegram. Баланс обновится здесь автоматически.';
-  clearInterval(payPoll);const was=state.user.paid;let n=0;payPoll=setInterval(async()=>{await refresh();if((state.user&&state.user.paid)>was){clearInterval(payPoll);toast('Баланс пополнен');dlg.open&&dlg.close()}else if(++n>36)clearInterval(payPoll)},5000)};
- body.append(pay,msg);choose(sel)}
+ const consent=el('input',{type:'checkbox',id:'pay-consent'});
+ const amount=(label,unit,caption)=>{const input=el('input',{type:'text',inputMode:'numeric',maxLength:9,'aria-label':label,autocomplete:'off'});const cap=el('small',{className:'muted',textContent:caption});return {input,cap,unitEl:unit,box:el('label',{className:'pkamount'},el('span',{className:'muted',textContent:label}),el('span',{className:'pkamountval'},input,unit),cap)}};
+ const receive=amount('Вы получите',coin(),'Монеток'),unitSpan=el('span',{textContent:method?method.unit:'₽'}),cost=amount('Вы заплатите',unitSpan,method?method.cap:'');
+ const key=()=>method&&method.cur==='stars'?'stars':'rub',price=p=>key()==='stars'?p.stars+' ⭐':p.rub+' ₽';
+ const sync=()=>{grid.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(t.packages[i]===sel)));
+  document.querySelectorAll('.pkm').forEach(b=>b.setAttribute('aria-pressed',String(!!method&&b.id==='pkm-'+method.id)));
+  if(method){unitSpan.textContent=method.unit;cost.cap.textContent=method.cap;if(sel)cost.input.value=String(sel[key()])}
+  const needTg=method&&method.id==='stars'&&!linked,needLegal=method&&method.cur==='rub'&&lg.ready===false;
+  pay.disabled=busy||!sel||!method||!consent.checked||needTg;pay.textContent=!method?'Способы оплаты недоступны':sel?'Оплатить '+price(sel):'Выберите доступный пакет';
+  msg.textContent=!method?'Оплата сейчас недоступна.':!sel?'Введите сумму одного из доступных пакетов.':!consent.checked?'Отметьте согласие с условиями, чтобы оплатить.':needTg?'Для оплаты Stars привяжите Telegram.':needLegal?'Рублёвая оплата откроется после публикации документов.':msg.dataset.keep||''};
+ const choose=p=>{sel=p;receive.input.value=String(p.credits);if(method)cost.input.value=String(p[key()]);msg.dataset.keep='';sync()};
+ const edit=(source,other,k,ok)=>{source.value=source.value.replace(/[^0-9]/g,'');sel=t.packages.find(p=>String(p[k])===source.value)||null;other.value=sel?String(sel[ok]):'';sync()};
+ receive.input.oninput=()=>edit(receive.input,cost.input,'credits',key());cost.input.oninput=()=>edit(cost.input,receive.input,key(),'credits');
+ t.packages.forEach(p=>{const ki=({1000:4,2500:0,5000:1,10000:2,25000:3})[p.credits],b=el('button',{type:'button',className:'pkb','aria-pressed':'false'},(ki!==undefined&&window.gsPkIcon)?el('span',{className:'pkic',innerHTML:window.gsPkIcon(ki)}):null,el('span',{style:'display:inline-flex;align-items:center;gap:4px'},p.credits.toLocaleString('ru-RU')+' ',coin()),el('small',{textContent:(p.rub?p.rub+' ₽ · ':'')+p.stars+' ⭐'}));b.onclick=()=>choose(p);grid.append(b)});
+ const pm=el('div',{className:'pkms',role:'group','aria-label':'Способ оплаты'});
+ methods.forEach(m=>pm.append(el('button',{type:'button',className:'pkm','aria-pressed':'false',id:'pkm-'+m.id,onclick:()=>{method=m;if(sel)cost.input.value=String(sel[key()]);sync()}},el('span',{textContent:m.label}),el('small',{textContent:m.cap}))));
+ if(!methods.length)pm.append(el('div',{className:'muted',textContent:'Оплата сейчас недоступна.'}));
+ body.append(el('div',{className:'pkamounts'},receive.box,cost.box),el('div',{className:'muted pklabel',textContent:'Быстрый выбор'}),grid,el('div',{className:'muted pklabel',textContent:'Способ оплаты'}),pm);
+ const L=lg.links||{offer:'/legal/offer',tariffs:'/legal/tariffs',privacy:'/legal/privacy'},link=(h,txt)=>el('a',{href:h,target:'_blank',rel:'noopener',textContent:txt});
+ body.append(el('label',{className:'pkcons'},consent,el('span',{},'Я принимаю условия ',link(L.offer||'/legal/offer','Публичной оферты'),' и ',link(L.tariffs||'/legal/tariffs','Тарифов'),', даю Согласие на обработку ПДн в соответствии с ',link(L.privacy||'/legal/privacy','Политикой конфиденциальности'))));
+ consent.onchange=sync;
+ if(M.stars&&!linked)body.append(el('button',{type:'button',className:'btn pklink',textContent:'Привязать Telegram',onclick:()=>{dlg.close();location.hash='#profile'}}));
+ const startPoll=()=>{clearInterval(payPoll);const was=state.user.paid;let n=0;payPoll=setInterval(async()=>{await refresh();if((state.user&&state.user.paid)>was){clearInterval(payPoll);toast('Баланс пополнен');dlg.open&&dlg.close()}else if(++n>60)clearInterval(payPoll)},5000)};
+ pay.onclick=async()=>{if(pay.disabled||!sel||!method)return;
+  if(method.id==='stars'){window.open('https://t.me/'+t.bot+'?start=topup_'+sel.key,'_blank','noopener');msg.dataset.keep='Откройте счёт в Telegram. Баланс обновится здесь автоматически.';msg.textContent=msg.dataset.keep;startPoll();return}
+  busy=true;sync();let r=null;try{r=await api('/api/web/topup/'+method.id,{method:'POST',body:JSON.stringify({package:sel.key,consent:consent.checked,request_id:rid})})}catch(e){r=null}
+  busy=false;if(r&&r.ok&&r.url){window.open(r.url,'_blank','noopener');msg.dataset.keep='Страница оплаты открыта в новой вкладке. Баланс обновится здесь автоматически.';startPoll()}else msg.dataset.keep=(r&&r.error)||'Не удалось создать платёж. Попробуйте позже.';sync();if(!pay.disabled&&msg.dataset.keep)msg.textContent=msg.dataset.keep};
+ body.append(pay,msg,el('div',{className:'pklegal'},link(L.offer||'/legal/offer','Оферта'),link(L.tariffs||'/legal/tariffs','Тарифы и возврат'),link(L.privacy||'/legal/privacy','Конфиденциальность'),link(L.terms||'/legal/terms','Соглашение'),link(L.requisites||'/legal/requisites','Реквизиты')));
+ if(lg.seller)body.append(el('div',{className:'pkseller',textContent:lg.seller}));
+ const row=el('div',{className:'bonrow'},el('button',{type:'button',className:'linkbtn',textContent:'Бонусы ⓘ',onclick:()=>openBonusInfo()}));body.append(row);
+ choose(sel)}
 // ---- live feed (polls only while something is active and the tab is visible)
 // ---- full-bleed result canvas: the freshly finished work of THIS session fills the studio area (history lives in «Библиотека»)
 const cvTrack=new Set(),cvClosed=new Set(),cvLatest=new Map();let feedVersion=0;
@@ -3062,20 +3080,34 @@ function faqView(v){const wrap=el('div',{className:'faq'});
  FAQ_ITEMS.forEach(([q,a])=>wrap.append(faqItem(q,a)));
  v.append(el('p',{className:'muted',textContent:'Помощь и ответы на частые вопросы'}),wrap)}
 // ---- header profile popover and the full «Профиль» page
-let contactsP=null;function contacts(){return contactsP||(contactsP=fetch('/api/web/topup').then(r=>r.json()).then(t=>({bot:t.bot||'',channel:t.channel||'',support:t.support||''})).catch(()=>({bot:'',channel:'',support:''})))}
-function supportUrl(c){return c.support||(c.bot?'https://t.me/'+c.bot:'')||'https://t.me/CraftToken_bot'}
+let contactsP=null;function contacts(){return contactsP||(contactsP=fetch('/api/web/topup').then(r=>r.json()).then(t=>({bot:t.support_bot||t.bot||'',channel:t.channel||'',support:t.support||'',supportEmail:(t.legal&&t.legal.contacts||{}).support_email||'',infoEmail:(t.legal&&t.legal.contacts||{}).info_email||''})).catch(()=>({bot:'',channel:'',support:''})))}
+function supportUrl(c){return c.support||(c.bot?'https://t.me/'+c.bot:'')}
 const FAQ=[['Как начисляются и списываются бонусы?','Бонусные монетки приходят как приветственный подарок и за акции (например, за приглашённых друзей). При оплате сначала списываются бонусы, затем основной баланс. Бонусами можно оплатить базовые текстовые нейросети; картинки, видео, музыка и обработка фото оплачиваются основным балансом. Акционные бонусы действуют 30 дней, основной баланс не сгорает.'],
  ['Что будет, если генерация не удалась?','Монетки резервируются на время работы и возвращаются автоматически, если результат не получен. Если из пачки фото готовы не все, вы платите только за готовые, а остаток возвращается на баланс. Если длинное видео оборвалось, вы получите уже склеенную часть и заплатите только за неё.'],
  ['Почему цена зависит от количества и длительности?','Стоимость считается на сервере: цена одной генерации умножается на количество фото (1, 2 или 4) или на число 10-секундных частей видео (20 сек — 2, 30 сек — 3, 60 сек — 6).'],
  ['Где найти мои работы?','В разделе «Библиотека»: там можно открыть, скачать, повторить запрос или оживить фото в видео. Срок хранения настраивается в библиотеке.']];
-function supportView(v){const box=el('div',{className:'sup'});const go=el('a',{className:'btn main',target:'_blank',rel:'noopener',textContent:'Написать в поддержку в Telegram',href:'https://t.me/CraftToken_bot'});
- contacts().then(c=>{go.href=supportUrl(c)});
- box.append(el('section',{className:'scard'},el('h2',{textContent:'Мы на связи'}),el('p',{textContent:'Вопрос по оплате, генерации или аккаунту? Напишите нам в Telegram и приложите, если можно, время и название нейросети.'}),go,el('p',{},'Почта поддержки: ',el('a',{href:'mailto:support@gptstudioai.ru',textContent:'support@gptstudioai.ru'}),'. Общие вопросы: ',el('a',{href:'mailto:info@gptstudioai.ru',textContent:'info@gptstudioai.ru'}),'.')));
- if(state.user){const th=el('section',{className:'scard',id:'sup-threads'},el('h2',{textContent:'Обращения в поддержку'}),el('p',{className:'muted',textContent:'Здесь появляются ваши обращения и ответы поддержки и ИИ-ассистента.'})),list=el('div',{className:'sthreads'});th.append(list);box.append(th);
-  const WHO={user:'Вы',support:'Поддержка',ai:'ИИ-ассистент'},ST={new:'Принято',in_progress:'В работе',answered:'Отвечено',auto:'Автоответ',done:'Решено',rejected:'Закрыто'},KIND={report:'Жалоба на ответ',job_review:'Проверка генерации',job_error:'Жалоба на ошибку',model_request:'Нужна нейросеть',term_request:'Словарь терминов'};
-  api('/api/web/support/threads').then(r=>{if(!r.ok||!(r.threads||[]).length){list.append(el('p',{className:'muted',textContent:'Обращений пока нет.'}));return}
-   r.threads.forEach(t=>{const d=el('details',{className:'sthread',open:t.status==='answered'||t.status==='auto'},el('summary',{textContent:'№'+t.id+' · '+(KIND[t.kind]||t.kind)+' · '+(ST[t.status]||t.status)+' · '+new Date(t.created_at).toLocaleDateString('ru-RU')}));
-    t.messages.forEach(m=>d.append(el('div',{className:'smsg '+m.author,style:'margin:6px 0;padding:8px 12px;border-radius:12px;background:'+(m.author==='user'?'rgba(255,255,255,.05)':'rgba(var(--ac-hi-rgb),.12)')},el('b',{textContent:WHO[m.author]||m.author}),m.author==='ai'?el('span',{className:'fb new',style:'margin-left:6px',textContent:'ИИ-ассистент'}):null,el('div',{style:'white-space:pre-wrap',textContent:m.text}))));list.append(d)})}).catch(()=>{})}
+function supportView(v){const box=el('div',{className:'sup'});const go=el('a',{className:'btn main',target:'_blank',rel:'noopener',textContent:'Написать в поддержку в Telegram',hidden:true});
+ const mail1=el('a',{href:'mailto:support@gptstudioai.ru',textContent:'support@gptstudioai.ru'}),mail2=el('a',{href:'mailto:info@gptstudioai.ru',textContent:'info@gptstudioai.ru'});
+ contacts().then(c=>{const u=supportUrl(c);if(u){go.href=u;go.hidden=false}if(c.supportEmail){mail1.href='mailto:'+c.supportEmail;mail1.textContent=c.supportEmail}if(c.infoEmail){mail2.href='mailto:'+c.infoEmail;mail2.textContent=c.infoEmail}});
+ box.append(el('section',{className:'scard'},el('h2',{textContent:'Мы на связи'}),el('p',{textContent:'Вопрос по оплате, генерации или аккаунту? Напишите нам в Telegram и приложите, если можно, время и название нейросети.'}),go,el('p',{},'Почта поддержки: ',mail1,'. Общие вопросы: ',mail2,'.')));
+ if(state.user){
+  const th=el('section',{className:'scard',id:'sup-threads'},el('h2',{textContent:'Обращения в поддержку'}),el('p',{className:'muted',textContent:'Здесь появляются ваши обращения и ответы поддержки и ИИ-ассистента.'})),list=el('div',{className:'sthreads'});
+  const WHO={user:'Вы',support:'Поддержка',ai:'ИИ-ассистент'},ST={new:'Принято',in_progress:'В работе',answered:'Отвечено',auto:'Автоответ',done:'Решено',rejected:'Закрыто'},KIND={ticket:'Обращение',report:'Жалоба на ответ',job_review:'Проверка генерации',job_error:'Жалоба на ошибку',model_request:'Нужна нейросеть',term_request:'Словарь терминов'};
+  const loadThreads=()=>api('/api/web/support/threads').then(r=>{list.textContent='';if(!r.ok||!(r.threads||[]).length){list.append(el('p',{className:'muted',textContent:'Обращений пока нет.'}));return}
+   r.threads.forEach(t=>{const open=!['done','rejected'].includes(t.status),d=el('details',{className:'sthread',open:t.status==='answered'||t.status==='auto'||list.dataset.open===String(t.id)},el('summary',{textContent:'№'+t.id+' · '+(KIND[t.kind]||t.kind)+' · '+(ST[t.status]||t.status)+' · '+new Date(t.created_at).toLocaleDateString('ru-RU')}));
+    t.messages.forEach(m=>d.append(el('div',{className:'smsg '+m.author,style:'margin:6px 0;padding:8px 12px;border-radius:12px;background:'+(m.author==='user'?'rgba(255,255,255,.05)':'rgba(var(--ac-hi-rgb),.12)')},el('b',{textContent:WHO[m.author]||m.author}),m.author==='ai'?el('span',{className:'fb new',style:'margin-left:6px',textContent:'ИИ-ассистент'}):null,el('div',{style:'white-space:pre-wrap',textContent:m.text}))));
+    if(open){const inp=el('input',{type:'text',maxLength:1000,placeholder:'Ответить в обращение…','aria-label':'Ответить в обращение №'+t.id,style:'flex:1;min-width:0'}),send=el('button',{type:'submit',className:'btn sm main',textContent:'Ответить'}),note=el('div',{className:'muted',role:'status'}),
+      f=el('form',{style:'display:flex;gap:8px;margin-top:8px'},inp,send);
+     f.onsubmit=async e=>{e.preventDefault();const text=inp.value.trim();if(text.length<2){note.textContent='Напишите хотя бы пару слов.';return}send.disabled=true;
+      const x=await api('/api/web/support/'+t.id+'/reply',{method:'POST',body:JSON.stringify({text})});send.disabled=false;if(x.ok){list.dataset.open=String(t.id);toast('Сообщение отправлено');loadThreads()}else note.textContent=x.error||'Не удалось отправить.'};
+     d.append(f,note)}
+    list.append(d)})}).catch(()=>{});
+  const ta=el('textarea',{rows:3,maxLength:500,placeholder:'Опишите вопрос или проблему (до 500 символов)','aria-label':'Текст обращения',style:'width:100%;box-sizing:border-box'}),sendT=el('button',{type:'submit',className:'btn main',textContent:'Создать обращение'}),outT=el('div',{className:'muted',role:'status'});
+  const form=el('form',{className:'scard',id:'sup-new'},el('h2',{textContent:'Создать обращение'}),el('p',{textContent:'Расскажите, что случилось: ответ придёт сюда и в уведомления.'}),ta,el('div',{style:'margin-top:8px'},sendT),outT);
+  form.onsubmit=async e=>{e.preventDefault();const text=ta.value.trim();if(text.length<5){outT.textContent='Опишите вопрос подробнее (от 5 символов).';return}sendT.disabled=true;
+   const r=await api('/api/web/support',{method:'POST',body:JSON.stringify({kind:'ticket',text})});sendT.disabled=false;
+   if(r.ok){ta.value='';outT.textContent='Обращение создано. Ответ появится ниже.';toast('Обращение создано');if(r.id)list.dataset.open=String(r.id);loadThreads()}else outT.textContent=r.error||'Не удалось отправить. Попробуйте позже.'};
+  th.append(list);box.append(form,th);loadThreads()}
  const faq=el('section',{className:'scard'},el('h2',{textContent:'Частые вопросы'}));FAQ.forEach(([q,a])=>faq.append(faqItem(q,a)));box.append(faq);v.append(box)}
 function closeProfileMenu(){const m=$('ppop');if(!m||m.hidden)return;m.hidden=true;$('pchip').setAttribute('aria-expanded','false')}
 function quickLink(p){closeProfileMenu();if(p==='yandex'||p==='google'){location.href='/api/auth/link/'+p+'/start';return}state.linkIntent=p;goProfile('general')}
@@ -3340,11 +3372,11 @@ fetch('/api/public/theme-config',{credentials:'same-origin'}).then(r=>r.json()).
  let saved=lsGet('gs_theme');if(saved==='luxury'){saved='burgundy';lsSet('gs_theme',saved)}if(saved&&THEMES.some(x=>x[0]===saved)){finish();return}
  fetch('/api/public/theme-config',{credentials:'same-origin'}).then(r=>r.json()).then(c=>{if(c&&c.ok&&c.auto_split&&!THEMES.some(x=>x[0]===lsGet('gs_theme')))setTheme(THEMES[Math.floor(Math.random()*THEMES.length)][0],false)}).catch(()=>{}).then(finish)})();
 // ---- referral link, Telegram bonus badge and the «open in Telegram» card (every field may be absent: degrade quietly)
-const TG_FALLBACK='https://t.me/CraftToken_bot';
+const TG_FALLBACK='';
 function tgBonus(){const n=Number((state.bonusCfg||{}).tg_link);return Number.isFinite(n)&&n>0?Math.floor(n):0}
 function tgBadge(){const n=tgBonus();if(!n||!state.user||state.user.telegram_linked)return null;return el('span',{className:'tgb',title:'Разовый бонус за привязку Telegram'},'+'+n+' ',coin())}
 function tgCard(){const l=state.links||{};const href=/^https:\/\//.test(l.miniapp||'')?l.miniapp:(/^https:\/\//.test(l.bot||'')?l.bot:TG_FALLBACK);
- return el('a',{className:'tgcard',href,target:'_blank',rel:'noopener'},el('span',{className:'tgc-i','aria-hidden':'true',innerHTML:PROVIDER_ICONS.telegram||''}),el('span',{className:'tgc-t'},el('b',{textContent:'Открыть в Telegram · Mini App и Бот →'}),el('small',{textContent:'Удобно пользоваться прямо в Telegram — единый баланс и история'})))}
+ if(!href)return el('span',{hidden:true});return el('a',{className:'tgcard',href,target:'_blank',rel:'noopener'},el('span',{className:'tgc-i','aria-hidden':'true',innerHTML:PROVIDER_ICONS.telegram||''}),el('span',{className:'tgc-t'},el('b',{textContent:'Открыть в Telegram · Mini App и Бот →'}),el('small',{textContent:'Удобно пользоваться прямо в Telegram — единый баланс и история'})))}
 function refRow(url,label){const inp=el('input',{type:'text',readOnly:true,value:url,'aria-label':label});const b=el('button',{type:'button',className:'btn sm main',textContent:'Копировать'});b.onclick=async()=>{await copyText(url);b.textContent='Скопировано ✓';toast('Реферальная ссылка скопирована');setTimeout(()=>{b.textContent='Копировать'},1600)};return el('div',{className:'refrow'},el('span',{className:'muted',textContent:label}),el('div',{className:'refin'},inp,b))}
 function referralCard(){const u=state.user,web=u&&u.ref_link,box=el('div',{className:'card refcard'},el('h3',{textContent:'Пригласи друга'}));
  if(web)box.append(refRow(web,'Ваша ссылка'));else box.append(el('div',{className:'muted',textContent:'Реферальная ссылка появится в ближайшее время.'}));

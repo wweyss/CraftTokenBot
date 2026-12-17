@@ -22,6 +22,7 @@ class Package:
     key: str
     credits: int
     rub: int   # nominal price in RUB (10 credits = 1 RUB); the Stars price is derived from it at the current CBR rate
+    name: str = ""
 
     @property
     def stars(self) -> int:
@@ -29,13 +30,20 @@ class Package:
 
 
 # Tokenomics V2.1: 10 credits = 1 RUB. Stars are computed from the RUB nominal (see stars_for_rub), never typed in by hand.
+# Every package is pure paid_credits at 0.10 RUB/credit (10 credits = 1 RUB), with no package bonus: free bonus_credits come only
+# from registration, the Telegram channel, referrals and the starter generations.
 PACKAGES = {p.key: p for p in (
-    Package("p1000", 1000, 100),
-    Package("p2600", 2600, 250),
-    Package("p5300", 5300, 500),
-    Package("p11000", 11000, 1000),
-    Package("p28500", 28500, 2500),
+    Package("p1000", 1000, 100, "Старт"),
+    Package("p2500", 2500, 250, "Базовый"),
+    Package("p5000", 5000, 500, "Оптимальный"),
+    Package("p10000", 10000, 1000, "Профи"),
+    Package("p25000", 25000, 2500, "Студия"),
 )}
+
+
+def rub_minor(package):
+    """RUB price in kopecks (what a payment intent freezes for RUB providers)."""
+    return package.rub * 100
 
 
 def stars_label(package):

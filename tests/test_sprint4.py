@@ -311,7 +311,9 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
         script = html[html.rindex("<script>\n"):]
         self.assertNotIn("🟡", html)  # the flat yellow circle is replaced by the gold SVG coin (selects keep the 🪙 emoji)
         self.assertNotIn("model:'", script)
-        self.assertEqual(re.findall(r"""(?:src|href)=["'](https?://[^"']+)""", html), ["https://telegram.org/js/telegram-web-app.js"])
+        external = re.findall(r"""(?:src|href)=["'](https?://[^"']+)""", html)
+        self.assertEqual([u for u in external if not u.startswith("https://gptstudioai.ru/legal/")], ["https://telegram.org/js/telegram-web-app.js"])   # legal pages are the only own-site links
+        self.assertEqual({u.rsplit("/", 1)[1] for u in external if u.startswith("https://gptstudioai.ru/legal/")}, {"offer", "tariffs", "privacy", "terms", "requisites"})
         self.assertNotIn("innerHTML", html)
         for need in ("d?.c", "d.catalog", "Доступно с бонусного счёта", "genKeys", "TextEncoder", "enhance_prompt", "text_request", "request_id", "✨ Сначала составить идеальный запрос"):
             self.assertIn(need, html)

@@ -7,7 +7,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0034_support_crm_promo"
+SCHEMA_REVISION = "0035_payment_legal_cryptobot"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -338,10 +338,11 @@ class Database:
                             uid=user_id, amount=amount, reason=reason)
             return ok
 
-    async def credit_stars_payment(self, user_id, credits, stars, charge_id, *, intent_id=None, currency="XTR"):
+    async def credit_stars_payment(self, user_id, credits, stars, charge_id, *, intent_id=None, currency="XTR", provider="telegram_stars", reason=None):
         """Credit paid_credits for a Stars payment exactly once per charge_id.
         Truthy PaymentResult = credited now; falsy = duplicate charge_id (or unknown user).
-        The first payment of a referred user also pays REFERRAL_BONUS to both sides (result.referrer_id)."""
+        The first payment of a referred user also pays REFERRAL_BONUS to both sides (result.referrer_id).
+        Other providers reuse it: `stars` is then the frozen amount in minor units (kopecks for RUB), `provider` must match the intent."""
         if not charge_id or not isinstance(credits, int) or credits <= 0:
             raise ValueError("charge_id and positive credits are required")
         async with self.engine.begin() as conn:
@@ -349,9 +350,9 @@ class Database:
             wallet = (await query(conn, "SELECT 1 FROM wallets WHERE user_id=:uid FOR UPDATE", uid=user_id)).scalar_one_or_none()
             if intent_id is not None:
                 # terms frozen at invoice time: what is credited is what the invoice promised, never today's tariff
-                intent = (await query(conn, "SELECT user_id, credits, amount_minor, currency, status FROM payment_intents "
+                intent = (await query(conn, "SELECT user_id, provider, credits, amount_minor, currency, status FROM payment_intents "
                                             "WHERE id=CAST(:i AS UUID) FOR UPDATE", i=str(intent_id))).mappings().one_or_none()
-                if (intent is None or intent["user_id"] != user_id or intent["credits"] != credits or intent["amount_minor"] != stars
+                if (intent is None or intent["provider"] != provider or intent["user_id"] != user_id or intent["credits"] != credits or intent["amount_minor"] != stars
                         or intent["currency"] != currency or intent["status"] not in ("created", "pending", "paid")):
                     raise PaymentMismatch("payment does not match its invoice")
             if wallet is None:
@@ -360,15 +361,15 @@ class Database:
                 INSERT INTO ledger(user_id, amount, reason, stars, charge_id)
                 VALUES (:uid, :amount, :reason, :stars, :charge)
                 ON CONFLICT (charge_id) WHERE charge_id IS NOT NULL DO NOTHING RETURNING id
-            """, uid=user_id, amount=credits, stars=stars, charge=charge_id,
-                reason=f"Пополнение Telegram Stars: {stars} ⭐ (charge {charge_id})")).scalar_one_or_none()
+            """, uid=user_id, amount=credits, stars=stars if currency == "XTR" else 0, charge=charge_id,
+                reason=reason or f"Пополнение Telegram Stars: {stars} ⭐ (charge {charge_id})")).scalar_one_or_none()
             if inserted is None:
                 return PaymentResult(False)
             await query(conn, """
                 UPDATE wallets SET paid_credits=paid_credits+:a, balance=balance+:a WHERE user_id=:uid
             """, a=credits, uid=user_id)
             if intent_id is not None:
-                await query(conn, "UPDATE payment_intents SET status='paid', external_id=:c, paid_at=now(), updated_at=now() "
+                await query(conn, "UPDATE payment_intents SET status='paid', external_id=COALESCE(external_id, :c), paid_at=now(), updated_at=now() "
                                   "WHERE id=CAST(:i AS UUID)", c=charge_id, i=str(intent_id))
             referrer = (await query(conn, """
                 UPDATE users SET referral_rewarded_at=now()
@@ -377,7 +378,7 @@ class Database:
             if referrer is not None:
                 await self._grant_bonus(conn, referrer, REFERRAL_BONUS, f"Бонус за приглашённого друга (ID {user_id})")
                 await self._grant_bonus(conn, user_id, REFERRAL_BONUS, "Бонус за первую оплату по приглашению")
-            rub = float(stars) * float(pricing.star_rub_rate(cbr_rate.last_known())) if currency == "XTR" else float(stars) / 100
+            rub = float(stars) * float(pricing.star_rub_rate(cbr_rate.last_known())) if currency == "XTR" else float(stars) / 100 if currency == "RUB" else 0.0
             await self._theme_payment(conn, user_id, rub)
             return PaymentResult(True, referrer)
 
@@ -1227,7 +1228,8 @@ class Database:
         balances = await self.balances(user_id) or {"paid_credits": 0, "bonus_credits": 0, "balance": 0}
         extra = await self.wallet_overview(user_id)
         return {**extra, "name": user["display_name"] or user["username"], "telegram_linked": user["telegram_id"] is not None,
-                "providers": list(ids), "email": email, "history_retention": user["history_retention"], "paid": balances["paid_credits"], "bonus": balances["bonus_credits"], "balance": balances["balance"]}
+                "providers": list(ids), "email": email, "history_retention": user["history_retention"], "paid": balances["paid_credits"], "bonus": balances["bonus_credits"],
+                "paid_credits": balances["paid_credits"], "bonus_credits": balances["bonus_credits"], "balance": balances["balance"]}
 
     HISTORY_COLUMNS = "id, action, model_slot, actual_model, prompt, status, charged_credits, refunded, result, error, created_at, trend_status"
 
@@ -1836,10 +1838,12 @@ class Database:
                                       "WHERE job_id=CAST(:j AS UUID) AND status='started'", j=str(job_id))).rowcount
 
     # ------------------------------------------------------------------ payment intents (Stars now, YooKassa later)
-    async def create_payment_intent(self, user_id, provider, package_key, credits, amount_minor, currency, *, idempotency_key=None):
-        """Freeze the terms of a purchase when the invoice is issued. Same (user, idempotency_key) returns the same intent."""
+    async def create_payment_intent(self, user_id, provider, package_key, credits, amount_minor, currency, *, idempotency_key=None, legal=None):
+        """Freeze the terms of a purchase when the invoice is issued. Same (user, idempotency_key) returns the same intent.
+        `legal` = {'hash', 'effective'} of the legal edition shown at checkout (legal_docs.version())."""
         import uuid
-        if provider not in ("telegram_stars", "yookassa") or credits <= 0 or amount_minor <= 0:
+        legal = legal or {}
+        if provider not in ("telegram_stars", "yookassa", "cryptobot") or credits <= 0 or amount_minor <= 0:
             raise ValueError("invalid payment intent")
         async with self.engine.begin() as conn:
             if idempotency_key:
@@ -1849,11 +1853,26 @@ class Database:
                     return dict(old)
             intent_id = str(uuid.uuid4())
             row = (await query(conn, """
-                INSERT INTO payment_intents(id, user_id, provider, package_key, credits, amount_minor, currency, status, idempotency_key)
-                VALUES (CAST(:i AS UUID), :u, :p, :pk, :c, :a, :cur, 'pending', :k)
+                INSERT INTO payment_intents(id, user_id, provider, package_key, credits, amount_minor, currency, status, idempotency_key, legal_hash, legal_effective)
+                VALUES (CAST(:i AS UUID), :u, :p, :pk, :c, :a, :cur, 'pending', :k, :lh, :le)
                 RETURNING id, user_id, provider, package_key, credits, amount_minor, currency, status
-            """, i=intent_id, u=user_id, p=provider, pk=package_key, c=credits, a=amount_minor, cur=currency, k=idempotency_key)).mappings().one()
+            """, i=intent_id, u=user_id, p=provider, pk=package_key, c=credits, a=amount_minor, cur=currency, k=idempotency_key,
+                lh=legal.get("hash"), le=legal.get("effective") or None)).mappings().one()
             return dict(row)
+
+    async def set_intent_external(self, intent_id, external_id, status=None):
+        """Bind the provider's payment id to an intent (unique per provider). False when the id is already bound elsewhere."""
+        async with self.engine.begin() as conn:
+            row = (await query(conn, "UPDATE payment_intents SET external_id=:e, updated_at=now()" + (", status=:s" if status else "") +
+                               " WHERE id=CAST(:i AS UUID) AND status IN ('created','pending') RETURNING id",
+                               e=external_id, i=str(intent_id), **({"s": status} if status else {}))).scalar_one_or_none()
+        return row is not None
+
+    async def intent_status(self, intent_id, status, note=None):
+        """Mark a not-yet-paid intent failed/cancelled (a paid one is never downgraded)."""
+        async with self.engine.begin() as conn:
+            await query(conn, "UPDATE payment_intents SET status=:s, note=COALESCE(:n, note), updated_at=now() "
+                              "WHERE id=CAST(:i AS UUID) AND status IN ('created','pending')", s=status, n=note, i=str(intent_id))
 
     async def payment_intent(self, intent_id):
         try:
@@ -1862,7 +1881,7 @@ class Database:
         except ValueError:
             return None
         async with self.engine.connect() as conn:
-            row = (await query(conn, "SELECT id, user_id, provider, package_key, credits, amount_minor, currency, status FROM payment_intents "
+            row = (await query(conn, "SELECT id, user_id, provider, package_key, credits, amount_minor, currency, status, external_id, legal_hash FROM payment_intents "
                                      "WHERE id=CAST(:i AS UUID)", i=intent_id)).mappings().one_or_none()
         return dict(row) if row else None
 
@@ -2113,6 +2132,21 @@ class Database:
             await query(conn, """UPDATE support_requests SET status=:s, admin_reply=:t, replied_at=now(), replied_by=:adm, ai_draft=NULL,
                                  ai_replied=(ai_replied OR :ai) WHERE id=:i""", s=status, t=str(text)[:2000], adm=admin_id, ai=author == "ai", i=int(request_id))
             return row["user_id"]
+
+    async def add_user_support_message(self, request_id, user_id, text):
+        """The ticket owner writes into their own open thread; the ticket goes back to «new» for the admins.
+        'ok' | 'missing' (not this user's ticket) | 'closed' (done / rejected) | 'full' (thread cap)."""
+        async with self.engine.begin() as conn:
+            row = (await query(conn, "SELECT status FROM support_requests WHERE id=:i AND user_id=:u FOR UPDATE", i=int(request_id), u=user_id)).mappings().one_or_none()
+            if row is None:
+                return "missing"
+            if row["status"] in ("done", "rejected"):
+                return "closed"
+            if (await query(conn, "SELECT count(*) FROM support_messages WHERE request_id=:i", i=int(request_id))).scalar_one() >= 60:
+                return "full"
+            await query(conn, "INSERT INTO support_messages(request_id, author, text) VALUES (:r, 'user', :t)", r=int(request_id), t=str(text)[:2000])
+            await query(conn, "UPDATE support_requests SET status='new', resolved_at=NULL WHERE id=:i", i=int(request_id))
+            return "ok"
 
     async def save_ai_triage(self, request_id, category, needs_human, draft):
         async with self.engine.begin() as conn:

@@ -65,7 +65,7 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(database.WELCOME_BONUS, 250)
         with mock.patch.object(cbr_rate, "last_known", return_value=Decimal("83.7233")):   # Stars = ceil(RUB / (0.013 x CBR))
             self.assertEqual([(p.credits, p.rub, p.stars) for p in PACKAGES.values()],
-                             [(1000, 100, 92), (2600, 250, 230), (5300, 500, 460), (11000, 1000, 919), (28500, 2500, 2297)])
+                             [(1000, 100, 92), (2500, 250, 230), (5000, 500, 460), (10000, 1000, 919), (25000, 2500, 2297)])
 
 
 class ParserTests(unittest.TestCase):
@@ -146,16 +146,44 @@ class LiveGuardTests(unittest.TestCase):
     def tearDown(self):
         pp._memory["observed"].clear()
 
-    def test_openrouter_per_image_token_rate_is_not_an_image_price(self):
+    def test_openrouter_per_image_token_rate_uses_the_safe_fallback_but_is_live_matched(self):
         spec = mc.ALL["gemini_image"]
         for tiny in ("3e-07", "0.000002", "0.0049"):
             snap = {"openrouter": {spec.model: {"image": tiny}}, "fal": {}, "kie": {}}
             match = pp.live_match(spec, snap)
-            self.assertFalse(match["matched"], tiny)
-            self.assertIsNone(match["usd"], tiny)     # the catalog fallback stays in force; no 99% discount can be derived from it
-            self.assertIsNone(pp.live_usd_of(spec, snap))
+            self.assertTrue(match["matched"], tiny)                   # listed by OpenRouter: «API Live (OpenRouter)», not «slug не найден»
+            self.assertEqual(match["usd"], spec.fallback_usd, tiny)   # the per-token figure never becomes the image price
+        self.assertFalse(pp.live_match(spec, {"openrouter": {}})["matched"])
         self.assertEqual(pp.live_match(spec, {"openrouter": {spec.model: {"image": "0.04"}}})["usd"], Decimal("0.04"))
         self.assertEqual(pp.live_match(spec, {"openrouter": {spec.model: {"image": "0.005"}}})["usd"], Decimal("0.005"))
+
+    def test_openrouter_slug_matching_handles_version_suffixes_only(self):
+        table = {"google/gemini-3-pro-image-preview": {"image": "0.134"}, "deepseek/deepseek-r1-distill-llama-70b": {"prompt": "1"},
+                 "qwen/qwen3-235b-a22b-2507": {"prompt": "0.1"}, "deepseek/deepseek-r1": {"prompt": "2"}}
+        self.assertEqual(pp.openrouter_row(table, "google/gemini-3-pro-image")[0], "google/gemini-3-pro-image-preview")
+        self.assertEqual(pp.openrouter_row(table, "qwen/qwen3-235b-a22b")[0], "qwen/qwen3-235b-a22b-2507")
+        self.assertEqual(pp.openrouter_row(table, "deepseek/deepseek-r1")[0], "deepseek/deepseek-r1")
+        self.assertEqual(pp.openrouter_row({"deepseek/deepseek-r1-distill-llama-70b": {}}, "deepseek/deepseek-r1"), (None, None))
+
+    def test_openrouter_video_rate_is_scaled_to_the_slot_duration_and_falls_back_safely(self):
+        payload = {"data": [{"id": "alibaba/happywan", "pricing_skus": {"duration_seconds_720p": "0.05"}}, {"id": "x/odd", "pricing_skus": {"tokens": "1"}}]}
+        parsed = pp.parse_openrouter_videos(payload)
+        self.assertEqual(Decimal(parsed["alibaba/happywan"]["second"]), Decimal("0.05"))
+        self.assertEqual(parsed["x/odd"], {})
+        snap = {"openrouter": parsed}
+        self.assertEqual(pp.live_match(mc.ALL["wan"], snap)["usd"], Decimal("0.25"))        # 5 s slot
+        self.assertEqual(pp.live_match(mc.ALL["wan_10"], snap)["usd"], Decimal("0.50"))     # 10 s slot
+        odd = pp.live_match(mc.ALL["seedance"], {"openrouter": {"bytedance/seedance-2.5": {}}})
+        self.assertEqual((odd["matched"], odd["usd"]), (False, None))                      # no rate fields: the catalog fallback stays
+
+    def test_openrouter_models_are_never_relabelled_as_kie_and_fal_slugs_are_fal(self):
+        with mock.patch.dict("os.environ", {"KIE_API_KEY": "k", "KIE_MEDIA_MODELS": '{"wan": "wan/x", "flux31": "k/f"}'}):
+            self.assertEqual(pp.primary_provider(mc.ALL["wan"]), "openrouter")
+            self.assertEqual(pp.primary_provider(mc.ALL["flux31"]), "kie")
+            self.assertEqual(pp.primary_provider(mc.ALL["kling4_5"]), "fal")
+        for key in ("flux31", "seedream55", "kling4_5", "kling4_10", "flux_dev"):
+            self.assertTrue(mc.is_fal_model(mc.ALL[key]) and mc.is_fal_model(mc.ALL[key].model), key)
+        self.assertFalse(mc.is_fal_model("alibaba/happywan"))
 
     def test_observed_kie_price_is_keyed_by_slot_so_5s_and_10s_never_overwrite_each_other(self):
         env = {"KIE_API_KEY": "k", "KIE_MEDIA_MODELS": '{"kling_5": "kling/v2", "kling_10": "kling/v2"}'}   # ONE Kie model id, two slots

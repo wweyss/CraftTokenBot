@@ -40,7 +40,7 @@ class MiniAppTests(unittest.TestCase):
         self.assertEqual(parse_payload('{"action": "open_chat", "init_data": "x"}')["action"], "open_chat")
 
     def test_topup_accepts_only_known_package_and_existing_auth_field(self):
-        for key in ("p1000", "p2600", "p5300", "p11000", "p28500"):
+        for key in ("p1000", "p2500", "p5000", "p10000", "p25000"):
             data = {"action": "topup", "package": key, "init_data": signed()}
             self.assertEqual(parse_payload(json.dumps(data)), data)
         for key in ("p999", None, [], {}, 100):

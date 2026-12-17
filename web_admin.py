@@ -6,10 +6,15 @@ import datetime as dt
 import json
 import logging
 import os
+import asyncio
+import ipaddress
 import re
+import socket
 import time
 from decimal import Decimal
+from urllib.parse import urlsplit
 
+import aiohttp
 from aiohttp import web
 
 import models_catalog as mc
@@ -35,6 +40,46 @@ CATEGORY_KEYWORDS = (
     ("Фэнтези и сай-фай", ("фэнтези", "fantasy", "дракон", "dragon", "космос", "space", "робот", "robot", "киберпанк", "cyberpunk", "sci-fi")),
     ("Еда", ("еда", "food", "блюдо", "dish", "десерт", "dessert", "кофе", "coffee")),
 )
+
+
+MEDIA_LIMIT = 80 * 1024 * 1024
+MEDIA_TYPES = ("image/png", "image/jpeg", "image/webp", "video/mp4", "audio/mpeg", "audio/wav")
+
+
+async def fetch_media(url, limit=MEDIA_LIMIT):
+    """Download a result file an admin pasted by URL: https only, public addresses only (no SSRF into the private network),
+    no redirects, a whitelisted media type and a size cap. Returns (bytes, mime); ValueError carries a safe message."""
+    parts = urlsplit(str(url or "").strip())
+    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or len(str(url)) > 1500:
+        raise ValueError("Нужна прямая ссылка https на файл.")
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(parts.hostname, parts.port or 443, type=socket.SOCK_STREAM)
+    except OSError:
+        raise ValueError("Адрес недоступен.")
+    if not infos or any(not ipaddress.ip_address(i[4][0]).is_global for i in infos):
+        raise ValueError("Адрес не разрешён.")
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90), trust_env=False) as session:
+            async with session.get(str(url).strip(), allow_redirects=False) as resp:
+                if resp.status != 200:
+                    raise ValueError(f"Файл не получен (HTTP {resp.status}).")
+                mime = resp.headers.get("Content-Type", "").split(";")[0].strip().lower()
+                if mime not in MEDIA_TYPES:
+                    raise ValueError("Поддерживаются PNG, JPEG, WebP, MP4, MP3 и WAV.")
+                data = bytearray()
+                async for chunk in resp.content.iter_chunked(1 << 20):
+                    data += chunk
+                    if len(data) > limit:
+                        raise ValueError("Файл больше 80 МБ.")
+    except aiohttp.ClientError:
+        raise ValueError("Не удалось скачать файл.")
+    if not data:
+        raise ValueError("Файл пустой.")
+    return bytes(data), mime
+
+
+def wa_ext(mime):
+    return {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "video/mp4": "mp4", "audio/mpeg": "mp3", "audio/wav": "wav"}.get(mime, "bin")
 
 
 def classify(prompt, fallback="Разное"):
@@ -333,9 +378,29 @@ class AdminMixin:
         await self.db.set_support_status(ticket["id"], "done")
         return web.json_response({"ok": True, "refunded": amount})
 
+    def _asset_keys(self, entries):
+        """Stored result files that really exist on disk (keys of a job result / finished subjobs)."""
+        found = []
+        for entry in entries:
+            key = entry.get("key") or entry.get("storage_key") if isinstance(entry, dict) else None
+            path = wa.safe_result_path(self.config.storage_path, key) if key and self.config.storage_path else None
+            if path and os.path.isfile(path):
+                found.append(key)
+        return found
+
+    async def _job_assets(self, job):
+        result = job.get("result") if isinstance(job.get("result"), dict) else {}
+        entries = list(result.get("files") or [])
+        try:
+            entries += [r for r in await self.db.subjobs(job["id"]) if r.get("storage_key")]
+        except Exception:
+            log.warning("subjobs of a support job were not readable")
+        return self._asset_keys(entries)
+
     async def admin_support_recheck(self, request):
-        """POST /api/admin/support/{rid}/recheck: ask the provider again for the linked task; a finished result is attached to the
-        user's library / chat, the user is notified and the ticket is resolved."""
+        """POST /api/admin/support/{rid}/recheck: resolve the ticket's internal job to the saved upstream task id (job.provider_task_id, the ticket's
+        task_id or a finished subjob's provider_request_id), look for an output that is already stored, then ask the provider again.
+        A finished result is attached to the user's library / chat, the user is notified and the ticket is resolved."""
         uid, denied = await self.admin_gate(request, True)
         if denied:
             return denied
@@ -345,19 +410,99 @@ class AdminMixin:
             return web.json_response({"ok": False, "error": "К обращению не привязана задача."}, status=404)
         if self.jobs is None:
             return web.json_response({"ok": False, "error": "Обработчик задач недоступен."}, status=503)
+        try:
+            subs = await self.db.subjobs(job["id"])
+        except Exception:
+            subs = []
+        upstream = job.get("provider_task_id") or ticket.get("task_id") or next((r["provider_request_id"] for r in subs if r.get("provider_request_id")), None)
+        if upstream and not job.get("provider_task_id") and job["status"] not in ("succeeded", "failed"):
+            await self.db.set_provider_task(job["id"], upstream)   # polling resumes from the stored upstream id, never from our internal job id
+            job = await self.db.support_job(job["id"]) or job
+        assets = await self._job_assets(job)
         state = await self.jobs.recheck(job["id"])
         fresh = await self.db.support_job(job["id"]) or job
+        info = {"provider_task_id": upstream or "", "assets_found": len(assets)}
         if state == "succeeded" or fresh["status"] == "succeeded":
             await self.deliver_support_reply(ticket["id"], "Результат готов и добавлен в вашу библиотеку / чат. Спасибо за ожидание!", author="admin", status="done", admin_id=uid)
             await self.db.set_support_status(ticket["id"], "done")
-            await self.db.audit(uid, "support_recheck", ticket["id"], {"state": "succeeded"})
-            return web.json_response({"ok": True, "state": "succeeded", "message": "Результат прикреплён, пользователь уведомлён."})
-        await self.db.audit(uid, "support_recheck", ticket["id"], {"state": state})
-        messages = {"queued": "Проверка запущена: провайдер опрошен заново, результат появится автоматически.",
+            await self.db.audit(uid, "support_recheck", ticket["id"], {"state": "succeeded", **info})
+            return web.json_response({"ok": True, "state": "succeeded", **info,
+                                      "message": "Результат уже был в хранилище и прикреплён, пользователь уведомлён." if assets else "Результат прикреплён, пользователь уведомлён."})
+        await self.db.audit(uid, "support_recheck", ticket["id"], {"state": state, **info})
+        messages = {"queued": "Проверка запущена: провайдер опрошен по сохранённому номеру задачи" + (", готовые файлы сохранены" if assets else "") + ", результат появится автоматически.",
                     "failed": "Задача завершилась ошибкой — используйте «Отменить и вернуть монеты».",
-                    "unknown": "У задачи нет номера у провайдера — проверить нельзя. Можно отменить и вернуть монеты.",
+                    "unknown": "У задачи нет номера у провайдера — проверить нельзя. Можно отменить и вернуть монеты или прикрепить результат вручную.",
                     "pending": "Результат ещё не готов. Попробуйте позже."}
-        return web.json_response({"ok": True, "state": state, "message": messages.get(state, "Результат ещё не готов.")})
+        return web.json_response({"ok": True, "state": state, **info, "message": messages.get(state, "Результат ещё не готов.")})
+
+    async def admin_support_assets(self, request):
+        """GET /api/admin/support/{rid}/assets: the ticket owner's recent stored results (for «Прикрепить результат вручную»)."""
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        ticket = await self._ticket(request)
+        if ticket is None:
+            return web.json_response({"ok": False, "error": "Обращение не найдено."}, status=404)
+        return web.json_response({"ok": True, "items": await self._owner_assets(ticket["user_id"])}, headers={"Cache-Control": "no-store"})
+
+    async def _owner_assets(self, owner):
+        if owner is None:
+            return []
+        rows, _ = await self.db.list_generations(owner, limit=30)
+        items = []
+        for row in rows:
+            result = row.get("result") if isinstance(row.get("result"), dict) else {}
+            for entry in result.get("files") or []:
+                if isinstance(entry, dict) and entry.get("key") and entry.get("mime") in MEDIA_TYPES:
+                    items.append({"key": entry["key"], "mime": entry["mime"], "prompt": (row.get("prompt") or "")[:80], "created_at": row["created_at"].isoformat()})
+        return [i for i in items if self._asset_keys([i])][:30]
+
+    async def admin_support_attach_result(self, request):
+        """POST /api/admin/support/{rid}/attach-result {url | key}: attach a file by hand to the ticket's stuck job. `url` = a public https media
+        link (downloaded safely into private storage), `key` = one of the owner's recent stored results. The job is then settled exactly like a
+        normal success (the reserved credits are captured once), the user is notified and the ticket is closed."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        body = body if isinstance(body, dict) else {}
+        ticket = await self._ticket(request)
+        job = await self.db.support_job(ticket.get("job_id")) if ticket and ticket.get("job_id") else None
+        if ticket is None or job is None:
+            return web.json_response({"ok": False, "error": "К обращению не привязана задача."}, status=404)
+        if self.jobs is None or not getattr(self.jobs, "storage", None) or not self.jobs.storage.root:
+            return web.json_response({"ok": False, "error": "Хранилище результатов недоступно."}, status=503)
+        if job["status"] == "succeeded" or job.get("charged_credits") is not None:
+            return web.json_response({"ok": False, "error": "У задачи уже есть результат."}, status=409)
+        if job["status"] == "failed" or job.get("refunded") or job["action"] == "text_request":
+            return web.json_response({"ok": False, "error": "Задача отменена или это текстовый ответ — прикрепить файл нельзя."}, status=409)
+        url, key = body.get("url"), body.get("key")
+        try:
+            if isinstance(key, str) and key:
+                known = {i["key"]: i for i in await self._owner_assets(ticket["user_id"])}
+                if key not in known:
+                    return web.json_response({"ok": False, "error": "Файл не найден среди недавних результатов пользователя."}, status=404)
+                mime = known[key]["mime"]
+            elif isinstance(url, str) and url:
+                data, mime = await fetch_media(url)
+                key = await asyncio.get_running_loop().run_in_executor(None, self.jobs.storage.save, data, mime)
+            else:
+                return web.json_response({"ok": False, "error": "Укажите ссылку на файл или выберите из недавних."}, status=400)
+        except ValueError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+        await self.db.mark_reconciliation(job["id"], "manual attach")
+        job = await self.db.support_job(job["id"]) or job
+        stored = {"files": [{"key": key, "mime": mime, "name": "result." + wa_ext(mime)}], "final": int((job.get("reserved_paid") or 0) + (job.get("reserved_bonus") or 0))}
+        await self.db.save_job_result(job["id"], stored)
+        if not await self.jobs._settle(job, stored):
+            return web.json_response({"ok": False, "error": "Не удалось завершить задачу: она уже обработана или будет сверена позже."}, status=409)
+        await self.deliver_support_reply(ticket["id"], "Результат добавлен в вашу библиотеку. Спасибо за ожидание!", author="admin", status="done", admin_id=uid)
+        await self.db.set_support_status(ticket["id"], "done")
+        await self.db.audit(uid, "support_attach_result", ticket["id"], {"mime": mime, "source": "key" if body.get("key") else "url"})
+        return web.json_response({"ok": True, "message": "Результат прикреплён, пользователь уведомлён, обращение закрыто."})
 
     async def admin_support_settings(self, request):
         """GET/POST /api/admin/support/settings: the «Автоответ ИИ на простые вопросы» switch (OFF by default)."""

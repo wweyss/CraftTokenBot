@@ -1012,6 +1012,23 @@ async def invite_friend(callback: types.CallbackQuery):
             text="Отправить другу", url=f"https://t.me/share/url?url={quote(link, safe='')}")]]))
 
 
+@router.message(Command("paysupport"))
+async def paysupport(message: types.Message):
+    """Payment support entry required by Telegram for bots that sell digital goods: contacts and refund rules come from the LEGAL_* settings."""
+    import legal_docs
+    v = legal_docs.values()
+    email, bot_name, hours = v["SUPPORT_EMAIL"], legal_docs.support_bot(), v["SUPPORT_HOURS"]
+    lines = ["💬 Поддержка по платежам", "Двойное списание, зачисление монеток, возврат — напишите нам и укажите дату, сумму и ID платежа."]
+    if email:
+        lines.append(f"Email: {email}")
+    if bot_name:
+        lines.append(f"Telegram: @{bot_name}")
+    if hours:
+        lines.append(f"График: {hours}")
+    lines.append("Правила возврата: https://gptstudioai.ru/legal/tariffs")
+    await message.answer("\n".join(lines), disable_web_page_preview=True)
+
+
 @router.message(F.text == WALLET)
 @router.message(Command("balance"))
 async def wallet(message: types.Message):
@@ -1059,7 +1076,8 @@ async def topup_buy(callback: types.CallbackQuery):
 async def send_package_invoice(target, user_id, package):
     """Invoice whose terms (credits, price, currency) are frozen NOW in a payment intent: a tariff change before the user
     pays cannot alter what this payment buys."""
-    intent = await db.create_payment_intent(user_id, "telegram_stars", package.key, package.credits, package.stars, CURRENCY)
+    import legal_docs
+    intent = await db.create_payment_intent(user_id, "telegram_stars", package.key, package.credits, package.stars, CURRENCY, legal=legal_docs.version())
     await target.answer_invoice(**invoice_kwargs(user_id, package, intent_payload(intent["id"])))
 
 
