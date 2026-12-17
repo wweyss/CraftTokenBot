@@ -532,7 +532,7 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
                 raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
             out["images"] = list(zip(images, mimes))
         if "ratio" in fields:  # image aspect ratio; video has no aspect control, so it is refused rather than silently ignored
-            if not browser or fields["ratio"] not in IMAGE_RATIOS or fields["model"] not in {s.key for s in IMAGE_ALL}:
+            if fields["ratio"] not in IMAGE_RATIOS or fields["model"] not in {s.key for s in IMAGE_ALL}:
                 raise FormError("Неподдерживаемый формат изображения.")
             out["ratio"] = fields["ratio"]
         return out
@@ -727,7 +727,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         try:
             if await platform.db.telegram_account(tid) is None:
                 return reply(403, {"ok": False, "error": "Сначала отправь боту /start."})
-            if set(fields) - {"initData", "token", "model", "prompt", "count", "duration"}:
+            if set(fields) - {"initData", "token", "model", "prompt", "count", "duration", "ratio"}:
                 raise FormError("Неподдерживаемый параметр.")
             model = next((s for s in (*mc.IMAGE, *mc.VIDEO) if s.key == fields.get("model")), None)
             if model is None or model.bot_only or model.web_only:
@@ -745,6 +745,8 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
                 raise FormError("Эта модель не поддерживает выбранную длительность.")
             draft = {"mode": model.kind, "model": model.key, "prompt": form["prompt"],
                      "count": count, "duration": duration}
+            if model.kind == "image" and "ratio" in form:
+                draft["ratio"] = form["ratio"]
             if images:
                 frame, mime = await asyncio.to_thread(shrink_image, images[0])
                 if len(frame) > MAX_IMAGE_FILE:

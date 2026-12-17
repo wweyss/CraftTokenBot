@@ -1,7 +1,7 @@
 // Behavioural tests for the Mini App script (node tests/miniapp_behavior.js). Runs index.html's <script> in a vm with a DOM stub.
 const fs = require('fs'), vm = require('vm'), assert = require('assert');
 const html = fs.readFileSync(process.argv[2] || 'index.html', 'utf8');
-const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+const script = html.slice(html.indexOf('<script>') + 8, html.indexOf('</script>', html.indexOf('<script>')));
 
 // Initial text / hidden state of every element with an id, taken from the real markup (the page relies on them: balance dash, hidden notices).
 const initial = {};

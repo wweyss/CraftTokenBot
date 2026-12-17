@@ -1354,6 +1354,52 @@ footer.legal{background:rgba(8,10,15,.96);-webkit-backdrop-filter:blur(20px);bac
 }
 .lcell:has(>.ltime)>.cc-badge{bottom:32px}
 .lcell>.ltime{max-width:calc(100% - 16px);white-space:nowrap}
+
+/* Mobile studio: consistent geometry and active theme surfaces. */
+@media(max-width:899px){
+ .umodes{border-radius:22px!important;overflow:hidden;background:color-mix(in srgb,var(--panel) 94%,var(--ac-hi) 6%)!important;border-color:rgba(var(--ac),.22)!important}
+ .umodes button{border-radius:16px!important;min-width:0}
+ .msg.ai .mbody{border-radius:18px;background:color-mix(in srgb,var(--panel) 96%,var(--ac-hi) 4%);border-color:rgba(var(--ac),.14)}
+ body .ucomp,body.studiofloat .ucomp,body.lite .ucomp{background:color-mix(in srgb,var(--panel) 94%,var(--ac-hi) 6%)!important;border-color:rgba(var(--ac),.24)!important}
+ .aur .a2{background:radial-gradient(ellipse at 50% 50%,rgba(var(--ac),.95),rgba(var(--ac-hi-rgb),.45) 50%,transparent 72%)}
+}
+#ppop .pm-theme-toggle::before{content:'';display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--ac-hi);margin-right:8px;vertical-align:middle}
+
+/* Desktop chat rail: one persistent pair of controls, clipped by the animated sidebar width. */
+@media(min-width:900px){
+ body.inchat aside .sidechats{display:flex!important;overflow:hidden;padding-inline:5px}
+ body.inchat aside .sidechats>.sc-mini{display:flex!important;flex-direction:column;align-items:stretch;gap:6px;flex:none;min-width:0}
+ body.inchat aside .sidechats>.cdnewb{display:none!important}
+ body.inchat aside .sc-mini button{display:flex;align-items:center;justify-content:flex-start;gap:0;width:100%;min-width:0;height:36px;padding:0;overflow:hidden;white-space:nowrap;transition:background .22s ease,border-color .22s ease}
+ .sc-mini .sc-icon{width:34px;flex:0 0 34px;text-align:center;font-size:20px}
+ .sc-mini .sc-label{font-size:13px;white-space:nowrap;opacity:0;transform:translateX(-5px);transition:opacity .22s ease,transform .22s ease}
+ body.inchat aside:is(:hover,:focus-within,:has(a:focus-visible)) .sc-label{opacity:1;transform:none}
+ body.inchat aside .sidechats>:is(.sc-h,.cdsw,.cdl){display:block!important;min-width:0;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s ease,visibility 0s linear .22s}
+ body.inchat aside:is(:hover,:focus-within,:has(a:focus-visible)) .sidechats>:is(.sc-h,.cdsw,.cdl){opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease,visibility 0s}
+}
+@media(min-width:900px) and (prefers-reduced-motion:reduce){.sc-mini .sc-label,body.inchat aside .sidechats>:is(.sc-h,.cdsw,.cdl){transition:none!important}}
+
+/* Compact mobile composer; keep enabled controls and popovers accessible. */
+@media(max-width:899px){
+ .ucomposer:not(.libdock){padding-bottom:8px!important;padding-top:2px;gap:4px}
+ .ucomposer>.umodes{width:100%;margin:0 auto 2px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:4px!important}
+ .ucomposer>.umodes button{min-height:36px;padding:5px 3px;font-size:12px;white-space:nowrap}
+ .ucomposer>.umodes .uind{display:none}
+ .ucomposer>.umodes button[aria-selected=true]{background:rgba(var(--ac),.20)!important;color:var(--ac-hi)}
+ .ucomp{padding:10px!important;border-radius:20px!important}
+ .ubody{flex-wrap:nowrap;gap:4px}
+ .ubody textarea{min-width:0;padding-block:6px;max-height:min(160px,24dvh)}
+ .ucomp>.ucomp-bar,.ucomp .ucomp-bar{margin-top:4px;min-height:40px;gap:4px;justify-content:flex-start!important}
+ .ucomp .upills{flex:1 1 0;gap:4px}
+ .ucomp .uright{gap:4px;max-width:100%;min-width:0}
+ .ucomp .uright .mpick{max-width:min(160px,43vw)}
+ .ucomp .thinkna{display:none!important}
+ .ucomp-bar .uplus{margin-left:0}
+ .ucomp .uprow,.ucomposer>.uprow{margin-top:2px;padding-bottom:0;line-height:1.3}
+}
+@media(max-width:360px){.ucomposer>.umodes button{font-size:11px}.ucomp .uright .mpick{max-width:40vw}}
+
+.topupdlg .pkamounts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.topupdlg .pkamount{display:flex;flex-direction:column;gap:5px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}.topupdlg .pkamount:focus-within{border-color:var(--ac-hi)}.topupdlg .pkamountval{display:flex;align-items:center;gap:5px}.topupdlg .pkamountval input{width:100%;min-width:0;padding:0;border:0;background:transparent;color:var(--text);font-size:24px;font-weight:700;outline:none}.topupdlg .pklabel{font-size:12px;margin:12px 0 6px}.topupdlg .pk{display:flex!important;overflow-x:auto;gap:6px;scroll-snap-type:x proximity;padding:3px 2px 8px;grid-template-columns:none}.topupdlg .pkb{flex:1 0 76px;min-width:76px;padding:8px 6px;scroll-snap-align:start;border-radius:14px}.topupdlg .pkic{width:34px;height:34px}.topupdlg .pkmethod{display:flex;justify-content:space-between;align-items:center;padding:12px;border:1px solid rgba(var(--ac),.45);border-radius:14px;background:rgba(var(--ac),.08)}.topupdlg .pklink{width:100%;margin-bottom:8px}.topupdlg .bonrow{margin-top:12px}
 </style>
 <script defer src="/gs-mobile.js?v=2"></script>
 <script defer src="/gs-studio.js?v=1"></script>
@@ -2275,7 +2321,8 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   if(!r.ok){dItems=[];dNote=r.error||'Войдите, чтобы увидеть чаты.'}else{dNote='';dItems=r.items||[];dCur=r.current}drawList()};
  const newChat=async()=>{if(busy){say('Дождитесь ответа, затем начинайте новый чат.');return false}say('');const r=await api('/api/web/dialogs',{method:'POST',body:'{}'});if(!r.ok){say(r.error||'Не удалось создать чат.');return false}closeDr();wrapF.textContent='';lastModel='';welcome(true);openList();return true};
  nb.onclick=async()=>{if(await newChat())ta.focus()};
- const mini=el('div',{className:'sc-mini'},el('button',{type:'button',title:'Новый чат','aria-label':'Новый чат',textContent:'+',onclick:()=>nb.click()}),el('button',{type:'button',title:'История чатов','aria-label':'История чатов',textContent:'↶',onclick:()=>{side.classList.toggle('sc-open');sq.focus()}}));
+ const railAction=(label,symbol,action)=>el('button',{type:'button',title:label,'aria-label':label,onclick:action},el('span',{className:'sc-icon','aria-hidden':'true',textContent:symbol}),el('span',{className:'sc-label','aria-hidden':'true',textContent:label}));
+ const mini=el('div',{className:'sc-mini'},railAction('Новый чат','+',()=>nb.click()),railAction('История чатов','↶',()=>{mini.querySelector('button:last-child').focus();sq.focus()}));
  side.prepend(mini);
 
  {const old=$('side-chats');if(old)old.remove();const sd=$('side');sd.insertBefore(side,sd.querySelector('.gap'));document.body.classList.add('inchat')}
@@ -2493,18 +2540,21 @@ async function openTopup(){if(!state.user){openAuth();return}const dlg=modalShel
  if(!t||!t.ok||!(t.packages||[]).length){body.textContent='Пополнение временно недоступно.';return}
  let sel=t.packages[Math.min(1,t.packages.length-1)];body.textContent='';
  const grid=el('div',{className:'pk',role:'group','aria-label':'Пакеты монеток'});const pay=el('button',{type:'button',className:'btn main paycap',style:'width:100%'});const msg=el('div',{className:'err',role:'status'});
- const bonusTxt=el('span',{});
- const draw=()=>{grid.textContent='';t.packages.forEach(p=>{const ki=({300:0,650:1,1400:2,2800:3,100:4})[p.credits],b=el('button',{type:'button',className:'pkb','aria-pressed':String(p===sel)},(ki!==undefined&&window.gsPkIcon)?el('span',{className:'pkic',innerHTML:window.gsPkIcon(ki)}):null,el('span',{style:'display:inline-flex;align-items:center;gap:4px'},String(p.credits)+' ',coin()),el('small',{textContent:p.stars+' ⭐'}),p.bonus?el('span',{className:'bn',textContent:'+'+p.bonus+' бонусных'}):null);b.onclick=()=>{sel=p;draw()};grid.append(b)});
-  bonusTxt.textContent=sel.bonus?'+'+sel.bonus+' монеток':'нет';pay.textContent='Оплатить '+sel.stars+' ⭐ в Telegram Stars'};
+ const bonusTxt=el('span',{}),linked=!!state.user.telegram_linked;
+ const amount=(label,unit,caption)=>{const input=el('input',{type:'text',inputMode:'numeric',maxLength:9,'aria-label':label,autocomplete:'off'});return {input,box:el('label',{className:'pkamount'},el('span',{className:'muted',textContent:label}),el('span',{className:'pkamountval'},input,unit),el('small',{className:'muted',textContent:caption}))}};
+ const receive=amount('Вы получите',coin(),'Монеток'),cost=amount('Вы заплатите','⭐','Telegram Stars');
+ const sync=()=>{grid.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(t.packages[i]===sel)));bonusTxt.textContent=sel?(sel.bonus?'+'+sel.bonus+' монеток':'нет'):'—';pay.disabled=!sel||!t.methods.stars||!linked;pay.textContent=sel?'Оплатить '+sel.stars+' ⭐':'Выберите доступный пакет';msg.textContent=!sel?'Введите сумму одного из доступных пакетов.':!t.methods.stars?'Оплата сейчас недоступна.':''};
+ const choose=p=>{sel=p;receive.input.value=String(p.credits);cost.input.value=String(p.stars);sync()};
+ const edit=(source,other,key,otherKey)=>{source.value=source.value.replace(/[^0-9]/g,'');sel=t.packages.find(p=>String(p[key])===source.value)||null;other.value=sel?String(sel[otherKey]):'';sync()};
+ receive.input.oninput=()=>edit(receive.input,cost.input,'credits','stars');cost.input.oninput=()=>edit(cost.input,receive.input,'stars','credits');
+ t.packages.forEach(p=>{const ki=({300:0,650:1,1400:2,2800:3,100:4})[p.credits],b=el('button',{type:'button',className:'pkb','aria-pressed':'false'},(ki!==undefined&&window.gsPkIcon)?el('span',{className:'pkic',innerHTML:window.gsPkIcon(ki)}):null,el('span',{style:'display:inline-flex;align-items:center;gap:4px'},String(p.credits)+' ',coin()),el('small',{textContent:p.stars+' ⭐'}),p.bonus?el('span',{className:'bn',textContent:'+'+p.bonus+' бонусных'}):null);b.onclick=()=>choose(p);grid.append(b)});
  const row=el('div',{className:'bonrow'},el('button',{type:'button',className:'linkbtn',textContent:'Бонусы ⓘ',onclick:()=>openBonusInfo()}),bonusTxt);
- body.append(el('p',{className:'muted',textContent:'Выберите пакет — монетки поступят на основной баланс и не сгорают.'}),grid,row);
+ body.append(el('div',{className:'pkamounts'},receive.box,cost.box),el('div',{className:'muted pklabel',textContent:'Быстрый выбор'}),grid,el('div',{className:'muted pklabel',textContent:'Способ оплаты'}),el('div',{className:'pkmethod'},el('span',{textContent:'⭐ Telegram Stars'}),el('span',{textContent:t.methods.stars?'✓':'Недоступно'})),row);
  if(t.methods.promo)body.append(el('input',{type:'text',placeholder:'Промокод',maxLength:32,'aria-label':'Промокод'}));
- const linked=!!state.user.telegram_linked;
- if(!t.methods.stars)pay.disabled=true,msg.textContent='Оплата сейчас недоступна.';
- else if(!linked){pay.disabled=true;msg.append('Чтобы оплатить Stars, привяжите Telegram в ',el('a',{href:'#profile',textContent:'профиле',style:'color:var(--copper2)',onclick:()=>dlg.close()}),' — монетки придут на этот аккаунт.')}
- pay.onclick=()=>{window.open('https://t.me/'+t.bot+'?start=topup_'+sel.key,'_blank','noopener');msg.textContent='Откройте счёт в Telegram. Баланс обновится здесь автоматически.';
+ if(t.methods.stars&&!linked)body.append(el('button',{type:'button',className:'btn pklink',textContent:'Привязать Telegram',onclick:()=>{dlg.close();location.hash='#profile'}}));
+ pay.onclick=()=>{if(!sel||!linked||!t.methods.stars)return;window.open('https://t.me/'+t.bot+'?start=topup_'+sel.key,'_blank','noopener');msg.textContent='Откройте счёт в Telegram. Баланс обновится здесь автоматически.';
   clearInterval(payPoll);const was=state.user.paid;let n=0;payPoll=setInterval(async()=>{await refresh();if((state.user&&state.user.paid)>was){clearInterval(payPoll);toast('Баланс пополнен');dlg.open&&dlg.close()}else if(++n>36)clearInterval(payPoll)},5000)};
- body.append(pay,msg);draw()}
+ body.append(pay,msg);choose(sel)}
 // ---- live feed (polls only while something is active and the tab is visible)
 // ---- full-bleed result canvas: the freshly finished work of THIS session fills the studio area (history lives in «Библиотека»)
 const cvTrack=new Set(),cvClosed=new Set();
@@ -3075,7 +3125,7 @@ async function restoreStudioHandoff(){
     if(!bytes.length||bytes.length>10485760)throw Error('frame');
     files.push(new File([bytes],'frame.'+h.frame.mime.split('/')[1],{type:h.frame.mime}))
   }catch(e){await route();notice('Не удалось восстановить стартовый кадр. Генерация не запущена.');return true}}
-  state.drafts[k]={prompt:h.prompt,model:model.key,preset:'',files,count:[1,2,4].includes(h.count)?h.count:1,long};
+  state.drafts[k]={prompt:h.prompt,model:model.key,preset:'',files,count:[1,2,4].includes(h.count)?h.count:1,ratio:RATIOS.some(r=>r[0]===h.ratio)?h.ratio:'1:1',long};
   history.replaceState(null,'','/app#'+k);await route();notice('Черновик перенесён. Проверь настройки и стоимость перед запуском.');return true
 }
 async function heroHandoff(){if(await restoreStudioHandoff())return true;let h=null;try{h=JSON.parse(sessionStorage.getItem('gs.hero')||'null');sessionStorage.removeItem('gs.hero')}catch(e){}
@@ -3157,7 +3207,7 @@ const TOUR_STEPS=[
  {sel:'#st-model',title:'Выбор нейросети',text:'Переключайтесь между топовыми нейросетями в один клик и выбирайте подходящую под вашу задачу.'},
  {sel:'.ucomp-bar',title:'Улучшить промпт и параметры',text:'Настраивайте формат, загружайте референсы и включайте ✨ «Улучшить промпт», если хотите превратить короткую идею в детальный запрос.'},
  {sel:'.ucomp-bar',ui:true,title:'Внешний вид',text:'Выберите тему оформления и шрифт интерфейса — прямо здесь. Позже их можно изменить в меню профиля или в настройках профиля.'},
- {sel:'#side a[data-k=library]',alt:'#balance-chip',extra:'#balance-chip',drawer:true,title:'Баланс монеток и Библиотека',text:'Единый баланс монеток без сгорания всегда под рукой, а все готовые работы сохраняются в «Библиотеке».'}
+ {sel:'#side a[data-k=library]',drawer:true,title:'Все ваши работы в одном месте',text:'Изображения, видео, музыка и другие генерации сохраняются в «Библиотеке». Возвращайтесь к своим работам, скачивайте их и создавайте новые.'}
 ];
 let tourOn=false;
 function tourDone(){try{localStorage.setItem(TOUR_KEY,'1')}catch(e){}}
