@@ -951,7 +951,7 @@ for(let i=HERO_AND_TRENDS_SHOWCASE.length-1;i>0;i--){const j=Math.floor(Math.ran
 (()=>{const SEC={text:'chat',image:'images',video:'video',music:'music'},rm=matchMedia('(prefers-reduced-motion: reduce)');
  function bindCompare(b){
     b.addEventListener('pointermove',e=>{if(!b.classList.contains('ba')||e.pointerType!=='mouse')return;const r=b.getBoundingClientRect();b.style.setProperty('--p',Math.max(4,Math.min(96,(e.clientX-r.left)/r.width*100)).toFixed(1)+'%')});
-    b.addEventListener('pointerleave',()=>{if(!b._dn)b.style.removeProperty('--p')});
+    b.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'&&!b._dn)b.style.removeProperty('--p')});
     const setP=e=>{const r=b.getBoundingClientRect();b.style.setProperty('--p',Math.max(4,Math.min(96,(e.clientX-r.left)/r.width*100)).toFixed(1)+'%')};
     b.addEventListener('pointerdown',e=>{if(!b.classList.contains('ba')||e.button!==0||e.target.closest('.tlike'))return;b._dn={x:e.clientX,id:e.pointerId,mv:false}});
     b.addEventListener('pointermove',e=>{const d=b._dn;if(!d||e.pointerId!==d.id)return;if(!d.mv&&Math.abs(e.clientX-d.x)>6){d.mv=true;try{b.setPointerCapture(e.pointerId)}catch(x){}}if(d.mv)setP(e)});
