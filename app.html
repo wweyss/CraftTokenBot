@@ -2423,8 +2423,18 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const hb=el('button',{type:'button',className:'btn sm hbchats',textContent:'🗂 Мои чаты'});hb.onclick=()=>{document.body.classList.add('drawer');$('side-toggle').setAttribute('aria-expanded','true')};
  main.append(el('div',{className:'uhead'},el('span',{className:'csp'}),hb),wrapF);stage.append(main);
  openList();
- const waitJob=async(id,t,mk)=>{const until=Date.now()+300000;let delay=1500;
-  while(run===chatRun&&Date.now()<until){await new Promise(r=>setTimeout(r,delay));if(run!==chatRun)return;if(document.hidden){delay=4000;continue}delay=2000;let r;try{r=await api('/api/miniapp/history/'+id)}catch(e){continue}const j=r.item;if(!j)continue;
+ const waitJob=async(id,t,mk)=>{const until=Date.now()+300000;let delay=900,preview=null;
+  while(run===chatRun&&Date.now()<until){await new Promise(r=>setTimeout(r,delay));if(run!==chatRun)return;if(document.hidden){delay=4000;continue}delay=2000;let r;try{r=await api('/api/miniapp/history/'+id)}catch(e){continue}const j=r.item;if(!j||run!==chatRun)continue;
+   if(j.status==='running'&&typeof j.reasoning_preview==='string'&&j.reasoning_preview){
+    delay=900;
+    if(!preview){
+     const panel=thinkPlate('');panel.classList.add('open');panel.querySelector('.thead').setAttribute('aria-expanded','true');
+     preview=panel.querySelector('.tin');preview.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:28dvh;overflow:auto';
+     t.querySelector('.mbody').prepend(panel);down()
+    }
+    const follow=preview.scrollHeight-preview.scrollTop-preview.clientHeight<40;
+    preview.textContent=j.reasoning_preview;if(follow)preview.scrollTop=preview.scrollHeight
+   }
    if(j.status==='succeeded'&&j.text){t.remove();wrapF.append(bubble('ai',j.text,false,mk,{at:j.finished_at||j.created_at,mid:id,reasoning:j.reasoning,stop:j.stop_reason||(j.truncated?'budget_cap':'completed'),canCont:true,onContinue:()=>submit(CONT,mk)}));down();refresh();return}
    if(j.status==='failed'){t.remove();wrapF.append(bubble('ai',(typeof j.error==='string'&&j.error.trim()?j.error.trim():'Не удалось выполнить запрос.'+(j.refunded?' Монетки возвращены.':'')),true));down();refresh();return}}
   if(run===chatRun){t.remove();say('Ответ ещё готовится — он появится в чате, откройте его позже в «Мои чаты».')}};
