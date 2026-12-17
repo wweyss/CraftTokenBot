@@ -7,7 +7,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0031_trend_likes"
+SCHEMA_REVISION = "0032_message_reasoning"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -627,7 +627,7 @@ class Database:
             await query(conn, "UPDATE preferences SET dialog_id=:dialog WHERE user_id=:uid", dialog=dialog, uid=user_id)
             return dialog
 
-    async def save_exchange(self, user_id, prompt, answer, *, kind="demo", model_slot=None):
+    async def save_exchange(self, user_id, prompt, answer, *, kind="demo", model_slot=None, reasoning=None):
         async with self.engine.begin() as conn:
             row = await self._lock_preferences(conn, user_id)
             dialog = row["dialog_id"]
@@ -635,9 +635,10 @@ class Database:
                 dialog = await self._insert_dialog(conn, user_id)
                 await query(conn, "UPDATE preferences SET dialog_id=:dialog WHERE user_id=:uid", dialog=dialog, uid=user_id)
             await query(conn, """
-                INSERT INTO messages(dialog_id, role, content, kind, model_slot)
-                VALUES (:dialog, 'user', :prompt, :kind, :slot), (:dialog, 'assistant', :answer, :kind, :slot)
-            """, dialog=dialog, prompt=prompt, answer=answer, kind=kind, slot=model_slot)
+                INSERT INTO messages(dialog_id, role, content, kind, model_slot, reasoning)
+                VALUES (:dialog, 'user', :prompt, :kind, :slot, NULL), (:dialog, 'assistant', :answer, :kind, :slot, :reasoning)
+            """, dialog=dialog, prompt=prompt, answer=answer, kind=kind, slot=model_slot,
+                reasoning=reasoning[:20000] if isinstance(reasoning, str) else None)
 
     # ------------------------------------------------------------------ web chat: "Мои диалоги" over the shared dialogs/messages
     async def list_dialogs(self, user_id, limit=50):
@@ -665,7 +666,7 @@ class Database:
             if (await query(conn, "SELECT 1 FROM dialogs WHERE id=:d AND user_id=:uid AND hidden_at IS NULL", d=dialog_id, uid=user_id)).first() is None:
                 return None
             rows = (await query(conn, """
-                SELECT id, role, content, model_slot, created_at FROM messages WHERE dialog_id=:d ORDER BY id DESC LIMIT :lim
+                SELECT id, role, content, model_slot, created_at, reasoning FROM messages WHERE dialog_id=:d ORDER BY id DESC LIMIT :lim
             """, d=dialog_id, lim=limit)).mappings().all()
         return [dict(r) for r in reversed(rows)]
 
