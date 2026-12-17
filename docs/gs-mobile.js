@@ -170,13 +170,27 @@
     return
   }
   const host = document.createElement('gs-mobile')
+  // Bridge the active document theme into the shadow tree (unregistered theme variables may not inherit).
+  function syncHostTheme() {
+    const cs = getComputedStyle(document.documentElement)
+    const bs = getComputedStyle(document.body)
+    for (const k of ['--bg','--panel','--panel-hi','--line','--text','--muted','--ac-hi','--ac-mid','--ac-lo','--on-ac']) {
+      const v = bs.getPropertyValue(k).trim() || cs.getPropertyValue(k).trim()
+      if (v) host.style.setProperty(k,v)
+      else host.style.removeProperty(k)
+    }
+  }
+  new MutationObserver(syncHostTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-glow','class']})
   const styles = document.createElement('style')
   styles.textContent = `
 gs-mobile{display:none}
 @media(max-width:899px){
 gs-mobile{display:block;width:100%;max-width:560px;margin:0 auto}
 main>.gs-replaced,#view-home>.gs-replaced{display:none!important}
-main>gs-mobile{padding:10px 8px 0;box-sizing:border-box}
+main>gs-mobile{padding:10px 8px 0;box-sizing:border-box;max-width:100%}
+@media(min-width:600px){main>gs-mobile{max-width:760px;padding:14px 20px 0}body.gs-docked:not(.gs-mini) .gs-dock{width:min(100%,760px)}}
+body.gs-docked:not(.gs-mini) .gs-dock{width:100%;max-width:none}
+@media(prefers-reduced-motion:no-preference){main>gs-mobile{animation:gs-mobile-enter .18s ease-out}@keyframes gs-mobile-enter{from{opacity:.7}to{opacity:1}}}
 #view-home>gs-mobile{margin-bottom:20px}
 body:has(#view-home>gs-mobile){background:var(--bg,#10090d)!important;--accent:var(--ac-hi,#f65b89);--mint:var(--ac-hi,#ff94b3)}
 .shell:has(gs-mobile) .header{display:flex;justify-content:center;min-height:44px;padding:0;gap:0}
@@ -399,7 +413,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
  <textarea rows="2" aria-label="Запрос"></textarea><button type="button" class="go">Создать</button>
  <div class="note" role="status"></div></div>
  <div class="feed" hidden><div class="row"><strong>Тренды</strong><select aria-label="Сортировка трендов"><option>Подборка</option><option>По названию</option><option>По нейросети</option></select><button class="flow" type="button"></button></div>
- <div class="ribbon"><div class="belt"></div></div>${mini ? '' : '<a style="display:inline-flex;align-items:center;min-height:44px;color:#ff91b3;text-decoration:none" href="/app#trends">Все тренды →</a>'}</div></div>`
+ <div class="ribbon"><div class="belt"></div></div>${mini ? '' : '<a style="display:inline-flex;align-items:center;min-height:44px;color:var(--ac-hi,#ff91b3);text-decoration:none" href="/app#trends">Все тренды →</a>'}</div></div>`
   if (mini) {
     const snow = document.getElementById('ny-snow-btn'),
       header = document.querySelector('.header')
@@ -689,7 +703,18 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     if (!mobile.matches) {
       stopBelt()
       io.disconnect()
+      if (!mini && host.isConnected) {
+        const input = document.getElementById('pprompt')
+        const mode = document.querySelector('#pmodes [data-m="' + key + '"]')
+        if (mode && input) { if(mode.getAttribute('aria-pressed')!=='true') mode.click(); input.value = ta.value; input.dispatchEvent(new Event('input',{bubbles:true})) }
+      }
       return
+    }
+    syncHostTheme()
+    if (!mini) {
+      const active = document.querySelector('#pmodes [aria-pressed=true],#pmodes [aria-selected=true],#pmodes .active')
+      const input = document.getElementById('pprompt')
+      if (active && keys.includes(active.dataset.m)) { if(input) drafts[active.dataset.m]=input.value; choose(active.dataset.m) }
     }
     if (!host.isConnected) {
       base.before(host)

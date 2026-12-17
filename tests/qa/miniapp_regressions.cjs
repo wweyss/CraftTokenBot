@@ -160,6 +160,20 @@ test('QA-05: handoff to studio preserves draft and selected count', async () => 
   assert.strictEqual(dest,'https://gptstudioai.ru/app#images?handoff=abcdefghijklmnopqrstuv');
 });
 
+test('QA-07: image aspect ratio is sent in direct generation', async () => {
+  const t=web();t.run("setTool('image');genRatio='16:9'");t.els.prompt.value='QA ratio';
+  await t.run('sendGenerate()');
+  assert.strictEqual(t.posts.length,1);
+  assert.strictEqual(t.posts[0].body.get('ratio'),'16:9');
+});
+test('QA-08: image aspect ratio survives studio handoff', async () => {
+  const t=web();t.run("setTool('image');genCount=4;genRatio='3:4'");t.els.prompt.value='QA ratio handoff';
+  t.ctx.Telegram.WebApp.openLink=()=>{};
+  t.ctx.fetch=async (url,opts)=>{t.posts.push({url,body:opts.body});return {ok:true,status:201,json:async()=>({ok:true,id:'abcdefghijklmnopqrstuv'})}};
+  await t.run('sendGenerate()');
+  assert.strictEqual(t.posts[0].url,'/api/miniapp/handoff');
+  assert.strictEqual(t.posts[0].body.get('ratio'),'3:4');
+});
 (async()=>{
   let failed=0;
   for(const [name,fn] of queue){
