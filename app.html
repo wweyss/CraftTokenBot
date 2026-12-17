@@ -1212,6 +1212,7 @@ body.collapsed .ureopen:not([hidden]){left:calc(var(--side-c) + (100vw - var(--s
 @media (max-width:899px){.ureopen:not([hidden]),body.collapsed .ureopen:not([hidden]){left:50%}}
 .ustage.unblur>.lshow.bgblur{pointer-events:auto;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;z-index:2}
 .ustage.unblur>.lshow.bgblur *{pointer-events:auto}
+.ustage.unblur>.lshow.bgblur .tcmp :is(input,img),.ustage.unblur>.lshow.bgblur .tmc .tov{pointer-events:none}
 .ustage.unblur::before{pointer-events:none}
 .ustage.nochat .ufeed:has(.cvgen){display:block!important}
 .ustage.bgon>.ufeed:has(.cvgen){pointer-events:none}.ustage.bgon>.ufeed:has(.cvgen) .cvgen{pointer-events:auto}
