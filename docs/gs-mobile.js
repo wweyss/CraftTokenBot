@@ -175,7 +175,7 @@
     const cs = getComputedStyle(document.documentElement)
     const bs = getComputedStyle(document.body)
     for (const k of ['--bg','--panel','--panel-hi','--line','--text','--muted','--ac-hi','--ac-mid','--ac-lo','--on-ac']) {
-      const v = bs.getPropertyValue(k).trim() || cs.getPropertyValue(k).trim()
+      const v = (mini ? bs.getPropertyValue(k).trim() || cs.getPropertyValue(k).trim() : cs.getPropertyValue(k).trim() || bs.getPropertyValue(k).trim())
       if (v) host.style.setProperty(k,v)
       else host.style.removeProperty(k)
     }
@@ -184,13 +184,14 @@
   const styles = document.createElement('style')
   styles.textContent = `
 gs-mobile{display:none}
+@media(min-width:900px) and (prefers-reduced-motion:no-preference){main>.gs-replaced{animation:gs-desktop-enter .25s ease-out}@keyframes gs-desktop-enter{from{opacity:.65;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}}
 @media(max-width:899px){
 gs-mobile{display:block;width:100%;max-width:560px;margin:0 auto}
 main>.gs-replaced,#view-home>.gs-replaced{display:none!important}
 main>gs-mobile{padding:10px 8px 0;box-sizing:border-box;max-width:100%}
 @media(min-width:600px){main>gs-mobile{max-width:760px;padding:14px 20px 0}body.gs-docked:not(.gs-mini) .gs-dock{width:min(100%,760px)}}
 body.gs-docked:not(.gs-mini) .gs-dock{width:100%;max-width:none}
-@media(prefers-reduced-motion:no-preference){main>gs-mobile{animation:gs-mobile-enter .18s ease-out}@keyframes gs-mobile-enter{from{opacity:.7}to{opacity:1}}}
+@media(prefers-reduced-motion:no-preference){main>gs-mobile{animation:gs-mobile-enter .25s ease-out}@keyframes gs-mobile-enter{from{opacity:.65;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}}
 #view-home>gs-mobile{margin-bottom:20px}
 body:has(#view-home>gs-mobile){background:var(--bg,#10090d)!important;--accent:var(--ac-hi,#f65b89);--mint:var(--ac-hi,#ff94b3)}
 .shell:has(gs-mobile) .header{display:flex;justify-content:center;min-height:44px;padding:0;gap:0}
@@ -403,11 +404,11 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
  .row strong{font-size:19px}.flow,select{border-radius:22px;background:var(--panel-hi,#24171e);padding:0 10px;font-size:13px;border:1px solid #ffffff19}
  .flow svg{width:16px;margin-right:4px}.ribbon{overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x pan-y pinch-zoom;scrollbar-width:none;user-select:none;cursor:grab}
  .belt,.group{display:flex;width:max-content}.card{width:clamp(128px,41cqw,190px);aspect-ratio:3/4;border-radius:17px;overflow:hidden;position:relative;margin-right:10px;background:var(--panel-hi,#341b26);cursor:grab}
- .card img{width:100%;height:100%;object-fit:cover;pointer-events:none}.card span{position:absolute;inset:auto 0 0;text-align:left;padding:36px 10px 12px;background:linear-gradient(transparent,#10090df5);font-size:14px;font-weight:650;overflow-wrap:anywhere}
+ .card img{width:100%;height:100%;object-fit:cover;pointer-events:none}.card span{position:absolute;inset:auto 0 0;text-align:left;padding:36px 10px 12px;background:linear-gradient(transparent,color-mix(in srgb,var(--bg,#10090d) 96%,transparent));font-size:14px;font-weight:650;overflow-wrap:anywhere}
  [hidden]{display:none!important}.drag *{cursor:grabbing}.note{font-size:14px;color:var(--ac-hi,#ffc2d2)}
  @container(max-width:335px){.root{padding-inline:8px}.box{padding:10px}.tools{grid-template-columns:repeat(6,1fr)}.tools button{grid-column:span 2}.tools button:nth-child(4){grid-column:2/span 2}.row strong{width:100%}}
- dialog{box-sizing:border-box;width:min(94vw,420px);max-height:88dvh;overflow:auto;background:var(--panel,#201218);color:white;border:1px solid var(--line,#78374c);border-radius:22px;padding:14px}
- dialog::backdrop{background:#070206bc}dialog img{width:100%;max-height:34dvh;object-fit:contain;border-radius:15px}dialog h2{margin:8px 0}dialog textarea{margin:10px 0 0}.close{position:absolute;right:13px;top:13px;border-radius:50%;width:44px;background:var(--panel,#1e1218);font-size:24px}.copy{color:var(--ac-hi,#ff94b3)}
+ dialog{box-sizing:border-box;width:min(94vw,420px);max-height:88dvh;overflow:auto;background:var(--panel,#201218);color:var(--text,#fff4f7);border:1px solid var(--line,#78374c);border-radius:22px;padding:14px}
+ dialog::backdrop{background:color-mix(in srgb,var(--bg,#10090d) 74%,transparent)}dialog img{width:100%;max-height:34dvh;object-fit:contain;border-radius:15px}dialog h2{margin:8px 0}dialog textarea{margin:10px 0 0}.close{position:absolute;right:13px;top:13px;border-radius:50%;width:44px;background:var(--panel,#1e1218);font-size:24px}.copy{color:var(--ac-hi,#ff94b3)}
  </style><div class="root"><h1>Все нейросети.<br><b>Одна платформа.</b></h1>
  <div class="box"><strong>Что вы хотите создать?</strong><div class="tools">${names.map((n, i) => '<button type="button" data-k="' + keys[i] + '">' + ic(5 + i) + n + '</button>').join('')}</div>
  <textarea rows="2" aria-label="Запрос"></textarea><button type="button" class="go">Создать</button>
