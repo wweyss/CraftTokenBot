@@ -1506,6 +1506,15 @@ body.libmode .lib>.lglass{min-width:0;background:transparent}
  .fsw-list button{min-width:0;max-width:100%;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere}
  .fsw-btn small{min-width:0;overflow-wrap:anywhere;text-align:right}
 }
+@media(max-width:640px){
+ .ustage.start>.uwel:not([hidden]){box-sizing:border-box;width:min(560px,100%);min-width:0;margin:0 auto;flex:0 1 auto;overscroll-behavior:contain}
+ .ustage.start .uquick{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ustage.start .uq{min-width:0;white-space:normal;overflow-wrap:anywhere}
+ body.studiomode .ucomp .lib-settings-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:40px;min-height:40px}
+ body.studiomode .ucomp:not(.lib-settings-open) .upills{display:none}
+ body.studiomode .ucomp.lib-settings-open .upills{display:flex;order:5;flex:1 0 100%;flex-wrap:wrap}
+ body.studiomode .ucomp .ucomp-bar{flex-wrap:wrap}
+}
 /* Library feed and composer share one viewport. */
 body.libmode .lib{position:relative;grid-template-rows:auto minmax(0,1fr) auto}
 body.libmode .lib>.libdockhost{position:absolute;inset:auto 0 0;grid-row:auto;max-height:65%;overflow-y:auto;overflow-x:hidden;pointer-events:none;z-index:5}
