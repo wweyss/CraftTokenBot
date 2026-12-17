@@ -897,14 +897,15 @@ class WebJobs:
     async def _notify_done(self, job, label):
         """«Generation finished» row for the notification bell (idempotent per job); never allowed to affect the settlement."""
         try:
-            created = job.get("created_at")
-            if not isinstance(created, datetime.datetime):
-                return
-            if created.tzinfo is None:
-                created = created.replace(tzinfo=datetime.timezone.utc)
-            if (datetime.datetime.now(datetime.timezone.utc) - created).total_seconds() < 90:
-                return
             is_chat = job["action"] == "text_request"
+            if is_chat:
+                created = job.get("created_at")
+                if not isinstance(created, datetime.datetime):
+                    return
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=datetime.timezone.utc)
+                if (datetime.datetime.now(datetime.timezone.utc) - created).total_seconds() < 90:
+                    return
             await self.db.add_notification(job["user_id"], "generation_done",
                                            "Ответ готов" if is_chat else "Генерация завершена",
                                            label, "#chat" if is_chat else "#library", ref=str(job["id"]))
