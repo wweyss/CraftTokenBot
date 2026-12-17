@@ -62,12 +62,12 @@
  body.gs-docked:not(.gs-mini)[data-active-view=trends] main#view{isolation:isolate;position:relative;z-index:0;min-width:0;max-width:100%;overflow-x:clip}
  body.gs-docked:not(.gs-mini)[data-active-view=trends] .tmas.twall{max-width:100%;overflow-x:clip}
  body.gs-docked:not(.gs-mini)[data-active-view=trends] .gs-dock{z-index:1000}
- body.gs-docked .gs-dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:0;box-sizing:border-box;position:fixed;inset:auto auto 0 50%;transform:translateX(-50%);width:min(100%,560px);height:var(--dock-h);background:#180f14;border:1px solid #402630;border-bottom:none;border-radius:20px 20px 0 0;padding:6px 4px calc(6px + var(--dock-safe));z-index:100;box-shadow:0 -4px 18px #09040847}
- body.gs-docked .gs-dock>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;min-width:0;width:100%;height:54px;border:none;color:#d4bdc8;background:none;box-shadow:none;font:500 clamp(11px,3vw,13px)/1.15 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;border-radius:15px}
- body.gs-docked .gs-dock>button[aria-current=page]{color:#ff81a5;background:#3c1826;box-shadow:none}
+ body.gs-docked .gs-dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:0;box-sizing:border-box;position:fixed;inset:auto auto 0 50%;transform:translateX(-50%);width:min(100%,560px);height:var(--dock-h);background:var(--panel,#180f14);border:1px solid var(--line,#402630);border-bottom:none;border-radius:20px 20px 0 0;padding:6px 4px calc(6px + var(--dock-safe));z-index:100;box-shadow:0 -4px 18px #09040847}
+ body.gs-docked .gs-dock>button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;min-width:0;width:100%;height:54px;border:none;color:var(--muted,#d4bdc8);background:none;box-shadow:none;font:500 clamp(11px,3vw,13px)/1.15 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;border-radius:15px}
+ body.gs-docked .gs-dock>button[aria-current=page]{color:var(--ac-hi,#ff81a5);background:color-mix(in srgb,var(--panel,#180f14) 75%,var(--ac-hi,#ff81a5) 25%);box-shadow:none}
  body.gs-docked .gs-dock>button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
- body.gs-docked .gs-dock>button[data-slot=studio] svg{width:44px;height:44px;padding:10px;box-sizing:border-box;margin-top:-20px;background:linear-gradient(130deg,#ef5486,#ad1549);color:white;border-radius:16px;box-shadow:0 3px 14px #b71d5055}
- body.gs-docked .gs-dock>button:focus-visible{outline:2px solid #ff93b2}
+ body.gs-docked .gs-dock>button[data-slot=studio] svg{width:44px;height:44px;padding:10px;box-sizing:border-box;margin-top:-20px;background:linear-gradient(130deg,var(--ac-mid,#ef5486),var(--ac-lo,#ad1549));color:white;border-radius:16px;box-shadow:0 3px 14px color-mix(in srgb,var(--ac-mid,#b71d50) 33%,transparent)}
+ body.gs-docked .gs-dock>button:focus-visible{outline:2px solid var(--ac-hi,#ff93b2)}
  body.gs-docked:is(.drawer,.gated,[data-active-view=boot]) .gs-dock,body.gs-docked:has(dialog[open]) .gs-dock{visibility:hidden}
  body.gs-docked .genbar{bottom:var(--dock-h)}
  body.gs-docked .toast{bottom:calc(12px + var(--dock-h))}
@@ -178,11 +178,11 @@ gs-mobile{display:block;width:100%;max-width:560px;margin:0 auto}
 main>.gs-replaced,#view-home>.gs-replaced{display:none!important}
 main>gs-mobile{padding:10px 8px 0;box-sizing:border-box}
 #view-home>gs-mobile{margin-bottom:20px}
-body:has(#view-home>gs-mobile){background:#10090d!important;--accent:#f65b89;--mint:#ff94b3}
+body:has(#view-home>gs-mobile){background:var(--bg,#10090d)!important;--accent:var(--ac-hi,#f65b89);--mint:var(--ac-hi,#ff94b3)}
 .shell:has(gs-mobile) .header{display:flex;justify-content:center;min-height:44px;padding:0;gap:0}
 .shell:has(gs-mobile) .header .balancechip,.shell:has(gs-mobile) .brand small{display:none!important}
 .shell:has(gs-mobile) .header .brand{flex:0 0 auto;min-height:44px}
-.shell:has(gs-mobile) .brand .mark{display:flex;background:none;border:0;color:#ff7097;box-shadow:none;width:29px;height:29px}
+.shell:has(gs-mobile) .brand .mark{display:flex;background:none;border:0;color:var(--ac-hi,#ff7097);box-shadow:none;width:29px;height:29px}
 .shell:has(gs-mobile) .brand .mark::before{display:none!important}
 main>gs-mobile[data-live]~#trends:not(:target){display:none!important}
 .shell:has(gs-mobile) .mark svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.75}
@@ -372,28 +372,28 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       hold()
   })
   el.innerHTML = `<style>
- :host{display:block;color:#fff4f7;font:15px/1.35 system-ui,sans-serif;--pad:14px;container-type:inline-size}
+ :host{display:block;color:var(--text,#fff4f7);font:15px/1.35 system-ui,sans-serif;--pad:14px;container-type:inline-size}
  *{box-sizing:border-box}button,textarea,select{color:inherit;font:inherit;border:0;background:none;margin:0;padding:0}
  button,select{min-height:44px;cursor:pointer;touch-action:manipulation}
  svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
- .root{background:radial-gradient(ellipse at 70% 29%,#67162f,transparent 42%),radial-gradient(ellipse at 0% 32%,#751939,transparent 44%),#10090d;padding:18px var(--pad) 14px;border-radius:22px;text-align:left}
+ .root{background:radial-gradient(ellipse at 70% 29%,color-mix(in srgb,var(--ac-mid,#67162f) 32%,transparent),transparent 42%),radial-gradient(ellipse at 0% 32%,color-mix(in srgb,var(--ac-lo,#751939) 38%,transparent),transparent 44%),var(--bg,#10090d);padding:18px var(--pad) 14px;border-radius:22px;text-align:left}
  h1{text-align:center;font-size:clamp(25px,7.6cqw,35px);line-height:1.08;letter-spacing:-1px;margin:0 0 20px}
- b,.flow,svg{color:#ff7097}
- .box{padding:14px;background:#201218f5;border:1px solid #ffffff20;border-radius:22px}
+ b,.flow,svg{color:var(--ac-hi,#ff7097)}
+ .box{padding:14px;background:var(--panel,#201218);border:1px solid #ffffff20;border-radius:22px}
  strong{font-size:17px}.tools{display:grid;grid-template-columns:repeat(5,1fr);margin:12px -8px;gap:2px}
  .tools button{font-size:12px;display:grid;place-items:center;gap:4px;padding:8px 0;border-radius:14px}
- .tools svg{color:inherit}.go,[aria-pressed=true]{background:linear-gradient(125deg,#ee547f,#a91444);font-weight:600}
+ .tools svg{color:inherit}.go,[aria-pressed=true]{background:linear-gradient(125deg,var(--ac-mid,#ee547f),var(--ac-lo,#a91444));font-weight:600}
  .go,textarea{width:100%;border-radius:16px;padding:13px;font-size:16px}
- textarea{background:#100a0e;border:1px solid #ffffff17;resize:vertical;display:block;margin-bottom:12px;min-height:86px}
+ textarea{background:var(--bg,#100a0e);border:1px solid #ffffff17;resize:vertical;display:block;margin-bottom:12px;min-height:86px}
  .row{display:flex;align-items:center;justify-content:space-between;margin:13px 0 8px;gap:6px;flex-wrap:wrap}
- .row strong{font-size:19px}.flow,select{border-radius:22px;background:#24171e;padding:0 10px;font-size:13px;border:1px solid #ffffff19}
+ .row strong{font-size:19px}.flow,select{border-radius:22px;background:var(--panel-hi,#24171e);padding:0 10px;font-size:13px;border:1px solid #ffffff19}
  .flow svg{width:16px;margin-right:4px}.ribbon{overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x pan-y pinch-zoom;scrollbar-width:none;user-select:none;cursor:grab}
- .belt,.group{display:flex;width:max-content}.card{width:clamp(128px,41cqw,190px);aspect-ratio:3/4;border-radius:17px;overflow:hidden;position:relative;margin-right:10px;background:#341b26;cursor:grab}
+ .belt,.group{display:flex;width:max-content}.card{width:clamp(128px,41cqw,190px);aspect-ratio:3/4;border-radius:17px;overflow:hidden;position:relative;margin-right:10px;background:var(--panel-hi,#341b26);cursor:grab}
  .card img{width:100%;height:100%;object-fit:cover;pointer-events:none}.card span{position:absolute;inset:auto 0 0;text-align:left;padding:36px 10px 12px;background:linear-gradient(transparent,#10090df5);font-size:14px;font-weight:650;overflow-wrap:anywhere}
- [hidden]{display:none!important}.drag *{cursor:grabbing}.note{font-size:14px;color:#ffc2d2}
+ [hidden]{display:none!important}.drag *{cursor:grabbing}.note{font-size:14px;color:var(--ac-hi,#ffc2d2)}
  @container(max-width:335px){.root{padding-inline:8px}.box{padding:10px}.tools{grid-template-columns:repeat(6,1fr)}.tools button{grid-column:span 2}.tools button:nth-child(4){grid-column:2/span 2}.row strong{width:100%}}
- dialog{box-sizing:border-box;width:min(94vw,420px);max-height:88dvh;overflow:auto;background:#201218;color:white;border:1px solid #78374c;border-radius:22px;padding:14px}
- dialog::backdrop{background:#070206bc}dialog img{width:100%;max-height:34dvh;object-fit:contain;border-radius:15px}dialog h2{margin:8px 0}dialog textarea{margin:10px 0 0}.close{position:absolute;right:13px;top:13px;border-radius:50%;width:44px;background:#1e1218da;font-size:24px}.copy{color:#ff94b3}
+ dialog{box-sizing:border-box;width:min(94vw,420px);max-height:88dvh;overflow:auto;background:var(--panel,#201218);color:white;border:1px solid var(--line,#78374c);border-radius:22px;padding:14px}
+ dialog::backdrop{background:#070206bc}dialog img{width:100%;max-height:34dvh;object-fit:contain;border-radius:15px}dialog h2{margin:8px 0}dialog textarea{margin:10px 0 0}.close{position:absolute;right:13px;top:13px;border-radius:50%;width:44px;background:var(--panel,#1e1218);font-size:24px}.copy{color:var(--ac-hi,#ff94b3)}
  </style><div class="root"><h1>Все нейросети.<br><b>Одна платформа.</b></h1>
  <div class="box"><strong>Что вы хотите создать?</strong><div class="tools">${names.map((n, i) => '<button type="button" data-k="' + keys[i] + '">' + ic(5 + i) + n + '</button>').join('')}</div>
  <textarea rows="2" aria-label="Запрос"></textarea><button type="button" class="go">Создать</button>
@@ -579,7 +579,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
       .tiles .card{width:100%;margin:0;cursor:pointer}
       .tiles .card img{display:block}
-      .row button{color:#ff9aba}
+      .row button{color:var(--ac-hi,#ff9aba)}
       .row select{max-width:100%}
       .tiles .card span{font-size:clamp(13px,3.8cqw,16px)}
     </style><div class="row"><h2>Тренды</h2><button type="button">Нейросети →</button></div>
