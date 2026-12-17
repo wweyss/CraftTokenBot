@@ -103,7 +103,7 @@ dialog#auth{position:relative;text-align:center;padding:28px 24px 22px}#auth h2{
 .astack{display:flex;flex-direction:column;gap:10px}#auth form{text-align:left;margin-top:12px}
 
 input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#0d0d0f;color:var(--text);font:inherit;margin:6px 0 10px}
-.err{color:#ff8a80;min-height:1.4em;font-size:14px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.err{color:#ff8a80;min-height:1.4em;font-size:14px}.err.hint{color:var(--muted)}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#0d0d0f;color:var(--text);font:inherit;margin:6px 0 10px}textarea{min-height:120px;resize:vertical}
 .studio{display:grid;gap:20px;grid-template-columns:1fr;margin-top:16px}.sform{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:16px;align-self:start}
 .drop{border:1px dashed var(--line);border-radius:12px;padding:14px;text-align:center;color:var(--muted);margin:6px 0 10px}.drop.over{border-color:var(--copper)}
@@ -2760,7 +2760,7 @@ async function openTopup(){if(!state.user){openAuth();return}const dlg=modalShel
   if(method){unitSpan.textContent=method.unit;cost.cap.textContent=method.cap;if(sel)cost.input.value=String(sel[key()])}
   const needTg=method&&method.id==='stars'&&!linked,needLegal=method&&method.cur==='rub'&&lg.ready===false;
   pay.disabled=busy||!sel||!method||!consent.checked||needTg;pay.textContent=!method?'Способы оплаты недоступны':sel?'Оплатить '+price(sel):'Выберите доступный пакет';
-  msg.textContent=!method?'Оплата сейчас недоступна.':!sel?'Введите сумму одного из доступных пакетов.':!consent.checked?'Отметьте согласие с условиями, чтобы оплатить.':needTg?'Для оплаты Stars привяжите Telegram.':needLegal?'Рублёвая оплата откроется после публикации документов.':msg.dataset.keep||''};
+  msg.textContent=!method?'Оплата сейчас недоступна.':!sel?'Сейчас доступны фиксированные пакеты — выберите один из вариантов ниже.':!consent.checked?'Отметьте согласие с условиями, чтобы оплатить.':needTg?'Для оплаты Stars привяжите Telegram.':needLegal?'Рублёвая оплата откроется после публикации документов.':msg.dataset.keep||'';msg.classList.toggle('hint',!!method&&!sel)};
  const choose=p=>{sel=p;receive.input.value=String(p.credits);if(method)cost.input.value=String(p[key()]);msg.dataset.keep='';sync()};
  const edit=(source,other,k,ok)=>{source.value=source.value.replace(/[^0-9]/g,'');sel=t.packages.find(p=>String(p[k])===source.value)||null;other.value=sel?String(sel[ok]):'';sync()};
  receive.input.oninput=()=>edit(receive.input,cost.input,'credits',key());cost.input.oninput=()=>edit(cost.input,receive.input,key(),'credits');
