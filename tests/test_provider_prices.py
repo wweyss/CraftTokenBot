@@ -88,7 +88,8 @@ class ParserTests(unittest.TestCase):
         snap = {"fal": pp.parse_fal(FAL), "kie": {"suno v5": "0.06"}, "openrouter": {"openai/gpt-image-2": {"image": "0.07"}}}
         self.assertEqual(pp.live_flat_usd(mc.ALL["flux_dev"], snap), Decimal("0.05"))
         self.assertEqual(pp.live_flat_usd(mc.ALL["kling4_5"], snap), Decimal("1.0"))     # $0.2 per second x 5 s
-        self.assertEqual(pp.live_flat_usd(mc.ALL["suno"], snap), Decimal("0.06"))
+        self.assertIsNone(pp.live_flat_usd(mc.ALL["suno"], snap))   # Suno is a flat $0.06 per generation: a Kie "from" row never reprices it
+        self.assertIsNone(pp.live_flat_usd(mc.ALL["suno"], {"kie": {"suno v5": "0.002"}}))
         self.assertEqual(pp.live_flat_usd(mc.ALL["gpt_image"], snap), Decimal("0.07"))
         self.assertIsNone(pp.live_flat_usd(mc.ALL["flux31"], snap))
 
@@ -102,6 +103,14 @@ KIE_REAL = (
     "<tr><td>Black Forest Labs Flux 2 Flex</td><td>from $0.07 per image</td><td>from 14 per image</td><td>4</td></tr>"
     "<tr><td>Gemini 3.1 Flash TTS</td><td>from $0.7 per million tokens</td><td>from 140 per million tokens</td><td>2</td></tr>"
     "<tr><td>Kie.ai (Veo 3 Fast)</td><td>$0.40</td><td>$0.05</td><td>Yes</td></tr><tr><td></td></tr></table>")
+
+
+class SunoFlatPriceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_suno_is_priced_from_flat_usd_not_from_a_kie_from_row(self):
+        with mock.patch.dict(pp._memory, {"snap": {"kie": {"suno v5": "0.002"}}}):
+            q = await mc.quote(mc.ALL["suno"], catalog={}, cbr=Decimal(93), media={})
+        self.assertEqual(q.credits, pricing.fixed_price(Decimal("0.06"), Decimal(93), "music"))   # 68% music margin, 219 coins at 93 RUB/USD
+        self.assertGreater(q.credits, 150)
 
 
 class KieParserTests(unittest.IsolatedAsyncioTestCase):

@@ -393,8 +393,12 @@ VOICE_KEYS = tuple(v[0] for v in VOICES)
 DEFAULT_VOICE = "Aria"
 
 
+VOICE_PREVIEW_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "voices")   # <voice id>.mp3, scripts/generate_voice_previews.py
+
+
 def voice_public():
-    return [{"id": k, "name": n, "gender": g, "hint": h} for k, n, g, h in VOICES]
+    """Preset speakers for the browser; `preview` is true only when the static sample file exists (no paid call per click)."""
+    return [{"id": k, "name": n, "gender": g, "hint": h, "preview": os.path.isfile(os.path.join(VOICE_PREVIEW_DIR, k + ".mp3"))} for k, n, g, h in VOICES]
 
 
 # Photo editor: two quality tiers (priced as separate slots) and eight quick scenarios sharing one hidden-prompt scheme.
@@ -690,6 +694,10 @@ async def storefront() -> list[dict]:
         item.update(ref_caps(spec))
         if spec.kind in ("image", "video", "edit"):
             item["maxprompt"] = prompt_cap(spec)
+        if spec.kind == "music":
+            import music_provider   # lazy: music_provider imports this module's neighbours
+            item["style_cap"] = music_provider.STYLE_LIMIT.get(spec.key, 500)   # description limit with own lyrics (the server check)
+            item["style_cap_auto"] = music_provider.AUTO_STYLE_LIMIT.get(spec.key, item["style_cap"])   # description limit in auto-lyrics mode
         if spec.group:
             item["group"], item["seconds"] = spec.group, spec.duration
         if spec.bot_only:

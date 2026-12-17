@@ -1248,7 +1248,8 @@ class Database:
         """Newest first, only this account. cursor = (created_at ISO, id) of the last row of the previous page.
         kind (text | image | video | edit | music | voice) narrows the section; an unknown kind is rejected by the caller."""
         limit = max(1, min(int(limit), 50))
-        where, params = "user_id=:uid AND hidden_at IS NULL AND created_at > now() - make_interval(secs => :secs)", {"uid": user_id, "lim": limit + 1}
+        where, params = "user_id=:uid AND hidden_at IS NULL AND NOT (status = 'failed' AND COALESCE(refunded, false)) AND created_at > now() - make_interval(secs => :secs)", {"uid": user_id, "lim": limit + 1}
+        # a refunded failure is not clutter-worthy work; an UNrefunded one stays visible so the user can report it
         if kind:
             if kind not in self.HISTORY_KINDS and kind != "photo":
                 raise ValueError("unknown history kind")

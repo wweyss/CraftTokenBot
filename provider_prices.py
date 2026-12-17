@@ -813,9 +813,7 @@ def live_match(spec, snap=None, provider=None) -> dict:
         if observed:   # actual credits consumed by a finished task beat the price list
             result.update(usd=observed, matched=True)
         elif spec.provider == "suno":
-            usd = next((v for v in (_usd(u) for n, u in (snap.get("kie") or {}).items() if "suno" in n) if v), None)
-            if usd:
-                result.update(usd=usd, matched=True)
+            pass   # Suno is a flat $0.06 per generation (description and custom lyrics alike); the Kie list holds only partial "from" rows
         else:
             name, usd = kie_row(spec, snap.get("kie"))
             if usd:
@@ -905,7 +903,7 @@ def benchmark(spec, snap=None) -> dict:
         out["fal_usd"] = _fal_scaled(spec, row)
     if ends["kie_match"] or spec.provider == "suno":
         if spec.provider == "suno":
-            out["kie_usd"] = next((v for v in (_usd(u) for n, u in (snap.get("kie") or {}).items() if "suno" in n) if v), None)
+            out["kie_usd"] = None   # flat catalog price, see live_match
         else:
             seconds = snap.get("kie_second") or {}
             if spec.kind == "video" and seconds:

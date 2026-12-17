@@ -294,6 +294,8 @@ IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
 STATIC_FILES = {"/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/hero.webp": "hero.webp", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
 PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
 PREVIEW_NAME = re.compile(r"[a-z0-9_]{1,40}\.webp")
+VOICE_NAME = re.compile(r"[A-Za-z]{1,20}\.mp3")
+VOICE_DIR = os.path.join("static", "voices")  # voice sample previews: <voice id>.mp3 (scripts/generate_voice_previews.py)
 STYLE_DIR = os.path.join("static", "styles")  # composer «Стили» thumbnails: <style id>.webp (scripts/generate_style_previews.py)
 log = logging.getLogger(__name__)
 
@@ -611,6 +613,13 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             raise web.HTTPNotFound()
         return web.FileResponse(path, headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
+    async def voice_file(request):
+        name = request.match_info["name"]
+        path = os.path.join(root, VOICE_DIR, name)
+        if not VOICE_NAME.fullmatch(name) or not os.path.isfile(path):
+            raise web.HTTPNotFound()
+        return web.FileResponse(path, headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff", "Content-Type": "audio/mpeg"})
+
     async def health(request):
         return web.json_response({"ok": True})
 
@@ -853,6 +862,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         app.router.add_get(path, static_file)
     app.router.add_get("/static/trends/previews/{name}", preview_file)
     app.router.add_get("/static/styles/{name}", style_file)
+    app.router.add_get("/static/voices/{name}", voice_file)
     app.router.add_get("/api/miniapp/catalog", public_catalog)
     app.router.add_post("/api/miniapp/generate", generate)
     app.router.add_post("/api/miniapp/profile", miniapp_profile)
