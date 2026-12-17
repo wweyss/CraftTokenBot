@@ -102,9 +102,9 @@ TEXT = (
     ModelSpec("sol62", "text", "openai/gpt-6.2-sol", "GPT Sol 6.2", "flagship_text",
               "OpenAI GPT Sol 6.2 — Мощный GPT по доступной цене", "GPT", brand="openai", hint="мощный GPT",
               fallback_rates=("2", "10"), is_new=True, vision=True, reasoning="toggleable"),
-    ModelSpec("gemini4", "text", "google/gemini-4-neon", "Gemini 4 Neon", "mass_text",
+    ModelSpec("gemini4", "text", "google/gemini-4-neon", "Gemini 4 Neon", "flagship_text",
               "Google Gemini 4 Neon — Мультимодальный флагман, контекст 1M", "G", brand="google", hint="флагман Google",
-              bonus_ok=True, fallback_rates=("3", "15"), is_new=True, vision=True, reasoning="toggleable"),
+              fallback_rates=("3", "15"), is_new=True, vision=True, reasoning="toggleable"),
     ModelSpec("qwen4_max", "text", "qwen/qwen4-max", "Qwen4 Max", "flagship_text",
               "Qwen4 Max — Новый флагман Alibaba для кода и логики", "Q", brand="qwen", hint="флагман Alibaba",
               fallback_rates=("1.425", "4.275"), is_new=True, reasoning="toggleable"),
@@ -142,8 +142,8 @@ IMAGE = (
               recommended=True, is_new=True, ref_image=True, max_refs=4),
     ModelSpec("banana_pro", "image", "google/gemini-3-pro-image-preview", "Nano Banana Pro", "image_pro",
               "Nano Banana Pro — Премиум-генерация и редактура с высокой детализацией", "G", brand="google",
-              hint="премиум-детализация", reserves=("google/gemini-3-pro-image",), reserve_usd=Decimal("0.058"),
-              fallback_usd=Decimal("0.058"), is_new=True, ref_image=True, max_refs=4),
+              hint="премиум-детализация", reserves=("google/gemini-3-pro-image",), reserve_usd=Decimal("0.134"),
+              fallback_usd=Decimal("0.134"), is_new=True, ref_image=True, max_refs=4),
 )
 
 # fal.ai image models (FAL_KEY): browser studio only. FLUX.1 [dev]: fal-ai/flux/dev (text-to-image) and

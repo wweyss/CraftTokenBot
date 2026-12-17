@@ -31,8 +31,8 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(pricing.calc_credits("0.01", 90, "0.68"), 36)
 
     def test_every_model_has_its_target_margin(self):
-        expected = {"mass_text": ("haiku", "primary", "deepseek_flash", "gemini4", "qwen4_fast", "sonar_web"),
-                    "flagship_text": ("sonnet55", "fable52", "opus55", "gpt4o", "astra", "sol62", "r1", "qwen4_max", "sonar_pro_web"),
+        expected = {"mass_text": ("haiku", "primary", "deepseek_flash", "qwen4_fast", "sonar_web"),
+                    "flagship_text": ("sonnet55", "fable52", "opus55", "gpt4o", "astra", "sol62", "gemini4", "r1", "qwen4_max", "sonar_pro_web"),
                     "image": ("flux", "gemini_image", "seedream", "flux_dev", "flux31", "flux31_fast", "gpt_image26", "kling_image", "grok_image"),
                     "image_pro": ("banana3", "banana_pro", "seedream55", "gpt_image"),
                     "video": ("veo", "veo31_fast", "veo31", "wan", "wan3", "seedance", "seedance_flash", "hailuo", "kling_5", "kling4_5",
@@ -46,11 +46,17 @@ class MatrixTests(unittest.TestCase):
         for key in expected["video"]:
             self.assertTrue(mc.ALL[key].paid_only, key)
 
+    def test_nano_banana_pro_never_sells_below_documented_provider_cost(self):
+        spec = mc.ALL["banana_pro"]
+        self.assertEqual((spec.fallback_usd, spec.reserve_usd), (Decimal("0.134"), Decimal("0.134")))
+        self.assertFalse(mc.ALL["gemini4"].bonus_ok)
+        self.assertTrue(mc.ALL["gemini4"].paid_only)
+
     def test_image_fallback_prices_land_in_the_target_corridors(self):
         for key in ("flux", "seedream", "gemini_image", "flux_dev", "flux31", "gpt_image26", "kling_image"):
             spec = mc.ALL[key]
             self.assertTrue(75 <= pricing.fixed_price(spec.fallback_usd, 85, spec.category) <= 110, key)
-        for key in ("banana3", "banana_pro", "gpt_image", "seedream55"):
+        for key in ("banana3", "gpt_image", "seedream55"):
             spec = mc.ALL[key]
             self.assertTrue(100 <= pricing.fixed_price(spec.fallback_usd, 85, spec.category) <= 200, key)
 

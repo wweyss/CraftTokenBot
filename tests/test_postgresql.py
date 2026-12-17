@@ -131,8 +131,8 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_concurrent_debits_never_overdraw(self):
         await self.user()
-        results = await asyncio.gather(*(self.db.change_balance(123, -20, "test") for _ in range(10)))
-        self.assertEqual(sum(results), 2)
+        results = await asyncio.gather(*(self.db.change_balance(123, -40, "test") for _ in range(10)))
+        self.assertEqual(sum(results), 6)  # 250 welcome credits cover exactly six debits of 40
         self.assertEqual(await self.db.ensure_user(123, "test"), 10)
         self.assertEqual(sum(r["amount"] for r in await self.db.ledger(123)), 10)
 
