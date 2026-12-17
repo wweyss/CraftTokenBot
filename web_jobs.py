@@ -117,6 +117,7 @@ class WebJobs:
         self.queue = asyncio.Queue()        # wake-up hints for fast jobs (ids); unbounded on purpose
         self.heavy_queue = asyncio.Queue()  # hints for video / music / batches
         self.tasks = []
+        self.live_explanations = {}  # In-flight only, keyed by owner and job. Other workers see final results.
         self._degrade_ids = set()  # jobs whose unfinished video must be delivered as the finished part
         self._api_slots = asyncio.Semaphore(MAX_PROVIDER_CALLS)  # real paid image calls in flight, across all jobs and workers
 
@@ -679,7 +680,15 @@ class WebJobs:
         parameters = inspect.signature(self.backend.text).parameters
         wide = any(p.kind is p.VAR_KEYWORD for p in parameters.values())
         extra.update({k: v for k, v in wanted.items() if v is not None and (wide or k in parameters)})
-        text, usd, estimated, final, *rest = await self.backend.text(job["user_id"], spec, q, job["prompt"], **extra)
+        key = (job["user_id"], str(job["id"]))
+        if "on_explanation" in parameters:
+            def preview(value):
+                self.live_explanations[key] = value[:20000]
+            extra["on_explanation"] = preview
+        try:
+            text, usd, estimated, final, *rest = await self.backend.text(job["user_id"], spec, q, job["prompt"], **extra)
+        finally:
+            self.live_explanations.pop(key, None)
         meta = rest[0] if rest and isinstance(rest[0], dict) else {}
         ceiling = int((params.get("quote") or {}).get("ceiling") or 0)
         if ceiling:
@@ -913,7 +922,8 @@ class WebJobs:
             charged = await self.db.finalize_job_success(job, stored["final"], label, paid_only=paid_only)
             if job["action"] == "text_request" and stored.get("text"):
                 try:
-                    await self.db.save_exchange(job["user_id"], job["prompt"], stored["text"], kind="ai", model_slot=job["model_slot"])
+                    await self.db.save_exchange(job["user_id"], job["prompt"], stored["text"], kind="ai", model_slot=job["model_slot"],
+                                                **({"reasoning": stored["reasoning"]} if stored.get("reasoning") else {}))
                 except Exception:
                     log.warning("web chat context was not saved")
             if charged is not None:
