@@ -198,7 +198,7 @@ class NewModelPriceTests(unittest.IsolatedAsyncioTestCase):
         runway = await mc.quote(mc.ALL["runway45"], {}, self.CBR, self.MEDIA)
         self.assertEqual((runway.api_usd, runway.available), (Decimal("0.60"), True))   # $0.12 x 5 s
         gpt = await mc.quote(mc.ALL["gpt_image26"], {}, self.CBR, self.MEDIA)
-        self.assertEqual((gpt.api_usd, gpt.credits, gpt.available), (Decimal("0.100"), fixed_price(Decimal("0.100"), self.CBR, "image"), True))
+        self.assertEqual((gpt.api_usd, gpt.credits, gpt.available), (Decimal("0.034"), fixed_price(Decimal("0.034"), self.CBR, "image"), True))
 
     async def test_a_model_missing_from_the_live_lists_is_never_sold(self):
         for key in ("veo31_fast", "veo31", "runway45", "gpt_image26"):

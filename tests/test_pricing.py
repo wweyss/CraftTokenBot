@@ -12,28 +12,33 @@ RATES = (Decimal("0.000003"), Decimal("0.000015"))  # USD per token (Claude-like
 
 class PriceFormulaTests(unittest.TestCase):
     def test_formula_matches_spec(self):
-        # 0.01 USD * (90*1.035) * 1.055 * 1.15 / (0.32*0.5) = 7.0636... -> 8
-        self.assertEqual(calc_credits("0.01", 90, "0.68"), 8)
-        self.assertEqual(calc_credits("0.001", 90, "0.80"), 2)  # 1.13 -> 2
+        # 0.01 USD * (90*1.035) * 1.055 * 1.15 / (0.32*0.10) = 35.318... -> 36 (10 credits = 1 RUB)
+        self.assertEqual(calc_credits("0.01", 90, "0.68"), 36)
+        self.assertEqual(calc_credits("0.001", 90, "0.78"), 6)  # 0.1131 RUB / (0.22*0.10) = 5.14 -> 6
 
     def test_rounds_up(self):
         self.assertEqual(calc_credits(0, 85, "0.8"), 0)
         self.assertEqual(calc_credits("0.0000001", 85, "0.8"), 1)
 
     def test_margins_match_spec(self):
-        self.assertEqual(pricing.MARGINS["mass_text"], Decimal("0.80"))
+        self.assertEqual(pricing.MARGINS["mass_text"], Decimal("0.78"))
         self.assertEqual(pricing.MARGINS["flagship_text"], Decimal("0.68"))
-        self.assertEqual(pricing.MARGINS["image"], Decimal("0.68"))
+        self.assertEqual(pricing.MARGINS["image"], Decimal("0.63"))
+        self.assertEqual(pricing.MARGINS["image_pro"], Decimal("0.68"))
         self.assertEqual(pricing.MARGINS["video"], Decimal("0.48"))
-        self.assertEqual(pricing.MARGINS["music"], Decimal("0.60"))
+        self.assertEqual(pricing.MARGINS["music"], Decimal("0.68"))
+        self.assertEqual(pricing.MARGINS["voice"], Decimal("0.68"))
+        self.assertEqual(pricing.NET_RUB_PER_CREDIT, Decimal("0.10"))
 
     def test_no_hardcoded_credit_prices(self):
         for name in ("MIN_CREDITS", "TOKEN_PRICES_USD", "DEFAULT_TOKEN_PRICE_USD"):
             self.assertFalse(hasattr(pricing, name), name)
 
-    def test_one_credit_floor_only(self):
-        self.assertEqual(text_price("0", 85, "mass_text"), 1)
-        self.assertEqual(text_price("0.01", 90, "flagship_text"), 8)
+    def test_category_minimums(self):
+        self.assertEqual(text_price("0", 85, "mass_text"), 10)        # 1.00 RUB
+        self.assertEqual(text_price("0", 85, "flagship_text"), 35)    # 3.50 RUB
+        self.assertEqual(fixed_price("0", 85, "video"), 1)            # no category minimum: only the one-credit floor
+        self.assertEqual(text_price("0.01", 90, "flagship_text"), 36)
         self.assertEqual(fixed_price("0.15", 90, "video"), calc_credits("0.15", 90, "0.48"))
 
     def test_start_price_scales_with_rates(self):

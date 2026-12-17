@@ -33,9 +33,11 @@ class OpenRouterTests(unittest.TestCase):
         self.assertEqual([s.key for s in mc.TEXT if "sonnet" in s.model], ["sonnet55"])
         self.assertEqual(mc.text_spec("claude").key, "sonnet55")   # a stored legacy slot follows its successor
         self.assertTrue(by["sonnet55"].paid_only and by["gpt4o"].paid_only)
-        for key in ("primary", "haiku", "r1"):
+        for key in ("primary", "haiku"):
             self.assertFalse(by[key].paid_only)
             self.assertEqual(by[key].category, "mass_text")
+        self.assertTrue(by["r1"].paid_only)   # DeepSeek R1 is a flagship-text (68%) model since V2.1
+        self.assertEqual(by["r1"].category, "flagship_text")
 
     def test_text_body(self):
         body = request_body(self.config(), "deepseek/deepseek-chat", "fast", [], "hi")

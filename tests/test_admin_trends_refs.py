@@ -158,7 +158,7 @@ class SeedreamReferencePriceTests(unittest.IsolatedAsyncioTestCase):
         prices = []
         for n in range(0, 5):
             q = await mc.quote(spec, catalog={}, cbr=cbr, media={}, refs=n)
-            expected = fixed_price(Decimal("0.030") + Decimal("0.012") * n, cbr, "image")
+            expected = fixed_price(Decimal("0.030") + Decimal("0.012") * n, cbr, "image_pro")
             self.assertEqual(q.credits, expected, n)
             self.assertEqual(q.api_usd, Decimal("0.030") + ref_surcharge_usd(Decimal("0.012"), n))
             prices.append(q.credits)
@@ -175,7 +175,7 @@ class SeedreamReferencePriceTests(unittest.IsolatedAsyncioTestCase):
         table = items["seedream55"]["refprices"]
         self.assertEqual(len(table), mc.ref_limit(mc.ALL["seedream55"]) + 1)
         self.assertEqual(table[0], items["seedream55"]["price"])
-        self.assertEqual(table[2], fixed_price(Decimal("0.030") + Decimal("0.024"), Decimal("90"), "image"))
+        self.assertEqual(table[2], fixed_price(Decimal("0.030") + Decimal("0.024"), Decimal("90"), "image_pro"))
         self.assertNotIn("refprices", items["flux31"])
 
 

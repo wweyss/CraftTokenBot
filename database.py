@@ -14,7 +14,7 @@ CLAIM_RETENTION_HOURS = 2
 AI_QUOTA_LOCK = 817263041
 # Namespace for per-user locks: pg_advisory_xact_lock(AI_USER_LOCK_NS, hashtext(user_id)).
 AI_USER_LOCK_NS = 817263042
-WELCOME_BONUS = 50    # One-time welcome bonus (bonus_credits), claimed explicitly.
+WELCOME_BONUS = 250   # One-time welcome bonus (bonus_credits), claimed explicitly.
 STARTER_CT = WELCOME_BONUS
 TELEGRAM_LINK_BONUS = WELCOME_BONUS   # One-time bonus for linking Telegram to a web account: the existing welcome-bonus sum, paid once per telegram_id.
 NOTIFICATION_KINDS = ("generation_done", "bonus", "trend_approved", "trend_rejected", "promo")

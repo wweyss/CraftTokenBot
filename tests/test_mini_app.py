@@ -40,14 +40,14 @@ class MiniAppTests(unittest.TestCase):
         self.assertEqual(parse_payload('{"action": "open_chat", "init_data": "x"}')["action"], "open_chat")
 
     def test_topup_accepts_only_known_package_and_existing_auth_field(self):
-        for key in ("p100", "p300", "p650", "p1400", "p2800"):
+        for key in ("p1000", "p2600", "p5300", "p11000", "p28500"):
             data = {"action": "topup", "package": key, "init_data": signed()}
             self.assertEqual(parse_payload(json.dumps(data)), data)
         for key in ("p999", None, [], {}, 100):
             with self.assertRaises(ValueError):
                 parse_payload(json.dumps({"action": "topup", "package": key, "init_data": "x"}))
-        for bad in ({"action": "topup", "package": "p100"},
-                    {"action": "topup", "package": "p100", "init_data": "x", "stars": 1}):
+        for bad in ({"action": "topup", "package": "p1000"},
+                    {"action": "topup", "package": "p1000", "init_data": "x", "stars": 1}):
             with self.assertRaises(ValueError):
                 parse_payload(json.dumps(bad))
 
@@ -61,7 +61,7 @@ class MiniAppTests(unittest.TestCase):
 
     def test_keyboard_auth_signed_snapshot(self):
         q = parse_qs(urlsplit(build_profile_url("https://example.com/app", {"id": 7}, TOKEN, now=1000)).query)
-        payload = {"action": "topup", "package": "p100", "init_data": "",
+        payload = {"action": "topup", "package": "p1000", "init_data": "",
                    "profile_data": q["data"][0], "profile_sig": q["sig"][0]}
         parsed = parse_payload(json.dumps(payload))
         self.assertEqual(verify_webapp_sender(parsed, 7, TOKEN, now=1030), 7)

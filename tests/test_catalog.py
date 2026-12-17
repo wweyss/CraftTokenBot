@@ -58,7 +58,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
     def test_new_flagships_flags_and_pricing_category(self):
         astra, banana = mc.ALL["astra"], mc.ALL["banana3"]
         self.assertEqual((astra.model, astra.title, astra.kind, astra.category), ("openai/gpt-6.3-astra", "GPT Astra 6.3", "text", "flagship_text"))
-        self.assertEqual((banana.model, banana.title, banana.kind, banana.category), ("google/gemini-nano-banana-3", "Nano Banana 3", "image", "image"))
+        self.assertEqual((banana.model, banana.title, banana.kind, banana.category), ("google/gemini-nano-banana-3", "Nano Banana 3", "image", "image_pro"))
         for spec in (astra, banana):
             self.assertTrue(spec.recommended and spec.is_new and spec.paid_only)
             self.assertFalse(spec.legacy_media)  # photo is sold only when the live media catalog lists it
@@ -83,12 +83,12 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
                                                       "deepseek/deepseek-v4.1-flash-1214", "anthropic/claude-sonnet-5.5", "anthropic/claude-fable-5.2", "anthropic/claude-opus-5.5",
                                                       "openai/gpt-6.2-sol", "google/gemini-4-neon", "qwen/qwen4-max", "qwen/qwen4-35b-a3b",
                                                       "perplexity/sonar", "perplexity/sonar-pro"])
-        self.assertEqual([s.bonus_ok for s in mc.TEXT], [True] * 3 + [False] * 2 + [True, False, True, False, False, False, False, False, False, True, True, False])
-        self.assertEqual([s.category for s in mc.TEXT], ["mass_text"] * 3 + ["flagship_text"] * 2 + ["mass_text", "flagship_text", "mass_text"] + ["flagship_text"] * 6 + ["mass_text", "mass_text", "flagship_text"])
+        self.assertEqual([s.bonus_ok for s in mc.TEXT], [True, True, False, False, False, True, False, True, False, False, False, False, True, False, True, True, False])
+        self.assertEqual([s.category for s in mc.TEXT], ["mass_text"] * 2 + ["flagship_text"] * 3 + ["mass_text", "flagship_text", "mass_text"] + ["flagship_text"] * 4 + ["mass_text", "flagship_text", "mass_text", "mass_text", "flagship_text"])
         self.assertEqual([s.key for s in mc.IMAGE], ["flux", "seedream", "gemini_image", "gpt_image", "banana3", "banana_pro"])
         self.assertEqual([s.key for s in mc.VIDEO], ["wan", "seedance", "hailuo", "veo"])
         self.assertEqual([s.model for s in mc.VIDEO], ["alibaba/happywan", "bytedance/seedance-2.5", "minimax/hailuo-3-max", "google/veo-3.1-lite"])
-        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.020", "0.020", "0.067", "0.100", "0.100", "0.134")])
+        self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.026", "0.026", "0.035", "0.058", "0.045", "0.058")])
         self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.25", "0.52", "0.25", "0.12")])
         self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.06"), Decimal("0.03")])
         self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.067")])
@@ -110,15 +110,15 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
     async def test_fallback_price_when_api_down(self):
         with patch.object(orp, "get_catalog", AsyncMock(return_value=None)):
             q = await mc.quote(mc.ALL["gemini_image"], None, Decimal(90))
-        self.assertEqual(q.credits, calc_credits("0.067", 90, "0.68"))
+        self.assertEqual(q.credits, calc_credits("0.035", 90, "0.63"))
         self.assertEqual(q.model, "google/gemini-2.5-flash-image")
 
     async def test_live_api_price_and_reserve_model(self):
         cat = orp.parse_models(API)
         q = await mc.quote(mc.ALL["gemini_image"], cat, Decimal(90))
-        # API says 0.04 but fallback is 0.067: never price below the fallback.
-        self.assertEqual(q.api_usd, Decimal("0.067"))
-        self.assertEqual(q.credits, calc_credits("0.067", 90, "0.68"))
+        # API says 0.04 and the fallback is 0.035: the higher figure wins, never below the fallback.
+        self.assertEqual(q.api_usd, Decimal("0.04"))
+        self.assertEqual(q.credits, calc_credits("0.04", 90, "0.63"))
         # Without a specialised media list nothing is swapped: wan stays happywan and is priced by its fallback.
         video = await mc.quote(mc.VIDEO[0], cat, Decimal(90), {})
         self.assertEqual(video.model, "alibaba/happywan")
@@ -208,7 +208,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         for zero in ("0", 0.0):
             cat = orp.parse_models({"data": [{"id": "google/gemini-2.5-flash-image", "pricing": {"image": zero}}]})
             q = await mc.quote(mc.ALL["gemini_image"], cat, Decimal(90))
-            self.assertEqual(q.api_usd, Decimal("0.067"))
+            self.assertEqual(q.api_usd, Decimal("0.035"))
             self.assertGreater(q.credits, 40)
 
     async def test_higher_api_price_wins(self):
@@ -223,7 +223,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         cat = orp.parse_models(API)
         q = await mc.quote(mc.TEXT[0], cat, Decimal(90))
         self.assertEqual(q.rates, (Decimal("0.0000003"), Decimal("0.0000012")))
-        self.assertEqual(q.credits, max(1, calc_credits(Decimal("0.0000003") * 400 + Decimal("0.0000012") * 400, 90, "0.80")))
+        self.assertEqual(q.credits, max(10, calc_credits(Decimal("0.0000003") * 400 + Decimal("0.0000012") * 400, 90, "0.78")))
 
     async def test_storefront_labels(self):
         with patch.object(orp, "get_catalog", AsyncMock(return_value=None)), patch.object(orp, "get_media_catalog", AsyncMock(return_value=None)), \

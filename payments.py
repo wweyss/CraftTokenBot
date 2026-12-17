@@ -10,14 +10,16 @@ class Package:
     key: str
     credits: int
     stars: int
+    rub: int = 0   # display price in RUB (10 credits = 1 RUB); Stars are what is actually charged
 
 
+# Tokenomics V2.1: 10 credits = 1 RUB; 1 Star ~ 1.20 RUB net, so the Stars price is a little below the RUB price.
 PACKAGES = {p.key: p for p in (
-    Package("p100", 100, 75),
-    Package("p300", 300, 199),
-    Package("p650", 650, 399),
-    Package("p1400", 1400, 799),
-    Package("p2800", 2800, 1499),
+    Package("p1000", 1000, 85, 100),
+    Package("p2600", 2600, 210, 250),
+    Package("p5300", 5300, 420, 500),
+    Package("p11000", 11000, 840, 1000),
+    Package("p28500", 28500, 2090, 2500),
 )}
 
 

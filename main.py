@@ -209,7 +209,7 @@ async def mini_app_profile(uid, who):
     cached = profiles.get(uid) or {}
     snap = {"id": uid, "name": who.get("name") or cached.get("name", ""), "username": who.get("username") or cached.get("username", ""),
             "balance": row["balance"], "paid_credits": row["paid_credits"], "bonus_credits": row["bonus_credits"],
-            "packages": [{"key": p.key, "credits": p.credits, "stars": p.stars} for p in PACKAGES.values()], "catalog": items}
+            "packages": [{"key": p.key, "credits": p.credits, "stars": p.stars, "rub": p.rub} for p in PACKAGES.values()], "catalog": items}
     return {**web_profile(snap), "balance": row["balance"]}
 
 
@@ -223,7 +223,7 @@ async def remember_profile(user, row):
         "balance": row["balance"],
         "paid_credits": row["paid_credits"],
         "bonus_credits": row["bonus_credits"],
-        "packages": [{"key": p.key, "credits": p.credits, "stars": p.stars} for p in PACKAGES.values()],
+        "packages": [{"key": p.key, "credits": p.credits, "stars": p.stars, "rub": p.rub} for p in PACKAGES.values()],
         "catalog": items,
     }
 

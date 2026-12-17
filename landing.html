@@ -1199,7 +1199,7 @@ $('email-form').onsubmit=async e=>{e.preventDefault();const err=$('auth-err');if
 (function(){const box=document.getElementById('pkgs');if(!box)return;
 const NS='http://www.w3.org/2000/svg',ICONS=['<path d="M12 3l2.4 5.6L20 9l-4.2 3.9L17 19l-5-3-5 3 1.2-6.1L4 9l5.6-.4z"/>','<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>','<path d="M12 3l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/><circle cx="12" cy="12" r="1" />','<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18M9 3l3 18M15 3l-3 18"/>'];
 const fmt=n=>Math.max(1,Math.round(n)).toLocaleString('ru-RU');
-fetch('/api/web/topup').then(r=>r.json()).then(d=>{const list=(d.packages||[]).slice(1,5);list.forEach((p,i)=>{const pop=p.credits===1400;const c=document.createElement('div');c.className='pk'+(pop?' pop':'');
+fetch('/api/web/topup').then(r=>r.json()).then(d=>{const list=(d.packages||[]).slice(1,5);list.forEach((p,i)=>{const pop=p.credits===11000;const c=document.createElement('div');c.className='pk'+(pop?' pop':'');
 if(pop){const pb=document.createElement('span');pb.className='pop-b';pb.textContent='Популярный';c.append(pb)}
 const ic=document.createElement('span');ic.className='pk-ic';ic.setAttribute('data-icon-slot','pkg');ic.innerHTML=window.gsPkIcon?window.gsPkIcon(i%4):'<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[i%ICONS.length]+'</svg>';ic.classList.add('big');c.append(ic);
 const b=document.createElement('b');b.textContent=String(p.credits)+' ';const co=document.createElementNS(NS,'svg');co.setAttribute('class','coin');co.setAttribute('aria-hidden','true');const u=document.createElementNS(NS,'use');u.setAttribute('href','#i-gcoin');co.append(u);b.append(co);

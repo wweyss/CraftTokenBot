@@ -203,12 +203,12 @@ class MarginRateTests(unittest.IsolatedAsyncioTestCase):
         from web_admin import AdminMixin
 
         async def day_totals(start, end):
-            return {"topup_credits": 0, "topup_stars": 0, "spent_credits": 1000, "models": [("openai/gpt-image-2", 1.0, 0.0)]}
+            return {"topup_credits": 0, "topup_stars": 0, "spent_credits": 5000, "models": [("openai/gpt-image-2", 1.0, 0.0)]}
         m = AdminMixin()
         m.db = SimpleNamespace(day_totals=day_totals)
         with mock.patch("web_admin.get_usd_rub", mock.AsyncMock(return_value=Decimal("100"))):
             d = await m.daily_report_data(dt.datetime(2026, 12, 16, 12, tzinfo=dt.timezone.utc))
-        self.assertEqual(d["margin_usd"], 4.0)  # 1000 coins x 0.5 RUB / 100 RUB per USD - $1 spent
+        self.assertEqual(d["margin_usd"], 4.0)  # 5000 coins x 0.10 RUB / 100 RUB per USD - $1 spent
         self.assertFalse(hasattr(AdminMixin, "usd_rate"))
 
 
