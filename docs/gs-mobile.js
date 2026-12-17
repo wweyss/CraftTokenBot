@@ -173,8 +173,9 @@
   // Bridge the active document theme into the shadow tree (unregistered theme variables may not inherit).
   function syncHostTheme() {
     const cs = getComputedStyle(document.documentElement)
+    const bs = getComputedStyle(document.body)
     for (const k of ['--bg','--panel','--panel-hi','--line','--text','--muted','--ac-hi','--ac-mid','--ac-lo','--on-ac']) {
-      const v = cs.getPropertyValue(k).trim()
+      const v = bs.getPropertyValue(k).trim() || cs.getPropertyValue(k).trim()
       if (v) host.style.setProperty(k,v)
       else host.style.removeProperty(k)
     }
@@ -187,6 +188,7 @@ gs-mobile{display:none}
 gs-mobile{display:block;width:100%;max-width:560px;margin:0 auto}
 main>.gs-replaced,#view-home>.gs-replaced{display:none!important}
 main>gs-mobile{padding:10px 8px 0;box-sizing:border-box;max-width:100%}
+@media(min-width:600px){main>gs-mobile{max-width:760px;padding:14px 20px 0}body.gs-docked:not(.gs-mini) .gs-dock{width:min(100%,760px)}}
 body.gs-docked:not(.gs-mini) .gs-dock{width:100%;max-width:none}
 @media(prefers-reduced-motion:no-preference){main>gs-mobile{animation:gs-mobile-enter .18s ease-out}@keyframes gs-mobile-enter{from{opacity:.7}to{opacity:1}}}
 #view-home>gs-mobile{margin-bottom:20px}
@@ -704,7 +706,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       if (!mini && host.isConnected) {
         const input = document.getElementById('pprompt')
         const mode = document.querySelector('#pmodes [data-m="' + key + '"]')
-        if (mode && input) { mode.click(); input.value = ta.value; input.dispatchEvent(new Event('input',{bubbles:true})) }
+        if (mode && input) { if(mode.getAttribute('aria-pressed')!=='true') mode.click(); input.value = ta.value; input.dispatchEvent(new Event('input',{bubbles:true})) }
       }
       return
     }
