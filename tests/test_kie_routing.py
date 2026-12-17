@@ -141,33 +141,19 @@ class MusicFallbackTests(unittest.TestCase):
             except AIError as exc:
                 return exc, calls
 
-    def test_suno_falls_back_to_minimax_with_fresh_job_and_no_resume(self):
-        async def suno():
-            raise TransientError("429")
-
-        async def minimax():
-            return mp.MusicResult(b"mp3")
-        res, calls = self.run_music(suno, minimax, on_request=lambda r: None, resume="oldtask123")
-        self.assertEqual(res.data, b"mp3")
-        self.assertEqual([c[0] for c in calls], ["suno", "minimax"])
-        self.assertEqual(calls[0][1], ["on_request", "resume"])
-        self.assertEqual(calls[1][1], [])  # Suno's task id / resume handle never reach the backup provider
-
-    def test_chain_reaches_ace_and_unknown_outcome_does_not_fall_back(self):
+    def test_failed_model_never_hands_the_job_to_another_one(self):
         async def failing():
             raise AIError("x")
 
-        async def ace():
-            return mp.MusicResult(b"ace")
-        calls = []
-        res, calls = self.run_music(failing, failing, ace)
-        self.assertEqual([c[0] for c in calls], ["suno", "minimax", "ace"])
-
-        async def unknown():
-            raise UnknownOutcome("maybe")
-        res, calls = self.run_music(unknown, ace)
-        self.assertIsInstance(res, UnknownOutcome)
-        self.assertEqual([c[0] for c in calls], ["suno"])  # the paid Suno task may still run: no second paid job
+        async def ok():
+            return mp.MusicResult(b"mp3")
+        for error in (AIError("x"), TransientError("429")):
+            async def suno(error=error):
+                raise error
+            res, calls = self.run_music(suno, ok, ok, on_request=lambda r: None, resume="oldtask123")
+            self.assertIsInstance(res, type(error))
+            self.assertEqual([c[0] for c in calls], ["suno"])   # no MiniMax, no ACE-Step: the job fails (the caller refunds in full)
+        self.assertEqual(mp.FALLBACKS, {})
 
     def test_without_fal_key_suno_failure_is_returned(self):
         async def suno():

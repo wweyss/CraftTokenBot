@@ -124,13 +124,13 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(video.model, "alibaba/happywan")
         self.assertEqual(video.credits, calc_credits("0.25", 90, "0.48"))  # the 0.25 fallback (the live 480p price) beats the older 0.2 API figure
         self.assertTrue(video.available)
-        # A reserve of the same family serves the slot only when the preferred slug is gone from the live lists.
+        # No silent substitution: another slug never serves the slot, even when only that slug is listed.
         media = {"alibaba/wan-2.1": {"kind": "video", "usd5": None, "ok5": True}}
-        swapped = await mc.quote(mc.VIDEO[0], {}, Decimal(90), media)
-        self.assertEqual(swapped.model, "alibaba/wan-2.1")
-        self.assertIn("wan-2.1", swapped.display)  # never a hidden swap: the real version is shown
+        same = await mc.quote(mc.VIDEO[0], {}, Decimal(90), media)
+        self.assertEqual(same.model, "alibaba/happywan")
         speed = await mc.quote(mc.ALL["edit_speed"], {}, Decimal(90), {"google/gemini-2.5-flash-image": {"kind": "image"}})
-        self.assertEqual((speed.model, speed.api_usd), ("google/gemini-2.5-flash-image", Decimal("0.067")))  # reserve floor, not 0.025
+        self.assertEqual(speed.model, mc.ALL["edit_speed"].model)
+        self.assertTrue(all(not s.reserves and s.reserve_usd is None for s in mc.CATALOG))
 
     async def test_media_availability_comes_from_specialised_catalogs_not_from_models_list(self):
         cat = orp.parse_models(API)  # plain /models list: none of the media slugs are in it

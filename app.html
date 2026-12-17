@@ -60,7 +60,7 @@ button{font:inherit;color:inherit;cursor:pointer}.coin{width:1.15em;height:1.15e
 .plus{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,var(--ac-hi),var(--ac-lo));color:var(--on-ac);font-weight:800;font-size:14px;line-height:1;flex:none;transition:transform .2s ease,box-shadow .2s ease}.acc-bal:hover .plus,.acc-bal:focus-visible .plus{transform:scale(1.15);box-shadow:0 0 10px rgba(var(--ac),.6)}
 .acc-bal:hover .bpop,.acc-bal:focus-visible .bpop{opacity:1;visibility:visible;transform:none}
 .thint{margin:8px 2px 0;font-size:13px;color:var(--copper2);line-height:1.4}
-body.gated main,body.gated aside,body.gated #legal-footer{filter:blur(8px) brightness(.6);pointer-events:none;user-select:none}
+body.gated main,body.gated aside{filter:blur(8px) brightness(.6);pointer-events:none;user-select:none}
 #auth-back{display:inline-block;margin-top:14px;color:var(--muted);font-size:14px;text-decoration:none}#auth-back:hover{color:var(--copper2)}
 @media (max-width:640px){.acct .pchip .pn,.acct .pchip .pp{display:none}.acct .pchip{padding-right:6px}.bpop{left:auto;right:0;min-width:210px}}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 14px;font-weight:600}.btn.main{background:linear-gradient(135deg,var(--copper),var(--copper2));color:var(--on-ac);border:0}
@@ -111,13 +111,13 @@ select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid
 .fcard img,.fcard video{max-width:100%;border-radius:10px;margin-top:8px;display:block}.fcard audio{width:100%;margin-top:8px}.fcard audio,.lbox audio,.lau audio{height:40px;color-scheme:dark;accent-color:var(--copper)}.lbox .lmedia audio{width:100%}
 .lau{display:flex;flex-direction:column;gap:6px;padding:12px;height:100%;box-sizing:border-box}.lau .ltxt{flex:1;padding:0}.lau audio{width:100%;position:relative;z-index:2}.lnote{font-size:26px;color:var(--copper2);line-height:1}
 .ulyr textarea{width:100%;box-sizing:border-box;min-height:84px;max-height:180px;resize:none;background:transparent;border:1px solid var(--line);border-radius:12px;padding:10px;color:var(--text);font:inherit;font-size:14.5px;outline:none}.ulyr textarea:focus{border-color:var(--copper)}
-footer.legal{margin:40px 0 0;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);display:flex;gap:16px;flex-wrap:wrap}footer.legal a{color:var(--muted)}
-body.collapsed #legal-footer{margin-left:var(--side-c)!important}@media (max-width:899px){#legal-footer,body.collapsed #legal-footer{margin-left:0!important}}
+
+
 @media (min-width:900px){.studio{grid-template-columns:minmax(340px,400px) 1fr}}
 .ib,.btn,.abtn,#auth-x,.thumbs button,.drop,select,textarea,input,aside a,.card,.st{transition:all .2s ease}
 @media (hover:hover) and (pointer:fine){.ib:hover{border-color:var(--copper);color:var(--copper2)}.btn:not(:disabled):hover{border-color:var(--copper);transform:translateY(-1px)}.btn.main:not(:disabled):hover{filter:brightness(1.08)}
 .abtn:not([aria-disabled=true]):hover{border-color:var(--copper);transform:translateY(-1px)}.abtn.tg:hover{filter:brightness(1.1)}#auth-x:hover{border-color:var(--copper);color:var(--copper2)}
-.thumbs button:hover{border-color:#ff8a80;color:#ff8a80}.drop:hover{border-color:var(--copper)}select:hover,textarea:hover,input:hover{border-color:var(--copper)}footer.legal a:hover{color:var(--copper2)}
+.thumbs button:hover{border-color:#ff8a80;color:#ff8a80}.drop:hover{border-color:var(--copper)}select:hover,textarea:hover,input:hover{border-color:var(--copper)}
 .card:hover{transform:translateY(-3px);border-color:rgba(var(--cu),.5)}.card:hover::before{opacity:1}aside a:hover{color:var(--text);background:rgba(255,255,255,.04)}}
 :focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
 @media (max-width:640px){#section-title{display:none}}
@@ -125,7 +125,7 @@ body.collapsed #legal-footer{margin-left:var(--side-c)!important}@media (max-wid
 @media (min-width:900px) and (max-width:1100px){.cards{grid-template-columns:repeat(2,1fr)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
-body.chatmode main{padding:0;max-width:none;height:calc(100vh - 72px);height:calc(100dvh - 72px);display:flex;flex-direction:column;overflow:hidden}body.chatmode #legal-footer{display:none}
+body.chatmode main{padding:0;max-width:none;height:calc(100vh - 72px);height:calc(100dvh - 72px);display:flex;flex-direction:column;overflow:hidden}
 .chat{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .ctop{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px clamp(12px,2.5vw,32px);border-bottom:1px solid var(--line);background:rgba(21,21,24,.6)}
 .ctop select{width:auto;max-width:300px;min-width:150px;margin:0;padding:8px 10px;font-size:14px}.ctop .btn{padding:8px 12px;font-size:14px;white-space:nowrap}.ctop .csp{flex:1}
@@ -252,7 +252,7 @@ body{background:var(--bg)}
 .card,.pcard,.fcard{box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
 .balwrap{position:relative;display:inline-flex}.balwrap .bpop{left:auto;right:0;max-width:calc(100vw - 24px)}.balwrap:hover .bpop,.balwrap:focus-within .bpop{opacity:1;visibility:visible;transform:none;pointer-events:auto}
 .linkbtn{background:none;border:0;padding:0;color:var(--copper2);text-decoration:underline;font-size:13px;cursor:pointer}
-body.studiomode main{padding:0;max-width:none;height:calc(100vh - 72px);height:calc(100dvh - 72px);display:flex;flex-direction:column;overflow:hidden}body.studiomode #legal-footer{display:none}
+body.studiomode main{padding:0;max-width:none;height:calc(100vh - 72px);height:calc(100dvh - 72px);display:flex;flex-direction:column;overflow:hidden}
 .ustage{flex:1;min-height:0;overflow-y:auto;padding:18px clamp(12px,2.5vw,32px) 8px;position:relative}
 .ustage .cwrap{max-width:820px}.uhead{max-width:820px;margin:0 auto 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}.uhead .csp{flex:1}
 .ufeed{max-width:1000px;margin:0 auto;display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}.ufeed:empty{display:none}
@@ -566,7 +566,7 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
  .ucomp .uright{flex:none;gap:6px}.ucomp .uright .mpick{max-width:min(230px,30vw)}
 }
 /* library: media only + docked studio capsule */
-body.libmode #legal-footer{display:none}
+
 .libdockhost[hidden]{display:none}
 .libdock{position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:20;margin:0}
 .lib .lgrid{padding-bottom:290px}.lselbar{bottom:300px}
@@ -1280,8 +1280,7 @@ body[data-active-view=trends] .tmas.twall{padding-inline:24px;box-sizing:border-
 .sty .pvt{border-radius:10px}.sty .pvt img{width:100%;height:100%;object-fit:cover}
 .stylep .sty{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}.stylep .sty:hover{background:rgba(255,255,255,.09)}.stylep .sty.sel{border-color:rgba(var(--ac),.8);background:rgba(var(--ac),.14)}
 .stylep .sty .pvt{width:52px;height:52px}
-/* solid dark footer: separates cleanly from the colourful background */
-footer.legal{background:rgba(8,10,15,.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid rgba(255,255,255,.08);position:relative;z-index:2}
+.pt.clip{cursor:pointer}.pfull{white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto;margin:12px 0;line-height:1.5;user-select:text}.pfull-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 </style>
 <link rel="stylesheet" href="/themes.css">
 <style>
@@ -1545,7 +1544,7 @@ body.libmode .lib>.lselbar{z-index:7}
 <aside id="side" aria-label="Разделы кабинета"></aside>
 <div class="backdrop" id="backdrop"></div>
 <main id="view" tabindex="-1"></main>
-<footer class="legal" id="legal-footer" style="margin-left:var(--side);padding:16px 28px"><a href="#models">Тарифы</a> · <a href="/legal/offer">Оферта</a> · <a href="/legal/tariffs">Тарифы и возврат</a> · <a href="/legal/privacy">Конфиденциальность</a> · <a href="/legal/terms">Соглашение</a> · <a href="/legal/requisites">Реквизиты</a> · <a href="mailto:support@gptstudioai.ru">support@gptstudioai.ru</a> · <a href="mailto:info@gptstudioai.ru">info@gptstudioai.ru</a></footer>
+
 <dialog id="auth" aria-modal="true" aria-labelledby="auth-title">
  <button id="auth-x" type="button" aria-label="Закрыть">✕</button>
  <h2 id="auth-title">Вход в GPT Studio</h2>
@@ -1818,7 +1817,7 @@ function promptLibrary({category,onInsert}){const root=el('div',{className:'plib
    const menu=el('div',{className:'umenu',hidden:true,role:'menu'});
    [['chat','Вставить в Чат'],['images','Вставить в Изображения'],['video','Вставить в Видео'],['editor','Вставить в Фоторедактор']].forEach(([k,t])=>menu.append(el('button',{type:'button',role:'menuitem',textContent:t,onclick:()=>{menu.hidden=true;use.setAttribute('aria-expanded','false');fillPrompt(k,p.prompt_text)}})));
    use.onclick=e=>{e.stopPropagation();const open=menu.hidden;document.querySelectorAll('.umenu').forEach(m=>{m.hidden=true});use.setAttribute('aria-expanded',String(open));menu.hidden=!open};
-   list.append(el('div',{className:'pcard'},x,ask,el('div',{className:'ph'},dup?null:el('h3',{textContent:p.title}),catb,cmenu),el('p',{className:'pt'+(dup?' only':''),textContent:p.prompt_text}),
+   list.append(el('div',{className:'pcard'},x,ask,el('div',{className:'ph'},dup?null:el('h3',{textContent:p.title}),catb,cmenu),el('p',{className:'pt clip'+(dup?' only':''),textContent:p.prompt_text,tabIndex:0,role:'button',title:'Открыть полный текст','aria-label':'Открыть полный текст шаблона',onclick:()=>openFullPrompt(p),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openFullPrompt(p)}}}),
     el('div',{className:'pbar'},cp,el('div',{className:'pusewrap'},use,menu))))})};
  if(!window._umenuClose){window._umenuClose=true;document.addEventListener('click',()=>document.querySelectorAll('.umenu').forEach(m=>{m.hidden=true}))}
  const catSel=el('select',{className:'lsort','aria-label':'Категория'},el('option',{value:'',textContent:'Все категории'}),...PCAT.map(([c,t])=>el('option',{value:c,textContent:t})));catSel.onchange=()=>{cat=catSel.value;draw()};
@@ -1838,6 +1837,11 @@ function promptLibrary({category,onInsert}){const root=el('div',{className:'plib
   if(r.status===401){list.textContent='';list.append(el('div',{className:'note',textContent:'Войдите, чтобы пользоваться личной библиотекой шаблонов.'}));nb.hidden=true;return}
   if(!r.ok){msg.textContent=r.error||'Не удалось загрузить шаблоны.';return}items=r.prompts||[];draw()}
  load();return root}
+function openFullPrompt(p){const dlg=el('dialog',{className:'pdlg','aria-label':'Полный текст шаблона'});
+ const cp=el('button',{type:'button',className:'btn sm',textContent:'Копировать',onclick:async()=>{await copyText(p.prompt_text);cp.textContent='Скопировано ✓';setTimeout(()=>{cp.textContent='Копировать'},1400)}});
+ const k=PCAT_SECTION[p.category],use=el('button',{type:'button',className:'btn sm main',textContent:'Использовать',hidden:!k,onclick:()=>{dlg.close();fillPrompt(k,p.prompt_text)}});
+ dlg.append(el('header',{},el('span',{textContent:p.title||'Шаблон'}),el('button',{type:'button',className:'cbtn',textContent:'✕','aria-label':'Закрыть',onclick:()=>dlg.close()})),el('div',{className:'pfull',textContent:p.prompt_text}),el('div',{className:'pfull-bar'},cp,use));
+ dlg.addEventListener('close',()=>dlg.remove());dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});document.body.append(dlg);dlg.showModal()}
 function insertSaved(p){const k=PCAT_SECTION[p.category];if(k)fillPrompt(k,p.prompt_text)}
 function openPromptPicker(category){const dlg=el('dialog',{className:'pdlg','aria-label':'Мои шаблоны'});
  dlg.append(el('header',{},el('span',{textContent:'Мои шаблоны · '+pcatLabel(category)}),el('button',{type:'button',className:'cbtn',textContent:'✕','aria-label':'Закрыть',onclick:()=>dlg.close()})),

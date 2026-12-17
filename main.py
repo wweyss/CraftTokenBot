@@ -1928,7 +1928,8 @@ class WebBackend:
         if not (usable and slot and kie_client.media_route(slot)):
             return await native()
         first = "fal" if mc.is_fal_model(model) or fal_client.is_image_endpoint(model) else "openrouter"
-        result, _ = await provider_routing.run_chain(f"{kind}:{slot}", {first: native, "kie": lambda: kie_call(slot)}, first)
+        pinned = provider_prices.provider_override(slot)   # the admin's 1-click choice (Admin -> Pricing) goes first, the other stays a fallback
+        result, _ = await provider_routing.run_chain(f"{kind}:{slot}", {first: native, "kie": lambda: kie_call(slot)}, first, pinned=pinned)
         return result
 
     async def image(self, model, prompt, ratio, refs=None):

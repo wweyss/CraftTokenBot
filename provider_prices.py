@@ -29,13 +29,14 @@ KIE_PRICING_URLS = (KIE_PRICING_URL, "https://kie.ai/v3-api-pricing")
 KIE_CREDIT_USD = Decimal("0.005")
 OPENROUTER_IMAGE_MIN_USD = Decimal("0.005")   # pricing.image under half a cent is a per-token rate, not the USD of a whole image
 FAL_CHUNK = 50
-CACHE_KEY = "provider_prices:v1"
-LAST_KEY = "provider_prices:v1:last"   # no TTL: last known good snapshot
+CACHE_KEY = "provider_prices:v2"
+LAST_KEY = "provider_prices:v2:last"   # no TTL: last known good snapshot
 CACHE_TTL = 6 * 3600
 FAL_UNITS = ("image", "second", "video")
 
 _redis = None
-_memory = {"snap": None, "observed": {}, "promos": {}}
+_memory = {"snap": None, "observed": {}, "promos": {}, "overrides": {}}
+OVERRIDES_SETTING = "provider_overrides"   # app_settings JSON {catalog key: provider}
 PROMO_THRESHOLD = Decimal("0.85")   # a live price at or below 85% of the base price (a >= 15% cut) is a provider discount
 log = logging.getLogger(__name__)
 
@@ -77,6 +78,9 @@ def parse_openrouter_videos(payload) -> dict:
         if not isinstance(row, dict) or not isinstance(row.get("id"), str):
             continue
         entry = {}
+        skus = row.get("pricing_skus") if isinstance(row.get("pricing_skus"), dict) else {}
+        if any(str(k).startswith(("duration_seconds", "cents_per", "video_tokens")) for k in skus):   # every tier (resolution x audio) is kept: a slot is priced from ITS tier, never from the most expensive one
+            entry["skus"] = {str(k): str(v) for k, v in skus.items()}
         per_second = openrouter_pricing.video_usd(row, 1)
         if per_second is not None and per_second > 0:
             entry["second"] = str(per_second)
@@ -85,6 +89,17 @@ def parse_openrouter_videos(payload) -> dict:
             entry["generation"] = str(flat)
         out[row["id"]] = entry
     return out
+
+
+def openrouter_video_tier_usd(row, spec):
+    """USD of the slot's own tier (resolution + duration + audio flag) from an OpenRouter video row; None when the row has no tier
+    for it. Rows from an older snapshot (no `skus`) fall back to the flat / most-expensive-second figure so nothing disappears."""
+    skus = (row or {}).get("skus")
+    if skus:
+        got = openrouter_pricing.video_quote({"skus": skus}, spec.duration, spec.res_label, audio=spec.audio)
+        return got[0] if got else None
+    flat, per_second = _usd((row or {}).get("generation")), _usd((row or {}).get("second"))
+    return flat or (per_second * spec.duration if per_second else None)
 
 
 def parse_fal(payload) -> dict:
@@ -275,6 +290,36 @@ async def _fetch_openrouter() -> dict:
     return data
 
 
+async def _fal_chunk(session, key, chunk, out, depth=0):
+    """One pricing request. A rejected chunk (HTTP 4xx: usually one unknown / retired endpoint id) or an unreadable body is split in
+    halves until the bad id is isolated and skipped, so a single stale id never blanks the whole fal.ai column."""
+    cursor, pages = None, 0
+    while pages < 10:
+        params = [("endpoint_id", e) for e in chunk] + ([("cursor", cursor)] if cursor else [])
+        try:
+            async with session.get(FAL_PRICING_URL, params=params, proxy=proxy_url(), headers={"Authorization": f"Key {key}"},
+                                   allow_redirects=False) as response:
+                status, text = response.status, await response.text()
+            if status in (401, 403, 429) or status >= 500:
+                raise aiohttp.ClientError(f"fal.ai pricing HTTP {status}")   # not the ids' fault: no point splitting
+            if status != 200:
+                raise ValueError(f"fal.ai pricing HTTP {status}")
+            payload = json.loads(text)
+        except ValueError:   # includes json.JSONDecodeError
+            if len(chunk) == 1 or depth > 6:
+                log.warning("fal.ai pricing skipped endpoint %s", chunk[0] if len(chunk) == 1 else f"({len(chunk)} ids)")
+                return
+            half = len(chunk) // 2
+            await _fal_chunk(session, key, chunk[:half], out, depth + 1)
+            await _fal_chunk(session, key, chunk[half:], out, depth + 1)
+            return
+        out.update(parse_fal(payload))
+        cursor = payload.get("next_cursor") if isinstance(payload, dict) and payload.get("has_more") else None
+        pages += 1
+        if not cursor:
+            return
+
+
 async def _fetch_fal(endpoints) -> dict:
     key = os.getenv("FAL_KEY", "").strip()
     endpoints = sorted({e for e in endpoints if e})
@@ -283,12 +328,7 @@ async def _fetch_fal(endpoints) -> dict:
     out = {}
     async with _session() as session:
         for i in range(0, len(endpoints), FAL_CHUNK):
-            params = [("endpoint_id", e) for e in endpoints[i:i + FAL_CHUNK]]
-            async with session.get(FAL_PRICING_URL, params=params, proxy=proxy_url(), headers={"Authorization": f"Key {key}"},
-                                   allow_redirects=False) as response:
-                if response.status != 200:
-                    raise ValueError(f"fal.ai pricing HTTP {response.status}")
-                out.update(parse_fal(json.loads(await response.text())))
+            await _fal_chunk(session, key, endpoints[i:i + FAL_CHUNK], out)
     return out
 
 
@@ -319,9 +359,27 @@ async def _fetch_kie(per_second=None) -> dict:
     return out
 
 
+FAL_PRICING_IDS = {"fal-ai/kling-video/v2.1/standard": ("fal-ai/kling-video/v2.1/standard/text-to-video",
+                                                         "fal-ai/kling-video/v2.1/standard/image-to-video")}   # Kling 2.1 is priced per sub-endpoint
+
+
+def fal_pricing_ids(spec) -> tuple:
+    """fal.ai endpoint ids under which the pricing API may list a catalog model (the bare id first as a last resort)."""
+    return FAL_PRICING_IDS.get(spec.model, ()) + (spec.model,)
+
+
+def fal_pricing_id(spec) -> str:
+    return fal_pricing_ids(spec)[0]
+
+
+def fal_row(snap, spec):
+    table = (snap or {}).get("fal") or {}
+    return next((table[i] for i in fal_pricing_ids(spec) if i in table), None)
+
+
 def fal_endpoints() -> list:
     import models_catalog as mc   # lazy: models_catalog imports this module
-    own = {s.model for s in mc.CATALOG if s.provider == "fal" and s.kind != "voice"}
+    own = {i for s in mc.CATALOG if s.provider == "fal" and s.kind != "voice" for i in fal_pricing_ids(s)}
     bench = {benchmark_endpoints(s)["fal_id"] for s in mc.CATALOG}
     return sorted(own | {b for b in bench if b})
 
@@ -391,7 +449,7 @@ def _norm(text) -> str:
 _VERSION_TAIL = r"(?:-(?:\d{8}|\d{4}-\d{2}-\d{2}|\d{4}|preview|latest|beta|exp)|:[a-z0-9_-]+)+"
 
 
-MODEL_ALIASES = {"qwen/qwen-max": ("qwen/qwen3-max", "qwen/qwen-max-latest")}   # the same flagship listed under another slug
+MODEL_ALIASES = {"qwen/qwen-max": ("qwen/qwen3-max", "qwen/qwen-max-latest", "qwen/qwen3-max-preview")}   # the same flagship listed under another slug
 
 
 def openrouter_row(table, model):
@@ -422,6 +480,28 @@ def openrouter_family_row(table, model, siblings=()):
     return (min(hits, key=len), table[min(hits, key=len)]) if hits else (None, None)
 
 
+_KIE_RES = re.compile(r"\b(480p|720p|1080p|2k|4k)\b", re.I)
+_KIE_SECS = re.compile(r"\b(\d{1,2})\s*(?:s|sec|seconds?)\b", re.I)
+
+
+def kie_tier_ok(name, spec) -> bool:
+    """False when a Kie price-row NAME states a tier (resolution / duration / audio) other than the catalog slot's own."""
+    text = str(name)
+    res = _KIE_RES.search(text)
+    if res and spec.kind == "video" and res.group(1).lower() != spec.res_label:
+        return False
+    secs = _KIE_SECS.search(text)
+    if secs and spec.kind == "video" and int(secs.group(1)) != spec.duration and "/" not in text[secs.end():secs.end() + 2]:
+        return False
+    low = text.lower()
+    if spec.kind == "video":
+        if re.search(r"\b(?:no|without|silent)\s+audio\b|\bmute\b", low) and spec.audio:
+            return False
+        if re.search(r"\bwith\s+audio\b", low) and not spec.audio:
+            return False
+    return True
+
+
 def kie_row(spec, kie, extra=()) -> tuple:
     """(name, USD) of the Kie.ai pricing row that belongs to a catalog model, else (None, None). Names are normalised (case, spaces, dashes,
     a trailing `api` / `ai`); the catalog title and the routed Kie model id (KIE_MEDIA_MODELS) both count; equality beats containment."""
@@ -443,7 +523,7 @@ def kie_row(spec, kie, extra=()) -> tuple:
     best = None
     for name, usd in (kie or {}).items():
         have = clean(name)
-        if not have:
+        if not have or not kie_tier_ok(name, spec):
             continue
         if have in wants:
             score = 10_000
@@ -457,10 +537,10 @@ def kie_row(spec, kie, extra=()) -> tuple:
     return (best[1], best[2]) if best else (None, None)
 
 
-def primary_provider(spec) -> str:
-    """The provider that really serves a catalog model: text / edit and every OpenRouter-native image or video model -> openrouter (a
-    KIE_MEDIA_MODELS entry for them is only a runtime fallback twin, never a re-labelling); Suno -> kie; a fal.ai model is shown as kie only
-    when KIE_MEDIA_MODELS routes it there; other fal.ai endpoints -> fal."""
+def default_provider(spec) -> str:
+    """The provider that serves a catalog model by default (no admin override): text / edit and every OpenRouter-native image or video
+    model -> openrouter (a KIE_MEDIA_MODELS entry for them is only a runtime fallback twin, never a re-labelling); Suno -> kie; a fal.ai
+    model is shown as kie only when KIE_MEDIA_MODELS routes it there; other fal.ai endpoints -> fal."""
     if spec.kind in ("text", "edit"):
         return "openrouter"
     if spec.provider == "suno":
@@ -476,6 +556,65 @@ def primary_provider(spec) -> str:
     return "openrouter"
 
 
+def native_provider(spec) -> str:
+    """The provider that owns the model's own endpoint (fal.ai for fal slots, else OpenRouter); Suno is Kie only."""
+    return "kie" if spec.provider == "suno" else "fal" if spec.provider == "fal" else "openrouter"
+
+
+def available_providers(spec) -> list:
+    """Providers that can really serve the slot RIGHT NOW (key configured, route known). Text / edit / voice / Suno have one."""
+    if spec.kind in ("text", "edit", "voice", "music") or spec.provider == "suno":
+        return [default_provider(spec)]
+    out = []
+    native = native_provider(spec)
+    if native == "openrouter" or os.getenv("FAL_KEY", "").strip():
+        out.append(native)
+    try:
+        import kie_client
+        if kie_client.media_route(spec.key):
+            out.append("kie")
+    except Exception:
+        pass
+    return out or [default_provider(spec)]
+
+
+def provider_override(key):
+    """The admin-chosen provider of a catalog slot, or None (default routing)."""
+    return _memory["overrides"].get(key)
+
+
+def set_overrides(mapping):
+    _memory["overrides"] = {str(k): str(v) for k, v in (mapping or {}).items() if v in SOURCE_LABEL}
+
+
+async def load_overrides(db):
+    try:
+        raw = (await db.get_settings(OVERRIDES_SETTING)).get(OVERRIDES_SETTING)
+        data = json.loads(raw) if raw else {}
+        set_overrides(data if isinstance(data, dict) else {})
+    except Exception:
+        log.warning("provider overrides were not loaded", exc_info=True)
+
+
+async def save_override(db, key, provider):
+    """Persist the choice (provider None / the default clears it). The override is valid only while the provider is available."""
+    current = dict(_memory["overrides"])
+    if provider is None:
+        current.pop(key, None)
+    else:
+        current[key] = provider
+    await db.set_setting(OVERRIDES_SETTING, json.dumps(current, separators=(",", ":")))
+    set_overrides(current)
+
+
+def primary_provider(spec) -> str:
+    """The provider that serves a model: the admin override while that provider is still available, else the default."""
+    chosen = provider_override(spec.key)
+    if chosen and chosen in available_providers(spec):
+        return chosen
+    return default_provider(spec)
+
+
 SOURCE_LABEL = {"openrouter": "OpenRouter", "kie": "Kie", "fal": "Fal"}
 
 
@@ -488,7 +627,7 @@ def live_match(spec, snap=None) -> dict:
     if not snap:
         return result
     if provider == "fal":
-        row = (snap.get("fal") or {}).get(spec.model)
+        row = fal_row(snap, spec)
         price = _usd((row or {}).get("unit_price"))
         if price is not None:
             unit = (row or {}).get("unit")
@@ -527,11 +666,9 @@ def live_match(spec, snap=None) -> dict:
                 # listed by OpenRouter but billed per image TOKEN (pricing.image < 0.005): the safe catalog USD is the per-image estimate
                 result.update(usd=spec.fallback_usd, matched=True)
         elif row is not None and spec.kind == "video":
-            flat, per_second = _usd(row.get("generation")), _usd(row.get("second"))
-            if flat:
-                result.update(usd=flat, matched=True)
-            elif per_second:   # scaled to the slot's own base duration (5 s / 10 s)
-                result.update(usd=per_second * spec.duration, matched=True)
+            tier = openrouter_video_tier_usd(row, spec)   # the slot's own resolution / duration / audio tier
+            if tier:
+                result.update(usd=tier, matched=True)
             # no usable rate fields: the model exists but the catalog fallback USD stays in force
     return result
 
@@ -551,7 +688,7 @@ COMPARE_PROVIDERS = ("openrouter", "fal", "kie")
 def benchmark_endpoints(spec) -> dict:
     """{openrouter_id, fal_id, kie_match} of one catalog slot for the price comparison (None = no known equivalent)."""
     own_or = spec.model if spec.provider == "" and spec.kind in COMPARE_KINDS else None
-    own_fal = spec.model if spec.provider == "fal" else None
+    own_fal = fal_pricing_id(spec) if spec.provider == "fal" else None
     out = {"openrouter_id": own_or, "fal_id": own_fal, "kie_match": spec.title if spec.kind in ("image", "edit", "video", "music") else None}
     out.update(BENCHMARK_OVERRIDES.get(spec.key, {}))
     return out
@@ -593,13 +730,13 @@ def benchmark(spec, snap=None) -> dict:
         _, row = openrouter_family_row(snap.get("openrouter"), ends["openrouter_id"], siblings)
         if row:
             if spec.kind == "video":
-                flat, per_second = _usd(row.get("generation")), _usd(row.get("second"))
-                out["openrouter_usd"] = flat or (per_second * spec.duration if per_second else None)
+                out["openrouter_usd"] = openrouter_video_tier_usd(row, spec)
             else:
                 price = _usd(row.get("image"))
                 out["openrouter_usd"] = price if price and price >= OPENROUTER_IMAGE_MIN_USD else None
     if ends["fal_id"]:
-        out["fal_usd"] = _fal_scaled(spec, (snap.get("fal") or {}).get(ends["fal_id"]))
+        row = fal_row(snap, spec) if spec.provider == "fal" else (snap.get("fal") or {}).get(ends["fal_id"])
+        out["fal_usd"] = _fal_scaled(spec, row)
     if ends["kie_match"] or spec.provider == "suno":
         if spec.provider == "suno":
             out["kie_usd"] = next((v for v in (_usd(u) for n, u in (snap.get("kie") or {}).items() if "suno" in n) if v), None)
@@ -736,6 +873,7 @@ async def refresh_loop(db, interval=6 * 3600):
     """Background: re-read provider prices and promos every 6 hours (cache TTL) so the live USD behind prices never goes stale."""
     while True:
         try:
+            await load_overrides(db)
             snap = await fetch_live_provider_prices()
             await refresh_promos(db, snap)
             import reasoning_caps

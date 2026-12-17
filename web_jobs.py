@@ -26,7 +26,7 @@ import chat_context as cc
 import fal_client
 import models_catalog as mc
 import music_provider
-from pricing import length_price
+from pricing import fixed_price, length_price
 import moderation
 from ai_provider import AIError, TransientError, UnknownOutcome
 
@@ -642,7 +642,8 @@ class WebJobs:
             return await self._batch(job, q, count, lambda: self.backend.image(q.model, prompt, ratio, **extra))
         async with self._api_slots:
             out = await self.backend.image(q.model, prompt, ratio, **extra)
-        return self._media(out.data, "image/png", out.filename, q, getattr(out, "api_usd", None), q.credits)
+        reported = getattr(out, "api_usd", None)
+        return self._media(out.data, "image/png", out.filename, q, reported, await self.actual_credits(spec, q, reported))
 
     async def _provide_photo_edit(self, job, spec, q, params):
         label, system, _ = mc.EDIT_ACTIONS[params["edit_preset"]]
@@ -664,13 +665,15 @@ class WebJobs:
         mode = "clone" if spec.key == "voice_clone" else "tts"
         out = await self._call(self.backend.voice, mode, job["prompt"].strip(), params.get("voice") or "", sample,
                                on_request=self._remember(job), resume=job.get("provider_task_id") or None)
-        return self._media(out.data, "audio/mpeg", out.filename, q, getattr(out, "api_usd", None), q.credits)
+        reported = getattr(out, "api_usd", None)
+        return self._media(out.data, "audio/mpeg", out.filename, q, reported, await self.actual_credits(spec, q, reported))
 
     async def _provide_music(self, job, spec, q, params):
         extra = {"model": spec.key} if "model" in inspect.signature(self.backend.music).parameters else {}
         out = await self._call(self.backend.music, job["prompt"], params.get("lyrics") or "", spec.duration,
                                on_request=self._remember(job), resume=job.get("provider_task_id") or None, **extra)
-        result = self._media(out.data, "audio/mpeg", out.filename, q, getattr(out, "api_usd", None), q.credits)
+        reported = getattr(out, "api_usd", None)
+        result = self._media(out.data, "audio/mpeg", out.filename, q, reported, await self.actual_credits(spec, q, reported))
         cover = getattr(out, "cover", None)
         if cover:  # Suno cover art: stored next to the track as the second file (history files[1])
             mime = self._sniff(cover, getattr(out, "cover_mime", "image/jpeg"))
@@ -687,7 +690,8 @@ class WebJobs:
         sound = {"audio": True} if spec.audio else {}  # priced with audio, so audio is requested (never an unpriced extra)
         out = await self._call(self.backend.video, q.model, job["prompt"], spec.duration, spec.resolution,
                                on_request=self._remember(job), resume=job.get("provider_task_id") or None, **sound, **extra)
-        return self._media(out.data, "video/mp4", out.filename, q, getattr(out, "api_usd", None), q.credits)
+        reported = getattr(out, "api_usd", None)
+        return self._media(out.data, "video/mp4", out.filename, q, reported, await self.actual_credits(spec, q, reported))
 
     def _remember(self, job):
         return lambda rid: self.db.set_provider_task(job["id"], rid)
@@ -888,6 +892,26 @@ class WebJobs:
         if isinstance(data, Spooled):
             return self.storage.adopt(data, mime)
         return self.storage.save(data, mime)
+
+    @staticmethod
+    async def actual_credits(spec, q, reported_usd, refs=0) -> int:
+        """Coins for ONE media / audio output. `q.credits` (the hold) unless the provider reported its real USD cost for it: then the
+        category's live formula (CBR + margin, a hidden provider discount still withheld) prices that figure, never above the hold, so
+        a cheaper run refunds the difference and nothing can be overcharged. Absent / zero / invalid cost -> the quoted price."""
+        try:
+            usd = Decimal(str(reported_usd)) if reported_usd is not None else Decimal(0)
+        except ArithmeticError:
+            usd = Decimal(0)
+        if not usd.is_finite() or usd <= 0 or spec.kind == "text":
+            return q.credits
+        try:
+            import provider_prices
+            cbr = await mc.get_usd_rub()
+            usd = usd * provider_prices.charge_factor(spec.key)
+            actual = fixed_price(usd, cbr, spec.category)
+        except Exception:
+            actual = None
+        return q.credits if not actual else max(1, min(int(q.credits), int(actual)))
 
     def _media(self, data, mime, filename, q, reported_usd, final):
         mime = self._sniff(data, mime)
