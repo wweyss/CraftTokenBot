@@ -280,6 +280,8 @@ class WebPlatform(AdminMixin):
         self._support_log = {}
         self.guard = guard  # anti_abuse.AbuseGuard (hourly spend cap, circuit breaker, per-IP limit); optional
         self.db, self.config, self.jobs = db, config, jobs
+        self._poster_lock = asyncio.Lock()
+        self._poster_cache = {}
         self.enhance_prices = enhance_prices  # () -> {mode: credits}, the daily OpenRouter-derived price (main.py)
         self.enhancer = enhancer  # async (mode, kind, prompt) -> (text, api_usd, estimated, model), supplied by main.py
         self._enhancing = set()
@@ -1362,8 +1364,50 @@ class WebPlatform(AdminMixin):
         return web.FileResponse(path, headers={"Cache-Control": cache, "X-Content-Type-Options": "nosniff", "Content-Type": mime,
                                                "Content-Disposition": "inline", "Referrer-Policy": "no-referrer"})
 
+    async def _trend_poster(self, path):
+        """One bounded decoder per process. Call only after checking public visibility."""
+        import subprocess
+        import time
+
+        def decode():
+            try:
+                result = subprocess.run(
+                    ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
+                     "-format_whitelist", "mov,matroska,webm", "-threads", "1", "-i", os.fspath(path),
+                     "-an", "-sn", "-frames:v", "1", "-vf",
+                     "scale=480:480:force_original_aspect_ratio=decrease,thumbnail=12",
+                     "-threads", "1", "-q:v", "4", "-f", "image2pipe", "-vcodec", "mjpeg", "-"],
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=6, check=True)
+                if result.stdout.startswith(bytes.fromhex("ffd8")) and len(result.stdout) <= 512 * 1024:
+                    return result.stdout
+            except (OSError, subprocess.SubprocessError):
+                return None
+
+        try:
+            stat = os.stat(path)
+        except OSError:
+            return web.Response(status=404)
+        key = (os.fspath(path), stat.st_mtime_ns, stat.st_size)
+        async with self._poster_lock:
+            expires, data = self._poster_cache.get(key, (0, None))
+            if expires <= time.monotonic():
+                data = await asyncio.to_thread(decode)
+                if len(self._poster_cache) >= 128:
+                    self._poster_cache.pop(next(iter(self._poster_cache)))
+                self._poster_cache[key] = (time.monotonic() + (3600 if data else 60), data)
+        if not data:
+            return web.Response(status=404)
+        return web.Response(body=data, content_type="image/jpeg",
+                            headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"})
+
     async def public_trend_media(self, request):
-        return await self.media_response_marked(await self.db.get_trend(request.match_info["gid"]) or {}, "public, max-age=300")
+        row = await self.db.get_trend(request.match_info["gid"]) or {}
+        if request.query.get("part") == "poster":
+            path, mime = self.work_file(row)
+            if path and (mime or "").startswith("video/"):
+                return await self._trend_poster(path)
+            return web.Response(status=404)
+        return await self.media_response_marked(row, "public, max-age=300")
 
     # ----------------------------------------------------------------- admin-managed trend cards (hero «летающие карточки» + «Тренды»)
     SITE_IMAGE_MAX, SITE_VIDEO_MAX, SITE_TEXT_MAX = 8 * 1024 * 1024, 20 * 1024 * 1024, 20000
@@ -1442,6 +1486,10 @@ class WebPlatform(AdminMixin):
         path = storage.path(key) if storage and row and row["enabled"] and key else None
         if not path or not os.path.isfile(path):
             return reply(404, {"ok": False, "error": "Не найдено."})
+        if part == "poster":
+            if not (mime or "").startswith("video/"):
+                return web.Response(status=404)
+            return await self._trend_poster(path)
         return web.FileResponse(path, headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff", "Content-Type": mime,
                                                "Content-Disposition": "inline", "Referrer-Policy": "no-referrer"})
 
