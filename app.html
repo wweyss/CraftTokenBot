@@ -1398,6 +1398,8 @@ footer.legal{background:rgba(8,10,15,.96);-webkit-backdrop-filter:blur(20px);bac
  .ucomp .uprow,.ucomposer>.uprow{margin-top:2px;padding-bottom:0;line-height:1.3}
 }
 @media(max-width:360px){.ucomposer>.umodes button{font-size:11px}.ucomp .uright .mpick{max-width:40vw}}
+
+.topupdlg .pkamounts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.topupdlg .pkamount{display:flex;flex-direction:column;gap:5px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}.topupdlg .pkamount:focus-within{border-color:var(--ac-hi)}.topupdlg .pkamountval{display:flex;align-items:center;gap:5px}.topupdlg .pkamountval input{width:100%;min-width:0;padding:0;border:0;background:transparent;color:var(--text);font-size:24px;font-weight:700;outline:none}.topupdlg .pklabel{font-size:12px;margin:12px 0 6px}.topupdlg .pk{display:flex!important;overflow-x:auto;gap:6px;scroll-snap-type:x proximity;padding:3px 2px 8px;grid-template-columns:none}.topupdlg .pkb{flex:1 0 76px;min-width:76px;padding:8px 6px;scroll-snap-align:start;border-radius:14px}.topupdlg .pkic{width:34px;height:34px}.topupdlg .pkmethod{display:flex;justify-content:space-between;align-items:center;padding:12px;border:1px solid rgba(var(--ac),.45);border-radius:14px;background:rgba(var(--ac),.08)}.topupdlg .pklink{width:100%;margin-bottom:8px}.topupdlg .bonrow{margin-top:12px}
 </style>
 <script defer src="/gs-mobile.js?v=2"></script>
 <script defer src="/gs-studio.js?v=1"></script>
@@ -2538,18 +2540,21 @@ async function openTopup(){if(!state.user){openAuth();return}const dlg=modalShel
  if(!t||!t.ok||!(t.packages||[]).length){body.textContent='Пополнение временно недоступно.';return}
  let sel=t.packages[Math.min(1,t.packages.length-1)];body.textContent='';
  const grid=el('div',{className:'pk',role:'group','aria-label':'Пакеты монеток'});const pay=el('button',{type:'button',className:'btn main paycap',style:'width:100%'});const msg=el('div',{className:'err',role:'status'});
- const bonusTxt=el('span',{});
- const draw=()=>{grid.textContent='';t.packages.forEach(p=>{const ki=({300:0,650:1,1400:2,2800:3,100:4})[p.credits],b=el('button',{type:'button',className:'pkb','aria-pressed':String(p===sel)},(ki!==undefined&&window.gsPkIcon)?el('span',{className:'pkic',innerHTML:window.gsPkIcon(ki)}):null,el('span',{style:'display:inline-flex;align-items:center;gap:4px'},String(p.credits)+' ',coin()),el('small',{textContent:p.stars+' ⭐'}),p.bonus?el('span',{className:'bn',textContent:'+'+p.bonus+' бонусных'}):null);b.onclick=()=>{sel=p;draw()};grid.append(b)});
-  bonusTxt.textContent=sel.bonus?'+'+sel.bonus+' монеток':'нет';pay.textContent='Оплатить '+sel.stars+' ⭐ в Telegram Stars'};
+ const bonusTxt=el('span',{}),linked=!!state.user.telegram_linked;
+ const amount=(label,unit,caption)=>{const input=el('input',{type:'text',inputMode:'numeric',maxLength:9,'aria-label':label,autocomplete:'off'});return {input,box:el('label',{className:'pkamount'},el('span',{className:'muted',textContent:label}),el('span',{className:'pkamountval'},input,unit),el('small',{className:'muted',textContent:caption}))}};
+ const receive=amount('Вы получите',coin(),'Монеток'),cost=amount('Вы заплатите','⭐','Telegram Stars');
+ const sync=()=>{grid.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(t.packages[i]===sel)));bonusTxt.textContent=sel?(sel.bonus?'+'+sel.bonus+' монеток':'нет'):'—';pay.disabled=!sel||!t.methods.stars||!linked;pay.textContent=sel?'Оплатить '+sel.stars+' ⭐':'Выберите доступный пакет';msg.textContent=!sel?'Введите сумму одного из доступных пакетов.':!t.methods.stars?'Оплата сейчас недоступна.':''};
+ const choose=p=>{sel=p;receive.input.value=String(p.credits);cost.input.value=String(p.stars);sync()};
+ const edit=(source,other,key,otherKey)=>{source.value=source.value.replace(/[^0-9]/g,'');sel=t.packages.find(p=>String(p[key])===source.value)||null;other.value=sel?String(sel[otherKey]):'';sync()};
+ receive.input.oninput=()=>edit(receive.input,cost.input,'credits','stars');cost.input.oninput=()=>edit(cost.input,receive.input,'stars','credits');
+ t.packages.forEach(p=>{const ki=({300:0,650:1,1400:2,2800:3,100:4})[p.credits],b=el('button',{type:'button',className:'pkb','aria-pressed':'false'},(ki!==undefined&&window.gsPkIcon)?el('span',{className:'pkic',innerHTML:window.gsPkIcon(ki)}):null,el('span',{style:'display:inline-flex;align-items:center;gap:4px'},String(p.credits)+' ',coin()),el('small',{textContent:p.stars+' ⭐'}),p.bonus?el('span',{className:'bn',textContent:'+'+p.bonus+' бонусных'}):null);b.onclick=()=>choose(p);grid.append(b)});
  const row=el('div',{className:'bonrow'},el('button',{type:'button',className:'linkbtn',textContent:'Бонусы ⓘ',onclick:()=>openBonusInfo()}),bonusTxt);
- body.append(el('p',{className:'muted',textContent:'Выберите пакет — монетки поступят на основной баланс и не сгорают.'}),grid,row);
+ body.append(el('div',{className:'pkamounts'},receive.box,cost.box),el('div',{className:'muted pklabel',textContent:'Быстрый выбор'}),grid,el('div',{className:'muted pklabel',textContent:'Способ оплаты'}),el('div',{className:'pkmethod'},el('span',{textContent:'⭐ Telegram Stars'}),el('span',{textContent:t.methods.stars?'✓':'Недоступно'})),row);
  if(t.methods.promo)body.append(el('input',{type:'text',placeholder:'Промокод',maxLength:32,'aria-label':'Промокод'}));
- const linked=!!state.user.telegram_linked;
- if(!t.methods.stars)pay.disabled=true,msg.textContent='Оплата сейчас недоступна.';
- else if(!linked){pay.disabled=true;msg.append('Чтобы оплатить Stars, привяжите Telegram в ',el('a',{href:'#profile',textContent:'профиле',style:'color:var(--copper2)',onclick:()=>dlg.close()}),' — монетки придут на этот аккаунт.')}
- pay.onclick=()=>{window.open('https://t.me/'+t.bot+'?start=topup_'+sel.key,'_blank','noopener');msg.textContent='Откройте счёт в Telegram. Баланс обновится здесь автоматически.';
+ if(t.methods.stars&&!linked)body.append(el('button',{type:'button',className:'btn pklink',textContent:'Привязать Telegram',onclick:()=>{dlg.close();location.hash='#profile'}}));
+ pay.onclick=()=>{if(!sel||!linked||!t.methods.stars)return;window.open('https://t.me/'+t.bot+'?start=topup_'+sel.key,'_blank','noopener');msg.textContent='Откройте счёт в Telegram. Баланс обновится здесь автоматически.';
   clearInterval(payPoll);const was=state.user.paid;let n=0;payPoll=setInterval(async()=>{await refresh();if((state.user&&state.user.paid)>was){clearInterval(payPoll);toast('Баланс пополнен');dlg.open&&dlg.close()}else if(++n>36)clearInterval(payPoll)},5000)};
- body.append(pay,msg);draw()}
+ body.append(pay,msg);choose(sel)}
 // ---- live feed (polls only while something is active and the tab is visible)
 // ---- full-bleed result canvas: the freshly finished work of THIS session fills the studio area (history lives in «Библиотека»)
 const cvTrack=new Set(),cvClosed=new Set();
