@@ -1429,6 +1429,14 @@ body[data-active-view=library] .libdockhost[hidden]{display:none!important}
 @media(max-width:899px){body[data-active-view=library] .lib:has(.libdockhost:not([hidden])){padding-bottom:calc(280px + var(--dock-h,0px))}}
 .ustage.start:has(.uwel:not([hidden])){overflow:hidden!important}
 .ucomposer .mpick.up .mppanel{box-sizing:border-box}
+/* Library content and composer share normal layout flow, never a fixed collage. */
+body[data-active-view=library] .lib:has(.libdockhost:not([hidden])){padding-bottom:0}
+body[data-active-view=library] .lib .lgrid{padding-bottom:16px}
+body[data-active-view=library] .lib:has(.lempty) .lempty{position:relative;inset:auto;min-height:clamp(180px,32dvh,360px);padding:24px 12px;background:none}
+body[data-active-view=library] .libdockhost{position:sticky;bottom:var(--dock-h,0px);z-index:20;padding:8px 12px;background:var(--bg)}
+body[data-active-view=library] .libdock{position:relative;inset:auto;transform:none;margin:0 auto;width:min(860px,100%);max-width:100%}
+body[data-active-view=library] .lib .lselbar{position:sticky;inset:auto;transform:none;width:max-content;max-width:100%;margin:8px auto}
+
 
 .famsub:not(.inline){max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
 </style>
@@ -2521,21 +2529,12 @@ function libraryView(v){let tab='lib',q='',kind='',order='new',fold='';window._l
  selBar.append(selTxt,bulkHide,bulkFold,bulkOff);
  root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),sortSel,el('span',{className:'csp'}),vtog,selPill),filt,foldBox),msg,grid,more,selBar,cap);v.append(root);cap.addEventListener('gs-library-refresh',()=>{selected.clear();selMode=false;selUi();if(tab==='lib')reload()});mountCap();drawFold();selUi();reload()}
 // «Изменить / Оживить»: the photo becomes the reference of the library's studio capsule (images mode, a model that accepts references)
-function emptyLib(){const cloud=el('div',{className:'lcloud','aria-hidden':'true'}),small=matchMedia('(max-width:700px)').matches;
- // jittered grid over the whole background (centre left to the plate), cards repeat from the pool until every cell is covered: 50–100 cards
- // seamless cloud: a jittered grid that extends past every edge; each card is ~1.9x the grid pitch (and ~2x its row pitch) so neighbours always overlap
- const seed=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)},VW=Math.max(320,innerWidth-(small?0:64)),VH=Math.max(480,innerHeight-72);
- const cols=small?4:8,cwp=100/cols*1.9,ch=cwp/100*VW*1.25,rows=Math.max(3,Math.ceil(VH/(ch/2.1)));
- const cells=[];for(let r=-1;r<=rows;r++)for(let c=-1;c<=cols;c++)cells.push([(c+.5)/cols*100,(r+.5)/rows*100]);
- trendPool().then(all=>{let pool=shuffle(all.filter(t=>t.kind!=='video'&&t.media_url));const fill=document.createDocumentFragment(),G=['#be123c,#f97316','#312e81,#7c3aed','#134e4a,#0f766e','#78350f,#d97706','#1e3a8a,#38bdf8'];
-  cells.forEach(([x,y],i)=>{const t=pool.length?pool[i%pool.length]:null,c=el('div',{className:'lcc'}),j=n=>seed(i*7+n);
-   c.style.cssText='--x:'+(x+(j(1)-.5)*(100/cols)*.3).toFixed(1)+'%;--y:'+(y+(j(2)-.5)*(100/rows)*.3).toFixed(1)+'%;--cw:'+(cwp*(1+j(3)*.12)).toFixed(1)+';--r:'+((j(4)-.5)*14).toFixed(1)+'deg;--s:'+(.95+j(5)*.25).toFixed(2)+';--z:'+(1+Math.floor(j(6)*5))+';--bl:'+(2.5+j(7)*2).toFixed(1)+'px';
-   if(t)c.append(el('img',{src:t.media_url,alt:'',loading:'lazy',decoding:'async',draggable:false}));else c.style.background='linear-gradient(150deg,'+G[i%G.length]+')';fill.append(c)});cloud.append(fill)});
+function emptyLib(){
  const go=el('button',{type:'button',className:'btn main',textContent:'Создать в Студии →'}),tr=el('button',{type:'button',className:'btn lempty-tr',textContent:'Подхватить идею из Трендов →'});
  go.onclick=()=>{location.hash='#images'};
  const root=el('div',{className:'lempty'});let diving=false;
   tr.onclick=()=>{if(diving)return;if(matchMedia('(prefers-reduced-motion:reduce)').matches){location.hash='#trends';return}diving=true;root.classList.remove('pull');root.classList.add('dive');setTimeout(()=>{location.hash='#trends'},550)};
- root.append(cloud,el('div',{className:'lempty-card lempty-min'},el('div',{className:'lempty-orb','aria-hidden':'true',innerHTML:'<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'}),
+ root.append(el('div',{className:'lempty-card lempty-min'},el('div',{className:'lempty-orb','aria-hidden':'true',innerHTML:'<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'}),
   el('p',{textContent:'Здесь хранятся все ваши генерации — создайте первую генерацию, и она появится в библиотеке'}),el('div',{className:'lempty-act'},go,tr)));return root}
 async function libEditPhoto(j,i,mount){try{const r=await fetch(dlUrl(j,0,i),{credentials:'same-origin'});if(!r.ok)throw new Error('x');const b=await r.blob();
   const type=/^image\/(png|jpeg|webp)$/.test(b.type)?b.type:'image/png';const d=draftOf('images');d.files=[new File([b],'ref.'+type.split('/')[1],{type})];if(!d.prompt)d.prompt=j.prompt||'';
