@@ -1481,8 +1481,8 @@ body.libmode .lib>.lglass{min-width:0;background:transparent}
  body.libmode .lib>.libdockhost{max-height:none;overflow:visible;padding:6px 12px}
  .lib-toggle{display:block;width:min(480px,100%);min-height:44px;margin:auto}
  body.libmode .lib:not(.editing) .libdock{display:none}
- body.libmode .lib.editing>:not(.libdockhost){display:none}
- body.libmode .lib.editing>.libdockhost{grid-row:1/-1;display:flex;flex-direction:column;overflow:auto;gap:8px}
+ body.libmode .lib.editing>.lib-history{display:block}
+ body.libmode .lib.editing>.libdockhost{display:flex;flex-direction:column;gap:8px}
  body.libmode .editing .lib-toggle{flex:none;margin:0 auto}
  body.libmode .editing .libdock{flex:none;margin:auto auto 0;max-height:none;overflow:visible}
  body.libmode .libdock .ucomp-bar{flex-wrap:wrap}
@@ -1496,6 +1496,14 @@ body.libmode .lib>.lglass{min-width:0;background:transparent}
 
 
 .famsub:not(.inline){max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
+/* Library feed and composer share one viewport. */
+body.libmode .lib{position:relative;grid-template-rows:auto minmax(0,1fr) auto}
+body.libmode .lib>.libdockhost{position:absolute;inset:auto 0 0;grid-row:auto;max-height:65%;overflow-y:auto;overflow-x:hidden;pointer-events:none;z-index:5}
+body.libmode .lib>.libdockhost>*{pointer-events:auto}
+body.libmode .lib-history{padding-bottom:var(--lib-overlay-height,220px);scroll-padding-bottom:var(--lib-overlay-height,220px)}
+body.libmode .lib>.lselbar{z-index:7}
+@media(max-width:899px),(max-height:700px){body.libmode .lib:not(.editing) .lib-history{padding-bottom:76px}body.libmode .lib.editing>.libdockhost{max-height:65%;overflow-y:auto}body.libmode .editing .libdock{margin:0 auto}body.libmode .lib.editing .lib-history{padding-bottom: min(65dvh,420px)}}
+
 </style>
 <script defer src="/gs-mobile.js?v=3"></script>
 <script defer src="/gs-studio.js?v=1"></script>
