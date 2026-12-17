@@ -680,15 +680,17 @@ class WebJobs:
         parameters = inspect.signature(self.backend.text).parameters
         wide = any(p.kind is p.VAR_KEYWORD for p in parameters.values())
         extra.update({k: v for k, v in wanted.items() if v is not None and (wide or k in parameters)})
-        key = (job["user_id"], str(job["id"]))
-        if "on_explanation" in parameters:
+        key = None
+        if "on_explanation" in parameters and job.get("id"):
+            key = (job["user_id"], str(job["id"]))
             def preview(value):
                 self.live_explanations[key] = value[:20000]
             extra["on_explanation"] = preview
         try:
             text, usd, estimated, final, *rest = await self.backend.text(job["user_id"], spec, q, job["prompt"], **extra)
         finally:
-            self.live_explanations.pop(key, None)
+            if key is not None:
+                self.live_explanations.pop(key, None)
         meta = rest[0] if rest and isinstance(rest[0], dict) else {}
         ceiling = int((params.get("quote") or {}).get("ceiling") or 0)
         if ceiling:
