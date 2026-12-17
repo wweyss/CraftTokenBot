@@ -924,7 +924,7 @@ dialog.sugglass header{margin-bottom:6px}dialog.sugglass h2{margin:0;font-size:2
 .tlb-d{color:var(--muted);font-size:13px;line-height:1.45;margin:0}
 
 /* capsule only lives in Studio and an active Chat: hidden at CSS level by the active view (no flash on load, none on the Chat welcome / Library) */
-body:not([data-active-view="studio"]):not([data-active-view="chat-active"]) :is(.ucomp,.ucomp-bar,.ucomp-tabs,.uprow,.libdock,.libdockhost){display:none!important}
+body:not([data-active-view="studio"]):not([data-active-view="chat-active"]):not([data-active-view="library"]) :is(.ucomp,.ucomp-bar,.ucomp-tabs,.uprow,.libdock,.libdockhost){display:none!important}
 /* Library: smooth tab / filter switching */
 .ltab,.lfil button{transition:all .25s cubic-bezier(.22,1,.36,1)}
 .ltabs{gap:6px;padding:4px;border-radius:999px;background:rgba(255,255,255,.06);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.1);width:max-content}
@@ -1312,7 +1312,7 @@ footer.legal{background:rgba(8,10,15,.96);-webkit-backdrop-filter:blur(20px);bac
  body.studiomode .ustage{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain}
  body.studiomode .ugenwrap{min-height:100%;padding:12px 0;align-items:safe center}
  body.studiomode .ustage.start .uwel.ugen{flex-shrink:0;margin:0 auto}
- body.studiomode .ucomposer:not(.libdock){max-height:65%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ body.studiomode .ucomposer:not(.libdock){max-height:none;overflow:visible;min-width:0}
  body.studiomode .ucomposer:not(.libdock)>*{flex-shrink:0}
 }
 @media (min-width:900px) and (max-height:850px){
@@ -1418,6 +1418,12 @@ body.inchat aside .sc-mini button:focus-visible{border-color:var(--ac-hi);outlin
  .ustage.start>.uwel:not([hidden]) h1{font-size:clamp(24px,4vh,44px)}
  .ustage.start>.uwel:not([hidden]) .uq{padding-block:clamp(5px,1vh,10px)}
 }
+
+body[data-active-view=library] .lib:has(.libdockhost:not([hidden])){padding-bottom:240px}
+body[data-active-view=library] .libdock{max-width:calc(100vw - 32px);overflow:visible}
+.ucomposer .mpick.up .mppanel{left:auto;right:0;width:min(400px,calc(100vw - 32px));max-width:calc(100vw - 32px)}
+.ucomposer .mpick.up .mplist{max-height:min(380px,40dvh);overflow-y:auto;overflow-x:hidden}
+@media(max-height:520px){.ucomposer .mpick.up .mplist{max-height:28dvh}}
 </style>
 <script defer src="/gs-mobile.js?v=2"></script>
 <script defer src="/gs-studio.js?v=1"></script>
@@ -2271,7 +2277,7 @@ async function send(k,resumed){if(k==='chat')return chatSendFn&&chatSendFn();con
  if(k==='voice'){if(m.key==='voice_clone')fd.append('sample',d.sample);else fd.append('voice',d.voice||'')}
  const b=$('st-go');if(b){b.disabled=true;b.classList.remove('retry')}
  try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}
-  if(r.status===202){if(j.generation_id){cvTrack.add(String(j.generation_id));rememberSent(String(j.generation_id),{files:d.files.slice(),preset:d.preset,ratio:d.ratio,count:d.count})}d.rid=null;d.enhDone=null;d.prompt='';d.files=[];if(k==='music'){d.lyrics='';const ly=document.querySelector('.ulyrics');if(ly){ly.value='';ly.dispatchEvent(new Event('input'))}}if(libEmbed){libEmbed=false;await refresh();location.hash='#'+k;return}if(k==='video')route();const ta=$('st-prompt');if(ta){ta.value='';ta.dispatchEvent(new Event('input'))}await refresh();trialSync();await loadFeed();if(k==='editor')route()}
+  if(r.status===202){if(j.generation_id){cvTrack.add(String(j.generation_id));rememberSent(String(j.generation_id),{files:d.files.slice(),preset:d.preset,ratio:d.ratio,count:d.count})}d.rid=null;d.enhDone=null;d.prompt='';d.files=[];if(k==='music'){d.lyrics='';const ly=document.querySelector('.ulyrics');if(ly){ly.value='';ly.dispatchEvent(new Event('input'))}}if(libEmbed){await refresh();if(location.hash.split('?')[0]==='#library'){route();return}return}if(k==='video')route();const ta=$('st-prompt');if(ta){ta.value='';ta.dispatchEvent(new Event('input'))}await refresh();trialSync();await loadFeed();if(k==='editor')route()}
   else if(r.status===401){state.pending={k,model:m.key,price:m.price};openAuth()}
   else if(r.status===402){notice((j.error||'Недостаточно монеток.')+' Откройте баланс справа вверху и нажмите «Пополнить баланс».')}
   else notice(j.error||'Не удалось отправить запрос.')}
@@ -2446,7 +2452,7 @@ function libraryView(v){let tab='lib',q='',kind='',order='new',fold='';window._l
  const grid=el('div',{className:'lgrid'+(viewMode('gs.view.lib')==='list'?' lview-list':'')}),more=el('div',{}),msg=el('div',{className:'muted',role:'status'});
  const vtog=viewToggle('gs.view.lib',m=>grid.classList.toggle('lview-list',m==='list'));
  const tabs=el('div',{className:'ltabs',role:'tablist','aria-label':'Раздел'});
- [['lib','Библиотека'],['trash','Корзина']].forEach(([t,l])=>{const b=el('button',{type:'button',role:'tab',className:'ltab',textContent:l,'aria-pressed':String(t===tab)});b.onclick=()=>{tab=t;tabs.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));selected.clear();selMode=false;selPill.hidden=t==='trash';sortSel.hidden=t==='trash';selUi();filt.hidden=t==='trash';drawFold();cap.hidden=true;reload()};tabs.append(b)});
+ [['lib','Библиотека'],['trash','Корзина']].forEach(([t,l])=>{const b=el('button',{type:'button',role:'tab',className:'ltab',textContent:l,'aria-pressed':String(t===tab)});b.onclick=()=>{tab=t;tabs.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));selected.clear();selMode=false;selPill.hidden=t==='trash';sortSel.hidden=t==='trash';selUi();filt.hidden=t==='trash';drawFold();cap.hidden=t==='trash';reload()};tabs.append(b)});
  const filt=el('div',{className:'lfil',role:'group','aria-label':'Фильтр по типу'});
  const fbtns=[];const drawF=()=>{if(fbtns.length){fbtns.forEach(([g,k,b])=>b.setAttribute('aria-pressed',String(g==='kind'?kind===k:order===k)));return}
   const mk=(g,k,t,title)=>{const b=el('button',{type:'button',textContent:t,'aria-pressed':'false',...(title?{title}:{})});b.onclick=()=>{if(g==='kind'){if(kind===k)return;kind=k;window._libKind=k}else{if(order===k)return;order=k}drawF();reload()};fbtns.push([g,k,b]);filt.append(b)};
@@ -2506,7 +2512,7 @@ function libraryView(v){let tab='lib',q='',kind='',order='new',fold='';window._l
  bulkFold.onclick=()=>pickFolder([...selected].map(e=>'w:'+e.j.id),()=>{bulkOff.onclick();drawFold()});
  bulkHide.onclick=async()=>{bulkHide.disabled=true;let bad=0;for(const e of [...selected]){const r=await api('/api/history/'+e.j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){e.c.remove();const n=items.indexOf(e);if(n>=0)items.splice(n,1);selected.delete(e)}else bad++}bulkHide.disabled=false;selUi();toast(bad?'Не все работы удалось переместить.':'Перенесено в корзину')};
  selBar.append(selTxt,bulkHide,bulkFold,bulkOff);
- root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),sortSel,el('span',{className:'csp'}),vtog,selPill),filt,foldBox),msg,grid,more,selBar,cap);v.append(root);drawFold();selUi();reload()}
+ root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),sortSel,el('span',{className:'csp'}),vtog,selPill),filt,foldBox),msg,grid,more,selBar,cap);v.append(root);mountCap();drawFold();selUi();reload()}
 // «Изменить / Оживить»: the photo becomes the reference of the library's studio capsule (images mode, a model that accepts references)
 function emptyLib(){const cloud=el('div',{className:'lcloud','aria-hidden':'true'}),small=matchMedia('(max-width:700px)').matches;
  // jittered grid over the whole background (centre left to the plate), cards repeat from the pool until every cell is covered: 50–100 cards
