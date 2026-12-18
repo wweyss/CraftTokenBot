@@ -127,6 +127,22 @@ def suno_body(prompt: str, lyrics: str = "") -> dict:
     return {**base, "customMode": False, "instrumental": False, "prompt": prompt[:500]}
 
 
+COVER_PATH = "/api/v1/generate/upload-cover"
+
+
+def suno_cover_body(prompt: str, lyrics: str, upload_url: str) -> dict:
+    """Kie Suno Upload & Cover payload: the user's recording (`uploadUrl`, a signed link to our server, <= 8 min on Kie's side, <= 2 min by our own
+    check) is re-sung in the described style. With own lyrics it is custom mode (style + title + lyrics); without, the description alone drives it."""
+    if not isinstance(upload_url, str) or not upload_url.startswith("https://"):
+        raise AIError("Не удалось подготовить запись вокала. Попробуйте позже.")
+    model = os.getenv("SUNO_MODEL", "").strip() or SUNO_MODEL
+    callback = os.getenv("KIE_CALLBACK_URL", "").strip() or "https://gptstudioai.ru/api/public/kie-callback"
+    base = {"uploadUrl": upload_url, "model": model, "callBackUrl": callback, "instrumental": False}
+    if lyrics:
+        return {**base, "customMode": True, "style": prompt[:1000], "title": "GPT Studio", "prompt": lyrics[:5000]}
+    return {**base, "customMode": False, "prompt": prompt[:500]}
+
+
 # ------------------------------------------------------------------ MiniMax Music (fal.ai Queue API, reuses fal_client)
 async def _generate_minimax(prompt: str, lyrics: str, **kw) -> MusicResult:
     _, _, body = music_request_body("minimax_music", prompt, lyrics)
@@ -144,8 +160,8 @@ async def _generate_ace(prompt: str, lyrics: str, **kw) -> MusicResult:
 SUNO_FAILED = ("CREATE_TASK_FAILED", "GENERATE_AUDIO_FAILED", "CALLBACK_EXCEPTION", "SENSITIVE_WORD_ERROR", "ERROR", "FAILED")
 
 
-async def _suno_submit(session, body):
-    data = await kie_client._json_request(session, "POST", "/api/v1/generate", json=body)
+async def _suno_submit(session, body, path="/api/v1/generate"):
+    data = await kie_client._json_request(session, "POST", path, json=body)
     task_id = data.get("taskId") if isinstance(data, dict) else None
     if not isinstance(task_id, str) or not SUNO_TASK_ID.fullmatch(task_id):
         raise AIError("Не удалось запустить генерацию музыки. Попробуйте позже.")
@@ -215,13 +231,16 @@ async def _suno_download(session, track):
     return audio, cover
 
 
-async def _generate_suno(prompt: str, lyrics: str, *, on_request=None, resume=None, **kw) -> MusicResult:
+async def _generate_suno(prompt: str, lyrics: str, *, on_request=None, resume=None, cover_url=None, **kw) -> MusicResult:
     if not suno_enabled():
         raise AIError("Suno временно недоступна.")
     _, _, body = music_request_body("suno", prompt, lyrics)
+    path = "/api/v1/generate"
+    if cover_url:   # Upload & Cover: the same task / polling / download flow, only the submit differs
+        body, path = suno_cover_body(prompt.strip(), (lyrics or "").strip(), cover_url), COVER_PATH
     try:
         async with kie_client.session(SUNO_DEADLINE + 60) as session:
-            task_id = str(resume) if resume and SUNO_TASK_ID.fullmatch(str(resume)) else await with_retry(lambda: _suno_submit(session, body), attempts=3)
+            task_id = str(resume) if resume and SUNO_TASK_ID.fullmatch(str(resume)) else await with_retry(lambda: _suno_submit(session, body, path), attempts=3)
             if resume is None and on_request is not None:
                 await on_request(task_id)
             usd_box, found = [], []
@@ -254,6 +273,10 @@ async def generate_music(prompt: str, lyrics: str = "", model: str = "minimax_mu
     ONLY the chosen model runs: on any failure the error propagates (the job is refunded in full), no other model makes the track.
     `duration` is accepted and ignored."""
     kw.pop("duration", None)
+    if kw.get("cover_url") and model != "suno":
+        raise AIError("Свой вокал доступен только для Suno.")
+    if not kw.get("cover_url"):
+        kw.pop("cover_url", None)
     runners = {"suno": _generate_suno, "minimax_music": _generate_minimax, "ace_step": _generate_ace}
     if model not in runners:
         raise AIError("Неизвестная музыкальная модель.")

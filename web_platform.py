@@ -24,6 +24,8 @@ from aiohttp import web
 import anti_abuse as aa
 import trend_import as ti
 import models_catalog as mc
+import price_experiments
+import signed_input
 from database import BudgetExceeded, TELEGRAM_LINK_BONUS, THEME_ALIASES, THEMES
 import moderation
 import web_auth as wa
@@ -515,6 +517,39 @@ class WebPlatform(AdminMixin):
         outcome = await self._credit_intent("cryptobot", str(invoice.get("payload") or ""), f"cp:{invoice['invoice_id']}",
                                             pg.minor_from(invoice.get("amount")), "RUB", f"Пополнение криптовалютой (счёт {invoice['invoice_id']})")
         return reply(200, {"ok": True, "result": outcome})
+
+    async def job_input(self, request):
+        """GET /api/public/job-input/{token}: the ONE stored input audio of a running Suno Upload & Cover job, for Kie.ai to fetch. The link is
+        HMAC-signed and expires in 15 minutes; the file itself is deleted when the job ends."""
+        key = signed_input.verify(request.match_info.get("token"))
+        path = wa.safe_result_path(self.config.storage_path, key) if key and self.config.storage_path else None
+        if not path or not os.path.isfile(path):
+            raise web.HTTPNotFound()
+        mime = mini_app.sniff_audio_mime(open(path, "rb").read(16))
+        if mime is None:
+            raise web.HTTPNotFound()
+        return web.FileResponse(path, headers={"Content-Type": mime, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+    async def price_test(self, request):
+        """GET /api/web/price-test: the signed-in user's cohort prices for the models of an active price test (the shared catalog stays identical for
+        everybody). Asking for them IS the exposure: each price the user is shown is counted once per call (cohort conversion in the admin panel)."""
+        uid, _ = await self.session(request)
+        exp = price_experiments.current()
+        items = {}
+        if uid is not None and exp and exp["active"]:
+            for key in exp["keys"]:
+                spec = mc.ALL.get(key)
+                if spec is None:
+                    continue
+                q = await mc.quote(spec, uid=uid)
+                if not q.exp:
+                    continue
+                item = {"price": q.credits}
+                if spec.res_usd and mc.tier_route_ready(spec):
+                    item["resprices"] = {t: [(await mc.quote(spec, resolution=t, uid=uid)).credits] for t in spec.resolutions}
+                items[key] = item
+                await self.db.record_price_exposure(uid, q.exp, key, q.arm)
+        return reply(200, {"ok": True, "items": items})
 
     async def me(self, request):
         uid, token = await self.session(request)
@@ -2346,6 +2381,8 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/voice/quote", self.voice_quote)
         add("GET", "/api/auth/me", self.me)
         add("GET", "/api/web/topup", self.topup)
+        add("GET", "/api/web/price-test", self.price_test)
+        add("GET", "/api/public/job-input/{token}", self.job_input)
         add("POST", "/api/web/topup/yookassa", self.topup_yookassa)
         add("POST", "/api/web/topup/crypto", self.topup_crypto)
         add("POST", "/api/webhooks/yookassa", self.yookassa_webhook)
@@ -2439,6 +2476,8 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/admin/pricing/promo", self.admin_promo_toggle)
         add("POST", "/api/admin/models/{model_key}/provider", self.admin_model_provider)
         add("POST", "/api/admin/pricing/kie-routes", self.admin_kie_routes)
+        add("GET", "/api/admin/price-experiment", self.admin_price_experiment)
+        add("POST", "/api/admin/price-experiment", self.admin_price_experiment)
         add("GET", "/api/admin/finance-report.csv", self.admin_finance_csv)
         add("GET", "/api/public/trends-feed", self.trends_feed)
         add("POST", "/api/history/{gid}/unpublish", self.trend_unpublish)

@@ -17,7 +17,7 @@ def upgrade():
     op.execute("""
         CREATE TABLE IF NOT EXISTS price_exposures (
             exp_id TEXT NOT NULL,
-            user_id BIGINT NOT NULL REFERENCES users(user_id),
+            user_id BIGINT NOT NULL,
             model_key VARCHAR(64) NOT NULL,
             arm VARCHAR(8) NOT NULL,
             views INTEGER NOT NULL DEFAULT 1,

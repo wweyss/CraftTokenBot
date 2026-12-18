@@ -29,7 +29,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
                 TRUNCATE messages, preferences, dialogs, image_retry, image_trial,
                 ai_attempts, generation_jobs, auth_identities, web_sessions,
                 auth_challenges, generation_subjobs, payment_intents, enhance_requests, admin_audit_log,
-                ledger, wallets, request_claims, saved_prompts, openrouter_price_cache, users RESTART IDENTITY
+                ledger, wallets, request_claims, saved_prompts, openrouter_price_cache, price_exposures, users RESTART IDENTITY
             """)
             await query(conn, "ALTER SEQUENCE web_account_seq RESTART WITH 5000000000000000")
 
@@ -269,6 +269,41 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         await self.db.clear_history(123)
         self.assertEqual(await self.db.profile_stats(123), {"dialogs": 0, "requests": 0})
         self.assertEqual(await self.db.profile_stats(456), {"dialogs": 1, "requests": 1})
+
+    async def test_chat_question_is_committed_first_and_the_answer_joins_it_once(self):
+        import uuid
+        await self.db.ensure_user(123, "test")
+        job = uuid.uuid4()
+        self.assertIsNotNone(await self.db.save_user_message(123, job, "вопрос", model_slot="primary"))
+        self.assertIsNone(await self.db.save_user_message(123, job, "вопрос", model_slot="primary"))   # idempotent per job
+        await asyncio.sleep(0.01)
+        await self.db.save_assistant_message(123, job, "вопрос", "ответ", model_slot="primary", reasoning="думаю")
+        await self.db.save_assistant_message(123, job, "вопрос", "ответ", model_slot="primary")        # a retry / reconciliation adds nothing
+        rows = await self.db.ai_history(123)
+        self.assertEqual([(r["role"], r["content"]) for r in rows], [("user", "вопрос"), ("assistant", "ответ")])
+        self.assertLess(rows[0]["created_at"], rows[1]["created_at"])   # no longer the same instant
+
+    async def test_chat_answer_creates_a_missing_question_and_follows_a_fresh_dialog(self):
+        import uuid
+        await self.db.ensure_user(123, "test")
+        job = uuid.uuid4()
+        await self.db.save_user_message(123, job, "старый вопрос", model_slot="primary")
+        await self.db.new_dialog(123)   # the backend started a new dialog (idle / over the history limit) while the job ran
+        await self.db.save_assistant_message(123, job, "старый вопрос", "ответ", model_slot="primary")
+        self.assertEqual([r["role"] for r in await self.db.ai_history(123)], ["user", "assistant"])   # both rows are in the CURRENT dialog
+        lost = uuid.uuid4()   # the early commit of the question was lost: the answer brings it back
+        await self.db.save_assistant_message(123, lost, "потерянный вопрос", "ответ 2", model_slot="primary")
+        self.assertEqual([r["content"] for r in (await self.db.ai_history(123))[-2:]], ["потерянный вопрос", "ответ 2"])
+
+    async def test_price_exposures_count_once_per_user_and_feed_the_cohort_stats(self):
+        for uid in (1, 2):
+            await self.db.ensure_user(uid, "test")
+        await self.db.record_price_exposure(1, "t1", "gpt_image", "A")
+        await self.db.record_price_exposure(1, "t1", "gpt_image", "A")
+        await self.db.record_price_exposure(2, "t1", "gpt_image", "B")
+        stats = await self.db.price_experiment_stats("t1")
+        self.assertEqual((stats["A"]["seen_users"], stats["A"]["views"], stats["B"]["seen_users"]), (1, 2, 1))
+        self.assertEqual(await self.db.price_experiment_stats("other"), {})
 
     async def test_web_chat_dialog_queries_respect_ownership(self):
         for uid in (123, 456):

@@ -28,6 +28,7 @@ import models_catalog as mc
 import music_provider
 from pricing import LENGTH_MIN, fixed_price, length_price
 import moderation
+import signed_input
 from ai_provider import AIError, TransientError, UnknownOutcome
 
 log = logging.getLogger(__name__)
@@ -342,7 +343,7 @@ class WebJobs:
         voice = getattr(spec, "kind", None) == "voice"
         paid_refs = len(form.get("images") or []) if getattr(spec, "ref_input_usd", 0) else 0  # per-photo provider fee (Seedream 5.5)
         tier = {"resolution": resolution} if resolution else {}
-        q = await (self.backend.quote(spec, chars=len(prompt.strip())) if voice else self.backend.quote(spec, refs=paid_refs, **tier) if paid_refs else self.backend.quote(spec, **tier))  # voice: priced per character
+        q = await self._quote(spec, uid, voice, prompt, paid_refs, tier)
         if not q.available:
             return 409, {"ok": False, "error": "Эта модель сейчас недоступна. Выбери другую."}
         total = q.credits * units
@@ -386,11 +387,13 @@ class WebJobs:
                "action": form["action"], "model_slot": spec.key, "actual_model": q.model, "prompt": form["prompt"],
                "params": {"inputs": keys, "voice": form.get("voice") or None, "chars": len(prompt.strip()) if voice else None, "edit_tier": form.get("edit_tier"), "edit_preset": form.get("edit_preset"), "ratio": form.get("ratio"), "resolution": resolution or None,
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
+                          "cover": True if form.get("sample") and getattr(spec, "kind", None) == "music" else None,
                           "continue": bool(form.get("continue")) or None, "length": length, "reasoning": (form.get("reasoning") if isinstance(form.get("reasoning"), str) else "low") if form.get("reasoning") else None,
                           "docs": doc_blocks or None,
                           # the price and model the user was shown are frozen with the job: execution never charges above them
                           "quote": {"model": q.model, "credits": q.credits, "units": units,
                                      "ceiling": text_budget["credits"] if text_budget else getattr(q, "ceiling", None),
+                                     **({"exp": q.exp, "arm": q.arm} if getattr(q, "exp", None) else {}),   # cohort price test: the arm is frozen with the job
                                      "by_balance": bool(text_budget and text_budget["by_balance"])},
                           "lane": lane}}
         budget = self.guard.budget(total, q.api_usd * units, heavy) if self.guard is not None else None
@@ -432,6 +435,14 @@ class WebJobs:
                     log.warning("web chat question was not saved on receipt (it is saved with the answer)", exc_info=True)
             self._enqueue(row)
         return 202, {"ok": True, "generation_id": str(row["id"]), "status": row["status"]}
+
+    async def _quote(self, spec, uid, voice, prompt, paid_refs, tier):
+        """The price of one unit: voice per character, photos billed per reference, an image tier; `uid` selects the price-test arm when the backend takes it."""
+        kw = {"chars": len(prompt.strip())} if voice else {"refs": paid_refs, **tier} if paid_refs else dict(tier)
+        parameters = inspect.signature(self.backend.quote).parameters
+        if "uid" in parameters or any(p.kind is p.VAR_KEYWORD for p in parameters.values()):
+            kw["uid"] = uid
+        return await self.backend.quote(spec, **kw)
 
     async def _claim_trial(self, uid, form):
         """The free watermarked trial: a real (Telegram / Google / Yandex) identity that never used it, never paid, within the per-IP cap.
@@ -580,8 +591,7 @@ class WebJobs:
         try:
             paid_refs = len(params.get("inputs") or []) if getattr(spec, "ref_input_usd", 0) else 0
             tier = {"resolution": params["resolution"]} if params.get("resolution") else {}
-            q = await (self.backend.quote(spec, chars=len((job.get("prompt") or "").strip())) if getattr(spec, "kind", None) == "voice"
-                       else self.backend.quote(spec, refs=paid_refs, **tier) if paid_refs else self.backend.quote(spec, **tier))
+            q = await self._quote(spec, job["user_id"], getattr(spec, "kind", None) == "voice", job.get("prompt") or "", paid_refs, tier)
             pinned = params.get("quote") or {}
             keep = self._resumable(job) or await self._has_subjobs(job)
             if not keep and (not q.available or (pinned.get("model") and q.model != pinned["model"])):
@@ -707,6 +717,12 @@ class WebJobs:
 
     async def _provide_music(self, job, spec, q, params):
         extra = {"model": spec.key} if "model" in inspect.signature(self.backend.music).parameters else {}
+        if params.get("cover"):   # Upload & Cover: Kie fetches the user's recording from a short-lived signed link; the file is deleted when the job ends
+            inputs = params.get("inputs") or []
+            link = signed_input.url(inputs[0]["key"]) if len(inputs) == 1 and spec.key == "suno" else None
+            if not link or "cover_url" not in inspect.signature(self.backend.music).parameters:
+                raise AIError("Запись вокала недоступна.")
+            extra["cover_url"] = link
         out = await self._call(self.backend.music, job["prompt"], params.get("lyrics") or "", spec.duration,
                                on_request=self._remember(job), resume=job.get("provider_task_id") or None, **extra)
         reported = getattr(out, "api_usd", None)

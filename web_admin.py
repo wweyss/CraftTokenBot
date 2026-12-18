@@ -20,6 +20,7 @@ from aiohttp import web
 import kie_client
 import models_catalog as mc
 import openrouter_pricing
+import price_experiments
 import pricing
 import provider_prices
 import web_auth as wa
@@ -748,6 +749,39 @@ class AdminMixin:
                 "credit_rub": float(pricing.NET_RUB_PER_CREDIT), "rows": await self.pricing_table(snap),
                 "auto_promo": (await self.db.get_settings("auto_promo")).get("auto_promo") == "1"}
 
+    async def price_experiment_payload(self):
+        exp = price_experiments.current()
+        stats = await self.db.price_experiment_stats(exp["id"]) if exp else {}
+        eligible = [{"key": s.key, "name": s.title, "kie": price_experiments.serves_kie(s, tier=True)} for s in mc.CATALOG if s.kind == "image"]
+        return {"ok": True, "experiment": None if not exp else {"id": exp["id"], "active": exp["active"], "keys": exp["keys"],
+                                                                 "arms": {a: str(m) for a, m in exp["arms"].items()}},
+                "stats": stats, "models": eligible, "defaults": price_experiments.DEFAULT_ARMS}
+
+    async def admin_price_experiment(self, request):
+        """GET /api/admin/price-experiment: the cohort price test + per-arm exposure / conversion / revenue. POST {id, active, keys, arms?}: save it
+        (arms are target margins 0.40..0.90, default A 0.68 / B 0.75 / C 0.80; only Kie-served image models take part). POST {delete: true} clears it."""
+        post = request.method == "POST"
+        uid, denied = await self.admin_gate(request, post)
+        if denied:
+            return denied
+        if post:
+            try:
+                body = await request.json()
+                if not isinstance(body, dict):
+                    raise ValueError
+                if body.get("delete") is True:
+                    await price_experiments.save(self.db, None)
+                    await self.db.audit(uid, "price_experiment", "delete", {})
+                else:
+                    exp = price_experiments.parse(body)
+                    if any(mc.ALL.get(k) is None or mc.ALL[k].kind != "image" for k in exp["keys"]):
+                        raise ValueError("only image models take part")
+                    await price_experiments.save(self.db, exp)
+                    await self.db.audit(uid, "price_experiment", exp["id"], {"active": exp["active"], "keys": exp["keys"], "arms": {a: str(m) for a, m in exp["arms"].items()}})
+            except (ValueError, TypeError):
+                return web.json_response({"ok": False, "error": "Некорректный запрос."}, status=400)
+        return web.json_response(await self.price_experiment_payload(), headers={"Cache-Control": "no-store"})
+
     async def admin_pricing(self, request):
         """GET /api/admin/pricing: CBR rate, last sync time and the reconciliation table (cached snapshot, no provider calls when fresh)."""
         uid, denied = await self.admin_gate(request, False)
@@ -838,7 +872,7 @@ class AdminMixin:
                 ids = body.get("ids", {})
                 if not isinstance(ids, dict) or any(k not in eligible or not valid(v) for k, v in ids.items()):
                     raise ValueError
-                known = {k: v for k, v in kie_client.media_routes().items() if k in eligible}
+                known = {k: v for k, v in kie_client.configured_routes().items() if k in eligible}
                 routes = {**routes, **known, **ids}
                 action = {"enable_all": True, "count": len(routes)}
             else:

@@ -288,6 +288,8 @@ MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
                 "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20}
 MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
+MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (MP3 / WAV, up to 2 minutes)
+COVER_SECONDS = (3.0, 120.0)
 MIN_VOICE_SAMPLE = 16 * 1024         # anything smaller cannot hold a few seconds of speech
 WAV_SAMPLE_SECONDS = (5.0, 60.0)     # accepted length of a WAV sample (checked from the header; MP3 is limited by size)
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
@@ -315,7 +317,7 @@ async def read_form(reader, docs=None, samples=None):
         name = part.name
         is_doc = name == "files[]" and docs is not None
         is_sample = name == "sample" and samples is not None
-        limit = (MAX_DOC_FILE if is_doc else MAX_VOICE_SAMPLE if is_sample
+        limit = (MAX_DOC_FILE if is_doc else MAX_COVER_SAMPLE if is_sample
                  else MAX_IMAGE_FILE if name in ("images[]", "images") else FIELD_LIMITS.get(name))
         if limit is None or (name in fields):
             raise FormError("Неизвестное поле запроса.")
@@ -401,6 +403,51 @@ def check_voice_sample(data):
     return bytes(data), mime
 
 
+_MP3_BITRATES = {  # kbit/s by MPEG version group and bitrate index (Layer III)
+    "v1": (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0),
+    "v2": (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0)}
+
+
+def mp3_seconds(data):
+    """Estimated length of an MP3 from its first Layer III frame header (exact for constant bitrate, an estimate for VBR); None if unreadable."""
+    start = 0
+    if data[:3] == b"ID3" and len(data) > 10:
+        start = 10 + ((data[6] & 0x7F) << 21 | (data[7] & 0x7F) << 14 | (data[8] & 0x7F) << 7 | (data[9] & 0x7F))
+    limit = min(len(data) - 4, start + 65536)
+    for pos in range(start, limit):
+        if data[pos] == 0xFF and data[pos + 1] & 0xE0 == 0xE0:
+            version, layer, index = (data[pos + 1] >> 3) & 3, (data[pos + 1] >> 1) & 3, (data[pos + 2] >> 4) & 15
+            if version == 1 or layer != 1 or index in (0, 15):
+                continue
+            kbps = _MP3_BITRATES["v1" if version == 3 else "v2"][index]
+            return (len(data) - pos) * 8 / (kbps * 1000.0)
+    return None
+
+
+def check_cover_sample(data):
+    """(bytes, mime) of a vocal demo for Suno Upload & Cover or FormError: real MP3 / WAV, 16 KB..20 MB, 3 s..2 min (a WAV from its header, an MP3 from its bitrate)."""
+    mime = sniff_audio_mime(data)
+    if mime is None:
+        raise FormError("Запись вокала: файл MP3 или WAV.")
+    if not MIN_VOICE_SAMPLE <= len(data) <= MAX_COVER_SAMPLE:
+        raise FormError("Запись вокала: файл до 20 МБ и от 3 секунд до 2 минут.")
+    if mime == "audio/wav":
+        import io
+        import wave
+        try:
+            with wave.open(io.BytesIO(data)) as handle:
+                seconds = handle.getnframes() / float(handle.getframerate() or 1)
+        except (wave.Error, EOFError, ZeroDivisionError):
+            raise FormError("Запись вокала: не удалось прочитать WAV-файл.") from None
+    else:
+        seconds = mp3_seconds(data)
+        if seconds is None:
+            raise FormError("Запись вокала: не удалось прочитать MP3-файл.")
+    if not COVER_SECONDS[0] <= seconds <= COVER_SECONDS[1] * 1.05:
+        raise FormError("Запись вокала: от 3 секунд до 2 минут.")
+    return bytes(data), mime
+
+
 def validate_form(fields, images, *, browser=False, docs=(), samples=()):
     """Strict schema for POST /api/miniapp/generate; returns a normalised dict or raises FormError.
     Both modes accept text_request; browser mode refuses the Telegram-only prompt assistant."""
@@ -420,7 +467,8 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
         raise FormError("Неподдерживаемый параметр.")
     out = {"action": action, "request_id": rid, "prompt": prompt}
     voice_specs = {s.key: s for s in VOICE_WEB} if browser and action == "generate" else {}
-    if ("voice" in fields or samples) and fields.get("model") not in voice_specs:
+    cover = browser and action == "generate" and fields.get("model") == "suno" and bool(samples)   # Suno Upload & Cover: one vocal demo
+    if ("voice" in fields or samples) and fields.get("model") not in voice_specs and not cover:
         raise FormError("Неподдерживаемый параметр.")
     if action == "photo_edit":
         preset = fields.get("edit_preset", "")
@@ -522,6 +570,10 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
             if len(prompt) > 1000 or len(lyrics) > 3000:
                 raise FormError("Стиль музыки — до 1000 символов, текст песни — до 3000.")
             out["lyrics"] = lyrics
+            if cover:
+                if len(samples) != 1 or "voice" in fields or images:
+                    raise FormError("Загрузите одну запись вокала.")
+                out["sample"] = check_cover_sample(samples[0])
         elif "lyrics" in fields:
             raise FormError("Текст песни доступен только для музыки.")
         if video_frame:

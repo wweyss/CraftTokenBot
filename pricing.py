@@ -69,6 +69,11 @@ def fixed_price(api_usd, cbr_usd, category) -> int:
     return max(MIN_CHARGE, CATEGORY_MIN.get(category, 0), calc_credits(api_usd, cbr_usd, MARGINS[category]))
 
 
+def price_at_margin(api_usd, cbr_usd, category, margin) -> int:
+    """fixed_price with an explicit target margin (price experiments): the same formula, floors and rounding, only the margin differs."""
+    return max(MIN_CHARGE, CATEGORY_MIN.get(category, 0), calc_credits(api_usd, cbr_usd, margin))
+
+
 def ref_surcharge_usd(per_ref_usd, refs) -> Decimal:
     """Provider fee for reference photos (billed per input image with every output): added to the base USD cost BEFORE the margin
     formula, so the credit price of a request with photos is exactly fixed_price(base + surcharge) — no hidden difference."""

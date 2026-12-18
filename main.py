@@ -2127,12 +2127,12 @@ class WebBackend:
     def available(self):
         return bool(ai_config)
 
-    async def quote(self, spec, chars=None, refs=0, resolution=""):
+    async def quote(self, spec, chars=None, refs=0, resolution="", uid=None):
         if resolution:
-            return await mc.quote(spec, refs=refs, resolution=resolution)  # a priced resolution tier (image models that sell tiers)
+            return await mc.quote(spec, refs=refs, resolution=resolution, uid=uid)  # a priced resolution tier (image models that sell tiers)
         if refs:
-            return await mc.quote(spec, refs=refs)  # reference photos are billed per input image by some providers (Seedream 5.5)
-        return await (mc.quote(spec, chars=chars) if chars is not None else mc.quote(spec))
+            return await mc.quote(spec, refs=refs, uid=uid)  # reference photos are billed per input image by some providers (Seedream 5.5)
+        return await (mc.quote(spec, chars=chars) if chars is not None else mc.quote(spec, uid=uid))
 
     @staticmethod
     def _slot(model, duration=None):
@@ -2158,11 +2158,7 @@ class WebBackend:
 
     async def image(self, model, prompt, ratio, refs=None, resolution=""):
         async def kie_call(slot):  # text-to-image only (references would need Kie file upload)
-            payload = {"prompt": prompt, "output_format": "png"}
-            if resolution:
-                payload["resolution"] = resolution   # the tier that was priced (Kie: 1K / 2K / 4K)
-            if ratio in ("1:1", "4:5", "3:4", "4:3", "16:9", "9:16"):
-                payload["aspect_ratio"] = ratio
+            payload = kie_client.image_payload(kie_client.media_route(slot), prompt, ratio, resolution)
             paid = []
             result = _image_from_bytes(await kie_client.run_media(slot, payload, "изображение", usd_out=paid))
             if paid:
@@ -2211,8 +2207,8 @@ class WebBackend:
         return await self._routed("video", model, lambda: video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk, **sound),
                                   kie_call, first_frame is None and resume is None, duration)
 
-    async def music(self, prompt, lyrics, duration=None, on_request=None, resume=None, to_disk=False, model="minimax_music"):
-        return await music_provider.generate_music(prompt, lyrics, model, on_request=on_request, resume=resume, to_disk=to_disk)
+    async def music(self, prompt, lyrics, duration=None, on_request=None, resume=None, to_disk=False, model="minimax_music", cover_url=None):
+        return await music_provider.generate_music(prompt, lyrics, model, on_request=on_request, resume=resume, to_disk=to_disk, **({"cover_url": cover_url} if cover_url else {}))
 
     async def edit(self, model, system, photos):
         return await edit_image(ai_config, model, system, photos)

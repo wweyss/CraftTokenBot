@@ -16,22 +16,29 @@
 - `users`, `auth_identities`, `auth_challenges`, `web_sessions` — аккаунты и вход;
 - `wallets` — `paid_credits` + `bonus_credits` (+ истекающие бонусы), `ledger` — журнал операций;
 - `generation_jobs` (+ `generation_subjobs`) — устойчивые задачи; `payment_intents` — оплаты, Stars;
-- `dialogs`, `messages`, `preferences` — чат; `ai_attempts`, `image_trial`, `web_trials` — лимиты и триалы;
+- `dialogs`, `messages`, `preferences` — чат (`messages.job_id` связывает вопрос и ответ с заданием); `ai_attempts`, `image_trial`, `web_trials` — лимиты и триалы; `price_exposures` — «увидел цену» ценового теста;
 - `app_settings` — JSON-настройки без рестарта; `model_price_state`, `openrouter_price_cache` — состояние цен;
 - `support_requests`, `support_messages`, `support_group_cards`, `support_group_replies`, `admin_audit_log`, `site_trends*`, `user_themes` — поддержка, аудит, контент.
 
 Жизненный цикл (`Database.reserve_credits` / `capture_credits` / `refund_credits`, оркестрация в `WebJobs`):
-1. Сервер считает цену и **резервирует** монеты (`paid_only` для платных категорий); клиентской цене не доверяем.
+1. Сервер считает цену и **резервирует** монеты (`paid_only` для платных категорий); клиентской цене не доверяем. Для текста резервируется **весь потолок** выбранной длины (`WebJobs._text_budget`: реальная системная инструкция + история диалога + запрос + макс. ответ; мышление — только если включено), не выше баланса; он же — жёсткий `max_tokens` (`completion_token_cap`).
 2. Job `queued → running`, один вызов backend → провайдер (fallback внутри него, повторного списания нет).
-3. Результат сохраняется приватно → **capture** итоговой суммы (идемпотентно; при сбое capture повторяется без нового запроса провайдеру).
-4. Ошибка → `failed` + **refund**. `UnknownOutcome` (платная задача могла идти) — только reconciliation, без слепого refund и повторной отправки.
+3. Результат сохраняется приватно → **capture** итоговой суммы (идемпотентно; при сбое capture повторяется без нового запроса провайдеру); неиспользованный остаток резерва возвращается. Текстовый ответ коммитится в чат (`Database.save_assistant_message`, идемпотентно по заданию, 3 попытки) **до** capture: при сбое задание уходит в reconciliation и сохраняется заново. Вопрос коммитится сразу при приёме (`save_user_message`) — обновление страницы или таймаут его не теряют; незавершённые вопросы в контекст не попадают (`Backend.text` отбрасывает хвостовые `user`).
+4. Ошибка → `failed` + **refund**; пустой видимый ответ (в т.ч. только рассуждения) — тоже ошибка. `UnknownOutcome` (платная задача могла идти) — только reconciliation, без слепого refund и повторной отправки.
 
 ## 3. Роутинг провайдеров и цены
 - Для каждого ключа каталога `provider_routing.order()` сортирует доступные провайдеры (есть ключ и реальный маршрут): pinned админом → дешевле по `PROVIDER_COSTS_JSON` → провайдер по умолчанию; «упавшие» (429/5xx) уходят в конец на `COOLDOWN` 120 с. `run_chain` перебирает их при `TransientError/AIError`.
 - **Fal.ai** — `fal_client.py` (endpoint-ы из каталога). **Kie.ai** — `kie_client.py`: model id берётся из env `KIE_MEDIA_MODELS`, поверх него — DB-маршруты. **OpenRouter** — текст, чат, часть изображений/видео.
-- Переопределения в `app_settings` (меняются из админки, `web_admin.py`): `provider_overrides` {ключ: провайдер}, `kie_media_models` {ключ: Kie id}, `price_pins` {ключ: монеты — цена остаётся после смены провайдера}.
+- Переопределения в `app_settings` (меняются из админки, `web_admin.py`): `provider_overrides` {ключ: провайдер}, `kie_media_models` {ключ: Kie id}, `price_pins` {ключ: монеты — цена остаётся после смены провайдера}, `price_experiments` {A/B-тест цен}.
+- Слои Kie-маршрутов (`kie_client.media_routes`): подтверждённые id по умолчанию (`KNOWN_IMAGE_ROUTES`: `gemini_image` → `nano-banana-2`, `gpt_image` → `gpt-image-2-text-to-image`, `grok_image` → `grok-imagine-image-2-0/text-to-image`; нужен `KIE_API_KEY`) < `KIE_MEDIA_MODELS` < БД. Это резервный «близнец» и вариант в списке провайдеров; провайдер по умолчанию остаётся OpenRouter, цена следует за живым тарифом Kie после переключения в админке. Payload картинки — по схеме модели (`kie_client.image_payload`). Остальные id (например `banana3`) задаёт только оператор.
+- **Ценовой A/B-тест** (`price_experiments.py`): когорта A/B/C = хэш(id теста, user_id); меняется только маржа (`pricing.price_at_margin`) для моделей списка, идущих через Kie. Арм замораживается в `generation_jobs.params.quote.{exp,arm}`; цены когорты отдаёт `GET /api/web/price-test` (общий публичный каталог не меняется) и это же считается «увидел цену» (`price_exposures`); статистика — `GET/POST /api/admin/price-experiment`.
 - `provider_prices.py` раз в 6 ч (Redis, last-good без TTL) снимает тарифы OpenRouter/fal/Kie и курс ЦБ; расхождение с каталогом = «дрейф» в админке. Непроверенные цены не используются для выбора.
-- **Котировка**: `pricing.calc_credits(api_usd, cbr_usd, margin)` = `ceil(USD × курс ЦБ × 1.035 × 1.055 × 1.15 / ((1 − маржа) × 0.10))`; маржа по категории в `pricing.MARGINS`, минимумы — `CATEGORY_MIN`/`MIN_CHARGE`; 10 монет = 1 ₽. Цена = max(минимум, формула); для фото-референсов, голоса и длины есть отдельные хелперы.
+- **Котировка**: `pricing.calc_credits(api_usd, cbr_usd, margin)` = `ceil(USD × курс ЦБ × 1.035 × 1.055 × 1.15 / ((1 − маржа) × 0.10))`; маржа по категории в `pricing.MARGINS` (флагманский текст 0.75), минимумы — `CATEGORY_MIN`/`MIN_CHARGE`, пол ответа флагмана по длине — `LENGTH_MIN` (20/30/40); 10 монет = 1 ₽. Цена = max(минимум, формула); для фото-референсов, голоса и длины есть отдельные хелперы.
+
+## 3a. Музыка: Suno Upload & Cover («Свой вокал»)
+- Suno идёт через Kie.ai (`music_provider._generate_suno`): `POST /api/v1/generate`, опрос `/api/v1/generate/record-info`. С записью пользователя (`sample`, только Suno, только браузер) — `POST /api/v1/generate/upload-cover` с `uploadUrl`; дальше тот же опрос и скачивание.
+- Запись: MP3/WAV до 20 МБ, 3 с – 2 мин (`mini_app.check_cover_sample`; WAV — по заголовку, MP3 — по битрейту первого кадра). Клонирование голоса остаётся ≤ 5 МБ.
+- Файл лежит в приватном хранилище задания; Kie получает **подписанную ссылку на 15 минут** (`signed_input`, HMAC от `WEB_SESSION_SECRET`, `GET /api/public/job-input/{token}`); файл удаляется в `finally` в `WebJobs.execute`. Без секрета ссылок нет — задание завершается ошибкой и возвращает монеты. Цена — как у обычной песни (`suno`); фактическая стоимость пишется в `ledger.api_usd` — сверить с тарифом Kie для upload-cover.
 
 ## 4. Поддержка
 - Бот: `main.py` — `/support`, `/paysupport`, `/cancel`, сохранение текста и скриншотов в существующей CRM. `bot_support.py` — состояние диалога (15 минут, после перезапуска раздел help не запускает платную генерацию), маршрутизация и отдельный Router для группы.

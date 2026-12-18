@@ -1058,6 +1058,8 @@ async def refresh_loop(db, interval=6 * 3600):
             await load_overrides(db)
             await load_pins(db)
             await load_kie_routes(db)
+            import price_experiments
+            await price_experiments.load(db)
             snap = await fetch_live_provider_prices()
             await refresh_promos(db, snap)
             import reasoning_caps

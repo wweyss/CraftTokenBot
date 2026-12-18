@@ -6,10 +6,11 @@ from dataclasses import dataclass, replace as dc_replace
 from decimal import Decimal
 
 import openrouter_pricing
+import price_experiments
 import provider_prices
 import reasoning_caps
 from cbr_rate import get_usd_rub
-from pricing import LENGTH_MIN, PAID_ONLY_CATEGORIES, credit_coefficient, fixed_price, ref_surcharge_usd, start_cost_usd, text_price, tokens_cost_usd, voice_cost_usd, voice_price
+from pricing import LENGTH_MIN, PAID_ONLY_CATEGORIES, credit_coefficient, fixed_price, price_at_margin, ref_surcharge_usd, start_cost_usd, text_price, tokens_cost_usd, voice_cost_usd, voice_price
 
 TEXT_CEILING_PROMPT_TOKENS = 8000      # context assumed for the price ceiling shown / enforced for one browser text answer
 TEXT_CEILING_COMPLETION_TOKENS = 10000  # = anti_abuse.TEXT_MAX_TOKENS (explicit completion cap)
@@ -545,6 +546,8 @@ class Quote:
     ceiling: int | None = None   # text: the most one answer can ever be charged (start price .. ceiling is shown to the user)
     old_credits: int | None = None   # a PUBLISHED provider discount: the standard price the discount is measured from
     discount_pct: int = 0            # ... and its size in percent
+    exp: str | None = None           # price experiment id when this price comes from a cohort arm (frozen with the job)
+    arm: str | None = None           # ... and the arm (A / B / C)
 
     @property
     def display(self) -> str:
@@ -631,7 +634,7 @@ def media_state(spec: ModelSpec, media, model=None) -> tuple[bool, Decimal]:
     return True, Decimal(usd5) if usd5 else Decimal(0)
 
 
-async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None, refs=0, resolution="") -> Quote:
+async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None, refs=0, resolution="", uid=None) -> Quote:
     """Resolve the model against the live OpenRouter catalogs and price it dynamically."""
     if catalog is None:
         catalog = await openrouter_pricing.get_catalog()
@@ -701,8 +704,12 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
         usd = switched
     usd, old, pct = _promo_usd(spec, usd)
     extra_usd = ref_surcharge_usd(spec.ref_input_usd, refs)
-    return _pinned(spec, Quote(spec, model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=sellable,
-                               **_promo_old(spec, old, extra_usd, cbr, pct)))
+    result = Quote(spec, model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=sellable,
+                   **_promo_old(spec, old, extra_usd, cbr, pct))
+    arm = price_experiments.assignment(spec, uid, tier=bool(resolution)) if uid is not None else None
+    if arm:   # a cohort price test of a Kie-served image model: the arm's target margin replaces the category margin (the provider cost is unchanged)
+        return dc_replace(result, credits=price_at_margin(usd + extra_usd, cbr, spec.category, arm[2]), exp=arm[0], arm=arm[1])
+    return _pinned(spec, result)
 
 
 async def storefront() -> list[dict]:

@@ -1048,6 +1048,7 @@ body.lite .ustage.bgon .lshow.bgblur{filter:none}body.lite .ustage.start .uwel,b
 .lcloud::after{background:radial-gradient(ellipse 70% 60% at 50% 50%,rgba(10,11,16,.3),rgba(10,11,16,0) 50%,rgba(10,11,16,.4) 100%)}
 /* ===== music: mode switch, genre chips, player ===== */
 .mus{display:flex;flex-direction:column;gap:10px;margin:0 0 10px}
+.mcover{display:grid;gap:10px}.mcover[hidden]{display:none}.mcover input[type=checkbox]{width:18px;height:18px;margin:0;flex:none;accent-color:var(--copper)}.mcover .chk2{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer;font-size:14px}
 .mseg{display:flex;gap:6px;flex-wrap:wrap}
 .mseg-b{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:var(--muted);border-radius:999px;padding:7px 14px;font-size:14px;transition:all .2s ease}
 .mseg-b:hover{color:var(--text);border-color:var(--copper)}.mseg-b[aria-checked=true]{color:var(--on-ac);background:linear-gradient(135deg,var(--copper),var(--copper2));border-color:transparent;font-weight:600}
@@ -2066,6 +2067,7 @@ async function tgFlow(base,msgId,done){stopTg();const msg=$(msgId);const d=await
 async function afterLogin(){const had=state.pending;document.body.classList.remove('gated');$('auth').close();codeSent=false;$('code').value='';$('code-label').hidden=true;$('email-go').textContent='Получить код';$('email-resend').hidden=true;clearInterval(window._rt);await refresh();
  if(had){state.pending=null;await loadCatalog();const draft=state.drafts[had.k]||{};const m=state.catalog.find(i=>i.key===had.model);
   if(m&&m.price===had.price&&!m.unavailable){location.hash='#'+had.k;await route();await send(had.k,true)}else{route();notice('Цена или доступность изменились — проверьте и нажмите «Сгенерировать» ещё раз.')}}else if(!(await heroHandoff()))route()}
+async function applyPriceTest(){if(!state.user)return;const d=await api('/api/web/price-test').catch(()=>null);if(!d||!d.items)return;state.catalog.forEach(m=>{const t=d.items[m.key];if(!t)return;m.price=t.price;if(t.resprices&&m.resprices)Object.keys(t.resprices).forEach(r=>{m.resprices[r]=t.resprices[r]})})}
 async function loadCatalog(){const d=await fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():{}).catch(()=>({}));state.catalog=(d.items||[]).filter(i=>!i.bot_only);state.presets=d.edit_presets||[]}
 function notice(t){const n=$('st-note');if(n)n.textContent=t}
 // ---- studio
@@ -2356,15 +2358,27 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    const lyr=el('textarea',{className:'ulyrics',rows:5,maxLength:capOf(),placeholder:'Вставьте текст песни: куплеты и припев.','aria-label':'Текст песни',value:d.lyrics||''});
    const lcnt=el('div',{className:'mcnt','aria-live':'polite'}),hint=el('div',{className:'mhint',role:'note'});
    const lw=el('div',{className:'ulyr',hidden:d.mmode!=='lyrics'},lyr,lcnt);
+   // «Свой вокал» (Suno Upload & Cover): the user's own recording is re-sung in the described style; one MP3 / WAV up to 20 MB and 2 minutes
+   const cvChk=el('input',{type:'checkbox',checked:!!d.cover,'aria-label':'Свой вокал'}),cvFi=el('input',{type:'file',accept:'audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav',hidden:true,'aria-label':'Запись вокала'}),
+    cvInfo=el('div',{className:'vsinfo'}),cvAdd=el('button',{type:'button',className:'uadd',onclick:()=>cvFi.click()},el('span',{textContent:'+'}),el('small',{textContent:'Запись'})),
+    cvBox=el('div',{className:'uup uwide vsamp',hidden:!d.cover},el('div',{className:'urow'},cvAdd,cvInfo),el('div',{className:'uhint',textContent:'Загрузите запись своего вокала или демо — MP3 или WAV до 20 МБ и 2 минут. Suno перепоёт её в выбранном стиле. Загружайте только свой голос или записи, на использование которых у вас есть права.'}),cvFi),
+    cw=el('div',{className:'mcover'},el('label',{className:'chk2'},cvChk,el('span',{textContent:'Свой вокал (загрузить запись)'})),cvBox);
+   const drawCv=()=>{cvInfo.textContent='';const f=d.cvFile;cvAdd.hidden=!!f;if(f){if(!d.cvUrl)d.cvUrl=URL.createObjectURL(f);
+     cvInfo.append(el('span',{className:'vsn',textContent:'🎤 '+f.name+' · '+(f.size/1048576).toFixed(1)+' МБ'}),el('button',{type:'button',className:'cbtn',textContent:'Убрать','aria-label':'Убрать запись вокала',onclick:()=>{if(d.cvUrl)URL.revokeObjectURL(d.cvUrl);d.cvFile=null;d.cvUrl='';d.rid=null;drawCv()}}),el('audio',{src:d.cvUrl,controls:true,preload:'metadata','aria-label':'Прослушать запись'}))}};
+   cvChk.onchange=()=>{d.cover=cvChk.checked;d.rid=null;cvBox.hidden=!d.cover;upd()};
+   cvFi.onchange=()=>{const f=cvFi.files[0];cvFi.value='';if(!f)return;if(!(/\.(mp3|wav)$/i.test(f.name)||/^audio\/(mpeg|mp3|wav|x-wav|wave)$/.test(f.type))){say('Запись вокала: MP3 или WAV.');return}
+    if(f.size>20971520||f.size<16384){say('Запись вокала: файл до 20 МБ и не короче нескольких секунд.');return}
+    const u=URL.createObjectURL(f),a=new Audio();a.preload='metadata';a.onloadedmetadata=()=>{URL.revokeObjectURL(u);if(isFinite(a.duration)&&a.duration>120){say('Запись вокала: не длиннее 2 минут.');return}say('');if(d.cvUrl)URL.revokeObjectURL(d.cvUrl);d.cvUrl='';d.cvFile=f;d.rid=null;drawCv()};a.onerror=()=>{URL.revokeObjectURL(u);if(d.cvUrl)URL.revokeObjectURL(d.cvUrl);d.cvUrl='';say('');d.cvFile=f;d.rid=null;drawCv()};a.src=u};
+   drawCv();
    const syncLyr=()=>{upd();const cap=capOf();lyr.maxLength=cap;if(lyr.value.length>cap){lyr.value=lyr.value.slice(0,cap);d.lyrics=lyr.value}lcnt.textContent=lyr.value.length+' / '+cap+' симв.';lcnt.classList.toggle('near',lyr.value.length>cap*.9);
-    const mini=(currentModel(k)||{}).key==='minimax_music';lw.hidden=d.mmode!=='lyrics';d.lyricsOn=d.mmode==='lyrics';
+    const mini=(currentModel(k)||{}).key==='minimax_music';lw.hidden=d.mmode!=='lyrics';cw.hidden=(currentModel(k)||{}).key!=='suno';d.lyricsOn=d.mmode==='lyrics';
     const ace=(currentModel(k)||{}).key==='ace_step';hint.textContent=d.mmode==='lyrics'?'Модель споёт ваш текст. Лимит для '+(ace?'ACE-Step — 2000':mini?'MiniMax — 600':'Suno — 3000')+' символов.':(ace?'ACE-Step быстро соберёт трек по описанию; для песни со словами выберите «Свой текст песни».':mini?'MiniMax в режиме авто-текста делает инструментальную композицию (без слов).':'Suno сам напишет слова и споёт их по вашему описанию.')};
    [['auto','По описанию (Авто-текст)'],['lyrics','Свой текст песни (Custom Lyrics)']].forEach(([key,t])=>{const b=el('button',{type:'button',role:'radio',className:'mseg-b','aria-checked':String(d.mmode===key),textContent:t});b.dataset.m=key;
     b.onclick=()=>{d.mmode=key;seg.querySelectorAll('.mseg-b').forEach(x=>x.setAttribute('aria-checked',String(x.dataset.m===key)));syncLyr();if(key==='lyrics')lyr.focus()};seg.append(b)});
    lyr.oninput=()=>{d.lyrics=lyr.value;syncLyr()};
    const tg=el('div',{className:'mtags',role:'group','aria-label':'Жанры и теги'});
    MUSIC_TAGS.forEach(t=>{const b=el('button',{type:'button',className:'mtag',textContent:t,'aria-pressed':String(d.tags.includes(t))});b.onclick=()=>{const n=d.tags.indexOf(t);if(n>=0)d.tags.splice(n,1);else d.tags.push(t);b.setAttribute('aria-pressed',String(n<0))};tg.append(b)});
-   mw.append(seg,hint,lw,tg);syncLyr();head.push(mw);ctx.onModel=syncLyr}
+   mw.append(seg,hint,lw,cw,tg);syncLyr();head.push(mw);ctx.onModel=syncLyr}
   if(k==='voice'){
    const m0=currentModel(k),clone=m0.key==='voice_clone';
    const seg=el('div',{className:'vseg',role:'radiogroup','aria-label':'Режим озвучки'});
@@ -2465,7 +2479,7 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if((k==='images'||k==='video')&&d.enhOn&&text!==d.enhDone){const orig0=text;const g=$('st-go');if(g)g.disabled=true;let r=null;try{r=await enhancePrompt(k,d,text,notice)}finally{if(g)g.disabled=false}if(!r)return;text=r.trim()||text;d.enhDone=text;d.prompt=text;const t0=$('st-prompt');if(t0){t0.value=text;t0.dispatchEvent(new Event('input'));showEnhanced(t0,orig0,text,d.enhMode)}try{await refresh()}catch(e){}}
  if((k==='images'||k==='video')&&prefOn('gs.pref.enh',false)&&text.length<200)text=autoEnh(k,text);
  if(k==='images'&&d.style)text=styleText(text,d.style,(m&&m.maxprompt)||MEDIA_MAX);
- if(k==='music'){if(text.length>500){notice('Описание стиля — до 500 символов.');return}const tg=(d.tags||[]).filter(t=>!text.toLowerCase().includes(t.toLowerCase()));if(tg.length)text=(text?text+', ':'')+tg.join(', ')}
+ if(k==='music'){if(text.length>500){notice('Описание стиля — до 500 символов.');return}if(m.key==='suno'&&d.cover&&!d.cvFile){notice('Загрузите запись своего вокала или снимите галочку «Свой вокал».');return}const tg=(d.tags||[]).filter(t=>!text.toLowerCase().includes(t.toLowerCase()));if(tg.length)text=(text?text+', ':'')+tg.join(', ')}
  if(k==='voice'){if(text.length>(m.max_chars||0)){notice('Текст озвучки — до '+m.max_chars+' символов.');return}if(m.key==='voice_clone'&&!d.sample){notice('Загрузите образец голоса (10–15 секунд, MP3 или WAV).');return}if(m.key==='voice_tts'&&!d.voice){notice('Выберите голос.');return}}
  if(text.length>MEDIA_MAX){notice('Запрос со стилем слишком длинный (до '+MEDIA_MAX+' знаков) — сократите текст.');return}
  if(k!=='chat'&&k!=='music'&&k!=='voice'&&m&&m.maxprompt&&text.length>m.maxprompt){notice('Для модели «'+m.name+'» запрос — до '+m.maxprompt+' знаков (сейчас '+text.length+'). Сократите текст или выберите другую модель.');return}
@@ -2477,6 +2491,7 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if(k==='video'&&d.long&&m.seconds===10)fd.append('duration',String(d.long));
  if(k==='video'&&d.files[0])fd.append('images[]',d.files[0]);
  if(k==='music'&&d.mmode==='lyrics'&&(d.lyrics||'').trim())fd.append('lyrics',d.lyrics.trim().slice(0,({minimax_music:600,ace_step:2000})[m.key]||3000));
+ if(k==='music'&&m.key==='suno'&&d.cover&&d.cvFile)fd.append('sample',d.cvFile);
  if(k==='voice'){if(m.key==='voice_clone')fd.append('sample',d.sample);else fd.append('voice',d.voice||'')}
  const b=$('st-go'),origin=b?.closest('form'),sentFiles=d.files.slice(),sentPrompt=d.prompt;
  if(b){b.disabled=true;b.classList.remove('retry');b.setAttribute('aria-busy','true')}
@@ -3606,7 +3621,7 @@ function paramHandoff(){try{const key=new URLSearchParams(location.search).get('
 async function launch(h,auto=true){const k=h&&HERO_SECTION[h.mode];if(!k||typeof h.prompt!=='string')return false;
  const ms=studioModels(k);state.drafts[k]={prompt:h.prompt.slice(0,k==='chat'?4000:1500),model:(ms.find(m=>m.key===h.model)||ms[0]||{}).key||'',preset:'',files:[]};
  location.hash='#'+k;await route();if(auto&&k!=='editor'&&h.prompt.trim())await send(k,false);return true}
-Promise.all([refresh(),loadCatalog(),api('/api/auth/methods').then(d=>{state.methods=d.methods||{}})]).then(async()=>{themeActive();if(!state.user){const g=paramHandoff();if(g)try{sessionStorage.setItem('gs.hero',JSON.stringify(g))}catch(e){}route();gate();return}if(!(await heroHandoff()))route();maybeAutoTour()}).finally(()=>{$('login-btn').hidden=!!state.user});
+Promise.all([refresh(),loadCatalog(),api('/api/auth/methods').then(d=>{state.methods=d.methods||{}})]).then(async()=>{themeActive();await applyPriceTest();if(!state.user){const g=paramHandoff();if(g)try{sessionStorage.setItem('gs.hero',JSON.stringify(g))}catch(e){}route();gate();return}if(!(await heroHandoff()))route();maybeAutoTour()}).finally(()=>{$('login-btn').hidden=!!state.user});
 // ---- product tour: 4 steps with a spotlight ring that glides between targets; auto-starts once (flag below), restart from the profile menu
 const TOUR_KEY='gptstudio_onboarding_done';
 const TOUR_STEPS=[

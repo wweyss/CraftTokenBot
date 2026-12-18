@@ -46,6 +46,9 @@ Themes (`themes.css`): `html[data-theme=indigo|burgundy|emerald|sapphire|ruby|or
 - Pills/badges: `.cat`, `.st`, `.tag`, `.chips button`, `.mb` — `border:1px solid var(--line)`, radius 999px, padding `2–7px 9–14px`. Segmented `.vseg` with `.on` gradient.
 - Audio: `.gplayer` bar (radius 14px, `rgba(255,255,255,.05)`, border `rgba(255,255,255,.1)`, 48px cover grid); `.gplate` global pill (`rgba(18,18,20,.7)`, blur 14px); native `audio{height:36–40px;color-scheme:dark;accent-color:var(--copper)}`.
 - Cards: `.card` = `1px solid var(--line)` + radius + `--panel` + padding 18px (landing 26px).
+- Музыка → Suno «Свой вокал» (`.mcover`): галочка + блок загрузки на существующих `.uup.uwide.vsamp` / `.uadd` / `.vsinfo` / `.cbtn`; без новых радиусов и цветов, чекбокс `accent-color:var(--copper)`.
+- Строка цены ответа в чате: «Стоимость ответа: ~X–Y 🪙 · макс. резерв Z 🪙 (неиспользованное вернётся)» — `.uenh`, число — `tabular-nums`.
+- Карточки поддержки (`.sup .scard`): кнопка `a.btn` — `inline-flex`, min-height 40px, нижний отступ 14px, чтобы не слипаться со следующим абзацем.
 - **Forbidden:** sharp-cornered/unstyled native dialogs; a bordered card nested inside a bordered card (double borders — use background tint or divider instead); one-off colors/radii.
 
 ## 5. Layout & Responsive Rules
