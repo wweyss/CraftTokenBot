@@ -451,6 +451,8 @@ async def support_action(callback: types.CallbackQuery):
     if mode == "reply" and not closed:
         return await support_prompt(message, rid, uid=user.id)
     if mode == "operator" and not closed:
+        if thread["status"] == "answered":
+            return await support_prompt(message, rid, uid=user.id, force=True)
         if not await db.request_support_operator(rid, user.id, reopen=True):
             return await message.answer("Обращение недоступно.", reply_markup=support_home())
         support_sessions.set(user.id, rid, True)
@@ -532,6 +534,10 @@ async def save_support_screenshot(message, file):
 @router.message(support_target)
 async def support_submit(message: types.Message, support_id: int, support_force: bool = False):
     uid = message.from_user.id
+    # An explicit reply to an old support message may arrive from a paid chat.
+    # Persist the safe section before accepting further direct messages.
+    await register(message.from_user)
+    await navigate(uid, "help")
     photos = getattr(message, "photo", None)
     attachment = photos[-1] if photos else getattr(message, "document", None)
     text = " ".join((message.text or getattr(message, "caption", None) or "").split())
