@@ -23,6 +23,7 @@ import openrouter_pricing
 import pricing
 import provider_prices
 import web_auth as wa
+from web_storage import ResultStorage
 from cbr_rate import get_usd_rub
 
 PANEL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "admin_panel.js")
@@ -270,6 +271,7 @@ class AdminMixin:
                                                           "created_at": ticket["created_at"].isoformat(), "user_id": owner, "telegram_id": tg or (owner if owner and owner < VIRTUAL_BASE else None),
                                                           "author": web_label(owner) if owner is not None else "Гость"},
                                   "job": self._job_view(job) if job else None, "chat": chat, "thread": threads[0]["messages"] if threads else [],
+                                  "attachments": [{"id": int(a["id"]), "at": a["created_at"].isoformat()} for a in await self.db.support_attachments(ticket["id"])],
                                   "model": mc_title(ticket.get("model_slot")), "cost": ticket.get("cost_credits")}, headers={"Cache-Control": "no-store"})
 
     async def admin_support_file(self, request):
@@ -290,6 +292,22 @@ class AdminMixin:
             return not_found()
         mime = entry.get("mime") if entry.get("mime") in ("image/png", "image/jpeg", "image/webp", "video/mp4", "audio/mpeg", "audio/wav") else "application/octet-stream"
         return web.FileResponse(path, headers={"Cache-Control": "no-store", "Content-Type": mime, "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff"})
+
+    async def admin_support_attachment(self, request):
+        """Read a screenshot by message ID scoped to the requested ticket. No storage keys in public responses."""
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        ticket = await self._ticket(request)
+        mid = request.match_info["mid"]
+        if ticket is None or not mid.isdigit() or len(mid) > 18 or not self.config.storage_path:
+            return not_found()
+        entry = next((a for a in await self.db.support_attachments(ticket["id"]) if str(a["id"]) == mid), None)
+        path = wa.safe_result_path(self.config.storage_path, entry["attachment_key"]) if entry else None
+        if not path or not path.endswith(".jpg") or not os.path.isfile(path):
+            return not_found()
+        return web.FileResponse(path, headers={"Cache-Control": "private, no-store", "Content-Type": "image/jpeg",
+                                               "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff"})
 
     async def deliver_support_reply(self, rid, text, *, author, status, admin_id=None):
         """Thread row + ticket status + the user's in-app notification (+ Telegram when the account is linked). False = no such ticket / already answered."""
@@ -341,10 +359,15 @@ class AdminMixin:
         if denied:
             return denied
         rid = request.match_info["rid"]
-        outcome = await self.db.delete_support_request(rid) if rid.isdigit() and len(rid) <= 18 else "missing"
+        removed = []
+        outcome = await self.db.delete_support_request(rid, removed_attachments=removed) if rid.isdigit() and len(rid) <= 18 else "missing"
         if outcome != "deleted":
             return web.json_response({"ok": False, "error": "Удалить можно только решённое, отклонённое или спам-обращение." if outcome == "forbidden" else "Не найдено."},
                                      status=409 if outcome == "forbidden" else 404)
+        if self.config.storage_path:
+            storage = ResultStorage(self.config.storage_path)
+            for key in removed:
+                await asyncio.to_thread(storage.delete, key)
         await self.db.audit(uid, "support_deleted", rid, {})
         return web.json_response({"ok": True})
 
