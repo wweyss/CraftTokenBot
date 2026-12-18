@@ -1503,6 +1503,8 @@ body.libmode .lib>.libdockhost.suck{transform:translateY(40%) scale(.86,.28);opa
 .studio-compose-fold.is-folded .studio-compose-inner{overflow:hidden}
 .studio-compose-tab{flex:none;align-self:center;z-index:25;width:64px;height:26px;margin:0 auto;padding:0;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;background:var(--panel);color:var(--ac-hi,var(--text));box-shadow:0 -4px 18px rgba(var(--ac),.14);cursor:pointer}
 .studio-compose-tab[hidden]{display:none!important}.studio-compose-tab{animation:ctabin var(--motion-normal) var(--ease-premium)}@keyframes ctabin{from{opacity:0;transform:translateY(12px)}}
+.ubgseg{overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+@media (max-width:899px){.ustop{flex-direction:column;align-items:center;gap:10px}.ustop .csp{display:none}.ustop .ubgseg{order:1}.ustop .ureopen:not([hidden]),body.collapsed .ustop .ureopen:not([hidden]){order:2;position:static;left:auto;top:auto;transform:none;margin:0}}
 @media(prefers-reduced-motion:reduce){.studio-compose-fold,.studio-compose-tab,.lib-dock-tab,.libdockhost,.lnav,.uwel,.ubgseg,.ustop,.ureopen,.ushow{transition:none;animation:none}}
 .chat-list-row{display:flex;align-items:center;gap:4px;min-width:0}
 .chat-list-row>.ditem{flex:1;min-width:0}
@@ -2655,9 +2657,9 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    const setFold=off=>{tab.classList.remove('peek');if(off&&comp.contains(document.activeElement))document.activeElement.blur();fold.classList.toggle('is-folded',off);inner.inert=off;tab.hidden=!off};
    tab.onclick=()=>{setFold(false)};
    explore.onclick=()=>{cardOff=true;try{sessionStorage.setItem('gs.welcomed','1')}catch(e){}sync();setFold(false)};reopen.onclick=()=>{cardOff=false;sync();setFold(false)};
-   let scrollStart=0,upN=0;stage.addEventListener('wheel',e=>{if(cardOff&&bgm==='trends'&&feed.hidden&&e.deltaY>12&&!e.ctrlKey)setFold(true);else if(!tab.hidden&&e.deltaY<-4){tab.classList.add('peek');if(++upN>2){upN=0;setFold(false)}}else if(e.deltaY>0){upN=0;tab.classList.remove('peek')}},{passive:true});
+   let scrollStart=0,acc=0;const accum=dy=>{if(acc*dy<0)acc=0;acc+=dy;return acc};stage.addEventListener('wheel',e=>{if(e.ctrlKey)return;const a=accum(e.deltaY);if(a>32){acc=0;if(cardOff&&bgm==='trends'&&feed.hidden)setFold(true)}else if(a<-4&&!tab.hidden){tab.classList.add('peek');if(a<-32){acc=0;setFold(false)}}},{passive:true});
    stage.addEventListener('touchstart',e=>{scrollStart=e.touches[0]?.clientY||0},{passive:true});
-   stage.addEventListener('touchend',e=>{if(cardOff&&bgm==='trends'&&feed.hidden&&scrollStart-(e.changedTouches[0]?.clientY||scrollStart)>45)setFold(true)},{passive:true});
+   stage.addEventListener('touchmove',e=>{const d=scrollStart-(e.touches[0]?.clientY||scrollStart);if(d>32&&cardOff&&bgm==='trends'&&feed.hidden){scrollStart-=d;setFold(true)}else if(d<-4&&!tab.hidden){tab.classList.add('peek');if(d<-32){scrollStart-=d;setFold(false)}}},{passive:true});
    stage.append(...(ls?[ls]:[]),bar,box,feed);startFeed(feed,FEED_KIND[k]);sync();new MutationObserver(sync).observe(feed,{childList:true,attributes:true,attributeFilter:['hidden']});
   }}
  if(!lib&&!mq.matches)ta.focus({preventScroll:true})}
@@ -3058,8 +3060,8 @@ function libraryView(v){let tab='lib',q='',kind='visual',order='new',fold='';win
  root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),sortSel,el('span',{className:'csp'}),vtog,selPill),filt,foldBox),el('div',{className:'lib-history'},msg,grid,more),selBar,cap);v.append(root);cap.addEventListener('gs-library-refresh',()=>{setEditing(false);selected.clear();selMode=false;selUi();if(tab==='lib')reload()});const dtab=el('button',{type:'button',className:'lib-dock-tab','aria-label':'Развернуть панель генерации',innerHTML:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>'});root.append(dtab);
  const hist=root.querySelector('.lib-history');let lY=0,lUp=0;const suck=on=>{if(on&&cap.contains(document.activeElement))document.activeElement.blur();cap.classList.toggle('suck',on);cap.inert=on;dtab.classList.remove('peek');dtab.classList.toggle('on',on&&root.classList.contains('editing'))};
  dtab.onclick=()=>suck(false);const down=()=>{if(root.classList.contains('editing')&&!cap.classList.contains('suck'))suck(true)};
- hist.addEventListener('wheel',e=>{if(e.ctrlKey)return;if(e.deltaY>12)down();else if(e.deltaY<-4&&cap.classList.contains('suck')){dtab.classList.add('peek');if(++lUp>2){lUp=0;suck(false)}}},{passive:true});
- hist.addEventListener('touchstart',e=>{lY=e.touches[0]?.clientY||0},{passive:true});hist.addEventListener('touchend',e=>{const d=lY-(e.changedTouches[0]?.clientY||lY);if(d>45)down();else if(d<-45)suck(false)},{passive:true});
+ hist.addEventListener('wheel',e=>{if(e.ctrlKey)return;if(lUp*e.deltaY<0)lUp=0;lUp+=e.deltaY;if(lUp>32){lUp=0;down()}else if(lUp<-4&&cap.classList.contains('suck')){dtab.classList.add('peek');if(lUp<-32){lUp=0;suck(false)}}},{passive:true});
+ hist.addEventListener('touchstart',e=>{lY=e.touches[0]?.clientY||0},{passive:true});hist.addEventListener('touchmove',e=>{const d=lY-(e.touches[0]?.clientY||lY);if(d>32){lY-=d;down()}else if(d<-4&&cap.classList.contains('suck')){dtab.classList.add('peek');if(d<-32){lY-=d;suck(false)}}},{passive:true});
  new MutationObserver(()=>{if(!root.classList.contains('editing'))suck(false)}).observe(root,{attributes:true,attributeFilter:['class']});
  mountCap();drawFold();selUi();reload()}
 // «Музыка и голос»: playlist rows of every track / voiceover (Suno gives two tracks per generation), voice presets, creation shortcuts
