@@ -1653,6 +1653,18 @@ body.collapsed aside .lb{max-width:0}
 .gm-mode{height:var(--gm-h,456px);box-sizing:border-box;width:100%}.gm-mode .vic .gm-i{width:28px;height:28px}
 .ucomp{padding-bottom:8px}.ucomp>.ucomp-bar{margin-top:6px;min-height:34px}
 @media (max-width:899px){.ucomp{padding:10px 10px 6px!important}.ucomp>.ucomp-bar{margin-top:4px;min-height:32px}}
+@media(max-width:899px){
+ body:is(.studiomode,.libmode) .ucomp .ucomp-bar{flex-wrap:wrap;gap:6px;min-width:0}
+ body:is(.studiomode,.libmode) .ucomp:not(.lib-settings-open) .ucomp-bar .upills{display:none!important}
+ body:is(.studiomode,.libmode) .ucomp.lib-settings-open .ucomp-bar .upills{display:flex!important;flex:0 0 100%;order:5;flex-wrap:wrap;min-width:0}
+ body:is(.studiomode,.libmode) .ucomp .uright{flex:1 1 auto;justify-content:flex-end;min-width:0;max-width:100%}
+ body:is(.studiomode,.libmode) .ucomp .uright .mpick{min-width:0;max-width:min(160px,43vw)}
+ body.libmode .lib:not(.editing) .libdock{display:none!important}
+ body.libmode .lib.editing>.libdockhost{position:relative;inset:auto;grid-row:4;max-height:none;overflow:visible}
+ body.libmode .lib.editing .lib-history{padding-bottom:12px}
+ .ucomposer .mpick.up .mppanel{max-height:calc(100dvh - 120px);overflow-y:auto;overscroll-behavior:contain}
+}
+
 </style>
 <script defer src="/gs-mobile.js?v=4"></script>
 <script defer src="/gs-studio.js?v=1"></script>
