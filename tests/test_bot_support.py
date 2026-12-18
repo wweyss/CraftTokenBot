@@ -1,7 +1,7 @@
 """Telegram support uses the same account-scoped CRM as the web app."""
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import main
 
@@ -16,7 +16,7 @@ class BotSupportTests(unittest.IsolatedAsyncioTestCase):
         self.msg = SimpleNamespace(from_user=self.user, text="Не пришли монетки", answer=AsyncMock(),
                                    bot=SimpleNamespace(id=88), reply_to_message=None)
         self.cb = SimpleNamespace(from_user=self.user, message=self.msg, answer=AsyncMock(), data="support:view:42")
-        for name, value in (("db", self.db), ("register", AsyncMock()), ("navigate", AsyncMock())):
+        for name, value in (("db", self.db), ("register", AsyncMock()), ("navigate", AsyncMock()), ("notify_support_admins", AsyncMock())):
             p = patch.object(main, name, value, create=True)
             p.start()
             self.addCleanup(p.stop)
@@ -67,3 +67,63 @@ class BotSupportTests(unittest.IsolatedAsyncioTestCase):
         self.db.add_support_request.side_effect = RuntimeError()
         await main.support_submit(self.msg, 0)
         self.assertIn("Не удалось", self.msg.answer.await_args.args[0])
+
+    async def test_screenshot_only_and_safe_notification(self):
+        self.msg.text = None
+        self.msg.photo = [SimpleNamespace(file_size=200)]
+        storage = SimpleNamespace(delete=lambda key: None)
+        with patch.object(main, "save_support_screenshot", AsyncMock(return_value=(storage, "safe-key"))) as save:
+            await main.support_submit(self.msg, 0)
+        save.assert_awaited_once_with(self.msg, self.msg.photo[-1])
+        self.db.add_support_request.assert_awaited_once_with(12, "ticket", "📎 Скриншот", attachment_key="safe-key")
+        notice = main.notify_support_admins.await_args.args[1]
+        self.assertIn("№41", notice)
+        self.assertIn("Есть скриншот", notice)
+        self.assertNotIn("safe-key", notice)
+
+    async def test_closed_thread_discards_new_image_and_no_notification(self):
+        self.msg.document = SimpleNamespace(file_size=200)
+        storage = SimpleNamespace(delete=Mock())
+        self.db.add_user_support_message.return_value = "closed"
+        with patch.object(main, "save_support_screenshot", AsyncMock(return_value=(storage, "safe-key"))):
+            await main.support_submit(self.msg, 41)
+        storage.delete.assert_called_once_with("safe-key")
+        main.notify_support_admins.assert_not_awaited()
+
+    async def test_bad_image_does_not_create_ticket_or_notify(self):
+        self.msg.document = SimpleNamespace(file_size=200)
+        with patch.object(main, "save_support_screenshot", AsyncMock(side_effect=ValueError("not image"))):
+            await main.support_submit(self.msg, 0)
+        self.db.add_support_request.assert_not_awaited()
+        main.notify_support_admins.assert_not_awaited()
+
+
+class BotSupportDeliveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_real_image_is_written_to_private_storage(self):
+        import io
+        import tempfile
+        from PIL import Image
+        source = io.BytesIO()
+        Image.new("RGB", (20, 10), "blue").save(source, "PNG")
+        data = source.getvalue()
+
+        async def download(file, *, destination, timeout):
+            destination.write(data)
+            destination.seek(0)
+            return destination
+
+        msg = SimpleNamespace(bot=SimpleNamespace(download=download))
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(main, "WebConfig", return_value=SimpleNamespace(storage_path=root, retention_days=30)):
+                storage, key = await main.save_support_screenshot(msg, SimpleNamespace(file_size=len(data)))
+                self.assertTrue(key.endswith(".jpg"))
+                with Image.open(io.BytesIO(storage.read(key))) as saved:
+                    self.assertEqual((saved.format, saved.size), ("JPEG", (20, 10)))
+                with self.assertRaises(ValueError):
+                    await main.save_support_screenshot(msg, SimpleNamespace(file_size=main.support_media.MAX_BYTES + 1))
+
+    async def test_only_admins_notified_even_if_one_delivery_fails(self):
+        bot = SimpleNamespace(send_message=AsyncMock(side_effect=[RuntimeError("unavailable"), None]))
+        with patch.object(main, "admin_ids", return_value=[101, 202]):
+            await main.notify_support_admins(bot, "Обращение №1")
+        self.assertEqual([c.args[0] for c in bot.send_message.await_args_list], [101, 202])

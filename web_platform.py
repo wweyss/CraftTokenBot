@@ -27,6 +27,7 @@ import models_catalog as mc
 from database import BudgetExceeded, TELEGRAM_LINK_BONUS, THEME_ALIASES, THEMES
 import moderation
 import web_auth as wa
+import support_media
 import legal_docs
 import payment_gateways as pg
 from web_admin import AdminMixin, web_label, not_found, VIRTUAL_BASE
@@ -1092,7 +1093,7 @@ class WebPlatform(AdminMixin):
         self._support_log[who] = [*recent, now]
         clean = " ".join(text.split())
         kind = "job_review" if job_review else "report" if report else body.get("kind")
-        try:  # every note is kept in the admin panel (support_requests); nothing is sent to Telegram, guests and virtual ids included
+        try:  # Every note is kept in the admin panel; notify admins after a signed-in support ticket is saved.
             rid = await self.db.add_support_request(uid, kind, job_note if job_error else (f"[сообщение {message_id}] " if report else "") + clean, **ctx)
             if self.triager is not None and uid is not None:   # AI first line: never blocks or fails the user's request
                 task = asyncio.create_task(self.triage_ticket(rid))
@@ -1101,7 +1102,23 @@ class WebPlatform(AdminMixin):
         except Exception:
             log.warning("support note was not stored")
             return reply(503, {"ok": False, "error": "Не удалось отправить. Попробуйте позже."})
+        if rid is not None and uid is not None and kind in ("ticket", "report", "job_error", "job_review"):
+            self.queue_support_notice(rid)
         return reply(200, {"ok": True, "id": int(rid) if rid is not None else None})
+
+    def queue_support_notice(self, rid, updated=False):
+        if self.support_notify is None:
+            return
+
+        async def send():
+            try:
+                await self.support_notify(support_media.notice_text(rid, source="Сайт / Mini App", updated=updated))
+            except Exception:
+                log.warning("support notice was not delivered")
+
+        task = asyncio.create_task(send())
+        self._bg.add(task)
+        task.add_done_callback(self._bg.discard)
 
     async def support_user_reply(self, request):
         """POST /api/web/support/{rid}/reply {text}: the owner continues their own open ticket thread."""
@@ -1124,6 +1141,7 @@ class WebPlatform(AdminMixin):
         if outcome != "ok":
             errors = {"closed": "Обращение закрыто. Создайте новое.", "full": "В обращении слишком много сообщений. Создайте новое."}
             return reply(404 if outcome == "missing" else 409, {"ok": False, "error": errors.get(outcome, "Обращение не найдено.")})
+        self.queue_support_notice(rid, updated=True)
         return reply(200, {"ok": True})
 
     async def support_threads(self, request):
@@ -2400,6 +2418,7 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/admin/support/settings", self.admin_support_settings)
         add("GET", "/api/admin/support/{rid}/context", self.admin_support_context)
         add("GET", "/api/admin/support/{rid}/file", self.admin_support_file)
+        add("GET", "/api/admin/support/{rid}/attachment/{mid}", self.admin_support_attachment)
         add("POST", "/api/admin/support/{rid}/recheck", self.admin_support_recheck)
         add("GET", "/api/admin/support/{rid}/assets", self.admin_support_assets)
         add("POST", "/api/admin/support/{rid}/attach-result", self.admin_support_attach_result)

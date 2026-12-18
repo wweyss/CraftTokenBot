@@ -43,6 +43,7 @@ from anti_abuse import TEXT_MAX_TOKENS, AbuseGuard
 from web_auth import WebConfig
 from web_jobs import WebJobs
 from web_storage import ResultStorage
+import support_media
 from web_platform import WebPlatform, public_reason
 from mini_app import build_profile_url, build_web_app, credits_full, credits_text, start_web_server, parse_payload, safe_webapp_url, verify_webapp_sender
 from payments import (CURRENCY, PACKAGES, intent_id_from_payload, intent_matches, intent_payload, invoice_kwargs, payment_valid,
@@ -409,8 +410,9 @@ async def support_menu(message: types.Message):
 async def support_prompt(message, rid=0):
     title = f"{SUPPORT_REPLY}{rid}" if rid else SUPPORT_NEW
     size = "2–1000" if rid else "5–500"
-    await message.answer(f"{title}\n\nОтветьте на это сообщение одним текстом ({size} символов). "
-                         "Опишите, что произошло и когда. Не присылайте пароли, коды входа и данные карты."
+    await message.answer(f"{title}\n\nОтветьте на это сообщение текстом ({size} символов) или скриншотом с подписью. "
+                         "Можно отправить одно фото или файл PNG, JPEG, WebP до 8 МБ. "
+                         "Опишите, что произошло и когда. Скройте пароли, коды входа и данные карты на скриншоте."
                          "\n\nДля выхода нажмите /menu.",
                          reply_markup=types.ForceReply(input_field_placeholder="Ваш вопрос поддержке"))
 
@@ -461,7 +463,7 @@ async def support_target(message: types.Message):
     parent = message.reply_to_message
     if not parent or not parent.from_user or parent.from_user.id != message.bot.id:
         return False
-    if not (message.text or message.caption or message.photo or message.voice or message.document or message.sticker):
+    if not any(getattr(message, name, None) for name in ("text", "caption", "photo", "voice", "document", "sticker", "video", "audio", "animation", "video_note")):
         return False
     if (message.text or "").startswith("/") or message.text in (HOME, CHAT, STUDIO, CATALOG, HISTORY, PROFILE, WALLET, HELP, SUPPORT):
         return False
@@ -472,13 +474,37 @@ async def support_target(message: types.Message):
     return {"support_id": int(match[1])} if match else False
 
 
+async def notify_support_admins(bot, text):
+    """Only configured admins receive a ticket number, never its contents or attachment."""
+    for admin in admin_ids():
+        try:
+            await bot.send_message(admin, text, parse_mode=None, disable_web_page_preview=True)
+        except Exception:
+            logging.getLogger(__name__).warning("Support alert was not delivered to one admin")
+
+
+async def save_support_screenshot(message, file):
+    """Validate actual image bytes and store under a random private result key."""
+    config = WebConfig()
+    if not config.storage_path or not 0 < (file.file_size or 0) <= support_media.MAX_BYTES:
+        raise ValueError("attachment size or storage")
+    storage = ResultStorage(config.storage_path, config.retention_days)
+    buffer = support_media.LimitedBuffer()
+    await message.bot.download(file, destination=buffer, timeout=30)
+    jpeg = await asyncio.to_thread(support_media.normalize_screenshot, buffer.getvalue())
+    key = await asyncio.to_thread(storage.save, jpeg, "image/jpeg")
+    return storage, key
+
+
 @router.message(support_target)
 async def support_submit(message: types.Message, support_id: int):
     uid = message.from_user.id
-    text = " ".join((message.text or "").split())
+    photos = getattr(message, "photo", None)
+    attachment = photos[-1] if photos else getattr(message, "document", None)
+    text = " ".join((message.text or getattr(message, "caption", None) or "").split())
     low, high = (2, 1000) if support_id else (5, 500)
-    if not low <= len(text) <= high or re.fullmatch(r"\d{6}", text):
-        await message.answer("Проверьте длину текста. Вложения и коды входа не принимаются.")
+    if len(text) > high or (not attachment and len(text) < low) or re.fullmatch(r"\d{6}", text):
+        await message.answer("Проверьте длину текста. Можно прикрепить один скриншот (PNG, JPEG, WebP до 8 МБ). Коды входа не принимаются.")
         return await support_prompt(message, support_id)
     now = time.monotonic()
     key = (uid, bool(support_id))
@@ -489,20 +515,40 @@ async def support_submit(message: types.Message, support_id: int):
     if len(recent) >= (20 if support_id else 3):
         return await message.answer("Достигнут часовой лимит обращений. Попробуйте позже.", reply_markup=support_home())
     _support_times[key] = [*recent, now]
+    storage, attachment_key = None, None
+    if attachment:
+        try:
+            storage, attachment_key = await save_support_screenshot(message, attachment)
+        except Exception:
+            logging.getLogger(__name__).warning("Support screenshot was not saved")
+            await message.answer("Не удалось прикрепить скриншот. Попробуйте PNG, JPEG или WebP до 8 МБ или отправьте текст.")
+            return await support_prompt(message, support_id)
+        # Keep a visible marker in all existing text-only thread views.
+        text = "📎 Скриншот" + (". " + text if text else "")
+    extra = {"attachment_key": attachment_key} if attachment_key else {}
     try:
         if support_id:
-            result = await db.add_user_support_message(support_id, uid, text)
+            result = await db.add_user_support_message(support_id, uid, text, **extra)
             rid = support_id if result == "ok" else None
         else:
-            rid = await db.add_support_request(uid, "ticket", text)
+            rid = await db.add_support_request(uid, "ticket", text, **extra)
     except Exception:
+        # A connection failure can leave commit outcome unknown. The private file
+        # expires under the normal storage retention policy if no row was committed.
         logging.getLogger(__name__).warning("Telegram support submission failed")
         return await message.answer("Не удалось подтвердить отправку. Проверьте «Мои обращения» перед повтором.",
                                     reply_markup=support_home())
     if not rid:
+        if storage:
+            await asyncio.to_thread(storage.delete, attachment_key)
         return await message.answer("Обращение закрыто или недоступно. Создайте новое.", reply_markup=support_home())
-    await message.answer(f"✅ Обращение №{rid} {'дополнено' if support_id else 'принято'}. Ответ придёт в этот чат.",
-                         reply_markup=support_keyboard(("📨 Открыть обращение", f"view:{rid}")))
+    try:
+        await message.answer(f"✅ Обращение №{rid} {'дополнено' if support_id else 'принято'}."
+                             + (" Скриншот прикреплён." if attachment_key else "") + " Ответ придёт в этот чат.",
+                             reply_markup=support_keyboard(("📨 Открыть обращение", f"view:{rid}")))
+    finally:
+        await notify_support_admins(message.bot, support_media.notice_text(rid, source="Telegram",
+                                                                          updated=bool(support_id), attachment=bool(attachment_key)))
 
 
 @router.message(CommandStart())
@@ -2265,7 +2311,8 @@ async def main():
                 await jobs.start()
             try:
                 platform = WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices, guard=guard,
-                                       triager=web_triage, user_notify=notify_user)
+                                       triager=web_triage, user_notify=notify_user,
+                                       support_notify=lambda text: notify_support_admins(bot, text))
                 reports_task = asyncio.create_task(daily_reports.run(platform, alert_admins))
                 web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=platform), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))

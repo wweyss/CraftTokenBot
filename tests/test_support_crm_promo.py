@@ -169,6 +169,7 @@ class SupportCrmCase(AdminTrendCase):
                           "task_id": None, "message_id": None, "model_slot": None, "cost_credits": None, "admin_reply": None, "ai_category": None,
                           "ai_needs_human": None, "ai_draft": None, "ai_replied": False}}
         db.sent, db.notes, db.settings = [], [], {}
+        db.attachments = {}
         db.tg[self.uid] = 777
 
         async def get_support_request(i):
@@ -184,12 +185,14 @@ class SupportCrmCase(AdminTrendCase):
             db.sent.append((author, text, status))
             return t["user_id"]
 
-        async def delete_support_request(i):
+        async def delete_support_request(i, *, removed_attachments=None):
             t = db.tickets.get(int(i))
             if not t:
                 return "missing"
             if t["status"] not in ("done", "rejected") and t["ai_category"] != "spam":
                 return "forbidden"
+            if removed_attachments is not None:
+                removed_attachments.extend(a['attachment_key'] for a in db.attachments.get(int(i), []))
             del db.tickets[int(i)]
             return "deleted"
 
@@ -206,9 +209,15 @@ class SupportCrmCase(AdminTrendCase):
         async def save_ai_triage(rid, category, needs_human, draft):
             db.tickets[int(rid)].update(ai_category=category, ai_needs_human=needs_human, ai_draft=draft)
 
+        async def support_attachments(i):
+            return db.attachments.get(int(i), [])
+
+        async def user_support_threads(owner):
+            return []
+
         async def audit(*a, **k):
             return None
-        for fn in (get_support_request, add_support_reply, delete_support_request, get_settings, set_setting, add_notification, save_ai_triage, audit):
+        for fn in (get_support_request, add_support_reply, delete_support_request, get_settings, set_setting, add_notification, save_ai_triage, support_attachments, user_support_threads, audit):
             setattr(db, fn.__name__, fn)
 
     async def call(self, method, path, **kw):
@@ -219,10 +228,54 @@ class AdminCrmTests(SupportCrmCase):
     async def test_non_admin_sees_404_for_every_crm_route(self):
         with mock.patch.dict(os.environ, ADMIN):
             self.db.tg[self.uid] = 5
-            for method, path in (("GET", "/api/admin/support/1/context"), ("POST", "/api/admin/support/1/reply"), ("POST", "/api/admin/support/1/refund"),
+            for method, path in (("GET", "/api/admin/support/1/context"), ("GET", "/api/admin/support/1/attachment/7"), ("POST", "/api/admin/support/1/reply"), ("POST", "/api/admin/support/1/refund"),
                                  ("POST", "/api/admin/support/1/recheck"), ("DELETE", "/api/admin/support/1")):
                 self.assertEqual((await self.call(method, path, json={"text": "hi"})).status, 404, path)
         self.assertEqual(len(self.db.tickets), 2)
+
+    async def test_screenshot_is_private_and_scoped_to_ticket(self):
+        import io
+        from PIL import Image
+        from web_storage import ResultStorage
+        image = io.BytesIO()
+        Image.new("RGB", (4, 4), "red").save(image, "JPEG")
+        storage = ResultStorage(self.platform.config.storage_path)
+        key = storage.save(image.getvalue(), "image/jpeg")
+        self.db.attachments[2] = [{"id": 7, "attachment_key": key, "created_at": datetime.now(timezone.utc)}]
+        with mock.patch.dict(os.environ, ADMIN):
+            data = await (await self.call("GET", "/api/admin/support/2/context")).json()
+            self.assertEqual(data["attachments"][0]["id"], 7)
+            self.assertNotIn(key, str(data))
+            response = await self.call("GET", "/api/admin/support/2/attachment/7")
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers["Content-Type"], "image/jpeg")
+            self.assertIn("no-store", response.headers["Cache-Control"])
+            self.assertEqual(await response.read(), image.getvalue())
+            self.assertEqual((await self.call("GET", "/api/admin/support/1/attachment/7")).status, 404)
+            self.db.tg[self.uid] = 5
+            self.assertEqual((await self.call("GET", "/api/admin/support/2/attachment/7")).status, 404)
+            self.db.tg[self.uid] = 777
+            self.assertEqual((await self.call("DELETE", "/api/admin/support/2")).status, 200)
+            self.assertIsNone(storage.read(key))
+
+    async def test_web_ticket_notification_excludes_private_text(self):
+        import asyncio
+        from unittest.mock import AsyncMock
+        self.platform.support_notify = AsyncMock()
+        self.platform.triager = None
+        resp = await self.call("POST", "/api/web/support", json={"kind": "ticket", "text": "PRIVATE-платёж"})
+        self.assertEqual(resp.status, 200)
+        await asyncio.gather(*list(self.platform._bg))
+        sent = self.platform.support_notify.await_args.args[0]
+        self.assertIn("№1", sent)
+        self.assertNotIn("PRIVATE", sent)
+        self.db.add_user_support_message = AsyncMock(return_value="ok")
+        resp = await self.call("POST", "/api/web/support/1/reply", json={"text": "PRIVATE-ответ"})
+        self.assertEqual(resp.status, 200)
+        await asyncio.gather(*list(self.platform._bg))
+        sent = self.platform.support_notify.await_args.args[0]
+        self.assertIn("Дополнение", sent)
+        self.assertNotIn("PRIVATE", sent)
 
     async def test_reply_notifies_the_user_and_marks_answered(self):
         with mock.patch.dict(os.environ, ADMIN):
