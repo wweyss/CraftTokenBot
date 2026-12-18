@@ -2668,7 +2668,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const show=items=>{chatReady=true;++typeTok;wrapF.textContent='';lastModel='';if(!items.length)welcome(false);else{intro(false);items.forEach(m=>{if(m.model&&lastModel&&m.model!==lastModel)wrapF.append(divider(m.model));if(m.model)lastModel=m.model;wrapF.append(bubble(m.role,m.content,false,m.model,{at:m.created_at,mid:m.id,reasoning:m.reasoning,canCont:m===items[items.length-1]&&m.role==='assistant'&&!!m.model,onContinue:()=>submit(CONT,m.model)}))})}down()};
  ctx.onModel=()=>{};
  const typing=()=>el('div',{className:'msg ai'},el('span',{className:'mav',textContent:'✦'}),el('div',{className:'mbody'},el('span',{className:'typing','aria-label':'Печатает'},el('i'),el('i'),el('i'))));
- const loadMsgs=async id=>{chatReady=false;++typeTok;syncRot();const r=await api('/api/web/dialogs/'+id+'/messages');if(run!==chatRun)return;if(r.ok)show(r.items||[]);else{chatReady=true;intro(false);syncRot();say(r.error||'Не удалось загрузить чат.')}};
+ let msgLoadEpoch=0;const loadMsgs=async id=>{const epoch=++msgLoadEpoch;chatReady=false;++typeTok;syncRot();const r=await api('/api/web/dialogs/'+id+'/messages');if(run!==chatRun||epoch!==msgLoadEpoch)return;if(r.ok)show(r.items||[]);else{chatReady=true;intro(false);syncRot();say(r.error||'Не удалось загрузить чат.')}};
 
  // «Мои чаты» live in the left sidebar (desktop) and in the mobile drawer; there is no right column
  const dl=el('div',{className:'cdl'});
@@ -2677,19 +2677,19 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const side=el('section',{className:'sidechats',id:'side-chats','aria-label':'Мои чаты'},el('div',{className:'sc-h',textContent:'Мои чаты'}),nb,el('div',{className:'cdsw'},sq),dl);
  stage.classList.add('chatgrid');
  const closeDr=()=>{if(mq.matches)closeDrawer()};
- let dItems=[],dCur=null,dNote='';
+ let dItems=[],dCur=null,dNote='',dialogSwitching=false;
  const drawList=()=>{dl.textContent='';if(dNote){dl.append(el('div',{className:'note',textContent:dNote}));return}
   const ql=sq.value.trim().toLowerCase(),vis=dItems.filter(x=>!ql||String(x.title).toLowerCase().includes(ql));
   if(!vis.length){dl.append(el('div',{className:'note',textContent:ql?'Ничего не найдено.':'Сохранённых чатов пока нет.'}));return}
   vis.forEach(x=>{const b=el('button',{type:'button',className:'ditem'+(x.id===dCur?' cur':'')},el('b',{textContent:x.title}),el('span',{textContent:relative(x.updated_at)+' · сообщений: '+x.count}));
-   b.onclick=async()=>{if(busy){say('Дождитесь ответа, затем переключайте чат.');return}say('');const s=await api('/api/web/dialogs/'+x.id+'/select',{method:'POST',body:'{}'});if(!s.ok){say(s.error||'Не удалось открыть чат.');return}closeDr();await loadMsgs(x.id);dCur=x.id;drawList()};
+   b.onclick=async()=>{if(busy||dialogSwitching||!chatReady){say('Дождитесь загрузки или ответа, затем переключайте чат.');return}dialogSwitching=true;try{say('');const s=await api('/api/web/dialogs/'+x.id+'/select',{method:'POST',body:'{}'});if(run!==chatRun)return;if(!s.ok){say(s.error||'Не удалось открыть чат.');return}closeDr();await loadMsgs(x.id);if(run!==chatRun)return;dCur=x.id;drawList()}finally{dialogSwitching=false}};
    const del=el('button',{type:'button',className:'chat-delete',title:'Удалить чат','aria-label':'Удалить чат: '+x.title,textContent:'×'});
    del.onclick=async()=>{if(busy||del.disabled)return;if(!await askConfirm('Удалить чат «'+x.title+'» из истории?','Удалить')||run!==chatRun||busy||del.disabled)return;del.disabled=true;try{const r=await api('/api/web/dialogs/'+x.id+'/hide',{method:'POST',body:'{}'});if(run!==chatRun)return;if(!r.ok){say(r.error||'Не удалось удалить чат.');return}if(dCur===x.id){dCur=null;lastModel='';welcome(false)}await openList()}catch(e){say('Не удалось обновить историю.')}finally{del.disabled=false}};
    dl.append(el('div',{className:'chat-list-row'},b,del))})};
  sq.oninput=drawList;
  const openList=async()=>{const r=await api('/api/web/dialogs');if(run!==chatRun)return;
   if(!r.ok){dItems=[];dNote=r.error||'Войдите, чтобы увидеть чаты.'}else{dNote='';dItems=r.items||[];dCur=r.current}drawList();return r};
- const newChat=async()=>{if(busy){say('Дождитесь ответа, затем начинайте новый чат.');return false}say('');const r=await api('/api/web/dialogs',{method:'POST',body:'{}'});if(!r.ok){say(r.error||'Не удалось создать чат.');return false}closeDr();wrapF.textContent='';lastModel='';welcome(true);openList();return true};
+ const newChat=async()=>{if(busy||dialogSwitching){say('Дождитесь ответа, затем начинайте новый чат.');return false}say('');const r=await api('/api/web/dialogs',{method:'POST',body:'{}'});if(!r.ok){say(r.error||'Не удалось создать чат.');return false}closeDr();wrapF.textContent='';lastModel='';welcome(true);openList();return true};
  nb.onclick=async()=>{if(await newChat())ta.focus()};
  const railAction=(label,symbol,action)=>el('button',{type:'button',title:label,'aria-label':label,onclick:action},el('span',{className:'sc-icon','aria-hidden':'true',textContent:symbol}),el('span',{className:'sc-label','aria-hidden':'true',textContent:label}));
  const mini=el('div',{className:'sc-mini'},railAction('Новый чат','+',()=>nb.click()),railAction('История чатов','↶',()=>{mini.querySelector('button:last-child').focus();sq.focus()}));
