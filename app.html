@@ -1495,6 +1495,12 @@ body[data-active-view=library] .libdockhost[hidden]{display:none!important}
 .ustage.show-job .cvgrid:not(.g1) .cvframe :is(img,video){max-height:calc((var(--cvh) - 60px)/2)}
 @media(min-width:641px){.ustage.show-job .cvgrid.g2 .cvframe :is(img,video){max-height:calc(var(--cvh) - 24px)}}
 .ustage.start>.uwel:not([hidden]){max-height:100%;overflow-y:auto}
+@media(min-width:900px) and (min-height:650px){
+ .ustage.start>.uwel:not([hidden]){max-height:none;overflow:visible;flex-shrink:0;margin:auto;padding:clamp(10px,2vh,20px);gap:clamp(5px,1vh,10px)}
+ .ustage.start>.uwel:not([hidden]) .uquick{gap:6px}
+ .ustage.start>.uwel:not([hidden]) .uq{padding-block:6px}
+ .ustage.start>.uwel:not([hidden]) .uexplore{padding-block:8px}
+}
 /* Library owns its viewport: header, scrollable history, composer. */
 body.libmode main#view{height:calc(100dvh - 72px - var(--dock-h,0px));min-height:0;display:flex;flex-direction:column;overflow:hidden}
 body.libmode .lib{flex:1;min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;padding:0!important;overflow:hidden}
