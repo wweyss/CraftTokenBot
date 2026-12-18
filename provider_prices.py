@@ -161,6 +161,8 @@ def _kie_row_usd(cells):
     """USD of ONE generation from the cells after the model name, or None. Understands the three layouts of kie.ai:
     `N credits` (legacy), a `$X` cell (`Our Price (USD)` / `from $X per image`) and a bare `N per model` credit figure."""
     tail = cells[1:]
+    if any(re.match(r"\s*from\b.*\bper\s+request\b", cell, re.I) for cell in tail):   # "from $X per request" (Suno 0.002 vs the real 0.06 generate price) is a floor, never flat
+        return None
     for cell in tail:
         unit = _UNIT_WORD.search(cell)
         if unit and unit.group(1).lower() in _NOT_FLAT_UNITS:
@@ -620,6 +622,9 @@ def kie_row(spec, kie, extra=()) -> tuple:
     wants = {clean(spec.title)} | {clean(e) for e in extra if e}
     try:
         import kie_client
+        verified = kie_client.KNOWN_KIE_COSTS.get(spec.key)
+        if verified and kie_client.media_route(spec.key) == kie_client.KNOWN_IMAGE_ROUTES.get(spec.key):   # verified flat / tier cost wins over any parsed row
+            return f"verified:{kie_client.media_route(spec.key)}", min(Decimal(v) for v in verified.values())
         kie_id = kie_client.media_route(spec.key)
     except Exception:
         kie_id = None
@@ -754,6 +759,24 @@ async def save_override(db, key, provider):
         current[key] = provider
     await db.set_setting(OVERRIDES_SETTING, json.dumps(current, separators=(",", ":")))
     set_overrides(current)
+
+
+EDIT_MODELS_SETTING = "photo_edit_models"   # app_settings JSON {"enabled": [tier], "default": tier} of the photo editor
+
+
+async def load_edit_models(db):
+    try:
+        raw = (await db.get_settings(EDIT_MODELS_SETTING)).get(EDIT_MODELS_SETTING)
+        import models_catalog
+        models_catalog.set_edit_conf(json.loads(raw) if raw else {})
+    except Exception:
+        log.warning("photo editor models were not loaded", exc_info=True)
+
+
+async def save_edit_models(db, data):
+    import models_catalog
+    models_catalog.set_edit_conf(data)
+    await db.set_setting(EDIT_MODELS_SETTING, json.dumps({"enabled": models_catalog._edit_conf["enabled"] or [], "default": models_catalog._edit_conf["default"]}, separators=(",", ":")))
 
 
 async def load_kie_routes(db):
@@ -1107,6 +1130,7 @@ async def refresh_loop(db, interval=6 * 3600):
             await load_chains(db)
             await load_pins(db)
             await load_kie_routes(db)
+            await load_edit_models(db)
             import price_experiments
             await price_experiments.load(db)
             snap = await fetch_live_provider_prices()

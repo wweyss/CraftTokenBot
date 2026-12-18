@@ -91,10 +91,10 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s.fallback_usd for s in mc.IMAGE], [Decimal(x) for x in ("0.026", "0.026", "0.035", "0.058", "0.045", "0.134")])
         self.assertEqual([s.fallback_usd for s in mc.VIDEO], [Decimal(x) for x in ("0.25", "0.52", "0.25", "0.12")])
         self.assertEqual([s.fallback_usd for s in mc.MUSIC], [Decimal("0.06"), Decimal("0.03")])
-        self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.067")])
-        self.assertEqual([s.model for s in mc.EDIT], ["google/gemini-3.1-flash-lite-image", "google/gemini-3-pro-image"])
+        self.assertEqual([s.fallback_usd for s in mc.EDIT], [Decimal("0.025"), Decimal("0.067"), Decimal("0.045")])
+        self.assertEqual([s.model for s in mc.EDIT], ["google/gemini-3.1-flash-lite-image", "google/gemini-3-pro-image", "google/gemini-nano-banana-3"])
         self.assertEqual(len(mc.TEXT) + len(mc.IMAGE) + len(mc.VIDEO), 25 + 2)
-        self.assertEqual(len(mc.ALL), 24 + 2 + 2 + 4 + 2 + 1 + 4 + 2 + 2 + 2 + 1 + 3 + 5 + 1 + 1)  # +1 Claude Opus; +1 ACE-Step (fal.ai, back next to Suno / MiniMax); +5 (Grok Imagine Image 2.0; Kling 4.0 5/10 s; Grok Imagine Video 1.5 and Lite); +1 FLUX.1 Dev (fal.ai); 16 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (Suno, MiniMax, Kling) + 2 ten-second long-video slots; + 4 fal.ai images (FLUX 3.1, FLUX 3.1 Fast, Seedream 5.5, Kling Image O3) + 2 OpenRouter videos (Seedance 2.5 Flash, Wan 3.0) + 2 voice modes
+        self.assertEqual(len(mc.ALL), 24 + 2 + 2 + 4 + 2 + 1 + 4 + 2 + 2 + 2 + 1 + 3 + 5 + 1 + 1 + 1)  # +1 web-only Nano Banana 3 editor tier; +1 Claude Opus; +1 ACE-Step (fal.ai, back next to Suno / MiniMax); +5 (Grok Imagine Image 2.0; Kling 4.0 5/10 s; Grok Imagine Video 1.5 and Lite); +1 FLUX.1 Dev (fal.ai); 16 text/photo/video + 2 music modes + 2 editor tiers + 4 fal.ai slots (Suno, MiniMax, Kling) + 2 ten-second long-video slots; + 4 fal.ai images (FLUX 3.1, FLUX 3.1 Fast, Seedream 5.5, Kling Image O3) + 2 OpenRouter videos (Seedance 2.5 Flash, Wan 3.0) + 2 voice modes
         for removed in ("gemini", "gemini_pro", "qwen", "o3mini", "grok", "sonar", "flux_pro", "recraft", "kling"):
             self.assertNotIn(removed, mc.ALL)
         for s in (*mc.IMAGE, *mc.VIDEO, *mc.MUSIC, *mc.EDIT):

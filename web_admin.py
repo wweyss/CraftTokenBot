@@ -932,6 +932,24 @@ class AdminMixin:
         snap = await provider_prices.fetch_live_provider_prices()
         return web.json_response(await self.pricing_payload(snap), headers={"Cache-Control": "no-store"})
 
+    async def admin_photo_edit(self, request):
+        """GET /api/admin/photo-edit: the photo editor's tiers; POST {enabled: [tier, ...], default: tier} saves them in app_settings (no restart)."""
+        uid, denied = await self.admin_gate(request, request.method == "POST")
+        if denied:
+            return denied
+        if request.method == "POST":
+            try:
+                body = await request.json()
+                enabled, default = body.get("enabled"), body.get("default")
+                if (not isinstance(body, dict) or not isinstance(enabled, list) or not enabled or any(t not in mc.EDIT_TIERS for t in enabled)
+                        or default not in enabled):
+                    raise ValueError
+            except (ValueError, TypeError, AttributeError):
+                return web.json_response({"ok": False, "error": "Выберите хотя бы одну модель и модель по умолчанию среди включённых."}, status=400)
+            await provider_prices.save_edit_models(self.db, {"enabled": list(dict.fromkeys(enabled)), "default": default})
+            await self.db.audit(uid, "photo_edit_models", "photo_edit_models", {"enabled": enabled, "default": default})
+        return web.json_response({"ok": True, **mc.edit_conf()}, headers={"Cache-Control": "no-store"})
+
     async def admin_promo_toggle(self, request):
         """POST /api/admin/pricing/promo {key, active} publishes / hides the provider-discount promo of ONE model;
         {auto: bool} flips the global «Авто-активация скидок провайдеров» switch."""

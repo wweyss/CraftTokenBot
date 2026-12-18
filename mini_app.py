@@ -452,7 +452,7 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
     """Strict schema for POST /api/miniapp/generate; returns a normalised dict or raises FormError.
     Both modes accept text_request; browser mode refuses the Telegram-only prompt assistant."""
     from ai_provider import sniff_image_mime
-    from models_catalog import (EDIT_ACTIONS, EDIT_TIERS, IMAGE, IMAGE_WEB, MAX_IMAGE_COUNT, MUSIC_WEB, TEXT_BY_KEY, VIDEO, VIDEO_DURATIONS,
+    from models_catalog import (EDIT_ACTIONS, EDIT_TIERS, edit_tier_enabled, IMAGE, IMAGE_WEB, MAX_IMAGE_COUNT, MUSIC_WEB, TEXT_BY_KEY, VIDEO, VIDEO_DURATIONS,
                                 VIDEO_LONG, VIDEO_WEB, VOICE_KEYS, VOICE_WEB)
     IMAGE_ALL = (*IMAGE, *IMAGE_WEB) if browser else IMAGE  # fal.ai image models exist in the browser studio only
     action = fields.get("action")
@@ -472,7 +472,7 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
         raise FormError("Неподдерживаемый параметр.")
     if action == "photo_edit":
         preset = fields.get("edit_preset", "")
-        if fields.get("edit_tier") not in EDIT_TIERS or preset not in EDIT_ACTIONS:
+        if fields.get("edit_tier") not in EDIT_TIERS or preset not in EDIT_ACTIONS or not edit_tier_enabled(fields.get("edit_tier")):
             raise FormError("Выбери уровень и сценарий редактора.")
         if not 1 <= len(images) <= MAX_EDIT_FORM_IMAGES:
             raise FormError("Прикрепи 1 или 2 фото.")

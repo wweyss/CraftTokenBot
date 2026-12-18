@@ -94,9 +94,16 @@ def db_routes() -> dict:
 # of the route map (env and the admin's DB map win): Kie is a runtime twin / one-click choice for these slots, the default provider stays OpenRouter.
 # Anything not listed here (Nano Banana 3 base route, Nano Banana Pro, ...) gets its Kie id only from the admin / env, never from a guess.
 KNOWN_IMAGE_ROUTES = {
-    "gemini_image": "nano-banana-2",                       # kie.ai/nano-banana-2: 1K $0.04 · 2K $0.06 · 4K $0.09
     "gpt_image": "gpt-image-2-text-to-image",              # kie.ai/gpt-image-2: 1K $0.03 · 2K $0.05 · 4K $0.08
     "grok_image": "grok-imagine-image-2-0/text-to-image",  # kie.ai/grok-imagine-image-2: $0.02 per image
+    "banana3": "nano-banana-3",                            # kie.ai/nano-banana-3: 1K $0.02 · 2K $0.03 · 4K $0.045 (8K $0.09 is not sold)
+}
+# Verified Kie USD per output (kie.ai pricing pages, 2026-12-18): tier -> USD. The cheapest tier is the reference price of the slot; "from" rows of
+# the public price list never replace these figures (see provider_prices.parse_kie_pricing).
+KNOWN_KIE_COSTS = {
+    "gpt_image": {"1K": "0.03", "2K": "0.05", "4K": "0.08"},
+    "grok_image": {"": "0.02"},
+    "banana3": {"1K": "0.02", "2K": "0.03", "4K": "0.045"},
 }
 GPT_IMAGE_RATIOS = ("1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "16:9", "9:16", "2:1", "1:2", "3:1", "1:3", "21:9", "9:21")
 GROK_IMAGE_RATIOS = {"1:1": "1:1", "2:3": "2:3", "3:2": "3:2", "16:9": "16:9", "9:16": "9:16", "4:5": "2:3", "3:4": "2:3", "4:3": "3:2"}  # nearest supported
@@ -111,6 +118,8 @@ def image_payload(kie_id, prompt, ratio="auto", resolution="") -> dict:
         return {"prompt": prompt, "aspect_ratio": GROK_IMAGE_RATIOS.get(ratio, "1:1")}
     if kie_id.startswith("gpt-image"):
         return {"prompt": prompt, "aspect_ratio": ratio if ratio in GPT_IMAGE_RATIOS else "auto", "resolution": resolution or "1K"}
+    if "seedream" in kie_id:   # operator-set id (admin / KIE_MEDIA_MODELS): the minimal prompt + ratio body; tiers are not sent (the schema is not confirmed)
+        return {"prompt": prompt, **({"aspect_ratio": ratio} if ratio in STD_IMAGE_RATIOS else {})}
     payload = {"prompt": prompt, "output_format": "png"}
     if resolution:
         payload["resolution"] = resolution   # the tier that was priced (Kie: 1K / 2K / 4K)
