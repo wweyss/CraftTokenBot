@@ -1492,12 +1492,18 @@ body[data-active-view=library] .libdockhost[hidden]{display:none!important}
 .ucomposer .mpick.up .mppanel{box-sizing:border-box}
 /* Studio composer folds without destroying its form or draft. */
 .studio-compose-fold{display:grid;grid-template-rows:1fr;flex:none;min-width:0;transition:grid-template-rows var(--motion-slow) var(--ease-premium),opacity var(--motion-normal) var(--ease-premium),transform var(--motion-slow) var(--ease-premium);opacity:1;transform:none;position:relative;z-index:25}
-.studio-compose-fold.is-folded{grid-template-rows:0fr;opacity:0;pointer-events:none;transform:translateY(24px)}
+.studio-compose-fold{transform-origin:50% 100%;transition:grid-template-rows 320ms var(--ease-premium),opacity 320ms var(--ease-premium),transform 320ms var(--ease-premium)}
+.studio-compose-fold.is-folded{grid-template-rows:0fr;opacity:0;pointer-events:none;transform:translateY(24px) scale(.86,.28)}
+.studio-compose-tab,.lib-dock-tab{transition:transform 320ms var(--ease-premium)}.studio-compose-tab.peek,.lib-dock-tab.peek{transform:translateY(-6px)}
+.lib-dock-tab{display:none;position:absolute;left:50%;bottom:0;margin-left:-32px;z-index:26;width:64px;height:26px;padding:0;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;background:var(--panel);color:var(--ac-hi,var(--text));box-shadow:0 -4px 18px rgba(var(--ac),.14);cursor:pointer}.lib-dock-tab.on{display:block;animation:ctabin var(--motion-normal) var(--ease-premium)}
+body.libmode .lib>.libdockhost{transform-origin:50% 100%;transition:transform 320ms var(--ease-premium),opacity 320ms var(--ease-premium)}
+body.libmode .lib>.libdockhost.suck{transform:translateY(40%) scale(.86,.28);opacity:0;pointer-events:none}
+.lnav{transition:background var(--motion-fast),border-color var(--motion-fast),transform var(--motion-fast)}.lnav:focus-visible{outline:2px solid rgba(var(--ac),.6);outline-offset:2px}@media(hover:hover){.lnav:hover{background:rgba(var(--cu),.16);border-color:rgba(var(--ac),.5);transform:scale(1.06)}}
 .studio-compose-inner{min-height:0;min-width:0}
 .studio-compose-fold.is-folded .studio-compose-inner{overflow:hidden}
 .studio-compose-tab{flex:none;align-self:center;z-index:25;width:64px;height:26px;margin:0 auto;padding:0;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;background:var(--panel);color:var(--ac-hi,var(--text));box-shadow:0 -4px 18px rgba(var(--ac),.14);cursor:pointer}
 .studio-compose-tab[hidden]{display:none!important}.studio-compose-tab{animation:ctabin var(--motion-normal) var(--ease-premium)}@keyframes ctabin{from{opacity:0;transform:translateY(12px)}}
-@media(prefers-reduced-motion:reduce){.studio-compose-fold,.studio-compose-tab,.uwel,.ubgseg,.ustop,.ureopen,.ushow{transition:none;animation:none}}
+@media(prefers-reduced-motion:reduce){.studio-compose-fold,.studio-compose-tab,.lib-dock-tab,.libdockhost,.lnav,.uwel,.ubgseg,.ustop,.ureopen,.ushow{transition:none;animation:none}}
 .chat-list-row{display:flex;align-items:center;gap:4px;min-width:0}
 .chat-list-row>.ditem{flex:1;min-width:0}
 .chat-delete{flex:none;width:30px;height:30px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:20px;cursor:pointer}
@@ -2646,10 +2652,10 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    const fold=el('div',{className:'studio-compose-fold'}),inner=el('div',{className:'studio-compose-inner'});
    const tab=el('button',{type:'button',className:'studio-compose-tab',hidden:true,'aria-label':'Развернуть панель генерации',title:'Развернуть панель генерации',innerHTML:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>'});
    comp.before(fold);fold.append(inner);inner.append(comp);fold.after(tab);
-   const setFold=off=>{if(off&&comp.contains(document.activeElement))document.activeElement.blur();fold.classList.toggle('is-folded',off);inner.inert=off;tab.hidden=!off};
+   const setFold=off=>{tab.classList.remove('peek');if(off&&comp.contains(document.activeElement))document.activeElement.blur();fold.classList.toggle('is-folded',off);inner.inert=off;tab.hidden=!off};
    tab.onclick=()=>{setFold(false)};
    explore.onclick=()=>{cardOff=true;try{sessionStorage.setItem('gs.welcomed','1')}catch(e){}sync();setFold(false)};reopen.onclick=()=>{cardOff=false;sync();setFold(false)};
-   let scrollStart=0;stage.addEventListener('wheel',e=>{if(cardOff&&bgm==='trends'&&feed.hidden&&e.deltaY>12&&!e.ctrlKey)setFold(true)},{passive:true});
+   let scrollStart=0,upN=0;stage.addEventListener('wheel',e=>{if(cardOff&&bgm==='trends'&&feed.hidden&&e.deltaY>12&&!e.ctrlKey)setFold(true);else if(!tab.hidden&&e.deltaY<-4){tab.classList.add('peek');if(++upN>2){upN=0;setFold(false)}}else if(e.deltaY>0){upN=0;tab.classList.remove('peek')}},{passive:true});
    stage.addEventListener('touchstart',e=>{scrollStart=e.touches[0]?.clientY||0},{passive:true});
    stage.addEventListener('touchend',e=>{if(cardOff&&bgm==='trends'&&feed.hidden&&scrollStart-(e.changedTouches[0]?.clientY||scrollStart)>45)setFold(true)},{passive:true});
    stage.append(...(ls?[ls]:[]),bar,box,feed);startFeed(feed,FEED_KIND[k]);sync();new MutationObserver(sync).observe(feed,{childList:true,attributes:true,attributeFilter:['hidden']});
@@ -3049,7 +3055,13 @@ function libraryView(v){let tab='lib',q='',kind='visual',order='new',fold='';win
  bulkFold.onclick=()=>pickFolder([...selected].map(e=>'w:'+e.j.id),()=>{bulkOff.onclick();drawFold()});
  bulkHide.onclick=async()=>{bulkHide.disabled=true;let bad=0;for(const e of [...selected]){const r=await api('/api/history/'+e.j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){e.c.remove();const n=items.indexOf(e);if(n>=0)items.splice(n,1);selected.delete(e)}else bad++}bulkHide.disabled=false;selUi();if(!grid.children.length)reload();toast(bad?'Не все работы удалось переместить.':'Перенесено в корзину')};
  selBar.append(selTxt,bulkHide,bulkFold,bulkOff);
- root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),sortSel,el('span',{className:'csp'}),vtog,selPill),filt,foldBox),el('div',{className:'lib-history'},msg,grid,more),selBar,cap);v.append(root);cap.addEventListener('gs-library-refresh',()=>{setEditing(false);selected.clear();selMode=false;selUi();if(tab==='lib')reload()});mountCap();drawFold();selUi();reload()}
+ root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),sortSel,el('span',{className:'csp'}),vtog,selPill),filt,foldBox),el('div',{className:'lib-history'},msg,grid,more),selBar,cap);v.append(root);cap.addEventListener('gs-library-refresh',()=>{setEditing(false);selected.clear();selMode=false;selUi();if(tab==='lib')reload()});const dtab=el('button',{type:'button',className:'lib-dock-tab','aria-label':'Развернуть панель генерации',innerHTML:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>'});root.append(dtab);
+ const hist=root.querySelector('.lib-history');let lY=0,lUp=0;const suck=on=>{if(on&&cap.contains(document.activeElement))document.activeElement.blur();cap.classList.toggle('suck',on);cap.inert=on;dtab.classList.remove('peek');dtab.classList.toggle('on',on&&root.classList.contains('editing'))};
+ dtab.onclick=()=>suck(false);const down=()=>{if(root.classList.contains('editing')&&!cap.classList.contains('suck'))suck(true)};
+ hist.addEventListener('wheel',e=>{if(e.ctrlKey)return;if(e.deltaY>12)down();else if(e.deltaY<-4&&cap.classList.contains('suck')){dtab.classList.add('peek');if(++lUp>2){lUp=0;suck(false)}}},{passive:true});
+ hist.addEventListener('touchstart',e=>{lY=e.touches[0]?.clientY||0},{passive:true});hist.addEventListener('touchend',e=>{const d=lY-(e.changedTouches[0]?.clientY||lY);if(d>45)down();else if(d<-45)suck(false)},{passive:true});
+ new MutationObserver(()=>{if(!root.classList.contains('editing'))suck(false)}).observe(root,{attributes:true,attributeFilter:['class']});
+ mountCap();drawFold();selUi();reload()}
 // «Музыка и голос»: playlist rows of every track / voiceover (Suno gives two tracks per generation), voice presets, creation shortcuts
 function voicePresetBox(){const m=state.catalog.find(i=>i.key==='voice_tts'),voices=(m&&m.voices)||[];if(!voices.length)return null;
  const load=()=>{try{const a=JSON.parse(localStorage.getItem('gs.voice.presets')||'[]');return Array.isArray(a)?a.filter(x=>voices.some(v=>v.id===x)):[]}catch(e){return[]}},save=a=>{try{localStorage.setItem('gs.voice.presets',JSON.stringify(a))}catch(e){}};
