@@ -107,8 +107,8 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 <script defer src="/gs-mobile.js?v=3"></script>
 <script defer src="/gs-studio.js?v=1"></script>
 <script defer src="/gs-library.js?v=1"></script>
-<link rel="stylesheet" href="themes.css">
-<link rel="icon" href="favicon.svg?v=3" type="image/svg+xml">
+<link rel="stylesheet" href="themes.css?v=20261218-2">
+<link rel="icon" href="favicon.svg?v=4" type="image/svg+xml">
 <style>
 html{--ac-hi:#ff923f;--ac-mid:#ff923f;--ac-lo:#b75b23;--ac:255,146,63;--on-ac:#1a0e07;--panel-hi:#201916}
 html[data-theme]{--accent:var(--ac-hi);--mint:var(--ac-hi);--panel2:var(--panel-hi)}
@@ -119,6 +119,19 @@ html[data-theme] .bottom{background:var(--panel);border-color:var(--line)}
 html[data-theme] .bottom button[aria-current=page]{background:color-mix(in srgb,var(--panel) 75%,var(--ac-hi) 25%);color:var(--ac-hi);box-shadow:none}
 html[data-theme] .bottom button.create{color:var(--ac-hi)}
 html[data-theme] .box textarea{background:var(--bg);border-color:var(--line)}
+/* Mini App surfaces follow the active shared palette. */
+html[data-theme] :is(.box,.model,.outline,.toolcard,.draft,.balancechip,.tabs,.avatar,.empty,.mpbtn,.searchrow input,#assist-model,select.pick){background:var(--panel);border-color:var(--line)}
+html[data-theme] :is(.toolcard .glyph,.model .logo,.model .logo.mint,.model .logo.violet,.tag,.tag.mint){background:var(--panel-hi);color:var(--ac-hi);border-color:var(--line)}
+html[data-theme] :is(.package,.genmodels button,.chipbtn,#edit-presets button)[aria-pressed=true]{background:rgba(var(--ac),.14);border-color:var(--ac-mid);color:var(--ac-hi)}
+html[data-theme] :is(.textlink,.brand small,.hero h1 em,.claude-mark small,.claude-mark .claude-star,.model .logo.claude){color:var(--ac-hi)}
+html[data-theme] .cta{background:linear-gradient(110deg,var(--ac-hi),var(--ac-mid));color:var(--on-ac);border-color:var(--ac-mid);box-shadow:0 0 18px rgba(var(--ac),.2)}
+html[data-theme] .hero{background:radial-gradient(ellipse at 32% 33%,rgba(var(--ac),.3),var(--panel) 45%,var(--bg) 72%);border-color:var(--line);box-shadow:0 14px 40px rgba(0,0,0,.5)}
+html[data-theme] .hero-art{background-image:linear-gradient(0deg,var(--bg),transparent 44%),url('hero.webp')}
+html[data-theme] .hero p{color:var(--muted)}
+html[data-theme] .hero-top .eyebrow{background:var(--panel);border-color:var(--line)}
+html[data-theme] .status-dot{background:var(--ac-hi);box-shadow:0 0 8px rgba(var(--ac),.5)}
+html[data-theme] .genbar{background:linear-gradient(transparent,var(--bg) 40%)}
+html[data-theme] .toast:not(.ok){background:var(--panel-hi);border-color:var(--line);color:var(--text)}
 .mini-theme summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px}
 .mini-theme summary::before{content:'';width:14px;height:14px;border-radius:50%;background:var(--ac-hi)}
 .mini-theme .swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
@@ -252,10 +265,11 @@ function renderText(){
   $('text-go').disabled=!cur;$('text-count').textContent=$('text-prompt').value.length+' / 3000';
 }
 function refreshCatalog(){const text=models.filter(m=>m.kind==='text'),featured=[text.find(m=>m.paidOnly&&ready(m)),text.find(m=>m.bonusOk&&ready(m)),models.find(m=>m.kind==='image'&&ready(m))].filter(Boolean);renderModels('featured-list',featured);paintSortBars();renderFilter();renderTools();renderGen();renderText();renderEdit()}
-let authExpired=false;
+let authExpired=false,expiredCredential='';
+function currentCredential(){return window.Telegram?.WebApp?.initData||new URLSearchParams(location.search).get('tok')||''}
 function webappAuth(){if(authExpired)return null;const tg=window.Telegram?.WebApp;if(!tg?.platform||tg.platform==='unknown'||typeof tg.sendData!=='function')return null;if(tg.initData)return {init_data:tg.initData};const q=new URLSearchParams(location.search),tok=q.get('tok');if(tok&&tok.length<=300&&/^v1\.[A-Za-z0-9_-]+\.[0-9a-f]{32}$/.test(tok))return {init_data:'',token:tok};const data=q.get('data'),sig=q.get('sig');if(!data||data.length>6500||!sig||! /^[0-9a-f]{32}$/i.test(sig))return null;return {init_data:'',profile_data:data,profile_sig:sig}}
 function canPay(){return !!webappAuth()}
-function expireAuth(){authExpired=true;$('pay-package').disabled=true;$('balance-note').textContent='Сессия истекла. Открой приложение заново из бота.';showToast('Сессия истекла. Открой GPT Studio заново из бота. Запрос остался в поле.');}
+function expireAuth(credential=currentCredential()){expiredCredential=credential;authExpired=true;$('pay-package').disabled=true;$('balance-note').textContent='Сессия истекла. Открой приложение заново из бота.';showToast('Сессия истекла. Открой GPT Studio заново из бота. Запрос остался в поле.');}
 function requestId(){const a=new Uint8Array(12);(window.crypto||{getRandomValues:x=>x.map(()=>Math.random()*256)}).getRandomValues(a);return Array.from(a,b=>(b%36).toString(36)).join('')+Date.now().toString(36)}
 // One path for everything sent to the bot: auth fields, a unique request_id for paid actions and a UTF-8 size check before sending (limit 4096 bytes).
 function send(payload,opts={}){
@@ -423,7 +437,7 @@ $('models-available').textContent=models.filter(ready).length?models.filter(read
 // Opened without a signed payload (BotFather menu button, plain browser): prices and descriptions come from the public, display-only catalog.
 async function loadPublicCatalog(){if(!isWeb())return false;const epoch=profileCatalogEpoch;try{const r=await fetch(CATALOGPATH,{method:'GET',headers:{Accept:'application/json'}});if(!r.ok)return false;const j=await r.json();if(!j||j.ok!==true||!Array.isArray(j.c))return false;if(epoch!==profileCatalogEpoch)return catalogConfirmed;profileModels({c:j.c});if(catalogConfirmed){refreshCatalog();$('models-available').textContent=models.filter(ready).length?models.filter(ready).length+' шт.':'—'}return catalogConfirmed}catch(e){return false}}
 // Menu-button launch (no signed ?data): the server verifies initData / fresh token and returns the live profile from PostgreSQL.
-async function loadServerProfile(){if(!isWeb()||authExpired||profileLoading)return false;const tg=window.Telegram?.WebApp,tok=new URLSearchParams(location.search).get('tok'),body={};if(tg?.initData)body.initData=tg.initData;else if(tok&&tok.length<=300)body.token=tok;else return false;profileLoading=true;try{const r=await fetch('/api/miniapp/profile',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body)});if(r.status===401){expireAuth();return false}if(!r.ok)return false;const j=await r.json();if(!j||j.ok!==true||!j.profile||typeof j.profile!=='object')return false;applyProfile(j.profile);$('balance-note').textContent='Баланс обновлён с сервера.';return true}catch(e){return false}finally{profileLoading=false}}
+async function loadServerProfile(){if(!isWeb()||profileLoading)return false;const credential=currentCredential();if(authExpired&&(!credential||credential===expiredCredential))return false;const tg=window.Telegram?.WebApp,tok=new URLSearchParams(location.search).get('tok'),body={};if(tg?.initData)body.initData=tg.initData;else if(tok&&tok.length<=300)body.token=tok;else return false;profileLoading=true;try{const r=await fetch('/api/miniapp/profile',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body)});if(r.status===401){expireAuth(credential);return false}if(!r.ok)return false;const j=await r.json();if(!j||j.ok!==true||!j.profile||typeof j.profile!=='object')return false;authExpired=false;expiredCredential='';applyProfile(j.profile);$('balance-note').textContent='Баланс обновлён с сервера.';return true}catch(e){return false}finally{profileLoading=false}}
 function initTelegram(){const tg=window.Telegram?.WebApp;try{if(tg){tg.ready();tg.expand();if(tg.isVersionAtLeast?.("6.1")){tg.setHeaderColor("#0b0807");tg.setBackgroundColor("#0b0807")}}}catch(e){/* Telegram UI methods may be unsupported. */}applyProfile();loadServerProfile();if(typeof document.visibilityState==='string'){document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadServerProfile()});window.addEventListener('focus',()=>loadServerProfile());setInterval(()=>{if(!document.hidden)loadServerProfile()},30000)}}
 refreshCatalog();renderDrafts();window.addEventListener('DOMContentLoaded',initTelegram);
 // === NEW YEAR THEME START ===
@@ -464,8 +478,9 @@ document.querySelector('#view-profile .profilecard').after(d);let k='default';tr
 })();
 </script>
 <script>(()=>{let svg=null,busy=0;const link=()=>{let l=document.querySelector('link[rel~=icon]');if(!l){l=document.createElement('link');l.rel='icon';l.type='image/svg+xml';document.head.append(l)}return l};
-const paint=()=>{if(!svg)return;try{const css=getComputedStyle(document.documentElement),l=link(),colors={'#98E9FC':'--ac-hi','#729EDB':'--ac-mid','#B18AF8':'--ac-lo'};l.type='image/svg+xml';l.href='data:image/svg+xml,'+encodeURIComponent(svg.replace(/#98E9FC|#729EDB|#B18AF8/g,c=>css.getPropertyValue(colors[c]).trim()||c))}catch(e){}};
-fetch('favicon.svg?v=3').then(r=>r.ok?r.text():null).then(t=>{if(t){svg=t;paint()}}).catch(()=>{});
+let revision=0;
+const paint=()=>{if(!svg)return;try{const css=getComputedStyle(document.documentElement),l=link(),colors={'#98E9FC':'--ac-hi','#729EDB':'--ac-mid','#B18AF8':'--ac-lo'},url='data:image/svg+xml,'+encodeURIComponent(svg.replace(/#98E9FC|#729EDB|#B18AF8/g,c=>css.getPropertyValue(colors[c]).trim()||c)),id=++revision; l.type='image/svg+xml';l.href=url;const img=new Image();img.onload=()=>{if(id!==revision)return;try{const canvas=document.createElement('canvas');canvas.width=canvas.height=48;canvas.getContext('2d').drawImage(img,0,0,48,48);l.type='image/png';l.href=canvas.toDataURL('image/png')}catch(e){}};img.src=url}catch(e){}};
+fetch('favicon.svg?v=4').then(r=>r.ok?r.text():null).then(t=>{if(t){svg=t;paint()}}).catch(()=>{});
 new MutationObserver(()=>{clearTimeout(busy);busy=setTimeout(paint,30)}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})})()</script>
 </body></html>
 

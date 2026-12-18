@@ -165,10 +165,7 @@
     if (workspace) window.addEventListener('hashchange', mark)
     layout()
   }
-  if (workspace) {
-    installDock()
-    return
-  }
+  if (workspace) return
   const host = document.createElement('gs-mobile')
   // Bridge the active document theme into the shadow tree (unregistered theme variables may not inherit).
   function syncHostTheme() {
@@ -296,9 +293,9 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     r.scrollLeft = 0
     anim = b.animate(
       [{ transform: 'translateX(0)' }, { transform: 'translateX(-50%)' }],
-      { duration: w * 65, iterations: Infinity, easing: 'linear' },
+      { duration: w * 130, iterations: Infinity, easing: 'linear' },
     )
-    anim.currentTime = pos * 65
+    anim.currentTime = pos * 130
     sync()
   }
   function hold() {

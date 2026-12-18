@@ -46,7 +46,30 @@ with sync_playwright() as pw:
                 raise
         def active(slot):
             dock.locator(f'[data-slot="{slot}"][aria-current="page"]').wait_for()
-        active('profile' if name=='app' else 'home')
+        if name=='app':
+            for w in (320,390,899,900,390):
+                page.set_viewport_size({'width':w,'height':844})
+                dock.wait_for(state='hidden')
+            for dest in ('trends','library','studio','models'):
+                page.locator('#side-toggle').tap()
+                page.locator(f'#side a[data-k="{dest}"]').tap()
+                page.wait_for_url('**/app#'+dest)
+                page.locator(f'#side a[data-k="{dest}"].active').wait_for(state='attached')
+                assert not page.locator('body').evaluate("b=>b.classList.contains('drawer')")
+            page.locator('.gbody input[type=search]').fill('Banana')
+            assert page.locator('.fcard').count()==1
+            assert 'Nano Banana' in page.locator('.fcard').inner_text()
+            for w in (320,390,899):
+                page.set_viewport_size({'width':w,'height':844})
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+            print(name, errors)
+            assert not errors
+            page.locator('#pchip').tap()
+            page.locator('#ppop .pm-card').tap()
+            page.wait_for_url('**/app#profile')
+            page.close()
+            continue
+        active('home')
         for w in (320,390,899,900,390):
             page.set_viewport_size({'width':w,'height':844})
             if w==900:
@@ -75,20 +98,21 @@ with sync_playwright() as pw:
             page.locator('.bottom [data-view=models]').wait_for()
             assert page.locator('#view-home').is_visible()
         else:
-            for slot, dest in [('trends','trends'),('history','library'),('studio','studio'),('profile','profile')]:
-                tap(slot)
+            # Landing dock opens the workspace; subsequent navigation uses its drawer.
+            tap('trends')
+            page.wait_for_url('**/app#trends')
+            dock.wait_for(state='hidden')
+            page.locator('#side a[data-k="trends"].active').wait_for(state='attached')
+            for dest in ('library','studio'):
+                page.locator('#side-toggle').tap()
+                page.locator(f'#side a[data-k="{dest}"]').tap()
                 page.wait_for_url('**/app#'+dest)
-                active(slot)
-        if name=='app':
-            page.locator('.gs-catalog-link').tap()
-            page.wait_for_url('**/app#models')
-            page.locator('.gbody input[type=search]').fill('Banana')
-            assert page.locator('.fcard').count()==1
-            assert 'Nano Banana' in page.locator('.fcard').inner_text()
-            for w in (320,390,899):
-                page.set_viewport_size({'width':w,'height':844})
-                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                page.locator(f'#side a[data-k="{dest}"].active').wait_for(state='attached')
+                assert not page.locator('body').evaluate("b=>b.classList.contains('drawer')")
         if name=='landing':
+            page.locator('#pchip').tap()
+            page.locator('#ppop .pm-card').tap()
+            page.wait_for_url('**/app#profile')
             page.route('**/api/auth/me',lambda route:route.fulfill(json={'ok':True,'user':None}))
             page.goto('https://local.test/')
             tap('profile')

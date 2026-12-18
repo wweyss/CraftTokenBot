@@ -9,7 +9,7 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash) || /[?&](data|tok|sig)
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>GPT Studio — все нейросети в одной платформе</title>
-<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="icon" href="/favicon.svg?v=4" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Montserrat:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Andika:wght@400;700&display=swap&subset=cyrillic,latin">
 <script>try{var r=new URLSearchParams(location.search).get('ref');if(r&&/^(?:WEB-)?[0-9]{1,15}$/i.test(r)){r=r.toUpperCase();localStorage.setItem('gs_ref',r);document.cookie='gs_ref='+r+'; max-age=2592000; path=/; SameSite=Lax; Secure'}}catch(e){}</script>
 <script>/* theme before first paint: ?theme= > localStorage gs_theme > default (shared with app.html) */(function(){var d=document.documentElement,t='default';try{var T=['default','burgundy','emerald','sapphire','ruby','orchid','indigo','platinum','titanium','crimson','aqua','amethyst'],q=new URLSearchParams(location.search).get('theme'),s=null;try{var g=localStorage.getItem('gs_glow');if(g==='classic')d.setAttribute('data-glow','classic');s=localStorage.getItem('gs_theme');if(s==='luxury'){s='burgundy';localStorage.setItem('gs_theme',s)}}catch(e){}if(q==='luxury')q='burgundy';if(q&&T.indexOf(q)>-1){t=q;try{localStorage.setItem('gs_theme',q)}catch(e){}}else if(s&&T.indexOf(s)>-1)t=s}catch(e){}d.setAttribute('data-theme',t)})();</script>
@@ -611,7 +611,7 @@ details.fq.on summary::after{transform:rotate(135deg)}
 #ppop .pm-q svg{width:16px;height:16px}
 #ppop .pm-linked-check{position:absolute;right:-3px;bottom:-3px;display:grid;place-items:center;width:13px;height:13px;border-radius:50%;background:#16834a;color:white;font-size:10px;line-height:1}
 </style>
-<link rel="stylesheet" href="/themes.css">
+<link rel="stylesheet" href="/themes.css?v=20261218-2">
 <link rel="stylesheet" href="/gs-music.css?v=1">
 <script defer src="/gs-music.js?v=1"></script>
 <script defer src="/gs-mobile.js?v=3"></script>
@@ -1232,7 +1232,7 @@ const NS='http://www.w3.org/2000/svg',ICONS=['<path d="M12 3l2.4 5.6L20 9l-4.2 3
 const fmt=n=>Math.max(1,Math.round(n)).toLocaleString('ru-RU');
 fetch('/api/web/topup').then(r=>r.json()).then(d=>{window.gsTopup=d;const sp=document.getElementById('ft-support'),sb=d.support||((d.support_bot||d.bot)?'https://t.me/'+(d.support_bot||d.bot):'');if(sp&&sb){sp.href=sb;sp.hidden=false;const s2=document.getElementById('ft-support2');if(s2){s2.href=sb;s2.hidden=false}}const lg=d.legal||{},sl=document.getElementById('ft-seller');if(sl&&lg.seller){sl.textContent=lg.seller;sl.hidden=false}const ct=lg.contacts||{};if(ct.support_email){const a=document.querySelector('.fcont li:nth-child(1) a');if(a){a.href='mailto:'+ct.support_email;a.textContent=ct.support_email}}if(ct.info_email){const a=document.querySelector('.fcont li:nth-child(2) a');if(a){a.href='mailto:'+ct.info_email;a.textContent=ct.info_email}}const list=(d.packages||[]).slice(0,5);list.forEach((p,i)=>{const pop=p.credits===5000;const c=document.createElement('div');c.className='pk'+(pop?' pop':'');
 if(pop){const pb=document.createElement('span');pb.className='pop-b';pb.textContent='Популярный';c.append(pb)}
-const ic=document.createElement('span');ic.className='pk-ic';ic.setAttribute('data-icon-slot','pkg');ic.innerHTML=window.gsPkIcon?window.gsPkIcon(i%5):'<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[i%ICONS.length]+'</svg>';ic.classList.add('big');c.append(ic);
+const ic=document.createElement('span');ic.className='pk-ic';ic.setAttribute('data-icon-slot','pkg');ic.innerHTML=window.gsPkIcon?window.gsPkIcon((i+1)%5):'<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[i%ICONS.length]+'</svg>';ic.classList.add('big');c.append(ic);
 if(p.name){const pn=document.createElement('span');pn.className='pk-n';pn.textContent=p.name;c.append(pn)}
 const b=document.createElement('b');b.textContent=p.credits.toLocaleString('ru-RU')+' ';const co=document.createElementNS(NS,'svg');co.setAttribute('class','coin');co.setAttribute('aria-hidden','true');const u=document.createElementNS(NS,'use');u.setAttribute('href','#i-gcoin');co.append(u);b.append(co);
 const sm=document.createElement('small');sm.textContent=Number(p.rub).toLocaleString('ru-RU')+' ₽ · '+Number(p.stars).toLocaleString('ru-RU')+' ⭐';c.append(b,sm);
@@ -1415,8 +1415,9 @@ function gsNote(title,body){let st=document.querySelector('.ncstack');if(!st){st
 document.querySelectorAll('details.fq').forEach(d=>{const sm=d.querySelector('summary');sm.addEventListener('click',e=>{e.preventDefault();if(d.open){d.classList.remove('on');setTimeout(()=>{if(!d.classList.contains('on'))d.open=false},290)}else{d.open=true;requestAnimationFrame(()=>requestAnimationFrame(()=>d.classList.add('on')))}})});
 </script>
 <script>(()=>{const h=document.documentElement,f=e=>{const t=e&&e.target,y=t&&t.scrollTop!==undefined&&t!==document?t.scrollTop:(window.scrollY||0);if(e&&t&&t!==document&&t.scrollTop===undefined)return;h.classList.toggle('hscr',y>8)};addEventListener('scroll',f,{passive:true,capture:true})})()</script><script>(()=>{let svg=null,busy=0;const link=()=>{let l=document.querySelector('link[rel~=icon]');if(!l){l=document.createElement('link');l.rel='icon';l.type='image/svg+xml';document.head.append(l)}return l};
-const paint=()=>{if(!svg)return;try{const css=getComputedStyle(document.documentElement),l=link(),colors={'#98E9FC':'--ac-hi','#729EDB':'--ac-mid','#B18AF8':'--ac-lo'};l.type='image/svg+xml';l.href='data:image/svg+xml,'+encodeURIComponent(svg.replace(/#98E9FC|#729EDB|#B18AF8/g,c=>css.getPropertyValue(colors[c]).trim()||c))}catch(e){}};
-fetch('/favicon.svg?v=3').then(r=>r.ok?r.text():null).then(t=>{if(t){svg=t;paint()}}).catch(()=>{});
+let revision=0;
+const paint=()=>{if(!svg)return;try{const css=getComputedStyle(document.documentElement),l=link(),colors={'#98E9FC':'--ac-hi','#729EDB':'--ac-mid','#B18AF8':'--ac-lo'},url='data:image/svg+xml,'+encodeURIComponent(svg.replace(/#98E9FC|#729EDB|#B18AF8/g,c=>css.getPropertyValue(colors[c]).trim()||c)),id=++revision; l.type='image/svg+xml';l.href=url;const img=new Image();img.onload=()=>{if(id!==revision)return;try{const canvas=document.createElement('canvas');canvas.width=canvas.height=48;canvas.getContext('2d').drawImage(img,0,0,48,48);l.type='image/png';l.href=canvas.toDataURL('image/png')}catch(e){}};img.src=url}catch(e){}};
+fetch('/favicon.svg?v=4').then(r=>r.ok?r.text():null).then(t=>{if(t){svg=t;paint()}}).catch(()=>{});
 new MutationObserver(()=>{clearTimeout(busy);busy=setTimeout(paint,30)}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})})()</script><script>(()=>{let n=0;const S=(c,o)=>'<stop offset="'+o+'" style="stop-color:var(--'+c+')"/>';
 window.gsPkIcon=i=>{const u='pk'+(++n),g=(id,a,b,c)=>'<linearGradient id="'+u+id+'" x1="0" y1="0" x2="1" y2="1">'+S(a,0)+S(b,.55)+S(c,1)+'</linearGradient>',
  R='<radialGradient id="'+u+'r" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".95"/>'+S('ac-hi',.25).replace('/>',' />')+S('ga',.6)+S('gc',1)+'</radialGradient>',
