@@ -717,6 +717,14 @@ def completion_token_cap(q, cbr, cap_credits, input_tokens, *, hard_max=TEXT_CEI
     return tokens if tokens >= MIN_ANSWER_TOKENS else 0
 
 
+RATE_BLEND_TOKENS = (300, 200)   # display only: a typical 500-token exchange = 300 input + 200 output tokens
+
+
+def rate500(k):
+    """Display-only reference rate: credits per ~500 tokens (300 in + 200 out, no per-request fee). Never used for billing."""
+    return round(max(0.01, k[0] * RATE_BLEND_TOKENS[0] + k[1] * RATE_BLEND_TOKENS[1]), 2)
+
+
 def effective_usd(api_usd, fallback_usd):
     """OpenRouter media: never below the model's fallback (OpenRouter reports 0 for many multimodal image models)."""
     api = Decimal(api_usd) if api_usd is not None and Decimal(api_usd) > 0 else Decimal(0)
@@ -885,6 +893,7 @@ async def storefront() -> list[dict]:
             if q.rates:  # credits per token / per request before rounding up: the browser re-prices the answer live with these
                 item["k"] = [credit_coefficient(q.rates[0], cbr, spec.category), credit_coefficient(q.rates[1], cbr, spec.category),
                              credit_coefficient(q.extra_usd, cbr, spec.category)]
+                item["rate500"] = rate500(item["k"])
         if spec.kind == "edit":
             item["edit_tier"] = next(t for t, v in EDIT_TIERS.items() if v is spec)
             if spec is UPSCALE:

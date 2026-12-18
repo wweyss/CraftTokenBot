@@ -748,6 +748,8 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 .enhmenu button{display:flex;align-items:center;gap:6px;width:100%;border:0;background:transparent;color:var(--text);font:inherit;font-size:14px;text-align:left;padding:9px 12px;border-radius:12px;cursor:pointer;white-space:nowrap}
 .enhmenu button:hover,.enhmenu button:focus-visible{background:rgba(255,255,255,.09)}.enhmenu button.sel{background:rgba(var(--ac),.2);color:var(--ac-hi)}.enhmenu .coin{width:14px;height:14px}
 .uenh{color:var(--muted);font-size:12px}
+.cbtn.pinfo{margin-left:6px;min-width:28px;min-height:28px;border-radius:50%;padding:0;font-size:14px;line-height:1}
+.pinfo-l{margin:12px 0 0;padding-left:18px;color:var(--muted);font-size:14px;line-height:1.5}.pinfo-l li{margin-bottom:8px}.pinfo-l b{color:var(--text)}
 .enhres{margin:6px 10px 0;padding:8px 12px;border-radius:14px;background:rgba(var(--ac),.08);border:1px solid rgba(var(--ac),.25);font-size:13px}.enhres summary{cursor:pointer;font-weight:600;color:var(--ac-hi)}.enhres .enhtxt{margin-top:6px;white-space:pre-wrap;word-break:break-word;line-height:1.45}.enhres .enhorig{margin-top:6px;font-size:12px}
 @media (min-width:641px){.ucomp .upills{flex-wrap:wrap}}
 @media (prefers-reduced-motion:reduce){.enhtog,.enhtog *{transition:none!important}}
@@ -1944,7 +1946,7 @@ function familyPicker({id,k,items,get,set}){const root=el('div',{className:'mpic
  const price=m=>el('span',{className:'fpr'},(m.from||m.group?'от ':'')+m.price+' ',coin(),m.old&&m.disc?el('s',{className:'fold',textContent:m.old,title:'Обычная цена'}):null);
  const badges=m=>{const s=el('span',{className:'fbd'});if(m.is_new)s.append(el('span',{className:'fb new',textContent:'Новинка'}));if(m.recommended)s.append(el('span',{className:'fb hit',textContent:'Хит'}));if(m.old&&m.disc)s.append(el('span',{className:'fb disc',textContent:'-'+m.disc+'%'}));return s};
  const pick=m=>{if(tab===k){set(m.key);label();close();return}const d2=draftOf(tab);d2.model=m.key;d2.rid=null;close();history.replaceState(null,'','#'+tab);route()};
- const row=m=>{const b=el('button',{type:'button',className:'frow'+(isSel(m)?' sel':''),role:'option','aria-selected':String(isSel(m))},logoEl(m),el('span',{className:'fm'},el('span',{className:'ft'},el('span',{className:'fn',textContent:m.name}),badges(m)),el('span',{className:'fs',textContent:tagline(m)})),price(m));b.onclick=()=>pick(m);if(matchMedia('(hover:hover)').matches)b.onmouseenter=()=>{if(!sub.hidden&&!sub.classList.contains('inline')){sub.hidden=true;root.querySelectorAll('.frow.fam').forEach(r=>r.classList.remove('on'))}};return b};
+ const row=m=>{const b=el('button',{type:'button',className:'frow'+(isSel(m)?' sel':''),role:'option','aria-selected':String(isSel(m))},logoEl(m),el('span',{className:'fm'},el('span',{className:'ft'},el('span',{className:'fn',textContent:m.name}),badges(m)),el('span',{className:'fs',textContent:tagline(m)+(m.rate500?(tagline(m)?' · ':'')+'≈ '+m.rate500+' 🪙 за 500 токенов':'')})),price(m));b.onclick=()=>pick(m);if(matchMedia('(hover:hover)').matches)b.onmouseenter=()=>{if(!sub.hidden&&!sub.classList.contains('inline')){sub.hidden=true;root.querySelectorAll('.frow.fam').forEach(r=>r.classList.remove('on'))}};return b};
  const showSub=(fam,rowEl)=>{sub.textContent='';fam.items.forEach(m=>{const b=el('button',{type:'button',className:'fsub'+(isSel(m)?' sel':'')},el('span',{className:'fn',textContent:m.name}),badges(m),price(m));b.onclick=()=>pick(m);sub.append(b)});
   const narrow=matchMedia('(max-width:640px)').matches;
   sub.classList.remove('inline','flip');sub.style.top='';
@@ -2373,7 +2375,14 @@ function lenCeilLive(m,len,tin,think){const top=Math.max(m.ceil||0,m.price),lm=l
 function lenEstimate(m,len,tin,think){const y=lenCeilLive(m,len,tin,think),o=LEN_OUT[len]||LEN_OUT.medium,p=priceOf(m,tin,Math.ceil((o[0]+(think?o[1]*(THINK_F[think]||1):0))/2));const lo=priceOf(m,tin,Math.ceil((o[0]+(think?o[1]*(THINK_F[think]||1):0))/5)),est=p===null?y:Math.min(y,Math.max(m.price,lenMin(m,len),p));return{est,low:lo===null?est:Math.min(est,Math.max(m.price,lenMin(m,len),lo)),ceil:y}}
 function lenCeil(m,len,tin,think){return lenCeilLive(m,len,tin==null?SYS_TOK+60:tin,think)}
 function textBudget(m,len,tin,think){const u=state.user,r=lenEstimate(m,len||'medium',tin==null?SYS_TOK+60:tin,think);if(!u)return{from:m.price,est:r.est,low:r.low,std:r.ceil,max:r.ceil,byBal:false};const bal=m.paid_only?(u.paid||0):((u.paid||0)+(u.bonus||0));return{from:m.price,est:r.est,low:r.low,std:r.ceil,max:Math.min(r.ceil,bal),byBal:bal<r.ceil}}
-function lenPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),tin=tokensIn(d,document.querySelector('.ucomposer textarea'),m),th=thinkOn(m,d);optList(panel,close,LENS.map(([v,t,ds])=>[v,t,m?'до '+lenCeil(m,v,tin,th)+' 🪙':'',false,ds]),lenOf(d),v=>p.pick(v))});
+// «Как считается цена»: display-only explainer; the server prices, reserves and settles by actual tokens
+function openPriceInfo(m,b){const dlg=modalShell('Как считается цена','glassdlg'),ul=el('ul',{className:'pinfo-l'});
+ [['Платите за факт. ','Списываем по реальным токенам: ввод + ответ'+(m&&m.reasoning&&m.reasoning!=='none'?' (+ размышления, если включены)':'')+'.'],
+  ['Резерв. ','Перед запросом замораживаем до '+b.std+' 🪙 — это потолок выбранной длины. Неиспользованное возвращается сразу.'],
+  ['Ориентир. ',(m&&m.rate500?'≈ '+m.rate500+' 🪙 за 500 токенов (300 ввода + 200 ответа). ':'')+'Токены ответа стоят дороже токенов ввода.'],
+  ['Что удорожает. ','Длинная история чата, вложения и размышления увеличивают цену.']].forEach(([t,s])=>ul.append(el('li',{},el('b',{textContent:t}),s)));
+ dlg.append(ul);dlg.showModal()}
+function lenPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),tin=tokensIn(d,document.querySelector('.ucomposer textarea'),m),th=thinkOn(m,d);optList(panel,close,LENS.map(([v,t,ds])=>[v,t,m?'резерв до '+lenCeil(m,v,tin,th)+' 🪙':'',false,ds]),lenOf(d),v=>p.pick(v))});
  p.refresh=()=>p.setLabel(ico('spark'),'Длина ответа: '+lenName(lenOf(d)));p.pick=v=>{if(!LEN_MAX[v])return;d.len=v;d.rid=null;p.refresh();onPick()};p.refresh();p.title='Длина ответа';p.heading='Длина ответа';p.classList.add('plen');return p}
 // «🧠 Размышления»: none -> hidden; toggleable -> off by default, a pill the user can switch on; always_on -> an info badge
 function thinkPill(d,k,onPick){const root=el('span',{className:'thinkw'}),
@@ -2437,7 +2446,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
   warn.hidden=false};
  let resP=null;
  const upd=()=>{const m=currentModel(k);pv.textContent='';lenSync();if(resP)resP.refresh();
-  if(k==='chat'){const b=textBudget(m,lenOf(d),tokensIn(d,ta,m),thinkOn(m,d));if(b.byBal){pl.textContent='Максимум на этот ответ: ';pv.append(b.max+' ',coin(),' (по остатку баланса)')}else{pl.textContent='Стоимость ответа: ';pv.append('~'+(b.low<b.est?b.low+'–'+b.est:b.est)+' ',coin(),el('small',{className:'uenh'},' · макс. резерв '+b.std+' ',coin(),' (неиспользованное вернётся)'),m.old&&m.disc?el('span',{className:'fb disc',textContent:'-'+m.disc+'%',title:'Скидка провайдера, цена «от» '+m.price+' вместо '+m.old}):null)}return}
+  if(k==='chat'){const b=textBudget(m,lenOf(d),tokensIn(d,ta,m),thinkOn(m,d));if(b.byBal){pl.textContent='Максимум на этот ответ: ';pv.append(b.max+' ',coin(),' (по остатку баланса)')}else{pl.textContent='Стоимость ответа: ';pv.append('~'+(b.low<b.est?b.low+'–'+b.est:b.est)+' ',coin(),el('small',{className:'uenh'},' · спишем по факту, заморожено до '+b.std+' ',coin()),el('button',{type:'button',className:'cbtn pinfo',textContent:'ⓘ','aria-label':'Как считается цена',title:'Как считается цена',onclick:()=>openPriceInfo(m,b)}),m.old&&m.disc?el('span',{className:'fb disc',textContent:'-'+m.disc+'%',title:'Скидка провайдера, цена «от» '+m.price+' вместо '+m.old}):null)}return}
   if(k==='voice'){const n=ta.value.trim().length;pl.textContent='Стоимость: ';
   if(!n){pv.append('— ',el('small',{className:'uenh',textContent:'введите текст · до '+(m.max_chars||0)+' симв.'}));return}
   pv.append('… ');const my=++vqSeq;clearTimeout(vqT);vqT=setTimeout(async()=>{let r=null;try{r=await fetch('/api/voice/quote?model='+encodeURIComponent(m.key)+'&chars='+n).then(x=>x.json())}catch(e){}
