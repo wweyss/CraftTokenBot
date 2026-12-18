@@ -12,6 +12,7 @@ from aiohttp import web
 from .domain import (VISITOR_TTL, advertising_links, redirect_target,
                      suspected_automation, uuid_value)
 from .store import Conflict, MarketingStore
+from .report import CoverageUnavailable, MarketingReport, cohort_csv
 
 HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
            "X-Content-Type-Options": "nosniff"}
@@ -24,12 +25,15 @@ def reply(body, status=200):
 
 
 class MarketingRoutes:
-    def __init__(self, engine, admin_gate, base_url, bot_username, *, store=None):
+    def __init__(self, engine, admin_gate, base_url, bot_username, *, store=None, report=None, coverage_from=None):
         self.engine = engine
         self.admin_gate = admin_gate
         self.base_url = base_url
         self.bot_username = bot_username
         self.store = store or MarketingStore()
+        self.report = report or MarketingReport()
+        # Supplied by trusted config only when every P0 collector is live.
+        self.coverage_from = coverage_from
 
     def install(self, app):
         # Must be installed BEFORE existing catch-all /api/admin/{tail:.*}.
@@ -40,6 +44,8 @@ class MarketingRoutes:
         add("POST", "/api/admin/marketing/placements", self.placements)
         add("PUT", "/api/admin/marketing/placements/{placement_id}", self.update)
         add("GET", "/api/admin/marketing/placements/{placement_id}/clicks", self.clicks)
+        add("GET", "/api/admin/marketing/report", self.cohort_report)
+        add("GET", "/api/admin/marketing/report.csv", self.cohort_report)
         add("GET", "/r/{placement_id}/{platform}", self.redirect)
 
     async def _body(self, request):
@@ -130,6 +136,29 @@ class MarketingRoutes:
             return reply({"ok": True, "clicks": totals})
         except (ValueError, UnicodeError) as exc:
             return reply({"ok": False, "error": str(exc)}, 400)
+
+    async def cohort_report(self, request):
+        _, denied = await self.admin_gate(request, False)
+        if denied is not None:
+            return denied
+        # Validate coverage before connecting to the DB. Do not silently show
+        # a zero-filled conversion report while event collectors are disabled.
+        if self.coverage_from is None:
+            return reply({"ok": False, "error": "Сбор полной статистики ещё не подключён"}, 503)
+        try:
+            async with self.engine.connect() as conn:
+                rows = await self.report.cohorts(
+                    conn, cohort_from=request.query.get("from"), cohort_to=request.query.get("to"),
+                    observed_to=request.query.get("observed_to"), coverage_from=self.coverage_from)
+        except CoverageUnavailable as exc:
+            return reply({"ok": False, "error": str(exc)}, 409)
+        except ValueError as exc:
+            return reply({"ok": False, "error": str(exc)}, 400)
+        if request.path.endswith(".csv"):
+            return web.Response(body=cohort_csv(rows).encode("utf-8"), headers={
+                **HEADERS, "Content-Type": "text/csv; charset=utf-8",
+                "Content-Disposition": 'attachment; filename="gptstudio_marketing_cohorts.csv"'})
+        return reply({"ok": True, "cohorts": rows, "financial_metrics_available": False})
 
     async def redirect(self, request):
         try:

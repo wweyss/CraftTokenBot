@@ -48,6 +48,12 @@ STATEMENTS = (
     )""",
     "CREATE INDEX marketing_clicks_placement ON marketing_clicks(placement_id, occurred_at)",
     "CREATE INDEX marketing_clicks_expiry ON marketing_clicks(occurred_at) WHERE browser_id IS NOT NULL",
+    """CREATE TABLE marketing_account_touches (
+        click_id UUID PRIMARY KEY REFERENCES marketing_clicks(id),
+        user_id BIGINT NOT NULL REFERENCES users(user_id),
+        claimed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
+    "CREATE INDEX marketing_account_touches_user ON marketing_account_touches(user_id)",
     """CREATE TABLE marketing_events (
         id UUID PRIMARY KEY,
         event_type TEXT NOT NULL CHECK (event_type IN (
@@ -74,10 +80,10 @@ DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gptstudio_app') THEN
         REVOKE ALL ON marketing_campaigns, marketing_placements, marketing_changes,
-            marketing_clicks, marketing_events FROM gptstudio_app;
+            marketing_clicks, marketing_events, marketing_account_touches FROM gptstudio_app;
         GRANT SELECT, INSERT ON marketing_campaigns, marketing_changes TO gptstudio_app;
         GRANT SELECT, INSERT, UPDATE ON marketing_placements TO gptstudio_app;
-        GRANT SELECT, INSERT ON marketing_clicks, marketing_events TO gptstudio_app;
+        GRANT SELECT, INSERT ON marketing_clicks, marketing_events, marketing_account_touches TO gptstudio_app;
         GRANT UPDATE (browser_id) ON marketing_clicks, marketing_events TO gptstudio_app;
     END IF;
 END $$;

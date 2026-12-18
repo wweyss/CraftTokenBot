@@ -51,7 +51,8 @@ class MarketingWebTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_admin_routes_hidden_and_csrf_preserved(self):
         for path in ("/api/admin/marketing/campaigns", "/api/admin/marketing/placements",
-                     f"/api/admin/marketing/placements/{self.pid}/clicks"):
+                     f"/api/admin/marketing/placements/{self.pid}/clicks",
+                     "/api/admin/marketing/report", "/api/admin/marketing/report.csv"):
             with self.subTest(path=path):
                 self.assertEqual((await self.client.get(path)).status, 404)
         for path in ("/api/admin/marketing/campaigns", "/api/admin/marketing/placements"):
@@ -107,3 +108,8 @@ class MarketingWebTests(unittest.IsolatedAsyncioTestCase):
         res = await self.client.get(f"/r/{self.pid.hex}/web", allow_redirects=False)
         self.assertEqual(res.status, 404)
         self.store.record_click.assert_not_awaited()
+
+    async def test_report_unavailable_until_full_collection(self):
+        res = await self.client.get("/api/admin/marketing/report", headers={"X-Test-Admin": "yes"})
+        self.assertEqual(res.status, 503)
+        self.assertFalse((await res.json())["ok"])

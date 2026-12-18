@@ -9,6 +9,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from marketing.schema import STATEMENTS
+from marketing.attribution import AttributionStore
+from marketing.report import MarketingReport
 from marketing.store import Conflict, MarketingStore
 
 
@@ -29,11 +31,12 @@ class MarketingPostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         schema = "marketing_test_" + uuid4().hex
         await self.conn.execute(text(f"CREATE SCHEMA {schema}"))
         await self.conn.execute(text(f"SET LOCAL search_path TO {schema}, pg_catalog"))
-        await self.conn.execute(text("CREATE TABLE users(user_id BIGINT PRIMARY KEY)"))
-        await self.conn.execute(text("INSERT INTO users VALUES (7), (8)"))
+        await self.conn.execute(text("CREATE TABLE users(user_id BIGINT PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), merged_into BIGINT REFERENCES users(user_id))"))
+        await self.conn.execute(text("INSERT INTO users(user_id) VALUES (7), (8)"))
         for statement in STATEMENTS:
             await self.conn.execute(text(statement))
         self.store = MarketingStore()
+        self.attribution = AttributionStore()
         self.campaign = await self.store.create_campaign(self.conn, 7, "Новый год")
         self.data = {"campaign_id": str(self.campaign["id"]), "platform_name": "Канал",
                      "utm_source": "telegram", "utm_medium": "paid", "spend_kopecks": 150000}
@@ -82,3 +85,72 @@ class MarketingPostgreSQLTests(unittest.IsolatedAsyncioTestCase):
             await self.store.record_event(self.conn, **dict(event, event_type="first_payment"))
         count = (await self.conn.execute(text("SELECT count(*) FROM marketing_events"))).scalar_one()
         self.assertEqual(count, 1)
+
+    async def test_claim_browser_history_preserves_first_touch_and_rejects_reuse(self):
+        pid, browser = self.placement["id"], uuid4()
+        second = await self.store.create_placement(self.conn, 7, dict(self.data, utm_source="max"))
+        older = await self.store.record_click(self.conn, pid, "web", browser)
+        newer = await self.store.record_click(self.conn, second["id"], "web", browser)
+        await self.conn.execute(text("UPDATE marketing_clicks SET occurred_at=now()-interval '2 hours' WHERE id=:id"), {"id": older["id"]})
+        await self.conn.execute(text("UPDATE marketing_clicks SET occurred_at=now()-interval '1 hour' WHERE id=:id"), {"id": newer["id"]})
+        self.assertFalse(await self.attribution.claim_click(self.conn, user_id=7, click_id=older["id"], platform="web", browser_id=uuid4()))
+        self.assertFalse(await self.attribution.claim_click(self.conn, user_id=7, click_id=older["id"], platform="bot"))
+        self.assertEqual(await self.attribution.claim_registration_browser_history(self.conn, user_id=7, browser_id=browser), 2)
+        self.assertEqual(await self.attribution.claim_registration_browser_history(self.conn, user_id=7, browser_id=browser), 0)
+        self.assertFalse(await self.attribution.claim_click(self.conn, user_id=8, click_id=older["id"], platform="web", browser_id=browser))
+        state = await self.attribution.account_attribution(self.conn, 7)
+        self.assertEqual(state["first_placement_id"], pid)
+        self.assertEqual(state["last_placement_id"], second["id"])
+
+    async def test_preview_expired_and_post_registration_click_not_acquisition(self):
+        pid = self.placement["id"]
+        await self.conn.execute(text("UPDATE users SET created_at=now()-interval '1 day' WHERE user_id=7"))
+        recent = await self.store.record_click(self.conn, pid, "bot")
+        preview = await self.store.record_click(self.conn, pid, "bot", suspected=True)
+        expired = await self.store.record_click(self.conn, pid, "bot")
+        await self.conn.execute(text("UPDATE marketing_clicks SET occurred_at=now()-interval '31 days' WHERE id=:id"), {"id": expired["id"]})
+        self.assertFalse(await self.attribution.claim_click(self.conn, user_id=7, click_id=preview["id"], platform="bot"))
+        self.assertFalse(await self.attribution.claim_click(self.conn, user_id=7, click_id=expired["id"], platform="bot"))
+        self.assertTrue(await self.attribution.claim_click(self.conn, user_id=7, click_id=recent["id"], platform="bot"))
+        self.assertFalse(await self.attribution.claim_click(self.conn, user_id=8, click_id=recent["id"], platform="bot"))
+        state = await self.attribution.account_attribution(self.conn, 7)
+        self.assertIsNone(state["first_placement_id"])
+        self.assertEqual(state["last_placement_id"], pid)
+
+    async def test_merge_and_cohort_payments_do_not_duplicate_accounts(self):
+        pid = self.placement["id"]
+        second = await self.store.create_placement(self.conn, 7, dict(self.data, utm_source="max"))
+        # Two separate accounts had different touches. Older account owns the
+        # acquisition after the real merge; the newer contact remains last touch.
+        await self.conn.execute(text("UPDATE users SET created_at=now()-interval '2 hours' WHERE user_id=7"))
+        await self.conn.execute(text("UPDATE users SET created_at=now()-interval '1 hour' WHERE user_id=8"))
+        first = await self.store.record_click(self.conn, pid, "bot")
+        later = await self.store.record_click(self.conn, second["id"], "miniapp")
+        await self.conn.execute(text("UPDATE marketing_clicks SET occurred_at=now()-interval '3 hours' WHERE id=:id"), {"id": first["id"]})
+        await self.conn.execute(text("UPDATE marketing_clicks SET occurred_at=now()-interval '90 minutes' WHERE id=:id"), {"id": later["id"]})
+        self.assertTrue(await self.attribution.claim_click(self.conn, user_id=7, click_id=first["id"], platform="bot"))
+        self.assertTrue(await self.attribution.claim_click(self.conn, user_id=8, click_id=later["id"], platform="miniapp"))
+        await self.conn.execute(text("UPDATE users SET merged_into=7 WHERE user_id=8"))
+        await self.conn.execute(text("INSERT INTO users(user_id) VALUES (9)"))
+        state = await self.attribution.account_attribution(self.conn, 8)
+        self.assertEqual(state["canonical_id"], 7)
+        self.assertEqual(state["first_placement_id"], pid)
+        self.assertEqual(state["last_placement_id"], second["id"])
+        now = (await self.conn.execute(text("SELECT now()"))).scalar_one()
+        for kind, key, uid in (("topup_completed", "ledger:11", 7),
+                               ("topup_completed", "ledger:12", 8),
+                               ("generation_completed", "job:1", 8),
+                               ("topup_completed", "ledger:13", 9)):
+            self.assertTrue(await self.store.record_event(self.conn, event_type=kind, operation_key=key,
+                           platform="web", occurred_at=now, user_id=uid))
+        start = now - timedelta(days=1)
+        rows = await MarketingReport().cohorts(self.conn, cohort_from=start, cohort_to=now+timedelta(seconds=1),
+                                               observed_to=now+timedelta(seconds=2), coverage_from=start)
+        by_placement = {row["placement_id"]: row for row in rows}
+        self.assertEqual(set(by_placement), {pid, None})
+        paid = by_placement[pid]
+        self.assertEqual((paid["new_registrations"], paid["activated_users"], paid["new_paying_users"],
+                          paid["repeat_paying_users"], paid["completed_topups"]), (1, 1, 1, 1, 2))
+        unknown = by_placement[None]
+        # Payment before first generation is still a valid payment.
+        self.assertEqual((unknown["new_registrations"], unknown["activated_users"], unknown["new_paying_users"]), (1, 0, 1))
