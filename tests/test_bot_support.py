@@ -96,3 +96,34 @@ class BotSupportTests(unittest.IsolatedAsyncioTestCase):
             await main.support_submit(self.msg, 0)
         self.db.add_support_request.assert_not_awaited()
         main.notify_support_admins.assert_not_awaited()
+
+
+class BotSupportDeliveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_real_image_is_written_to_private_storage(self):
+        import io
+        import tempfile
+        from PIL import Image
+        source = io.BytesIO()
+        Image.new("RGB", (20, 10), "blue").save(source, "PNG")
+        data = source.getvalue()
+
+        async def download(file, *, destination, timeout):
+            destination.write(data)
+            destination.seek(0)
+            return destination
+
+        msg = SimpleNamespace(bot=SimpleNamespace(download=download))
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(main, "WebConfig", return_value=SimpleNamespace(storage_path=root, retention_days=30)):
+                storage, key = await main.save_support_screenshot(msg, SimpleNamespace(file_size=len(data)))
+                self.assertTrue(key.endswith(".jpg"))
+                with Image.open(io.BytesIO(storage.read(key))) as saved:
+                    self.assertEqual((saved.format, saved.size), ("JPEG", (20, 10)))
+                with self.assertRaises(ValueError):
+                    await main.save_support_screenshot(msg, SimpleNamespace(file_size=main.support_media.MAX_BYTES + 1))
+
+    async def test_only_admins_notified_even_if_one_delivery_fails(self):
+        bot = SimpleNamespace(send_message=AsyncMock(side_effect=[RuntimeError("unavailable"), None]))
+        with patch.object(main, "admin_ids", return_value=[101, 202]):
+            await main.notify_support_admins(bot, "Обращение №1")
+        self.assertEqual([c.args[0] for c in bot.send_message.await_args_list], [101, 202])
