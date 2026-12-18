@@ -9,6 +9,7 @@ import main
 class BotSupportTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         main._support_times.clear()
+        main.support_sessions.entries.clear()
         self.db = AsyncMock()
         self.db.add_support_request.return_value = 41
         self.db.add_user_support_message.return_value = "ok"
@@ -21,6 +22,26 @@ class BotSupportTests(unittest.IsolatedAsyncioTestCase):
             p.start()
             self.addCleanup(p.stop)
         self.addCleanup(main._support_times.clear)
+        self.addCleanup(main.support_sessions.entries.clear)
+
+    async def test_direct_conversation_and_commands(self):
+        main.support_sessions.set(12)
+        self.assertEqual(await main.support_target(self.msg), {"support_id": 0, "support_force": False})
+        self.msg.text = "/menu"
+        self.assertFalse(await main.support_target(self.msg))
+        self.msg.text = main.CHAT
+        self.assertFalse(await main.support_target(self.msg))
+        self.msg.text = "Простой вопрос"
+        await main.support_submit(self.msg, 0)
+        self.assertEqual(main.support_sessions.get(12), (41, False))
+        main.navigate.assert_awaited_with(12, "help")
+        self.assertEqual(await main.support_target(self.msg), {"support_id": 41, "support_force": False})
+
+    async def test_operator_prompt_preserves_owner_and_force(self):
+        self.cb.data = "support:operator"
+        await main.support_action(self.cb)
+        self.assertEqual(main.support_sessions.get(12), (0, True))
+        self.assertEqual(await main.support_target(self.msg), {"support_id": 0, "support_force": True})
 
     async def test_only_direct_bot_replies(self):
         self.assertFalse(await main.support_target(self.msg))

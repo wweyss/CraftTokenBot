@@ -7,7 +7,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0036_support_screenshots"
+SCHEMA_REVISION = "0037_support_group_routing"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -2126,17 +2126,30 @@ class Database:
             return (await query(conn, "UPDATE support_requests SET status=CAST(:s AS varchar), resolved_at=CASE WHEN CAST(:s AS varchar) IN ('done','rejected') THEN now() ELSE resolved_at END "
                                       "WHERE id=:i RETURNING id", s=status, i=int(request_id))).scalar_one_or_none() is not None
 
-    async def add_support_reply(self, request_id, author, text, status, admin_id=None):
+    async def add_support_reply(self, request_id, author, text, status, admin_id=None, *, group_reply=None):
         """Append an admin / AI reply to the ticket thread and set the ticket status. Returns the ticket owner's user_id (None for a guest)
         or False when the ticket does not exist. For an 'ai' reply the status flips only while the ticket is still unanswered."""
         if author not in ("admin", "ai") or status not in self.SUPPORT_STATUSES:
             raise ValueError("bad reply")
         async with self.engine.begin() as conn:
-            row = (await query(conn, "SELECT user_id, status, ai_replied FROM support_requests WHERE id=:i FOR UPDATE", i=int(request_id))).mappings().one_or_none()
+            row = (await query(conn, "SELECT user_id, status, ai_replied, ai_needs_human FROM support_requests WHERE id=:i FOR UPDATE", i=int(request_id))).mappings().one_or_none()
             if row is None:
                 return False
-            if author == "ai" and (row["ai_replied"] or row["status"] != "new"):
+            if author == "ai" and (row["ai_replied"] or row["ai_needs_human"] or row["status"] != "new"):
                 return False
+            if group_reply is not None:
+                if author != "admin" or row["status"] in ("done", "rejected") or admin_id is None:
+                    return False
+                chat, parent, message = map(int, group_reply)
+                accepted = (await query(conn, """
+                    INSERT INTO support_group_replies(chat_id, message_id, request_id, admin_id)
+                    SELECT :chat, :message, :rid, :admin
+                    WHERE EXISTS(SELECT 1 FROM support_group_cards
+                                 WHERE request_id=:rid AND chat_id=:chat AND message_id=:parent AND sent_at IS NOT NULL)
+                    ON CONFLICT (chat_id, message_id) DO NOTHING RETURNING message_id
+                    """, chat=chat, message=message, rid=int(request_id), admin=int(admin_id), parent=parent)).scalar_one_or_none()
+                if accepted is None:
+                    return False
             await query(conn, "INSERT INTO support_messages(request_id, author, text) VALUES (:r, :a, :t)", r=int(request_id), a=author, t=str(text)[:2000])
             await query(conn, """UPDATE support_requests SET status=:s, admin_reply=:t, replied_at=now(), replied_by=:adm, ai_draft=NULL,
                                  ai_replied=(ai_replied OR :ai) WHERE id=:i""", s=status, t=str(text)[:2000], adm=admin_id, ai=author == "ai", i=int(request_id))
@@ -2154,12 +2167,12 @@ class Database:
             if (await query(conn, "SELECT count(*) FROM support_messages WHERE request_id=:i", i=int(request_id))).scalar_one() >= 60:
                 return "full"
             await query(conn, "INSERT INTO support_messages(request_id, author, text, attachment_key) VALUES (:r, 'user', :t, :a)", r=int(request_id), t=str(text)[:2000], a=attachment_key)
-            await query(conn, "UPDATE support_requests SET status='new', resolved_at=NULL WHERE id=:i", i=int(request_id))
+            await query(conn, "UPDATE support_requests SET status='new', resolved_at=NULL, ai_needs_human=TRUE WHERE id=:i", i=int(request_id))
             return "ok"
 
     async def save_ai_triage(self, request_id, category, needs_human, draft):
         async with self.engine.begin() as conn:
-            await query(conn, "UPDATE support_requests SET ai_category=:c, ai_needs_human=:h, ai_draft=:d WHERE id=:i",
+            await query(conn, "UPDATE support_requests SET ai_category=:c, ai_needs_human=(COALESCE(ai_needs_human,FALSE) OR :h), ai_draft=:d WHERE id=:i",
                         c=str(category)[:16], h=bool(needs_human), d=(str(draft)[:2000] if draft else None), i=int(request_id))
 
     async def delete_support_request(self, request_id, *, removed_attachments=None):
@@ -2196,6 +2209,84 @@ class Database:
             rows = (await query(conn, "SELECT id, attachment_key, created_at FROM support_messages WHERE request_id=:r AND attachment_key IS NOT NULL ORDER BY id",
                                 r=int(request_id))).mappings().all()
         return [dict(row) for row in rows]
+
+    async def request_support_operator(self, request_id, user_id=None, *, reopen=False):
+        """A human is required; the AI must not answer after this flag is set."""
+        async with self.engine.begin() as conn:
+            return (await query(conn, """
+                UPDATE support_requests SET ai_needs_human=TRUE,
+                    status=CASE WHEN :reopen AND status IN ('auto','answered') THEN 'new' ELSE status END,
+                    resolved_at=CASE WHEN :reopen THEN NULL ELSE resolved_at END
+                WHERE id=:rid AND status NOT IN ('done','rejected')
+                  AND (CAST(:uid AS BIGINT) IS NULL OR user_id=:uid)
+                RETURNING id
+                """, rid=int(request_id), uid=user_id, reopen=bool(reopen))).scalar_one_or_none() is not None
+
+    async def support_routing_context(self, request_id, *, financial=False, job_context=False):
+        """Server-derived context for an operator. Never return credentials, provider IDs or prompts."""
+        async with self.engine.connect() as conn:
+            row = (await query(conn, """
+                SELECT r.id, r.user_id, r.kind, r.status, r.ai_needs_human, r.ai_category, r.job_id,
+                       u.username, u.telegram_id, m.id AS user_message_id, m.text,
+                       (m.attachment_key IS NOT NULL) AS has_attachment
+                FROM support_requests r LEFT JOIN users u ON u.user_id=r.user_id
+                JOIN LATERAL (SELECT id, text, attachment_key FROM support_messages
+                              WHERE request_id=r.id AND author='user' ORDER BY id DESC LIMIT 1) m ON TRUE
+                WHERE r.id=:rid AND r.user_id IS NOT NULL
+                """, rid=int(request_id))).mappings().one_or_none()
+            if row is None:
+                return None
+            result = dict(row)
+            uid = result["user_id"]
+            if financial:
+                payment = (await query(conn, """
+                    SELECT status, credits, amount_minor, currency, created_at FROM payment_intents
+                    WHERE user_id=:uid ORDER BY created_at DESC LIMIT 1
+                    """, uid=uid)).mappings().one_or_none()
+                result["payment"] = dict(payment) if payment else None
+            if job_context:
+                job = (await query(conn, """
+                    SELECT status, model_slot, created_at FROM generation_jobs WHERE user_id=:uid
+                    ORDER BY CASE WHEN id=CAST(:job AS UUID) THEN 0 ELSE 1 END, created_at DESC LIMIT 1
+                    """, uid=uid, job=str(result["job_id"]) if result["job_id"] else None)).mappings().one_or_none()
+                result["job"] = dict(job) if job else None
+        result["balance"] = await self.balances(uid)
+        return result
+
+    async def claim_support_card(self, rid, mid, chat_id):
+        """Claim one notification per ticket/user message/destination; stale failed sends can be retried."""
+        async with self.engine.begin() as conn:
+            return (await query(conn, """
+                INSERT INTO support_group_cards(request_id,user_message_id,chat_id)
+                SELECT :rid, :mid, :chat FROM support_messages m JOIN support_requests r ON r.id=m.request_id
+                WHERE m.id=:mid AND m.request_id=:rid AND m.author='user'
+                  AND r.status NOT IN ('done','rejected')
+                ON CONFLICT (request_id,user_message_id,chat_id) DO UPDATE SET claimed_at=now()
+                WHERE support_group_cards.sent_at IS NULL AND support_group_cards.claimed_at < now()-interval '5 minutes'
+                RETURNING request_id
+                """, rid=int(rid), mid=int(mid), chat=int(chat_id))).scalar_one_or_none() is not None
+
+    async def finish_support_card(self, rid, mid, chat_id, message_id):
+        async with self.engine.begin() as conn:
+            await query(conn, """
+                UPDATE support_group_cards SET message_id=:message, sent_at=now()
+                WHERE request_id=:rid AND user_message_id=:mid AND chat_id=:chat AND sent_at IS NULL
+                """, rid=int(rid), mid=int(mid), chat=int(chat_id), message=message_id)
+
+    async def support_card_ticket(self, chat_id, message_id):
+        async with self.engine.connect() as conn:
+            return (await query(conn, """
+                SELECT request_id FROM support_group_cards WHERE chat_id=:chat AND message_id=:message AND sent_at IS NOT NULL
+                """, chat=int(chat_id), message=int(message_id))).scalar_one_or_none()
+
+    async def close_support_group_ticket(self, chat_id, message_id):
+        async with self.engine.begin() as conn:
+            return (await query(conn, """
+                UPDATE support_requests SET status='done', resolved_at=now()
+                WHERE status='answered' AND id=(SELECT request_id FROM support_group_cards
+                    WHERE chat_id=:chat AND message_id=:message AND sent_at IS NOT NULL)
+                RETURNING id
+                """, chat=int(chat_id), message=int(message_id))).scalar_one_or_none()
 
     async def support_chat_context(self, user_id, message_id, around=3):
         """The reported assistant message and its neighbours in the user's own dialog (admin ticket modal). [] when not found."""
