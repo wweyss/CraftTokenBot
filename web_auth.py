@@ -21,6 +21,8 @@ class WebConfig:
         get = lambda key, default="": (env.get(key, default) or "").strip()
         self.enabled = get("WEB_PLATFORM_ENABLED").lower() in ("1", "true", "yes")
         self.auth_enabled = self.enabled and get("WEB_AUTH_ENABLED").lower() in ("1", "true", "yes")
+        self.marketing_enabled = self.enabled and get("MARKETING_ENABLED").lower() in ("1", "true", "yes")
+        self.marketing_coverage_from = get("MARKETING_COVERAGE_FROM") or None
         self.base_url = get("WEB_BASE_URL").rstrip("/")
         self.session_secret = get("WEB_SESSION_SECRET")
         self.otp_secret = get("EMAIL_OTP_SECRET")

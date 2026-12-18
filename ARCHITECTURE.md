@@ -75,3 +75,19 @@
 - `docs/PROVIDER_COSTS.md` — сверка себестоимости Kie / OpenRouter / fal.
 - `docs/MODEL_STACK_2026-12.md` — актуальные модели, ID API и цены.
 - `docs/tasks/` — ТЗ; читать только нужное. Правила процесса — `AGENTS.md`.
+
+
+### Marketing attribution (P0)
+
+`marketing/` is mounted by WebPlatform before the admin catch-all. Admin-gated
+`/api/admin/marketing/{campaigns,placements,report,performance}` and CSV reports
+use existing admin authorization; public `/r/{placement_id}/{platform}`
+redirects use a bounded per-IP limiter. `gs_mkt_v` is a first-party secure
+HttpOnly 30-day pseudonym; verified account creation/login and verified Telegram
+payloads claim immutable touches. Referral rewards are unchanged. Account
+aliases follow `users.merged_into`. Marketing reports aggregate authoritative
+captured ledger operations and free succeeded jobs; payment counts use unique
+charge IDs, not client events. Migration `0040_marketing_p0` adds nullable
+settlement paid split/time and separate marketing tables. `MARKETING_ENABLED=0`
+disables collection; the startup coverage marker prevents historical zeroes.
+See `docs/tasks/MARKETING_ANALYTICS_P0.md` for scope, verification and gaps.

@@ -325,6 +325,23 @@ class WebPlatform(AdminMixin):
         self.mailer = mailer or (lambda to, code: send_email(config, to, code))
         self.exchange = exchange or (lambda code, verifier: yandex_exchange(config, code, verifier))
         self.google_exchange = google_exchange_fn or (lambda code, verifier: google_exchange(config, code, verifier))
+        self.marketing = None
+        if getattr(config, "marketing_enabled", False):
+            from marketing.domain import site_origin, aware_datetime
+            from marketing.web import MarketingRoutes
+            from anti_abuse import AbuseGuard
+            try:
+                site_origin(config.base_url)
+                if not re.fullmatch(r"[A-Za-z0-9_]{5,32}", config.bot_username) or not config.bot_username.lower().endswith("bot"):
+                    raise ValueError("marketing bot is not configured")
+                coverage = aware_datetime(config.marketing_coverage_from) if config.marketing_coverage_from else None
+                limiter = AbuseGuard(db, ip_limit=120, ip_window=60)
+                self.marketing = MarketingRoutes(db.engine, self.admin_gate, config.base_url, config.bot_username,
+                    coverage_from=coverage, rate_limit=lambda request: limiter.ip_allowed(client_ip(request)),
+                    session_account=self.session)
+            except ValueError:
+                log.warning("Marketing disabled: invalid public origin, bot username or coverage date")
+
 
     # ----------------------------------------------------------------- session helpers
     async def session(self, request):
@@ -718,6 +735,31 @@ class WebPlatform(AdminMixin):
             return VIRTUAL_BASE + int(web.group(1))  # universal web referral link ?ref=WEB-N
         return int(raw) if re.fullmatch(r"[0-9]{1,15}", raw) else None
 
+    def marketing_login_options(self, request):
+        if self.marketing is not None:
+            from marketing.runtime import visitor_id
+            browser = visitor_id(request)
+            if browser is not None:
+                return {"marketing_browser": browser}
+        return {}
+
+    async def marketing_miniapp(self, tid, who, payload):
+        """Called only after signed initData verification. A fresh direct ad
+        launch may register the Telegram sender without first opening the bot."""
+        if self.marketing is None:
+            return
+        from marketing.domain import parse_click_payload
+        click = parse_click_payload(payload)
+        if click is None:
+            return
+        try:
+            async with self.db.engine.connect() as conn:
+                verified = await self.marketing.store.verified_click(conn, click, "miniapp")
+            if verified is not None:
+                await self.db.ensure_user(tid, who.get("username"), marketing_payload=payload, marketing_platform="miniapp")
+        except Exception:
+            log.warning("Marketing Mini App entry unavailable", exc_info=True)
+
     async def email_verify(self, request):
         blocked = self.gate()
         if blocked:
@@ -731,7 +773,7 @@ class WebPlatform(AdminMixin):
         secret = self.config.otp_secret
         if not await self.db.consume_otp(wa.email_subject_hash(email, secret), wa.code_hmac(email, code, secret)):
             return reply(400, {"ok": False, "error": GENERIC_CODE_ERROR})
-        uid = await self.db.login_identity("email", email, referrer_id=self.ref_cookie(request))
+        uid = await self.db.login_identity("email", email, referrer_id=self.ref_cookie(request), **self.marketing_login_options(request))
         response = reply(200, {"ok": True})
         await self.start_session(uid, response)  # a brand-new token on every login (rotation)
         return response
@@ -784,7 +826,7 @@ class WebPlatform(AdminMixin):
                 done = web.HTTPFound("/app?link=" + ("ok" if result in ("linked", "already") else result), headers=NO_STORE)
                 done.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/yandex")
                 return done
-            uid = await self.db.login_identity("yandex", str(profile["id"]), profile.get("name") or None, referrer_id=self.ref_cookie(request))
+            uid = await self.db.login_identity("yandex", str(profile["id"]), profile.get("name") or None, referrer_id=self.ref_cookie(request), **self.marketing_login_options(request))
         except Exception:
             log.warning("yandex login failed")
             return fail
@@ -843,7 +885,7 @@ class WebPlatform(AdminMixin):
                 done.del_cookie(wa.OAUTH_COOKIE, path="/api/auth/google")
                 return done
             email = profile.get("email") if profile.get("email_verified") is True else None  # merge only on a confirmed address
-            uid = await self.db.login_google(str(profile["id"]), email, profile.get("name") or None, referrer_id=self.ref_cookie(request))
+            uid = await self.db.login_google(str(profile["id"]), email, profile.get("name") or None, referrer_id=self.ref_cookie(request), **self.marketing_login_options(request))
         except Exception:
             log.warning("google login failed")
             return fail
@@ -934,6 +976,14 @@ class WebPlatform(AdminMixin):
         uid = await self.db.telegram_account(taken)
         if uid is None:
             return reply(400, {"ok": False, "error": "Сначала отправьте боту /start."})
+        if self.marketing is not None:
+            from marketing.runtime import visitor_id
+            browser = visitor_id(request)
+            if browser is not None:
+                try:
+                    await self.db.marketing_telegram_login(ident, uid, browser)
+                except Exception:
+                    log.warning("Marketing Telegram login attribution unavailable", exc_info=True)
         response = reply(200, {"ok": True, "pending": False})
         response.del_cookie(self.TG_COOKIE, path="/api/auth")
         await self.start_session(uid, response)
@@ -2565,6 +2615,8 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/admin/finance-report.csv", self.admin_finance_csv)
         add("GET", "/api/public/trends-feed", self.trends_feed)
         add("POST", "/api/history/{gid}/unpublish", self.trend_unpublish)
+        if self.marketing is not None:
+            self.marketing.install(app)
         add("*", "/api/admin/{tail:.*}", self.admin_not_found)
         add("*", "/api/web/admin/{tail:.*}", self.admin_not_found)
         add("GET", "/s/{token}", self.share_page)

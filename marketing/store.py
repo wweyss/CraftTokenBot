@@ -1,0 +1,171 @@
+"""Async PostgreSQL repository using the caller's transaction.
+No import from database.py and no write access to shared billing tables.
+"""
+from dataclasses import asdict
+import json
+from uuid import uuid4
+
+from sqlalchemy import text
+
+from .domain import (EVENT_TYPES, PLATFORMS, PlacementInput, aware_datetime,
+                     required_text, uuid_value)
+
+
+async def _query(conn, sql, **params):
+    return await conn.execute(text(sql), params)
+
+
+def _mapping(result):
+    row = result.mappings().one_or_none()
+    return dict(row) if row is not None else None
+
+
+class MarketingStore:
+    async def _audit(self, conn, actor, action, target, after, before=None):
+        await _query(conn, """
+            INSERT INTO marketing_changes(id, admin_id, action, target_id, before_data, after_data)
+            VALUES (:id, :actor, :action, :target, CAST(:before AS jsonb), CAST(:after AS jsonb))
+        """, id=uuid4(), actor=actor, action=action, target=target,
+            before=json.dumps(before, default=str) if before is not None else None,
+            after=json.dumps(after, default=str))
+
+    async def create_campaign(self, conn, actor, name):
+        row = _mapping(await _query(conn, """
+            INSERT INTO marketing_campaigns(id, name) VALUES (:id, :name) RETURNING *
+        """, id=uuid4(), name=required_text(name, "Кампания")))
+        await self._audit(conn, actor, "campaign_created", row["id"], row)
+        return row
+
+    async def campaigns(self, conn):
+        result = await _query(conn, "SELECT * FROM marketing_campaigns ORDER BY created_at DESC, id DESC")
+        return [dict(row) for row in result.mappings()]
+
+    async def placement(self, conn, placement_id):
+        return _mapping(await _query(conn, """
+            SELECT p.*, c.name AS campaign_name FROM marketing_placements p
+            JOIN marketing_campaigns c ON c.id=p.campaign_id WHERE p.id=:id
+        """, id=uuid_value(placement_id)))
+
+    async def placements(self, conn, campaign_id=None, limit=200, offset=0):
+        if type(limit) is not int or not 1 <= limit <= 200 or type(offset) is not int or not 0 <= offset <= 1000000:
+            raise ValueError("Неверная пагинация")
+        condition = "WHERE p.campaign_id=:campaign_id" if campaign_id is not None else ""
+        args = {"limit": limit, "offset": offset}
+        if campaign_id is not None:
+            args["campaign_id"] = uuid_value(campaign_id)
+        result = await _query(conn, f"""
+            SELECT p.*, c.name AS campaign_name FROM marketing_placements p
+            JOIN marketing_campaigns c ON c.id=p.campaign_id {condition}
+            ORDER BY p.created_at DESC, p.id DESC LIMIT :limit OFFSET :offset
+        """, **args)
+        return [dict(row) for row in result.mappings()]
+
+    async def _campaign_exists(self, conn, campaign_id):
+        return (await _query(conn, "SELECT 1 FROM marketing_campaigns WHERE id=:id",
+                             id=campaign_id)).scalar_one_or_none() is not None
+
+    async def create_placement(self, conn, actor, data):
+        parsed = PlacementInput.parse(data)
+        if not await self._campaign_exists(conn, parsed.campaign_id):
+            raise ValueError("Кампания не найдена")
+        # These column identifiers come exclusively from the static dataclass.
+        fields = asdict(parsed)
+        columns = ", ".join(fields)
+        placeholders = ", ".join(":" + key for key in fields)
+        row = _mapping(await _query(conn,
+            f"INSERT INTO marketing_placements(id, {columns}) VALUES (:id, {placeholders}) RETURNING *",
+            id=uuid4(), **fields))
+        await self._audit(conn, actor, "placement_created", row["id"], row)
+        return row
+
+    async def update_placement(self, conn, actor, placement_id, expected_version, data):
+        parsed = PlacementInput.parse(data)
+        if type(expected_version) is not int or expected_version < 1:
+            raise ValueError("Неизвестная версия размещения")
+        placement_id = uuid_value(placement_id)
+        before = _mapping(await _query(conn,
+            "SELECT * FROM marketing_placements WHERE id=:id FOR UPDATE", id=placement_id))
+        if before is None:
+            raise LookupError("Размещение не найдено")
+        if before["version"] != expected_version:
+            raise Conflict("Размещение уже изменилось; обновите данные")
+        # Moving an existing placement to another campaign or changing its UTM
+        # identity would rewrite the meaning of its historic data.
+        for key in ("campaign_id", "utm_source", "utm_medium", "utm_content", "utm_term"):
+            if getattr(parsed, key) != before[key]:
+                raise ValueError("Для другого источника или кампании создайте новое размещение")
+        fields = asdict(parsed)
+        assignments = ", ".join(f"{key}=:{key}" for key in fields)
+        row = _mapping(await _query(conn,
+            f"UPDATE marketing_placements SET {assignments}, version=version+1, updated_at=now() WHERE id=:id RETURNING *",
+            id=placement_id, **fields))
+        await self._audit(conn, actor, "placement_updated", placement_id, row, before)
+        return row
+
+    async def record_click(self, conn, placement_id, platform, browser_id=None, suspected=False):
+        if platform not in PLATFORMS or type(suspected) is not bool:
+            raise ValueError("Некорректный переход")
+        return _mapping(await _query(conn, """
+            INSERT INTO marketing_clicks(id, placement_id, platform, browser_id, suspected_automation)
+            VALUES (:id, :placement, :platform, :browser, :suspected) RETURNING *
+        """, id=uuid4(), placement=uuid_value(placement_id), platform=platform,
+            browser=uuid_value(browser_id) if browser_id is not None else None, suspected=suspected))
+
+    async def verified_click(self, conn, click_id, platform):
+        """Validates stored campaign/platform and expiry; not a user identity proof.
+        At the entry point, require the existing auth/session verification separately.
+        """
+        if platform not in PLATFORMS:
+            raise ValueError("Неизвестная платформа")
+        return _mapping(await _query(conn, """
+            SELECT id, placement_id, platform, browser_id, occurred_at FROM marketing_clicks
+            WHERE id=:id AND platform=:platform AND NOT suspected_automation
+              AND occurred_at >= now() - interval '30 days' AND occurred_at <= now()
+        """, id=uuid_value(click_id), platform=platform))
+
+    async def record_event(self, conn, *, event_type, operation_key, platform, occurred_at,
+                           user_id=None, browser_id=None, placement_id=None):
+        """Call only from trusted auth/ledger/job handlers, not from client JSON.
+        Returns False on a replay. The existing operation remains the source of truth.
+        """
+        if event_type not in EVENT_TYPES or platform not in PLATFORMS:
+            raise ValueError("Неизвестное событие или платформа")
+        if user_id is not None and (type(user_id) is not int or user_id <= 0):
+            raise ValueError("Неизвестный аккаунт")
+        if user_id is None and (browser_id is None or event_type not in ("landing_visit", "registration_started")):
+            raise ValueError("Для события требуется подтверждённый аккаунт")
+        result = await _query(conn, """
+            INSERT INTO marketing_events(id, event_type, operation_key, user_id, browser_id, platform, placement_id, occurred_at)
+            VALUES (:id, :kind, :key, :uid, :browser, :platform, :placement, :at)
+            ON CONFLICT(event_type, operation_key) DO NOTHING RETURNING id
+        """, id=uuid4(), kind=event_type, key=required_text(operation_key, "Ключ операции", 200),
+            uid=user_id, browser=uuid_value(browser_id) if browser_id is not None else None,
+            platform=platform, placement=uuid_value(placement_id) if placement_id is not None else None,
+            at=aware_datetime(occurred_at))
+        return result.scalar_one_or_none() is not None
+
+    async def click_totals(self, conn, placement_id, start, end):
+        start, end = aware_datetime(start), aware_datetime(end)
+        if start >= end:
+            raise ValueError("Неверный период")
+        result = await _query(conn, """
+            SELECT count(*) AS raw_clicks,
+              count(*) FILTER (WHERE suspected_automation) AS suspicious_clicks,
+              count(*) FILTER (WHERE NOT suspected_automation) AS eligible_clicks,
+              count(DISTINCT browser_id) FILTER (WHERE NOT suspected_automation) AS observed_browsers,
+              count(*) FILTER (WHERE NOT suspected_automation AND browser_id IS NULL) AS unidentified_clicks
+            FROM marketing_clicks WHERE placement_id=:id AND occurred_at>=:start AND occurred_at<:end
+        """, id=uuid_value(placement_id), start=start, end=end)
+        return _mapping(result)
+
+    async def anonymize_expired_visitors(self, conn):
+        """Scheduled maintenance hook; preserve aggregate counts, erase visitor IDs.
+        Do not claim exact 90-day unique counts after anonymous IDs have expired.
+        """
+        for table in ("marketing_clicks", "marketing_events"):
+            await _query(conn, f"UPDATE {table} SET browser_id=NULL WHERE browser_id IS NOT NULL "
+                         "AND occurred_at < now() - interval '30 days'")
+
+
+class Conflict(Exception):
+    pass

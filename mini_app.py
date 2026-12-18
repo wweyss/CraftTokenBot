@@ -630,6 +630,10 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     async def index(request):
         # Telegram launches carry ?data/sig/tok (or a fragment the landing page redirects on): they always get the Mini App.
         if web_on and request.path != "/index.html" and not any(k in request.query for k in ("data", "sig", "tok")):
+            if getattr(platform, "marketing", None) is not None:
+                redirect = await platform.marketing.direct_web(request)
+                if redirect is not None:
+                    return redirect
             return page("landing.html", own_csp)
         return page("index.html")
 
@@ -711,6 +715,11 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         if profile is None:
             return reply(503, {"ok": False, "error": "Профиль временно недоступен."})
         who = init_data_user(body["initData"]) if body.get("initData") else {"name": "", "username": ""}
+        if body.get("initData") and getattr(platform, "marketing", None) is not None:
+            # authenticate_form already checked HMAC and freshness of these exact bytes.
+            from urllib.parse import parse_qsl
+            start_param = dict(parse_qsl(body["initData"], keep_blank_values=True)).get("start_param")
+            await platform.marketing_miniapp(uid, who, start_param)
         try:
             data = await profile(uid, who)
         except Exception:

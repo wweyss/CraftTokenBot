@@ -26,7 +26,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
             if tuple(actual) != ("gptstudio_test", "gptstudio_ci"):
                 self.fail("Unexpected test database or role")
             await query(conn, """
-                TRUNCATE messages, preferences, dialogs, image_retry, image_trial,
+                TRUNCATE marketing_events, marketing_account_touches, marketing_clicks, marketing_changes, marketing_placements, marketing_campaigns, messages, preferences, dialogs, image_retry, image_trial,
                 ai_attempts, generation_jobs, auth_identities, web_sessions,
                 auth_challenges, generation_subjobs, payment_intents, enhance_requests, admin_audit_log,
                 ledger, wallets, request_claims, saved_prompts, openrouter_price_cache, price_exposures, users RESTART IDENTITY
@@ -551,6 +551,23 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.db.capture_credits(123, res, 20, "partial"), 20)  # 15 back: 5 paid + 10 of the expiring bonus
         wallet = await self.wallet(123)
         self.assertEqual((wallet["paid_credits"], wallet["bonus_credits"], wallet["bonus_expiring_credits"]), (10, 10, 10))
+        async with self.db.engine.connect() as conn:
+            paid, settled_at = (await query(conn, "SELECT settled_paid_credits, settled_at FROM ledger WHERE id=:id",
+                                           id=res.ledger_id)).one()
+            self.assertEqual(paid, 0)
+            self.assertIsNotNone(settled_at)
+
+    async def test_marketing_settlement_extra_spend_preserves_actual_paid_split(self):
+        await self.user(bonus=False)
+        await self.promo(123, 5)
+        await self.db.admin_credit(1, 123, 10)
+        res = await self.db.reserve_credits(123, 3, "m")
+        self.assertEqual(await self.db.capture_credits(123, res, 8, "done"), 8)
+        wallet = await self.wallet(123)
+        self.assertEqual((wallet["paid_credits"], wallet["bonus_credits"]), (7, 0))
+        async with self.db.engine.connect() as conn:
+            self.assertEqual((await query(conn, "SELECT settled_paid_credits FROM ledger WHERE id=:id",
+                                          id=res.ledger_id)).scalar_one(), 3)
 
     async def test_permanent_bonus_stays_permanent_on_refund(self):
         await self.user()  # welcome bonus 250: permanent

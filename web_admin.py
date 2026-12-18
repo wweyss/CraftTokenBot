@@ -129,6 +129,10 @@ class AdminMixin:
         try:
             with open(PANEL_FILE, "rb") as f:
                 body = f.read()
+            if getattr(self, "marketing", None) is not None:
+                marketing_file = os.path.join(os.path.dirname(PANEL_FILE), "marketing", "admin.js")
+                with open(marketing_file, "rb") as f:
+                    body = f.read() + b"\n" + body
         except OSError:
             return not_found()
         return web.Response(body=body, content_type="application/javascript", charset="utf-8",

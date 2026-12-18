@@ -26,6 +26,12 @@ TABLES = {
     "web_sessions": ("SELECT", "INSERT", "UPDATE", "DELETE"),
     "auth_challenges": ("SELECT", "INSERT", "UPDATE", "DELETE"),
     "generation_jobs": ("SELECT", "INSERT", "UPDATE"),
+    "marketing_campaigns": ("SELECT", "INSERT"),
+    "marketing_placements": ("SELECT", "INSERT", "UPDATE"),
+    "marketing_changes": ("SELECT", "INSERT"),
+    "marketing_clicks": ("SELECT", "INSERT"),
+    "marketing_events": ("SELECT", "INSERT"),
+    "marketing_account_touches": ("SELECT", "INSERT"),
     "alembic_version": ("SELECT",),
 }
 
@@ -66,7 +72,7 @@ async def check(role, *, app_permissions=False):
                         """, table_name="public." + table, privilege=privilege)).scalar_one()
                         if not allowed:
                             raise RuntimeError("Missing application table permission")
-                for protected in ("ledger", "auth_identities", "generation_jobs"):
+                for protected in ("ledger", "auth_identities", "generation_jobs", "marketing_campaigns", "marketing_placements", "marketing_changes", "marketing_clicks", "marketing_events", "marketing_account_touches"):
                     for privilege in ("DELETE", "TRUNCATE"):
                         if (await query(conn, """
                             SELECT has_table_privilege(current_user, :table_name, :privilege)

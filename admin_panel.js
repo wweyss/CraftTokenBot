@@ -8,6 +8,7 @@ async function adminCall(path,method,body){const h={};if(typeof body==='string')
 function adminView(v){
  const tabs=el('div',{className:'vseg',role:'tablist','aria-label':'Блоки админки'}),body=el('div',{className:'admbody'});
  const blocks=[['catalog','Каталог трендов и Hero',adminCatalog],['subs','Заявки пользователей',adminSubmissions],['pubs','Пользовательские публикации',adminPubs],['asks','Поддержка',adminAsks],['review','Задачи на проверке (needs_review)',adminReview],['reports','⚑ Жалобы на ошибки',adminReports],['limits','Лимиты и бюджет',adminLimits],['fin','Расходы и маржа',adminFinance],['prices','Цены и курс ЦБ',adminPricing],['themes','Статистика тем оформления',adminThemes]];
+ if(window.GPTStudioMarketing)blocks.push(['marketing','Маркетинг',box=>window.GPTStudioMarketing.mount(box,{adminCall})]);
  blocks.forEach(([id,t,fn],i)=>{const b=el('button',{type:'button',role:'tab',className:'vseg-b'+(i?'':' on'),textContent:t});b.dataset.id=id;b.onclick=()=>{tabs.querySelectorAll('.vseg-b').forEach(x=>x.classList.toggle('on',x===b));body.textContent='';fn(body)};tabs.append(b)});
  v.append(tabs,body);adminCatalog(body);adminCall('/api/admin/error-reports','GET').then(d=>{if(d&&d.ok)repBadge(d.unresolved)});
  adminCall('/api/admin/user-publications','GET').then(d=>{if(d&&d.ok)tabLabel('pubs','Пользовательские публикации ('+d.total+')')});adminCall('/api/admin/support-requests','GET').then(d=>{if(d&&d.ok)tabLabel('asks','Поддержка'+(d.new?' ('+d.new+')':''))})}
