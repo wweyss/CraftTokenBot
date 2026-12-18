@@ -38,8 +38,8 @@ def outputs():
     if count != 1:
         raise ValueError("Mini App mark missing")
     result["index.html"] = result["docs/index.html"] = index
-    # The favicon has a contrast background; the source itself is transparent.
-    favicon = source.replace("<defs>", '<rect width="800" height="800" rx="120" fill="#050814"/>\n  <defs>', 1)
+    # Keep the favicon transparent, matching the source mark.
+    favicon = source
     result["favicon.svg"] = favicon
     result["docs/favicon.svg"] = favicon
     result["docs/themes.css"] = (ROOT / "themes.css").read_text()
