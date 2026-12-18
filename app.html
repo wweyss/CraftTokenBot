@@ -623,7 +623,7 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
 .welcome .sug{border-radius:16px;border:1px solid rgba(255,255,255,.09);background:rgba(20,17,14,.6);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);padding:14px 16px;transition:transform .2s,border-color .2s,background .2s}
 .welcome .sug:hover,.welcome .sug:focus-visible{transform:translateY(-2px);border-color:rgba(var(--ac),.5);background:rgba(var(--ac),.07)}
 .welcome .wstart{display:flex;margin:26px auto 0;padding:14px 38px;font-size:16px;font-weight:700;border-radius:999px;background:linear-gradient(135deg,var(--ga),var(--gc));color:var(--on-ac);box-shadow:0 12px 30px rgba(var(--cu),.4);transition:transform .15s,box-shadow .2s,filter .2s}
-.rotbar{display:flex;flex-direction:column;align-items:center;gap:10px;margin:0 0 8px}.rotgreet{font-size:21px;font-weight:600;text-align:center}.rotrow{display:flex;justify-content:center;align-items:center;gap:8px}.rotbar[hidden]{display:none}
+.rotbar{display:flex;flex-direction:column;align-items:center;gap:10px;margin:0 0 8px}.rotgreet{font-size:21px;font-weight:600;text-align:center}.rotrow{display:flex;justify-content:center;align-items:center;gap:8px}.rotbar[hidden]{display:none}.rotmodel{display:inline-flex;align-items:center;gap:8px;min-height:30px;padding:3px 12px 3px 6px;font-size:12px;color:var(--muted);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}.rotmodel[hidden]{display:none}.rotgreet{min-height:1.3em}.rotcyc{width:36px;height:36px;padding:0;border-radius:50%;font-size:16px;color:var(--copper2);transition:transform var(--motion-normal) var(--ease-premium)}.rotlbl{min-width:1ch}@media (hover:hover){.rotcyc:hover{transform:rotate(180deg)}}@media (prefers-reduced-motion:reduce){.rotcyc{transition:none}}
 .rotpill{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 14px;font-size:13px;color:var(--text);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);cursor:pointer}
 .rotic{display:inline-block;color:var(--copper2);transition:transform var(--motion-normal) var(--ease-premium)}
 @media (hover:hover){.rotpill:hover{border-color:rgba(var(--ac),.5)}.rotpill:hover .rotic{transform:rotate(180deg)}}
@@ -2624,10 +2624,17 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   const go2=el('button',{type:'button',className:'btn main wstart',textContent:'Начать общение'});go2.onclick=start;
   wrapF.append(el('div',{className:'welcome'},el('div',{className:'wglow','aria-hidden':'true'}),greeting(),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards,go2))};
  const STARTERS=[['💻 Код и отладка','Помоги найти ошибку в моём коде и объясни, как её исправить. Вот код:\n'],['✍️ Тексты и правки','Отредактируй мой текст: сделай его яснее и живее, сохранив смысл. Вот текст:\n'],['💡 Идеи','Предложи 10 свежих идей для моего проекта и кратко опиши плюсы каждой. Тема: '],['🌐 Перевод и краткий пересказ','Переведи на русский и кратко перескажи главное в 5 пунктах:\n'],['🎓 Объясни по шагам','Объясни пошагово и простым языком, с примерами. Тема: ']];
- let si=0;const rot=el('button',{type:'button',className:'st rotpill','aria-label':'Показать другую подсказку'}),ins=el('button',{type:'button',className:'btn sm rotins',textContent:'Вставить'}),rotrow=el('div',{className:'rotrow'},rot,ins),rotbar=el('div',{className:'rotbar'},el('div',{className:'rotgreet',textContent:'Привет, '+(((state.user&&state.user.name)||'').trim().split(/\s+/)[0]?((state.user.name).trim().split(/\s+/)[0]+', '):'')+'чем могу помочь сегодня?'}),rotrow);
- const drawRot=()=>{rot.textContent='';rot.append(el('span',{className:'rotic','aria-hidden':'true',textContent:'↻'}),el('span',{textContent:STARTERS[si][0]}))};
- rot.onclick=()=>{si=(si+1)%STARTERS.length;drawRot()};ins.onclick=()=>{const p=STARTERS[si][1];ta.value=p;d.prompt=p;grow();start()};
- drawRot();comp.prepend(rotbar);
+ let si=0,typeTok=0;const reduceMo=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+ // smooth typewriter: writes `text` into set(str) char by char (instantly under reduced motion); a newer call cancels the older one
+ const typeOut=(text,set,done)=>{const tok=++typeTok;if(reduceMo()||!text){set(text);done&&done();return}let i=0;const step=()=>{if(tok!==typeTok)return;i=Math.min(text.length,i+Math.max(1,Math.ceil(text.length/60)));set(text.slice(0,i));if(i<text.length)setTimeout(step,18);else done&&done()};step()};
+ const rotModel=el('span',{className:'st rotmodel'}),rotLbl=el('span',{className:'rotlbl'}),cyc=el('button',{type:'button',className:'cbtn rotcyc','aria-label':'Показать другую подсказку',textContent:'↻'}),rot=el('button',{type:'button',className:'st rotpill','aria-label':'Вставить подсказку в поле ввода'},rotLbl),rotrow=el('div',{className:'rotrow'},cyc,rot),rotgreet=el('div',{className:'rotgreet'}),rotbar=el('div',{className:'rotbar'},rotModel,rotgreet,rotrow);
+ const drawModel=()=>{const m=currentModel('chat');rotModel.textContent='';if(m)rotModel.append(logoBadge(m.key),el('span',{textContent:m.name}));rotModel.hidden=!m};
+ const greetText='Привет, '+(((state.user&&state.user.name)||'').trim().split(/\s+/)[0]?((state.user.name).trim().split(/\s+/)[0]+', '):'')+'чем могу помочь сегодня?';
+ const drawRot=()=>typeOut(STARTERS[si][0],t=>{rotLbl.textContent=t});
+ typeOut(greetText,t=>{rotgreet.textContent=t},drawRot);
+ cyc.onclick=()=>{si=(si+1)%STARTERS.length;drawRot()};
+ rot.onclick=()=>{const p=STARTERS[si][1];start();typeOut(p,t=>{ta.value=t;d.prompt=t;grow()},()=>{ta.focus({preventScroll:true});ta.setSelectionRange(ta.value.length,ta.value.length)})};
+ drawModel();comp.prepend(rotbar);
  // only inside the EMPTY chat workspace (the welcome overlay with its own prompt cards is gone and the composer is revealed); the first message hides it
  const syncRot=()=>{rotbar.hidden=comp.classList.contains('introhide')||!!wrapF.querySelector('.welcome,.msg')};const mo=new MutationObserver(syncRot);mo.observe(wrapF,{childList:true});mo.observe(comp,{attributes:true,attributeFilter:['class']});syncRot();
  const divider=mk=>el('div',{className:'mdiv',role:'separator'},el('span',{textContent:'Переключено на нейросеть: '+(modelName(mk)||mk)}));
@@ -2711,7 +2718,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   edit:(t,req)=>submit('Перепиши этот фрагмент ответа по просьбе: «'+req+'».\n\nФрагмент:\n«'+String(t).slice(0,3000)+'»',null,false),
   newChat:async t=>{if(await newChat()){d.quote=String(t).slice(0,1500);if(ctx.drawAtt)ctx.drawAtt();intro(false);ta.focus()}},
   cont:()=>submit(CONT,lastModel||null),report:reportMsg};
- chatSendFn=()=>submit();ctx.onModel=()=>{ctx.thinkRefresh&&ctx.thinkRefresh();ctx.syncPrice&&ctx.syncPrice()};
+ chatSendFn=()=>submit();ctx.onModel=()=>{drawModel();ctx.thinkRefresh&&ctx.thinkRefresh();ctx.syncPrice&&ctx.syncPrice()};
  (async()=>{if(!state.user){welcome(false);return}const r=await api('/api/web/dialogs');if(run!==chatRun)return;
   if(r.ok&&r.current&&(r.items||[]).some(x=>x.id===r.current))await loadMsgs(r.current);else welcome(false)})()}
 // ---- «Библиотека | Корзина»: visual gallery of the user's works (hidden_at IS NULL / NOT NULL; restore = UPDATE, never DELETE)
