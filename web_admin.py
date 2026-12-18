@@ -972,6 +972,36 @@ class AdminMixin:
                                   "margin_usd": round(total["spent_credits"] * float(pricing.NET_RUB_PER_CREDIT) / float(await get_usd_rub()) - sums["total_usd"], 4)}, **extra},
                                  headers={"Cache-Control": "no-store"})
 
+    async def admin_margin_audit(self, request):
+        """Rolling nominal margin of settled requests; no balance writes."""
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        window = request.query.get("window", "1h")
+        only = request.query.get("only_anomalies", "1")
+        headers = {"Cache-Control": "private, no-store"}
+        if (window not in ("1h", "24h") or only not in ("0", "1")
+                or set(request.query) - {"window", "only_anomalies"}
+                or any(len(request.query.getall(k)) != 1 for k in request.query)):
+            return web.json_response({"ok": False, "error": "Период: 1h или 24h; only_anomalies: 0 или 1."},
+                                     status=400, headers=headers)
+        guard = getattr(self, "guard", None)
+        # Reuse the existing sliding-window limiter, with a separate per-admin
+        # key so refreshing reports never consumes a generation's IP quota.
+        if guard is not None and not guard.ip_allowed(f"admin-margin:{uid}"):
+            return web.json_response({"ok": False, "error": "Слишком много запросов. Повторите позже."},
+                                     status=429, headers={**headers, "Retry-After": "60"})
+        end = dt.datetime.now(dt.timezone.utc)
+        start = end - dt.timedelta(hours=1 if window == "1h" else 24)
+        try:
+            data = await self.db.margin_audit(start, end, await get_usd_rub(), only_anomalies=only == "1")
+        except Exception:
+            log.warning("margin audit unavailable", exc_info=True)
+            return web.json_response({"ok": False, "error": "Статистика маржи временно недоступна."},
+                                     status=503, headers=headers)
+        return web.json_response({"ok": True, "window": window, "only_anomalies": only == "1",
+                                  "from": start.isoformat(), "to": end.isoformat(), **data}, headers=headers)
+
     async def admin_finance_csv(self, request):
         """GET /api/admin/finance-report.csv?from=YYYY-MM-DD&to=YYYY-MM-DD (default: last 30 Moscow days, at most 366): per day revenue (RUB),
         coins spent, provider USD / RUB at the CBR rate, estimated margin, then a per-model summary. UTF-8 with BOM for Excel."""
