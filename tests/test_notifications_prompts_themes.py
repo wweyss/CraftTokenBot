@@ -149,25 +149,35 @@ class ThemeFilesTests(unittest.TestCase):
         self.assertIn("#8B5CF6", re.search(r"html\[data-theme=indigo\]\{([^}]*)\}", css).group(1))   # the violet palette is back
         self.assertIn("#A8244B", re.search(r"html\[data-theme=burgundy\]\{([^}]*)\}", css).group(1))
 
-    def test_logo_is_a_32_unit_vector_mark_with_translucent_faces(self):
-        favicon = read("favicon.svg")
-        self.assertIn('viewBox="0 0 32 32"', favicon)
-        for page in ("landing.html", "app.html"):
+    def test_logo_is_a_glass_cube_vector_with_live_theme_stops(self):
+        import subprocess
+        import sys
+        import xml.etree.ElementTree as ET
+        standalone = ET.fromstring(read("brand/gptstudio-logo.svg"))
+        self.assertEqual(standalone.attrib["viewBox"], "0 0 800 800")
+        ns = {"s": "http://www.w3.org/2000/svg"}
+        self.assertFalse(standalone.findall(".//s:image", ns))  # actual vector, not embedded pixels
+        self.assertFalse(standalone.findall(".//s:rect", ns))   # transparent source
+        for page in ("landing.html", "app.html", "glossary.html", "index.html"):
             html = read(page)
-            self.assertIn('viewBox="0 0 32 32"', html)
-            self.assertIn('class="lgf1"', html)
-            self.assertIn('class="lgf2"', html)
+            self.assertIn('class="lgsvg" viewBox="0 0 800 800"', html)
+            for tone in ("hi", "mid", "lo"):
+                self.assertIn(f'class="gs-brand-{tone}"', html)
+            self.assertNotIn('class="lgf1"', html)
+        self.assertIn("gs-logo-header-glass", read("app.html"))
+        self.assertIn("gs-logo-sidebar-glass", read("app.html"))
         css = read("themes.css")
-        self.assertIn("stroke-width:1.6", css)
-        self.assertIn("stroke-linejoin:round", css)
-        self.assertIn(".28)", css)
-        self.assertIn(".14)", css)
+        for tone in ("hi", "mid", "lo"):
+            self.assertIn(f".gs-brand-{tone}{{stop-color:var(--ac-{tone}", css)
+        subprocess.run([sys.executable, os.path.join(ROOT, "scripts/sync_gptstudio_logo.py"), "--check"], check=True)
         self.assertNotIn("GPT-Studio", read("landing.html") + read("app.html"))
 
     def test_static_allowlist_serves_the_shared_assets(self):
         import mini_app
         self.assertIn("/themes.css", mini_app.STATIC_FILES)
         self.assertIn("/favicon.svg", mini_app.STATIC_FILES)
+        self.assertIn("/gptstudio-logo.svg", mini_app.STATIC_FILES)
+        self.assertIn("/social-preview-v3.jpg", mini_app.STATIC_FILES)
         self.assertTrue(all(os.path.isfile(os.path.join(ROOT, n)) for n in mini_app.STATIC_FILES.values()))
 
     def test_no_raw_native_dialogs_and_null_guards(self):

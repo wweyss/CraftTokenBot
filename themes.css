@@ -37,9 +37,11 @@ html[data-theme]:not([data-theme=default]) .ltab[aria-pressed=true]{box-shadow:0
 html[data-theme]:not([data-theme=default]) :is(.mseg-b[aria-checked=true],.ap-play){color:var(--on-ac)}
 /* theme switcher chips: a swatch of the theme accent next to the name */
 .thsw button .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:-1px;background:var(--sw,#ff9e44);box-shadow:0 0 0 1px rgba(255,255,255,.25)}
-/* brand mark: isometric hexagon + 3D «G» ribbon; faces tinted with the theme accent */
-.lgsvg{display:block;overflow:visible}.lgsvg .lgs{fill:none;stroke:var(--ac-hi,#FBBF24);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
-.lgsvg .lgf1{fill:rgba(var(--ac,245,158,11),.28);stroke:none}.lgsvg .lgf2{fill:rgba(var(--ac,245,158,11),.14);stroke:none}
+/* GPT Studio glass cube: identical geometry, three live theme gradient stops. */
+.lgsvg{display:block;overflow:visible;stroke:none;fill:none}
+.lgsvg .gs-brand-hi{stop-color:var(--ac-hi,#FBBF24)}
+.lgsvg .gs-brand-mid{stop-color:var(--ac-mid,#F59E0B)}
+.lgsvg .gs-brand-lo{stop-color:var(--ac-lo,#EA580C)}
 
 /* ===== unified dark-glass UI: popovers, dialogs, notification center, tables, library cards (follows the theme tokens) ===== */
 :root{--glass:rgba(14,15,20,.96);--glass-line:rgba(255,255,255,.14)}

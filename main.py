@@ -19,6 +19,7 @@ from aiogram.fsm.storage.memory import SimpleEventIsolation
 
 from database import BONUS_TTL_DAYS, CLAIM_RETENTION_HOURS, REFERRAL_BONUS, WELCOME_BONUS, Database, BudgetExceeded, PaymentMismatch
 import admin_tools
+import brand_assets
 import chat_context as cc
 import models_catalog as mc
 import moderation
@@ -2371,12 +2372,14 @@ async def main():
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")
+            avatar_sync = asyncio.create_task(brand_assets.sync_bot_avatar(bot, db))
             try:
                 # The outer Bot context owns the session; keep it open until HTTP jobs finish cleanup.
                 await dispatcher.start_polling(bot, close_bot_session=False)
             finally:
                 if support_routing is not None:
                     await support_routing.close()
+                avatar_sync.cancel()
                 cleanup.cancel()
                 price_sync.cancel()
                 if provider_sync:
@@ -2386,7 +2389,7 @@ async def main():
                 if monitor:
                     monitor.cancel()
                 await shutdown_web_service(web_runner, jobs)
-                await asyncio.gather(cleanup, price_sync, *([monitor] if monitor else []), return_exceptions=True)
+                await asyncio.gather(avatar_sync, cleanup, price_sync, *([monitor] if monitor else []), return_exceptions=True)
     finally:
         await db.close()
 

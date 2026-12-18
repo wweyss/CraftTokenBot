@@ -2256,7 +2256,7 @@ class WebPlatform(AdminMixin):
         title = f"Работа в GPT Studio · {model}"
         desc = " ".join(row["prompt"].split())[:180]
         mime = row["result"]["files"][0].get("mime", "")
-        logo = f'<meta property="og:image" content="{e(base)}/social-preview-v2.png">'
+        logo = f'<meta property="og:image" content="{e(base)}/social-preview-v3.jpg">'
         lyrics, name = "", ""
         if kind == "image":
             og, card, media = f'<meta property="og:image" content="{e(media_url)}">', "summary_large_image", f'<img src="/s/{e(tok)}/media" alt="Работа">'
