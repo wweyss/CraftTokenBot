@@ -1687,6 +1687,11 @@ body.collapsed aside .lb{max-width:0}
 /* polish: welcome card on narrow phones, «Стили» popover, sidebar chats vs mini-player, 5 top-up cards */
 @media (max-width:390px){.ustage.start{padding-top:12px;padding-bottom:calc(var(--dock-h,0px) + 20px);scroll-padding:12px 0 20px}.ustage.start>.uwel:not([hidden]){max-height:none;overflow:visible;flex-shrink:0;margin:12px auto 16px;padding:14px 12px;gap:8px}.ustage.start .uwel h1{font-size:24px;line-height:1.15}.uwel-mark{width:36px;height:36px}.ustage.start .uq{padding:8px 6px;font-size:13px}.uexplore{flex-shrink:0;padding:10px 20px}}
 .pp2 .mppanel.stylep{max-height:calc(100dvh - 200px);overflow:hidden}.stylep .sgrid{max-height:min(520px,calc(100dvh - 330px));min-height:120px;overflow-y:auto;overscroll-behavior:contain}
+/* «Мои работы» background: the Library grid (cards, no blur) offset below the header with a dark top fade */
+.ustage.bgon>.lshow.wbg.bgblur{filter:none;transform:none;overflow-y:auto;overflow-x:hidden;padding:56px 14px 0;box-sizing:border-box;-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 56px);mask-image:linear-gradient(180deg,transparent 0,#000 56px)}
+.wbg .wbg-g{gap:10px;grid-auto-rows:auto;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));min-height:0}
+.wbg .wbg-g>*{height:auto;aspect-ratio:1/1;border-radius:14px;border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
+.ustage.bgon:has(.lshow.wbg)::before{background:linear-gradient(var(--bg) 0,rgba(8,9,14,.55) 72px,rgba(8,9,14,.68))}
 .mpick:not(.fam) .mppanel{border-radius:18px!important;background:rgba(14,16,22,.88)!important;-webkit-backdrop-filter:blur(28px) saturate(160%)!important;backdrop-filter:blur(28px) saturate(160%)!important;border:1px solid rgba(255,255,255,.12)!important;overflow:hidden}
 .mpick:not(.fam) .mpo{border-radius:12px!important;border:1px solid transparent!important;outline:0!important;box-shadow:none!important}.mpick:not(.fam) .mpo.sel{background:rgba(var(--cu),.16)!important;border-color:rgba(var(--ac),.35)!important}.mpick:not(.fam) .mpo:focus-visible{border-color:rgba(var(--ac),.5)!important}
 @media (max-width:640px){.stylep .sgrid{max-height:calc(100dvh - 300px)}}
@@ -3439,7 +3444,7 @@ function trendPool(){if(_tpool&&Date.now()-_tpoolAt<60000)return _tpool;_tpoolAt
 function shuffle(a){const r=a.slice();for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]]}return r}
 // the Studio start screen: a seamless block of live cards (no frames), randomly shuffled on every open, slowly replaced one by one without any clicks
 function worksShowcase(k){const box=el('section',{className:'lshow smas-wrap wbg',hidden:true,'aria-label':'Ваши работы'}),grid=el('div',{className:'wbg-g'});box.append(grid);
- api('/api/miniapp/history?limit=48').then(d=>{const tiles=((d&&d.items)||[]).filter(j=>isMedia(j)).flatMap(j=>(j.files||[]).map((f,i)=>({j,f,i}))).filter(x=>/^(image|video)\//.test(x.f.mime)).slice(0,48);
+ api('/api/miniapp/history?limit=48').then(d=>{const tiles=((d&&d.items)||[]).filter(j=>isMedia(j)&&!(j.files||[]).some(f=>/^audio\//.test(f.mime))).flatMap(j=>(j.files||[]).map((f,i)=>({j,f,i}))).filter(x=>/^(image|video)\//.test(x.f.mime)).slice(0,48);
   if(tiles.length){tiles.forEach(({j,f,i})=>grid.append(f.mime.startsWith('video/')?el('video',{src:dlUrl(j,1,i),muted:true,preload:'metadata','aria-hidden':'true'}):el('img',{src:dlUrl(j,1,i),alt:'',loading:'lazy'})));box.hidden=false;return}
   grid.className='tmas smas';return trendPool().then(all=>{if(!all.length)return;shuffle(all).slice(0,60).forEach((t,i)=>grid.append(trendCard(t,i,openTrend,true)));box.hidden=false})}).catch(()=>{});
  return box}
