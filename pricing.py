@@ -29,15 +29,17 @@ def star_rub_rate(usd_rub) -> Decimal:
 # Target margins per category; every credit price is derived from these on the fly.
 MARGINS = {
     "mass_text": Decimal("0.78"),
-    "flagship_text": Decimal("0.68"),
+    "flagship_text": Decimal("0.75"),   # V2.2: ~77% net margin after the 12.5% top-up fees (74% when the whole FX buffer is used)
     "image": Decimal("0.63"),       # locomotive / base images
     "image_pro": Decimal("0.68"),   # flagship pro images
     "video": Decimal("0.48"),
     "music": Decimal("0.68"),
     "voice": Decimal("0.68"),
 }
-# Category minimum charge in credits (mass text 1.00 RUB, flagship text 3.50 RUB).
-CATEGORY_MIN = {"mass_text": 10, "flagship_text": 35}
+# Category minimum charge in credits (mass text 1.00 RUB, flagship text 2.00 RUB). A flagship ANSWER is floored by its length preset instead (LENGTH_MIN).
+CATEGORY_MIN = {"mass_text": 10, "flagship_text": 20}
+# Flagship answer floor per length preset: Short 2 RUB, Standard 3 RUB, Long 4 RUB.
+LENGTH_MIN = {"short": 20, "medium": 30, "long": 40}
 # Categories that may only be paid from paid_credits.
 PAID_ONLY_CATEGORIES = {"flagship_text", "image", "image_pro", "video", "music", "voice"}
 # Any billable operation costs at least one credit (a rounding floor, not a price list).
@@ -56,9 +58,10 @@ def calc_credits(api_usd, cbr_usd, margin) -> int:
     return math.ceil(cost_rub / ((1 - margin) * NET_RUB_PER_CREDIT))
 
 
-def text_price(api_usd, cbr_usd, category) -> int:
-    """Credits for a text answer, never below the category minimum."""
-    return max(MIN_CHARGE, CATEGORY_MIN.get(category, 0), calc_credits(api_usd, cbr_usd, MARGINS[category]))
+def text_price(api_usd, cbr_usd, category, length=None) -> int:
+    """Credits for a text answer, never below the category minimum (a flagship answer of a known length: never below that length's floor)."""
+    floor = LENGTH_MIN.get(length, 0) if category == "flagship_text" else 0
+    return max(MIN_CHARGE, CATEGORY_MIN.get(category, 0), floor, calc_credits(api_usd, cbr_usd, MARGINS[category]))
 
 
 def fixed_price(api_usd, cbr_usd, category) -> int:
@@ -134,7 +137,7 @@ def api_cost(usage, rates, extra_usd=0):
 
 # ---------------------------------------------------------------- answer length modes (browser «Текст» / «Чат»)
 # (answer tokens, extra tokens a thinking model may spend on its chain of thought) for «Короткий / Средний / Длинный».
-LENGTH_TOKENS = {"short": (400, 800), "medium": (1800, 2500), "long": (4500, 5000)}
+LENGTH_TOKENS = {"short": (600, 800), "medium": (2000, 2500), "long": (5000, 5000)}
 LENGTH_STYLE = {   # soft system hint; «Средний» leaves the model's own style alone
     "short": "Отвечай коротко: 1–2 абзаца, без вступлений и лишних деталей.",
     "medium": "",
@@ -155,7 +158,7 @@ def length_price(rates, extra_usd, cbr_usd, category, tokens_in, length, thinkin
     """Credits for `share` (0..1) of the worst-case answer of this length at the model's live rates: input tokens in full,
     output tokens x share, plus flat per-request fees. share=1 is the price ceiling of the length mode."""
     out = math.ceil(length_out_tokens(length, thinking) * Decimal(str(share)))
-    return text_price(tokens_cost_usd(rates, tokens_in, out) + Decimal(str(extra_usd)), cbr_usd, category)
+    return text_price(tokens_cost_usd(rates, tokens_in, out) + Decimal(str(extra_usd)), cbr_usd, category, length if length in LENGTH_TOKENS else "medium")
 
 
 def credit_coefficient(usd, cbr_usd, category) -> float:

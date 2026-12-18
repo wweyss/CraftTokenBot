@@ -33,7 +33,6 @@ REASONING_LEVELS = ("low", "medium", "high")
 REASONING_SHARE = {"low": 0.25, "medium": 0.45, "high": 0.65}
 VISIBLE_RESERVE = 512        # tokens always left for the visible answer on top of the thinking budget
 MIN_REASONING_BUDGET = 1024  # Anthropic / Gemini reject a smaller reasoning.max_tokens
-EMPTY_REASONING_CAP = 6000   # an answer rebuilt from the chain of thought is cut to this many characters
 REASONING_MODELS = re.compile(r"^(deepseek/|anthropic/claude-(sonnet|opus)|openai/(o\d|gpt-5)|google/gemini-[\d.]+-pro|qwen/qwen3)")
 MODEL_PATTERN = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.:-]+"
 
@@ -177,8 +176,7 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
                 body["reasoning"] = reasoning_param(model, body["max_tokens"], reasoning_effort or "low")
             elif reasoning_off:
                 body["reasoning"] = {"effort": "none"}
-            else:   # this model id rejects OFF: it thinks at the middle level
-                body["reasoning"] = reasoning_param(model, body["max_tokens"], "medium")
+            # else: this model id rejects effort "none": Off = no `reasoning` field at all (never a silent «medium»: no hidden thinking is paid for)
     elif reasoning and supports_reasoning(model):
         body["reasoning"] = reasoning_param(model, body["max_tokens"], reasoning_effort or "low")  # visible chain of thought; its tokens count inside max_tokens and the real usage.cost
     if config.providers:
@@ -316,7 +314,8 @@ async def _generate_once(config: AIConfig, model: str, mode: str, context: list[
         if not options.get("reasoning"):
             import reasoning_caps
             reasoning_caps.learn_off_rejected(model_id(model))
-        retry = {**options, "reasoning": True, "reasoning_effort": "medium", "_reasoning_retry": True}
+        retry = {**options, "reasoning_off": False, "_reasoning_retry": True} if not options.get("reasoning") else \
+            {**options, "reasoning": True, "reasoning_effort": "medium", "_reasoning_retry": True}
         return await _post_once(config, model, mode, context, prompt, url, **retry)
 
 
@@ -353,13 +352,10 @@ async def _post_once(config: AIConfig, model: str, mode: str, context: list[dict
                 message = choice["message"]
                 result = _message_text(message)
                 thoughts = extract_reasoning(message)
-                if not result.strip() and thoughts:
-                    # The thinking ate the whole budget and content came back empty: show the reasoning instead of failing the paid answer.
-                    result = thoughts[-EMPTY_REASONING_CAP:]
-                if not result.strip():
+                if not result.strip():   # empty visible answer (reasoning-only included) = nothing to sell: the job fails and the whole reserve is refunded
                     refused = message.get("refusal") if isinstance(message, dict) else None
                     exc = AIError("Модель вернула пустой ответ.")
-                    exc.raw = _tech_raw(refused or f"empty answer, finish_reason={choice.get('finish_reason')}")
+                    exc.raw = _tech_raw(refused or f"empty answer{' (reasoning only)' if thoughts else ''}, finish_reason={choice.get('finish_reason')}")
                     raise exc
                 usage = data.get("usage")
                 return TextResult(result.strip(), usage if isinstance(usage, dict) else {}, thoughts,

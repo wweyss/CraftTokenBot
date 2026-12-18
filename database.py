@@ -1,4 +1,5 @@
 """PostgreSQL-only storage for GPT Studio; async SQLAlchemy Core."""
+import logging
 import os
 from dataclasses import dataclass
 
@@ -7,7 +8,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0037_support_group_routing"
+SCHEMA_REVISION = "0038_chat_job_link_price_exposure"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -640,6 +641,74 @@ class Database:
                 VALUES (:dialog, 'user', :prompt, :kind, :slot, NULL), (:dialog, 'assistant', :answer, :kind, :slot, :reasoning)
             """, dialog=dialog, prompt=prompt, answer=answer, kind=kind, slot=model_slot,
                 reasoning=reasoning[:20000] if isinstance(reasoning, str) else None)
+
+    async def save_user_message(self, user_id, job_id, prompt, *, model_slot=None):
+        """Commit the question the moment the job is accepted (own timestamp; idempotent per job). Returns the message id or None if it already exists."""
+        async with self.engine.begin() as conn:
+            row = await self._lock_preferences(conn, user_id)
+            dialog = row["dialog_id"]
+            if dialog is None:
+                dialog = await self._insert_dialog(conn, user_id)
+                await query(conn, "UPDATE preferences SET dialog_id=:dialog WHERE user_id=:uid", dialog=dialog, uid=user_id)
+            return (await query(conn, """
+                INSERT INTO messages(dialog_id, role, content, kind, model_slot, job_id, created_at)
+                VALUES (:dialog, 'user', :prompt, 'ai', :slot, CAST(:job AS UUID), clock_timestamp())
+                ON CONFLICT (job_id, role) WHERE job_id IS NOT NULL DO NOTHING RETURNING id
+            """, dialog=dialog, prompt=prompt, slot=model_slot, job=str(job_id))).scalar_one_or_none()
+
+    async def save_assistant_message(self, user_id, job_id, prompt, answer, *, model_slot=None, reasoning=None):
+        """Commit the answer of a job, idempotent per job (a retry / reconciliation never duplicates it). The question is created here when
+        its early commit was lost, and both rows follow the user's CURRENT dialog (the backend may have started a fresh one). The answer gets its
+        own, later timestamp than the question."""
+        async with self.engine.begin() as conn:
+            row = await self._lock_preferences(conn, user_id)
+            dialog = row["dialog_id"]
+            if dialog is None:
+                dialog = await self._insert_dialog(conn, user_id)
+                await query(conn, "UPDATE preferences SET dialog_id=:dialog WHERE user_id=:uid", dialog=dialog, uid=user_id)
+            await query(conn, """
+                INSERT INTO messages(dialog_id, role, content, kind, model_slot, job_id, created_at)
+                VALUES (:dialog, 'user', :prompt, 'ai', :slot, CAST(:job AS UUID), clock_timestamp() - interval '1 millisecond')
+                ON CONFLICT (job_id, role) WHERE job_id IS NOT NULL DO NOTHING
+            """, dialog=dialog, prompt=prompt, slot=model_slot, job=str(job_id))
+            await query(conn, "UPDATE messages SET dialog_id=:dialog WHERE job_id=CAST(:job AS UUID) AND role='user' AND dialog_id<>:dialog", dialog=dialog, job=str(job_id))
+            await query(conn, """
+                INSERT INTO messages(dialog_id, role, content, kind, model_slot, reasoning, job_id, created_at)
+                VALUES (:dialog, 'assistant', :answer, 'ai', :slot, :reasoning, CAST(:job AS UUID), clock_timestamp())
+                ON CONFLICT (job_id, role) WHERE job_id IS NOT NULL DO NOTHING
+            """, dialog=dialog, answer=answer, slot=model_slot, job=str(job_id),
+                reasoning=reasoning[:20000] if isinstance(reasoning, str) else None)
+
+    # ------------------------------------------------------------------ price experiments: «the user saw this price»
+    async def record_price_exposure(self, user_id, exp_id, model_key, arm):
+        """Count one view of an experiment price (one row per experiment / user / model; never raises into the catalog)."""
+        try:
+            async with self.engine.begin() as conn:
+                await query(conn, """
+                    INSERT INTO price_exposures(exp_id, user_id, model_key, arm) VALUES (:e, :u, :m, :a)
+                    ON CONFLICT (exp_id, user_id, model_key) DO UPDATE SET views=price_exposures.views+1, last_seen=now()
+                """, e=str(exp_id)[:40], u=user_id, m=str(model_key)[:64], a=str(arm)[:8])
+        except Exception:
+            logging.getLogger(__name__).warning("price exposure was not recorded", exc_info=True)
+
+    async def price_experiment_stats(self, exp_id):
+        """Per arm: users who saw the price, users / jobs that started a generation, paid jobs and the coins / provider USD they brought."""
+        async with self.engine.connect() as conn:
+            seen = (await query(conn, "SELECT arm, COUNT(DISTINCT user_id) AS users, COALESCE(SUM(views),0) AS views FROM price_exposures WHERE exp_id=:e GROUP BY arm", e=exp_id)).mappings().all()
+            jobs = (await query(conn, """
+                SELECT params->'quote'->>'arm' AS arm, COUNT(DISTINCT user_id) AS users, COUNT(*) AS jobs,
+                       COUNT(*) FILTER (WHERE status='succeeded' AND COALESCE(charged_credits,0) > 0) AS paid_jobs,
+                       COUNT(DISTINCT user_id) FILTER (WHERE status='succeeded' AND COALESCE(charged_credits,0) > 0) AS buyers,
+                       COALESCE(SUM(charged_credits) FILTER (WHERE status='succeeded'), 0) AS coins,
+                       COALESCE(SUM(api_usd) FILTER (WHERE status='succeeded'), 0) AS api_usd
+                FROM generation_jobs WHERE params->'quote'->>'exp' = :e GROUP BY 1""", e=exp_id)).mappings().all()
+        arms = {}
+        for r in seen:
+            arms.setdefault(r["arm"], {})["seen_users"] = int(r["users"]); arms[r["arm"]]["views"] = int(r["views"])
+        for r in jobs:
+            arms.setdefault(r["arm"], {}).update(job_users=int(r["users"]), jobs=int(r["jobs"]), paid_jobs=int(r["paid_jobs"]),
+                                                 buyers=int(r["buyers"]), coins=int(r["coins"]), api_usd=float(r["api_usd"]))
+        return arms
 
     # ------------------------------------------------------------------ web chat: "Мои диалоги" over the shared dialogs/messages
     async def list_dialogs(self, user_id, limit=50):

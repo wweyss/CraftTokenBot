@@ -475,7 +475,7 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
 .lbatch .bcell .lov button,.lbatch .bcell .lov a{width:26px;height:26px}.lbatch .bcell .lov svg{width:14px;height:14px}
 .bcell{cursor:pointer}.bcell:focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
 .sup{max-width:760px;display:grid;gap:14px}.sup .scard{border:1px solid var(--line);border-radius:20px;padding:20px;background:rgba(255,255,255,.05);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
-.sup{--accent:var(--ac-hi)}.sup a:not(.btn){color:var(--accent);text-decoration:underline;text-underline-offset:2px}.sup a.btn{text-decoration:none;color:var(--on-ac)}.sup input[type=text],.sup textarea{background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:10px 12px;font:inherit}.sup h2{margin:0 0 6px;font-size:19px}.sup p{margin:0 0 12px;color:var(--muted)}.sup details{border-top:1px solid var(--line);padding:10px 0}.sup details:first-of-type{border-top:0}.sup summary{cursor:pointer;font-weight:600}.sup details p{margin:8px 0 0}
+.sup{--accent:var(--ac-hi)}.sup a:not(.btn){color:var(--accent);text-decoration:underline;text-underline-offset:2px}.sup a.btn{text-decoration:none;color:var(--on-ac);display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 16px;margin:0 0 14px;line-height:1.3;white-space:normal;text-align:center}.sup input[type=text],.sup textarea{background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:10px 12px;font:inherit}.sup h2{margin:0 0 6px;font-size:19px}.sup p{margin:0 0 12px;color:var(--muted)}.sup details{border-top:1px solid var(--line);padding:10px 0}.sup details:first-of-type{border-top:0}.sup summary{cursor:pointer;font-weight:600}.sup details p{margin:8px 0 0}
 .ewrap{position:relative;display:block;margin:6px 0 10px}.ewrap input{margin:0!important;padding-right:150px!important}
 .esend{position:absolute;right:5px;top:50%;transform:translateY(-50%);border:0;border-radius:8px;background:rgba(255,138,61,.16);color:#ffb87f;font-family:inherit;font-weight:600;font-size:13px;line-height:1;font-family:inherit;padding:8px 10px;cursor:pointer;white-space:nowrap}.esend:disabled{opacity:.7;cursor:default;color:#a9a9b3;background:rgba(255,255,255,.08)}
 #auth-err.ok{color:#10b981;background:rgba(16,185,129,.14);border-radius:8px;padding:6px 10px}
@@ -2229,31 +2229,32 @@ const REF_MAX=4,REF_TOTAL=24*1048576,LOCK_SVG='<svg viewBox="0 0 24 24" width="1
 // text answers: «от X до Y»; Y is cut to what the account can pay (the server enforces the same cap as a hard max_tokens)
 // answer length of «Текст» / «Чат»: the length sets the input limit (chars), the answer size and the price ceiling; the browser re-prices it live
 // from the model's per-token credit coefficients m.k = [input, output, per request] (same formula as pricing.length_price on the server)
-const LENS=[['short','Короткий','Для быстрых ответов и справок (1–2 абзаца)'],['medium','Средний','Стандартный ответ (списки на 5–10 пунктов, письма, код)'],['long','Длинный','Большие статьи, таблицы и списки на 20–30 пунктов']],LEN_MAX={short:2000,medium:6000,long:12000},LEN_OUT={short:[400,800],medium:[1800,2500],long:[4500,5000]},SYS_TOK=1500,PHOTO_TOK=2000,MEDIA_MAX=4000;
+const LENS=[['short','Короткий','Для быстрых ответов и справок (1–2 абзаца)'],['medium','Средний','Стандартный ответ (списки на 5–10 пунктов, письма, код)'],['long','Длинный','Большие статьи, таблицы и списки на 20–30 пунктов']],LEN_MAX={short:2000,medium:6000,long:12000},LEN_OUT={short:[600,800],medium:[2000,2500],long:[5000,5000]},SYS_TOK=700,PHOTO_TOK=2000,MEDIA_MAX=4000;
 const LEN_X={short:1,medium:5,long:20};
 let lenCtl=null,vqSeq=0,vqT=0;
 function lenOf(d){return LEN_MAX[d.len]?d.len:'medium'}
 function lenName(v){return (LENS.find(x=>x[0]===v)||LENS[1])[1]}
 const THINK_F={low:1,medium:2,high:3,always:1},THINKS=[['','Выкл','Без размышлений — быстро и дешевле'],['low','Лёгкий','Короткое рассуждение перед ответом'],['medium','Средний','Взвешенный разбор задачи'],['high','Глубокий','Максимальная глубина, дороже и дольше']];
-function thinkOn(m,d){if(!m)return '';if(m.reasoning==='always_on')return 'always';return m.reasoning==='toggleable'?(d.think?(THINK_F[d.think]?d.think:'low'):(m.reasoning_off===false?'medium':'')):''}
+function thinkOn(m,d){if(!m)return '';if(m.reasoning==='always_on')return 'always';return m.reasoning==='toggleable'?(d.think?(THINK_F[d.think]?d.think:'low'):''):''}
 function tokOf(n){return Math.ceil(n/2)+4}
 function histTokens(){let n=0;document.querySelectorAll('.cwrap .msg .mbody').forEach((b,i,a)=>{if(i>=a.length-6)n+=tokOf(new Blob([b.textContent||'']).size)});return n}
 function tokensIn(d,ta,m){let n=SYS_TOK+histTokens()+tokOf(new Blob([ta?ta.value:(d.prompt||'')]).size);(d.files||[]).forEach(f=>{n+=/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name)?PHOTO_TOK:Math.min(f.size,LEN_MAX.long)/2});return Math.ceil(n)}
 function priceOf(m,tin,tout){const k=m.k;if(!k)return null;return Math.max(1,Math.ceil(k[0]*tin+k[1]*tout+k[2]-1e-9))}
-function lenCeilLive(m,len,tin,think){const top=Math.max(m.ceil||0,m.price),o=LEN_OUT[len]||LEN_OUT.medium,p=priceOf(m,tin,o[0]+(think?o[1]*(THINK_F[think]||1):0));return p===null?Math.max(m.price,Math.min(top,m.price*(LEN_X[len]||1))):Math.max(m.price,Math.min(top,p))}
-function lenEstimate(m,len,tin,think){const y=lenCeilLive(m,len,tin,think),o=LEN_OUT[len]||LEN_OUT.medium,p=priceOf(m,tin,Math.ceil((o[0]+(think?o[1]*(THINK_F[think]||1):0))/2));return{est:p===null?y:Math.min(y,Math.max(m.price,p)),ceil:y}}
+function lenMin(m,len){return(m.lmin&&m.lmin[['short','medium','long'].indexOf(len)])||0}
+function lenCeilLive(m,len,tin,think){const top=Math.max(m.ceil||0,m.price),lm=lenMin(m,len),o=LEN_OUT[len]||LEN_OUT.medium,p=priceOf(m,tin,o[0]+(think?o[1]*(THINK_F[think]||1):0));return p===null?Math.max(m.price,lm,Math.min(top,m.price*(LEN_X[len]||1))):Math.max(m.price,lm,Math.min(top,Math.max(p,lm)))}
+function lenEstimate(m,len,tin,think){const y=lenCeilLive(m,len,tin,think),o=LEN_OUT[len]||LEN_OUT.medium,p=priceOf(m,tin,Math.ceil((o[0]+(think?o[1]*(THINK_F[think]||1):0))/2));const lo=priceOf(m,tin,Math.ceil((o[0]+(think?o[1]*(THINK_F[think]||1):0))/5)),est=p===null?y:Math.min(y,Math.max(m.price,lenMin(m,len),p));return{est,low:lo===null?est:Math.min(est,Math.max(m.price,lenMin(m,len),lo)),ceil:y}}
 function lenCeil(m,len,tin,think){return lenCeilLive(m,len,tin==null?SYS_TOK+60:tin,think)}
-function textBudget(m,len,tin,think){const u=state.user,r=lenEstimate(m,len||'medium',tin==null?SYS_TOK+60:tin,think);if(!u)return{from:m.price,est:r.est,std:r.ceil,max:r.ceil,byBal:false};const bal=m.paid_only?(u.paid||0):((u.paid||0)+(u.bonus||0));return{from:m.price,est:r.est,std:r.ceil,max:Math.min(r.ceil,bal),byBal:bal<r.ceil}}
+function textBudget(m,len,tin,think){const u=state.user,r=lenEstimate(m,len||'medium',tin==null?SYS_TOK+60:tin,think);if(!u)return{from:m.price,est:r.est,low:r.low,std:r.ceil,max:r.ceil,byBal:false};const bal=m.paid_only?(u.paid||0):((u.paid||0)+(u.bonus||0));return{from:m.price,est:r.est,low:r.low,std:r.ceil,max:Math.min(r.ceil,bal),byBal:bal<r.ceil}}
 function lenPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),tin=tokensIn(d,document.querySelector('.ucomposer textarea'),m),th=thinkOn(m,d);optList(panel,close,LENS.map(([v,t,ds])=>[v,t,m?'до '+lenCeil(m,v,tin,th)+' 🪙':'',false,ds]),lenOf(d),v=>p.pick(v))});
  p.refresh=()=>p.setLabel(ico('spark'),'Длина ответа: '+lenName(lenOf(d)));p.pick=v=>{if(!LEN_MAX[v])return;d.len=v;d.rid=null;p.refresh();onPick()};p.refresh();p.title='Длина ответа';p.heading='Длина ответа';p.classList.add('plen');return p}
 // «🧠 Размышления»: none -> hidden; toggleable -> off by default, a pill the user can switch on; always_on -> an info badge
 function thinkPill(d,k,onPick){const root=el('span',{className:'thinkw'}),
- pp=popPill((panel,close)=>{const m=currentModel(k),noOff=m&&m.reasoning_off===false;optList(panel,close,THINKS.filter(x=>!(noOff&&x[0]==='')).map(([v,t,ds])=>[v,t,'',false,ds]),d.think||(noOff?'medium':''),v=>{d.think=v;d.rid=null;root.refresh();onPick()})}),
+ pp=popPill((panel,close)=>{optList(panel,close,THINKS.map(([v,t,ds])=>[v,t,'',false,ds]),d.think||'',v=>{d.think=v;d.rid=null;root.refresh();onPick()})}),
  bd=el('span',{className:'thinkbd',tabIndex:0,textContent:'🧠 Всегда думает',title:'Размышления встроены в эту модель и не отключаются',role:'note'}),
  na=el('span',{className:'thinkbd thinkna',tabIndex:0,textContent:'🧠 Размышления недоступны',title:'Эта нейросеть отвечает напрямую, без режима размышлений',role:'note'});
  pp.title='Размышления';pp.heading='Глубина размышлений';pp.classList.add('thinkpp');
- root.refresh=()=>{const m=currentModel(k),mode=(m&&m.reasoning)||'none',noOff=m&&m.reasoning_off===false,lv=THINKS.find(x=>x[0]===(d.think||(noOff?'medium':'')));root.hidden=false;pp.hidden=mode!=='toggleable';bd.hidden=mode!=='always_on';na.hidden=mode!=='none';
-  pp.setLabel('🧠 Размышления'+((d.think||noOff)&&lv?': '+lv[1]:'')+' ▾');pp.classList.toggle('on',(!!d.think||!!noOff)&&mode==='toggleable')};
+ root.refresh=()=>{const m=currentModel(k),mode=(m&&m.reasoning)||'none',lv=THINKS.find(x=>x[0]===(d.think||''));root.hidden=false;pp.hidden=mode!=='toggleable';bd.hidden=mode!=='always_on';na.hidden=mode!=='none';
+  pp.setLabel('🧠 Размышления'+(d.think&&lv?': '+lv[1]:'')+' ▾');pp.classList.toggle('on',!!d.think&&mode==='toggleable')};
  root.append(pp,bd,na);root.refresh();return root}
 function draftOf(k){return state.drafts[k]||(state.drafts[k]={prompt:'',model:'',preset:'',files:[]})}
 let libEmbed=false;
@@ -2289,7 +2290,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
   warn.hidden=false};
  let resP=null;
  const upd=()=>{const m=currentModel(k);pv.textContent='';lenSync();if(resP)resP.refresh();
-  if(k==='chat'){const b=textBudget(m,lenOf(d),tokensIn(d,ta,m),thinkOn(m,d));if(b.byBal){pl.textContent='Максимум на этот ответ: ';pv.append(b.max+' ',coin(),' (по остатку баланса)')}else{pl.textContent='Стоимость ответа: ';pv.append('~'+b.est+' ',coin(),el('small',{className:'uenh'},' (лимит до '+b.std+' ',coin(),')'),m.old&&m.disc?el('span',{className:'fb disc',textContent:'-'+m.disc+'%',title:'Скидка провайдера, цена «от» '+m.price+' вместо '+m.old}):null)}return}
+  if(k==='chat'){const b=textBudget(m,lenOf(d),tokensIn(d,ta,m),thinkOn(m,d));if(b.byBal){pl.textContent='Максимум на этот ответ: ';pv.append(b.max+' ',coin(),' (по остатку баланса)')}else{pl.textContent='Стоимость ответа: ';pv.append('~'+(b.low<b.est?b.low+'–'+b.est:b.est)+' ',coin(),el('small',{className:'uenh'},' · макс. резерв '+b.std+' ',coin(),' (неиспользованное вернётся)'),m.old&&m.disc?el('span',{className:'fb disc',textContent:'-'+m.disc+'%',title:'Скидка провайдера, цена «от» '+m.price+' вместо '+m.old}):null)}return}
   if(k==='voice'){const n=ta.value.trim().length;pl.textContent='Стоимость: ';
   if(!n){pv.append('— ',el('small',{className:'uenh',textContent:'введите текст · до '+(m.max_chars||0)+' симв.'}));return}
   pv.append('… ');const my=++vqSeq;clearTimeout(vqT);vqT=setTimeout(async()=>{let r=null;try{r=await fetch('/api/voice/quote?model='+encodeURIComponent(m.key)+'&chars='+n).then(x=>x.json())}catch(e){}
@@ -2605,7 +2606,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   if(files.some(isI)&&!m.vision){say('Эта модель не принимает фото. Выберите GPT, Claude или Gemini, либо уберите фото.');return false}
   const shown=text,full=(!over&&d.quote?'❝ '+d.quote+'\n\n':'')+text,lm=LEN_MAX[lenOf(d)];if(full.length>lm){say('Запрос длиннее лимита режима «'+lenName(lenOf(d))+'» ('+lm+' знаков).'+(lenOf(d)!=='long'?' Переключите длину ответа на «Средний» или «Длинный».':' Сократите текст или цитату.'));return false}
   let myRid;if(over)myRid=rid();else{d.prompt=ta.value;d.rid=d.rid||rid();myRid=d.rid}
-  const fd=new FormData();fd.append('action','text_request');fd.append('request_id',myRid);fd.append('prompt',full);fd.append('model',m.key);fd.append('length',lenOf(d));if(m.reasoning==='toggleable')fd.append('reasoning',d.think||(m.reasoning_off===false?'medium':'0'));if(over&&cont!==false)fd.append('continue','1');
+  const fd=new FormData();fd.append('action','text_request');fd.append('request_id',myRid);fd.append('prompt',full);fd.append('model',m.key);fd.append('length',lenOf(d));if(m.reasoning==='toggleable')fd.append('reasoning',d.think||'0');if(over&&cont!==false)fd.append('continue','1');
   files.forEach(f=>fd.append(isI(f)?'images[]':'files[]',f));
   busy=true;go.disabled=true;
   try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}

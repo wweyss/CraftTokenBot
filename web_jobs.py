@@ -26,7 +26,7 @@ import chat_context as cc
 import fal_client
 import models_catalog as mc
 import music_provider
-from pricing import fixed_price, length_price
+from pricing import LENGTH_MIN, fixed_price, length_price
 import moderation
 from ai_provider import AIError, TransientError, UnknownOutcome
 
@@ -366,6 +366,7 @@ class WebJobs:
             text_budget = await self._text_budget(uid, spec, q, prompt, doc_blocks, len(form.get("images") or []), paid_only, length or aa.DEFAULT_TEXT_LENGTH, thinking=mc.thinking_on(spec, form.get("reasoning")))
             if text_budget is None:
                 return 402, {"ok": False, "error": "Не хватает 🪙 на ответ выбранной длины для такого запроса. Выберите длину «Средний» или «Длинный», пополните баланс или сократите запрос."}
+            total = max(total, int(text_budget["credits"]))  # the WHOLE ceiling is reserved up front (never above the balance): concurrent requests cannot overspend, the unused tail returns on capture
         if self.guard is not None and await self.guard.user_over_limit(uid, total):
             return 429, {"ok": False, "error": aa.ERR_USER_LIMIT.format(limit=self.guard.user_cr_per_hour)}
         images = []
@@ -424,6 +425,11 @@ class WebJobs:
         if state in ("budget", "overload"):
             return 503, {"ok": False, "error": aa.ERR_OVERLOAD if state == "budget" else "Сервис перегружен, попробуйте позже."}
         if state == "created":
+            if form["action"] == "text_request" and hasattr(self.db, "save_user_message"):
+                try:   # the question is committed on receipt: a refresh / timeout never loses it (the answer joins it when the job settles)
+                    await self.db.save_user_message(uid, row["id"], form["prompt"], model_slot=spec.key)
+                except Exception:
+                    log.warning("web chat question was not saved on receipt (it is saved with the answer)", exc_info=True)
             self._enqueue(row)
         return 202, {"ok": True, "generation_id": str(row["id"]), "status": row["status"]}
 
@@ -450,15 +456,34 @@ class WebJobs:
         top = max(int(getattr(q, "ceiling", None) or 0), q.credits)
         rates = getattr(q, "rates", None)
         if not rates or tokens_in is None or cbr is None:
-            return max(q.credits, min(top, q.credits * aa.TEXT_LENGTH_FACTORS.get(length, 1)))
+            return max(q.credits, min(top, max(q.credits * aa.TEXT_LENGTH_FACTORS.get(length, 1), LENGTH_MIN.get(length, 0) if getattr(getattr(q, "spec", None), "category", "") == "flagship_text" else 0)))
         price = length_price(rates, getattr(q, "extra_usd", 0), cbr, q.spec.category, tokens_in, length, thinking)
         return max(q.credits, min(top, price))
+
+    async def _history_tokens(self, uid, spec, q, prompt):
+        """Input tokens of the dialog history this request will carry (the same plan the backend builds); a lookup failure reserves for the
+        category's largest base history, so the reserve is never too small."""
+        policy = cc.POLICIES[spec.category]
+        history = getattr(self.db, "ai_history", None)
+        if history is None:
+            return 0
+        try:
+            rows = await history(uid)
+            while rows and rows[-1]["role"] == "user":
+                rows = rows[:-1]
+            if not rows or cc.is_idle(rows[-1]["created_at"], datetime.datetime.now(datetime.timezone.utc), spec.category):
+                return 0
+            plan = cc.plan(rows, spec.category, extension_priceable=False, window=getattr(q, "window", None), prompt=prompt)
+            return 0 if plan.over_base else cc.history_tokens(plan.base)   # over the base limits: the backend starts a fresh dialog
+        except Exception:
+            log.warning("history size for the reserve is unknown: reserving the largest base history", exc_info=True)
+            return policy.base.tokens
 
     async def _text_budget(self, uid, spec, q, prompt, docs, photos, paid_only, length=aa.DEFAULT_TEXT_LENGTH, thinking=False):
         """The most this text answer may cost: the ceiling of the chosen length, cut to what the account can pay (paid balance for
         paid-only models). max_tokens is derived from it minus the input. None = the budget cannot pay for a useful answer
         of this length. -> {'credits': Y, 'by_balance': bool}."""
-        tokens_in = cc.SYSTEM_TOKENS + cc.estimate_tokens(prompt) + sum(cc.estimate_tokens(d["text"]) for d in docs) + 2000 * photos
+        tokens_in = cc.SYSTEM_TOKENS + await self._history_tokens(uid, spec, q, prompt) + cc.estimate_tokens(prompt) + sum(cc.estimate_tokens(d["text"]) for d in docs) + 2000 * photos
         try:
             cbr = await mc.get_usd_rub()
         except Exception:
@@ -474,7 +499,7 @@ class WebJobs:
         if limit < q.credits:
             return {"credits": q.credits, "by_balance": True}  # create_job answers 'funds' for a balance below the start price
         try:
-            capable = getattr(q, "rates", None) and mc.completion_token_cap(q, cbr if cbr is not None else await mc.get_usd_rub(), limit, tokens_in)
+            capable = getattr(q, "rates", None) and mc.completion_token_cap(q, cbr if cbr is not None else await mc.get_usd_rub(), limit, tokens_in, length=length)
         except Exception:
             capable = None
         if getattr(q, "rates", None) and not capable:
@@ -982,6 +1007,21 @@ class WebJobs:
         except Exception:
             log.warning("generation notification was not saved", exc_info=True)
 
+    async def _save_answer(self, job, stored):
+        """Commit the assistant message of a text job (idempotent per job); 3 attempts, then the error reaches _settle -> reconciliation retries it."""
+        last = None
+        for attempt in range(3):
+            try:
+                return await self.db.save_assistant_message(job["user_id"], job["id"], job["prompt"], stored["text"], model_slot=job["model_slot"],
+                                                            reasoning=stored.get("reasoning"))
+            except asyncio.CancelledError:
+                raise
+            except Exception as caught:
+                last = caught
+                await asyncio.sleep(0.5 * (attempt + 1))
+        log.error("web chat answer did not commit (%s): the job goes to reconciliation", type(last).__name__)
+        raise last
+
     async def _settle(self, job, stored, api=None):
         """Persist the outcome, then capture + 'succeeded' atomically. A failure here leaves a reconciliation job whose
         stored result is settled again later; the provider is never called twice."""
@@ -992,13 +1032,9 @@ class WebJobs:
         try:
             if api is not None:
                 await self.db.save_job_result(job["id"], stored, api_usd=api["usd"], estimated=api["estimated"], actual_model=api["model"])
-            charged = await self.db.finalize_job_success(job, stored["final"], label, paid_only=paid_only)
             if job["action"] == "text_request" and stored.get("text"):
-                try:
-                    await self.db.save_exchange(job["user_id"], job["prompt"], stored["text"], kind="ai", model_slot=job["model_slot"],
-                                                **({"reasoning": stored["reasoning"]} if stored.get("reasoning") else {}))
-                except Exception:
-                    log.warning("web chat context was not saved")
+                await self._save_answer(job, stored)   # BEFORE the capture: a failure leaves the job in reconciliation, which settles it again (idempotent)
+            charged = await self.db.finalize_job_success(job, stored["final"], label, paid_only=paid_only)
             if charged is not None:
                 await self._notify_done(job, label)
             return charged is not None

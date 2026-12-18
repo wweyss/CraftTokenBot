@@ -49,7 +49,7 @@ from web_platform import WebPlatform, public_reason
 from mini_app import build_profile_url, build_web_app, credits_full, credits_text, start_web_server, parse_payload, safe_webapp_url, verify_webapp_sender
 from payments import (CURRENCY, PACKAGES, intent_id_from_payload, intent_matches, intent_payload, invoice_kwargs, payment_valid,
                       stars_label)
-from pricing import NET_RUB_PER_CREDIT, SPREAD, api_cost, bonus_risk_usd, text_price
+from pricing import LENGTH_TOKENS, NET_RUB_PER_CREDIT, SPREAD, api_cost, bonus_risk_usd, length_out_tokens, text_price
 
 logging.basicConfig(level=logging.INFO)
 router = Router()
@@ -2223,6 +2223,8 @@ class WebBackend:
         so the generation stops before Y is exceeded. meta['stop_reason']: completed | budget_cap | insufficient_balance."""
         mode = await db.mode(uid)
         rows = await db.ai_history(uid)  # one shared dialog: a model switched mid-chat sees the whole history
+        while rows and rows[-1]["role"] == "user":
+            rows = rows[:-1]  # the question of THIS request (committed on receipt) and of earlier failed ones have no answer: they are not context
         if rows and cc.is_idle(rows[-1]["created_at"], datetime.now(timezone.utc), spec.category):
             await db.new_dialog(uid)
             rows = []
@@ -2242,15 +2244,17 @@ class WebBackend:
         thinking = mc.thinking_on(spec, reasoning)  # off by default on hybrid models: no hidden thinking tokens are paid for
         if budget:
             tokens_in = cc.SYSTEM_TOKENS + cc.history_tokens(plan.base) + cc.estimate_tokens(full_prompt) + 2000 * len(images or ())
-            max_tokens = mc.completion_token_cap(q, cbr, int(budget), tokens_in) if q.rates else TEXT_MAX_TOKENS
+            max_tokens = mc.completion_token_cap(q, cbr, int(budget), tokens_in, length=length) if q.rates else TEXT_MAX_TOKENS
             if max_tokens < 1 and plan.base and not continue_last:
                 # The price ceiling was quoted for this prompt alone; a long dialog history must not turn a payable answer into a false
                 # «not enough coins»: answer without the older messages instead (the history stays saved, nothing extra is charged).
                 plan = cc.Plan([], None, False)
                 tokens_in = cc.SYSTEM_TOKENS + cc.estimate_tokens(full_prompt) + 2000 * len(images or ())
-                max_tokens = mc.completion_token_cap(q, cbr, int(budget), tokens_in)
+                max_tokens = mc.completion_token_cap(q, cbr, int(budget), tokens_in, length=length)
             if max_tokens < 1:
                 raise AIError("Недостаточно монеток для ответа выбранной длины на такой запрос. Выберите длину «Средний» или «Длинный».")
+        if length in LENGTH_TOKENS:  # a length preset is a hard answer limit too (chain of thought included only when the model really thinks)
+            max_tokens = max(1, min(max_tokens, length_out_tokens(length, thinking)))
         result = await generate_with_usage(ai_config, q.model, mode, plan.base, full_prompt, model_name=spec.title,
                                            max_tokens=max_tokens, reasoning=bool(thinking), reasoning_effort=thinking if isinstance(thinking, str) else None, images=images,
                                            reasoning_mode=reasoning_caps.mode(spec, q.model), reasoning_off=reasoning_caps.caps(spec, q.model)[1], length=length,
@@ -2260,7 +2264,7 @@ class WebBackend:
         text = close_markdown(result.text) if cut else result.text
         stop = "completed" if not cut else ("insufficient_balance" if by_balance else "budget_cap")
         meta = {"reasoning": result.reasoning, "truncated": cut, "stop_reason": stop}
-        return text, api_usd, estimated, text_price(api_usd, cbr, spec.category), meta
+        return text, api_usd, estimated, text_price(api_usd, cbr, spec.category, length), meta
 
 
 def start_balance_monitor(bot):

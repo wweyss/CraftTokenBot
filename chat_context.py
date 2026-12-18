@@ -9,7 +9,7 @@ from decimal import Decimal
 
 from pricing import text_price
 
-SYSTEM_TOKENS = 1500       # worst case for the system instruction + framing (~1.2 KB of Russian text)
+SYSTEM_TOKENS = 700        # worst case (1 token per char) for the real system instruction + length hint + framing (~600 chars of Russian text)
 MAX_OUTPUT_TOKENS = 1000   # matches ai_provider.request_body max_tokens
 
 

@@ -170,7 +170,7 @@ class OverLimitTests(Base):
         ident = (await self.offer())[1].split(":")[1]
         pending = await request_store.peek("ctx", 7, ident)
         await self.tap(f"ctx:{ident}:x")
-        self.assertLess(self.db.events[1][1], pending["ext_max"])
+        self.assertLessEqual(self.db.events[1][1], pending["ext_max"])  # a small request sits on the category floor: the actual charge cannot go below it
 
     async def test_cancel_and_new_dialog(self):
         ident = (await self.offer())[3].split(":")[1]
