@@ -34,6 +34,7 @@ class BotSupportTests(unittest.IsolatedAsyncioTestCase):
         self.msg.text = "Простой вопрос"
         await main.support_submit(self.msg, 0)
         self.assertEqual(main.support_sessions.get(12), (41, False))
+        main.navigate.assert_awaited_with(12, "help")
         self.assertEqual(await main.support_target(self.msg), {"support_id": 41, "support_force": False})
 
     async def test_operator_prompt_preserves_owner_and_force(self):
