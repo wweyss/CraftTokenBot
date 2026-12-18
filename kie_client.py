@@ -113,6 +113,8 @@ KNOWN_KIE_ROUTES = {
     "pixverse7_5": "pixverse-v7/text-to-video", "pixverse7_10": "pixverse-v7/text-to-video",
     "qwen_image3": "qwen3/text-to-image",     # kie.ai/qwen-image-3: ~$0.024 per output image (1K and 2K)
     "wan3": "wan/3-0-video",                  # live /api/v1/models 2026-12-18: 480P $0.04/s · 720P $0.08/s · 1080P $0.16/s (OpenRouter slot: $0.25 for 5 s)
+    "gpt_image25": "gpt-image-2-5-sunburst-text-to-image",   # live /api/v1/models 2026-12-18: 1K $0.03 · 2K $0.05 · 4K $0.08 (we request 1K)
+    "ideogram3": "ideogram/v3-text-to-image",   # live /api/v1/models 2026-12-18: TURBO $0.0175 · BALANCED $0.035 · QUALITY $0.05 (we request BALANCED)
     "edit_upscale": "kie/image-upscale",      # kie.ai/image-upscaler: 2K $0.0075 · 4K $0.02 · 8K $0.06 by OUTPUT size
 }
 QWEN_RATIOS = {"1:1": "1:1", "3:2": "3:2", "2:3": "2:3", "4:3": "4:3", "3:4": "3:4", "16:9": "16:9", "9:16": "9:16", "21:9": "21:9", "4:5": "3:4", "5:4": "4:3"}
@@ -151,6 +153,11 @@ GROK_IMAGE_RATIOS = {"1:1": "1:1", "2:3": "2:3", "3:2": "3:2", "16:9": "16:9", "
 STD_IMAGE_RATIOS = ("1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
 
 
+SUNBURST_RATIOS = ("auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9", "27:16", "16:27", "9:8", "8:9")   # live schema of gpt-image-2-5-sunburst
+IDEOGRAM_SIZES = {"1:1": "square_hd", "4:3": "landscape_4_3", "3:4": "portrait_4_3", "16:9": "landscape_16_9", "9:16": "portrait_16_9",
+                  "3:2": "landscape_4_3", "2:3": "portrait_4_3", "4:5": "portrait_4_3", "5:4": "landscape_4_3"}   # nearest supported (live schema image_size enum)
+
+
 def image_payload(kie_id, prompt, ratio="auto", resolution="") -> dict:
     """Text-to-image `input` of a Kie model, per its documented schema (the field sets differ: Nano Banana takes output_format, GPT Image takes
     `auto` ratios and a resolution, Grok takes only a prompt and one of five ratios)."""
@@ -161,6 +168,10 @@ def image_payload(kie_id, prompt, ratio="auto", resolution="") -> dict:
         return {"prompt": prompt, "image_size": QWEN_RATIOS.get(ratio, "1:1"), "resolution": "1K", "output_format": "png"}
     if kie_id.startswith("grok-imagine"):
         return {"prompt": prompt, "aspect_ratio": GROK_IMAGE_RATIOS.get(ratio, "1:1")}
+    if kie_id.startswith("ideogram/v3"):
+        return {"prompt": prompt, "rendering_speed": "BALANCED", "style": "AUTO", "image_size": IDEOGRAM_SIZES.get(ratio, "square_hd")}
+    if kie_id.startswith("gpt-image-2-5-"):
+        return {"prompt": prompt, "aspect_ratio": ratio if ratio in SUNBURST_RATIOS else "auto", "resolution": "1K"}
     if kie_id.startswith("gpt-image"):
         return {"prompt": prompt, "aspect_ratio": ratio if ratio in GPT_IMAGE_RATIOS else "auto", "resolution": resolution or "1K"}
     if "seedream" in kie_id:   # operator-set id (admin / KIE_MEDIA_MODELS): the minimal prompt + ratio body; tiers are not sent (the schema is not confirmed)

@@ -633,6 +633,7 @@ class WebJobs:
             await self._fail(job, pack_error(SAFE_ERROR, "unexpected failure before a result existed"), label)
             self._cleanup_inputs(params)
             return
+        await asyncio.to_thread(self._keep_before, spec, params, result)
         self._cleanup_inputs(params)
         if await self._settle(job, result["stored"], api=result):
             for key in result.get("segments") or []:
@@ -1060,6 +1061,32 @@ class WebJobs:
         if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
             return "audio/wav"
         return default
+
+    BEFORE_SIDE = 768
+
+    def _keep_before(self, spec, params, result):
+        """Image-to-image: a small private copy of the FIRST photo reference (<=768 px, WEBP) stays with the result so an author's «Предложить в тренды»
+        can show «До / После». It is stored like any result (same retention sweep) and is public only after a moderator approves the trend."""
+        try:
+            stored = result.get("stored")
+            first = (params.get("inputs") or [None])[0]
+            if not isinstance(stored, dict) or not stored.get("files") or not first or not str(first.get("mime", "")).startswith("image/"):
+                return
+            if getattr(spec, "kind", None) not in ("image", "edit"):
+                return
+            data = self.storage.read(first["key"])
+            if not data:
+                return
+            from PIL import Image
+            import io
+            with Image.open(io.BytesIO(data)) as im:
+                im = im.convert("RGB")
+                im.thumbnail((self.BEFORE_SIDE, self.BEFORE_SIDE))
+                out = io.BytesIO()
+                im.save(out, "WEBP", quality=82)
+            stored["before"] = {"key": self._store(out.getvalue(), "image/webp"), "mime": "image/webp"}
+        except Exception:
+            log.warning("before-reference copy skipped", exc_info=True)
 
     def _cleanup_inputs(self, params):
         self._drop_inputs(params.get("inputs", []))

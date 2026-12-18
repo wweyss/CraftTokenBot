@@ -27,7 +27,7 @@ class OpenRouterTests(unittest.TestCase):
     def test_text_registry_rules(self):
         by = {s.key: s for s in mc.TEXT}
         self.assertEqual(set(by), {"primary", "haiku", "r1", "gpt4o", "astra", "qwen3", "qwen_max",
-                          "deepseek_flash", "sonnet55", "fable52", "opus55", "sol62", "gemini4", "qwen4_max", "qwen4_fast", "grok43", "grok47", "sonar_web", "sonar_pro_web"})
+                          "deepseek_flash", "sonnet55", "fable52", "opus55", "sol62", "gemini4", "qwen4_max", "qwen4_fast", "grok43", "grok47", "codex", "sonar_web", "sonar_pro_web"})
         self.assertEqual(by["sonnet55"].model, "anthropic/claude-sonnet-5.5")
         self.assertNotIn("claude", by)                       # Sonnet 4.6 is gone: one Sonnet in the catalog
         self.assertEqual([s.key for s in mc.TEXT if "sonnet" in s.model], ["sonnet55"])

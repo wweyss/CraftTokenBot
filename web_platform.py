@@ -596,7 +596,7 @@ class WebPlatform(AdminMixin):
         if isinstance(profile, dict):
             staff = await self.is_admin(uid)  # display only: every admin endpoint re-checks on the server
             label = web_label(uid)
-            profile = {**profile, "is_admin": staff, "web_label": label, "ref_link": self.web_ref_link(uid),
+            profile = {**profile, "is_admin": staff, "can_publish_trends": staff, "web_label": label, "ref_link": self.web_ref_link(uid),
                        "trial": await self.trial_info(uid), **({"panel": "/api/admin/panel-bundle"} if staff else {})}
         return reply(200, {"ok": True, "user": profile, "enhance_prices": self.enhance_price_map(), "links": self.public_links(uid),
                            "bonus": {"tg_link": TELEGRAM_LINK_BONUS}, "csrf": wa.csrf_token(token, self.config.session_secret)})
@@ -1612,6 +1612,14 @@ class WebPlatform(AdminMixin):
         tid = await self.db.account_telegram_id(uid)
         return str(int(tid)) if tid else ""
 
+    def before_file(self, row):
+        """(path, mime) of the small «До» copy of an image-to-image work (stored with the result), else (None, None)."""
+        result = row.get("result") if isinstance(row.get("result"), dict) else {}
+        entry = result.get("before") if isinstance(result.get("before"), dict) else None
+        path = wa.safe_result_path(self.config.storage_path, entry.get("key")) if entry and self.config.storage_path else None
+        mime = entry.get("mime") if entry else None
+        return (path, mime) if path and mime == "image/webp" and os.path.isfile(path) else (None, None)
+
     def work_file(self, row, index=0):
         files = ((row.get("result") or {}).get("files") or []) if isinstance(row.get("result"), dict) else []
         entry = files[index] if 0 <= index < len(files) and isinstance(files[index], dict) else None
@@ -1641,7 +1649,7 @@ class WebPlatform(AdminMixin):
         if state == "limit":
             return reply(429, {"ok": False, "error": "Слишком много работ ждут проверки. Дождитесь решения по прежним."})
         if state == "already":
-            return reply(200, {"ok": True, "status": saved["trend_status"], "message": "Работа уже в Трендах." if saved["trend_status"] == "approved" else "Работа уже на проверке."})
+            return reply(200, {"ok": True, "status": saved["trend_status"], "message": "Работа уже в Трендах." if saved["trend_status"] == "approved" else "Работа уже на модерации."})
         if admin:
             return reply(200, {"ok": True, "status": "approved", "message": "Опубликовано в Трендах"})
         if self.trend_notify is not None:
@@ -1651,7 +1659,7 @@ class WebPlatform(AdminMixin):
                                          "prompt": saved["prompt"][:800], "path": path, "mime": mime})
             except Exception:
                 log.warning("trend moderation notice was not delivered", exc_info=True)
-        return reply(200, {"ok": True, "status": "pending", "message": "Отправлено на проверку. После одобрения работа появится в Трендах."})
+        return reply(200, {"ok": True, "status": "pending", "message": "Отправлено на модерацию — после проверки появится в Трендах"})
 
     def trend_public(self, row):
         kind = work_kind(row)
@@ -1667,6 +1675,8 @@ class WebPlatform(AdminMixin):
             item["lyrics"] = first.get("lyrics", "")[:300]
             if cover_index(row) is not None:
                 item["cover_url"] = f"/api/public/trends/{row['id']}/media?part=cover"
+        elif kind == "image" and self.before_file(row)[0]:
+            item["before_url"] = f"/api/public/trends/{row['id']}/media?part=before"
         return item
 
     async def public_trends(self, request):
@@ -1770,6 +1780,9 @@ class WebPlatform(AdminMixin):
             return web.Response(status=404)
         if request.query.get("part") == "cover":
             return await self.cover_response(row, "public, max-age=300")
+        if request.query.get("part") == "before":
+            path, mime = self.before_file(row)
+            return self.media_response({**row, "result": {"files": [{"key": row["result"]["before"]["key"], "mime": mime}]}}, "public, max-age=300") if path else web.Response(status=404)
         return await self.media_response_marked(row, "public, max-age=300")
 
     async def cover_response(self, row, cache):

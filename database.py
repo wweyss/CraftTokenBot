@@ -9,7 +9,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0041_grok_text_slots"
+SCHEMA_REVISION = "0042_codex_text_slot"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -2585,10 +2585,13 @@ class Database:
             await query(conn, "UPDATE web_trials SET status='released', updated_at=now() WHERE user_id=:u AND status='claimed' AND job_id IS NULL", u=user_id)
 
     async def watermark_job(self, user_id):
-        """Id (str) of the account's free-trial job whose result carries the watermark, or None (no trial, or the account has paid)."""
+        """Id (str) of the account's free-trial job whose result carries the watermark, or None (no trial, the account has paid, or it holds coins)."""
         async with self.engine.connect() as conn:
             job = (await query(conn, "SELECT job_id FROM web_trials WHERE user_id=:u AND job_id IS NOT NULL AND status IN ('claimed','used')", u=user_id)).scalar_one_or_none()
-        return str(job) if job is not None and not await self.has_paid(user_id) else None
+        if job is None or await self.has_paid(user_id):
+            return None
+        wallet = await self.balances(user_id)
+        return None if wallet and int(wallet.get("balance") or 0) > 0 else str(job)   # coins on the balance also lift the owner's own watermark (free)
 
     async def trial_work_marked(self, job_id):
         """The job is a free-trial result whose author has not paid yet: its public / shared copy keeps the watermark."""

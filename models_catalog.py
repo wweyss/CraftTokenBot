@@ -166,6 +166,10 @@ TEXT = (
     ModelSpec("grok47", "text", "x-ai/grok-4.7", "Grok 4.7", "flagship_text",
               "Grok 4.7 — Флагман xAI: сложные задачи, код и анализ", "G", brand="grok", hint="флагман xAI",
               fallback_rates=("2", "6"), is_new=True, vision=True, reasoning="toggleable", web_only=True),
+    # Added 2026-12-18: live OpenRouter list has openai/gpt-5.3-codex at $1.75 / $14 per 1M tokens (cache read $0.175).
+    ModelSpec("codex", "text", "openai/gpt-5.3-codex", "GPT-5.3 Codex", "flagship_text",
+              "GPT-5.3 Codex — OpenAI для программирования: код, отладка и рефакторинг", "GPT", brand="openai", hint="программирование",
+              fallback_rates=("1.75", "14"), is_new=True, reasoning="toggleable", web_only=True),
     # Reasoning modes were checked against the live OpenRouter list on 2026-12-15 (supported_parameters has `reasoning` / `include_reasoning`
     # for every model marked toggleable; deepseek-chat, gpt-4o, qwen-max and Perplexity Sonar do not list it). DeepSeek R1 always thinks.
     # Added 2026-12-15 from the live OpenRouter list (USD per 1M tokens; web_search $0.005 per request on the list, the conservative
@@ -366,6 +370,16 @@ IMAGE_WEB = (*IMAGE_WEB,
     ModelSpec("qwen_image3", "image", "qwen3/text-to-image", "Qwen Image 3", "image",
               "Qwen Image 3 — Alibaba: быстрые недорогие картинки, хорошо понимает русский и английский текст запроса", "Q", brand="qwen",
               hint="быстро и недорого", fallback_usd=Decimal("0.024"), provider="kie", web_only=True, is_new=True),
+)
+# Added 2026-12-18 from the live Kie.ai catalog (GET /api/v1/models + schema): GPT Image 2.5 Sunburst (1K $0.03) and Ideogram V3 (BALANCED $0.035), text-to-image.
+# Recraft V3 and Ideogram are NOT on OpenRouter; Kie sells only Recraft upscale / background removal, so no Recraft slot is added.
+IMAGE_WEB = (*IMAGE_WEB,
+    ModelSpec("gpt_image25", "image", "gpt-image-2-5-sunburst-text-to-image", "GPT Image 2.5 Sunburst", "image",
+              "GPT Image 2.5 Sunburst — Новейший GPT Image: точный текст и чистые детали", "P", brand="openai",
+              hint="новейший GPT Image", fallback_usd=Decimal("0.03"), provider="kie", web_only=True, is_new=True),
+    ModelSpec("ideogram3", "image", "ideogram/v3-text-to-image", "Ideogram V3", "image",
+              "Ideogram V3 — Лучшая работа с надписями: постеры, логотипы, типографика", "I", brand="ideogram",
+              hint="надписи и постеры", fallback_usd=Decimal("0.035"), provider="kie", web_only=True, is_new=True),
 )
 # Groups whose 10 s slot can be chained into 20 / 30 / 60 s videos (Image-to-Video: the last frame starts the next segment).
 LONG_VIDEO_GROUPS = ("kling", "wan", "seedance")
