@@ -1,0 +1,109 @@
+import json
+import unittest
+from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock
+from uuid import uuid4
+
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+from marketing.store import Conflict
+from marketing.web import MarketingRoutes, VISITOR_COOKIE
+
+
+class Engine:
+    @asynccontextmanager
+    async def connect(self):
+        yield "read"
+
+    @asynccontextmanager
+    async def begin(self):
+        yield "write"
+
+
+class MarketingWebTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.pid = uuid4()
+        self.click = uuid4()
+        self.placement = {
+            "id": self.pid, "campaign_name": "Test",
+            "utm_source": "tg", "utm_medium": "paid",
+        }
+        self.store = AsyncMock()
+        self.store.placement.return_value = self.placement
+        self.store.record_click.return_value = {"id": self.click}
+        self.store.placements.return_value = [self.placement]
+        self.store.create_placement.return_value = self.placement
+        self.store.campaigns.return_value = []
+
+        async def gate(request, write):
+            if request.headers.get("X-Test-Admin") != "yes":
+                return None, web.Response(status=404)
+            if write and request.headers.get("X-Test-CSRF") != "yes":
+                return None, web.Response(status=403)
+            return 7, None
+
+        app = web.Application()
+        MarketingRoutes(Engine(), gate, "https://gptstudioai.ru", "GPTStudioBot", store=self.store).install(app)
+        self.client = TestClient(TestServer(app))
+        await self.client.start_server()
+        self.addAsyncCleanup(self.client.close)
+
+    async def test_admin_routes_hidden_and_csrf_preserved(self):
+        for path in ("/api/admin/marketing/campaigns", "/api/admin/marketing/placements",
+                     f"/api/admin/marketing/placements/{self.pid}/clicks"):
+            with self.subTest(path=path):
+                self.assertEqual((await self.client.get(path)).status, 404)
+        for path in ("/api/admin/marketing/campaigns", "/api/admin/marketing/placements"):
+            res = await self.client.post(path, json={}, headers={"X-Test-Admin": "yes"})
+            self.assertEqual(res.status, 403)
+        self.store.create_campaign.assert_not_awaited()
+        self.store.create_placement.assert_not_awaited()
+
+    async def test_admin_can_list_and_create_placement(self):
+        h = {"X-Test-Admin": "yes", "X-Test-CSRF": "yes"}
+        res = await self.client.get("/api/admin/marketing/placements", headers=h)
+        self.assertEqual(res.status, 200)
+        self.assertEqual(set((await res.json())["placements"][0]["links"]), {"web", "bot", "miniapp"})
+        data = {"platform_name": "Канал"}
+        res = await self.client.post("/api/admin/marketing/placements", headers=h, json=data)
+        self.assertEqual(res.status, 201)
+        self.store.create_placement.assert_awaited_once_with("write", 7, data)
+
+    async def test_invalid_body_and_conflict(self):
+        h = {"X-Test-Admin": "yes", "X-Test-CSRF": "yes", "Content-Type": "application/json"}
+        res = await self.client.post("/api/admin/marketing/campaigns", headers=h, data=b"[")
+        self.assertEqual(res.status, 400)
+        res = await self.client.post("/api/admin/marketing/campaigns", headers=h, data=b"x" * 17000)
+        self.assertEqual(res.status, 400)
+        self.store.create_campaign.assert_not_awaited()
+        self.store.update_placement.side_effect = Conflict("update")
+        res = await self.client.put(f"/api/admin/marketing/placements/{self.pid}", headers=h, data=json.dumps({"version": 1}))
+        self.assertEqual(res.status, 409)
+
+    async def test_valid_redirect_records_click_and_uses_configured_destination(self):
+        url = f"/r/{self.pid.hex}/bot?next=https://evil.test"
+        res = await self.client.get(url, headers={"User-Agent": "Mozilla/5.0"}, allow_redirects=False)
+        self.assertEqual(res.status, 302)
+        self.assertEqual(res.headers["Location"], "https://t.me/GPTStudioBot?start=ad_c_" + self.click.hex)
+        self.assertEqual(res.headers["Cache-Control"], "no-store")
+        self.assertTrue(res.cookies[VISITOR_COOKIE]["httponly"])
+        self.assertTrue(res.cookies[VISITOR_COOKIE]["secure"])
+        args = self.store.record_click.await_args.args
+        self.assertEqual(args[:3], ("write", self.pid, "bot"))
+        self.assertIsNotNone(args[3])
+        self.assertFalse(args[4])
+
+    async def test_preview_not_counted_as_eligible_or_given_cookie(self):
+        res = await self.client.get(f"/r/{self.pid.hex}/miniapp", headers={"User-Agent": "TelegramBot"}, allow_redirects=False)
+        self.assertEqual(res.status, 302)
+        self.assertNotIn(VISITOR_COOKIE, res.cookies)
+        self.store.record_click.assert_awaited_once_with("write", self.pid, "miniapp", None, True)
+
+    async def test_invalid_placement_or_platform_does_not_record_click(self):
+        res = await self.client.get(f"/r/{self.pid.hex}/evil", allow_redirects=False)
+        self.assertEqual(res.status, 404)
+        self.store.placement.return_value = None
+        res = await self.client.get(f"/r/{self.pid.hex}/web", allow_redirects=False)
+        self.assertEqual(res.status, 404)
+        self.store.record_click.assert_not_awaited()

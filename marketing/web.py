@@ -1,0 +1,159 @@
+"""Optional aiohttp routes. Explicit installation only after schema and privacy review.
+
+The caller supplies the existing administrator/CSRF gate and the existing DB
+engine. There is deliberately no public API for user or financial events.
+"""
+import asyncio
+import json
+from uuid import uuid4
+
+from aiohttp import web
+
+from .domain import (VISITOR_TTL, advertising_links, redirect_target,
+                     suspected_automation, uuid_value)
+from .store import Conflict, MarketingStore
+
+HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+           "X-Content-Type-Options": "nosniff"}
+VISITOR_COOKIE = "gs_mkt_v"
+
+
+def reply(body, status=200):
+    return web.json_response(body, status=status, headers=HEADERS,
+                             dumps=lambda value: json.dumps(value, default=str, ensure_ascii=False))
+
+
+class MarketingRoutes:
+    def __init__(self, engine, admin_gate, base_url, bot_username, *, store=None):
+        self.engine = engine
+        self.admin_gate = admin_gate
+        self.base_url = base_url
+        self.bot_username = bot_username
+        self.store = store or MarketingStore()
+
+    def install(self, app):
+        # Must be installed BEFORE existing catch-all /api/admin/{tail:.*}.
+        add = app.router.add_route
+        add("GET", "/api/admin/marketing/campaigns", self.campaigns)
+        add("POST", "/api/admin/marketing/campaigns", self.campaigns)
+        add("GET", "/api/admin/marketing/placements", self.placements)
+        add("POST", "/api/admin/marketing/placements", self.placements)
+        add("PUT", "/api/admin/marketing/placements/{placement_id}", self.update)
+        add("GET", "/api/admin/marketing/placements/{placement_id}/clicks", self.clicks)
+        add("GET", "/r/{placement_id}/{platform}", self.redirect)
+
+    async def _body(self, request):
+        if request.content_length is not None and request.content_length > 16 * 1024:
+            raise ValueError("Слишком большой запрос")
+        try:
+            raw = await request.content.readexactly(request.content_length) if request.content_length is not None else None
+        except asyncio.IncompleteReadError:
+            raise ValueError("Неполный запрос") from None
+        if raw is None:
+            # Unknown-length (chunked) bodies are intentionally refused.
+            raise ValueError("Требуется Content-Length")
+        try:
+            data = json.loads(raw)
+        except (ValueError, UnicodeError, RecursionError):
+            raise ValueError("Некорректный JSON") from None
+        if not isinstance(data, dict):
+            raise ValueError("Требуется объект")
+        return data
+
+    def _with_links(self, row):
+        return {**row, "links": advertising_links(self.base_url, row["id"])}
+
+    async def campaigns(self, request):
+        actor, denied = await self.admin_gate(request, request.method != "GET")
+        if denied is not None:
+            return denied
+        try:
+            if request.method == "GET":
+                async with self.engine.connect() as conn:
+                    return reply({"ok": True, "campaigns": await self.store.campaigns(conn)})
+            data = await self._body(request)
+            if set(data) != {"name"}:
+                raise ValueError("Требуется название кампании")
+            async with self.engine.begin() as conn:
+                row = await self.store.create_campaign(conn, actor, data["name"])
+            return reply({"ok": True, "campaign": row}, 201)
+        except (ValueError, UnicodeError) as exc:
+            return reply({"ok": False, "error": str(exc)}, 400)
+
+    async def placements(self, request):
+        actor, denied = await self.admin_gate(request, request.method != "GET")
+        if denied is not None:
+            return denied
+        try:
+            if request.method == "GET":
+                campaign = request.query.get("campaign_id")
+                limit = int(request.query.get("limit", "100"))
+                offset = int(request.query.get("offset", "0"))
+                async with self.engine.connect() as conn:
+                    rows = await self.store.placements(conn, campaign, limit, offset)
+                return reply({"ok": True, "placements": [self._with_links(row) for row in rows]})
+            data = await self._body(request)
+            async with self.engine.begin() as conn:
+                row = await self.store.create_placement(conn, actor, data)
+            return reply({"ok": True, "placement": self._with_links(row)}, 201)
+        except (ValueError, UnicodeError) as exc:
+            return reply({"ok": False, "error": str(exc)}, 400)
+
+    async def update(self, request):
+        actor, denied = await self.admin_gate(request, True)
+        if denied is not None:
+            return denied
+        try:
+            data = await self._body(request)
+            version = data.pop("version", None)
+            async with self.engine.begin() as conn:
+                row = await self.store.update_placement(conn, actor, request.match_info["placement_id"], version, data)
+            return reply({"ok": True, "placement": self._with_links(row)})
+        except Conflict as exc:
+            return reply({"ok": False, "error": str(exc)}, 409)
+        except LookupError as exc:
+            return reply({"ok": False, "error": str(exc)}, 404)
+        except (ValueError, UnicodeError) as exc:
+            return reply({"ok": False, "error": str(exc)}, 400)
+
+    async def clicks(self, request):
+        _, denied = await self.admin_gate(request, False)
+        if denied is not None:
+            return denied
+        try:
+            async with self.engine.connect() as conn:
+                placement_id = request.match_info["placement_id"]
+                if await self.store.placement(conn, placement_id) is None:
+                    return reply({"ok": False, "error": "Размещение не найдено"}, 404)
+                totals = await self.store.click_totals(conn, placement_id,
+                                                        request.query.get("from"), request.query.get("to"))
+            return reply({"ok": True, "clicks": totals})
+        except (ValueError, UnicodeError) as exc:
+            return reply({"ok": False, "error": str(exc)}, 400)
+
+    async def redirect(self, request):
+        try:
+            placement_id = uuid_value(request.match_info["placement_id"])
+            platform = request.match_info["platform"]
+            suspect = suspected_automation(request.headers)
+            browser_id = None
+            if not suspect:
+                try:
+                    browser_id = uuid_value(request.cookies.get(VISITOR_COOKIE))
+                except ValueError:
+                    browser_id = uuid4()
+            async with self.engine.begin() as conn:
+                placement = await self.store.placement(conn, placement_id)
+                if placement is None:
+                    raise web.HTTPNotFound(headers=HEADERS)
+                # Validate the configured destination before inserting a click.
+                redirect_target(self.base_url, self.bot_username, platform, placement, uuid4())
+                click = await self.store.record_click(conn, placement_id, platform, browser_id, suspect)
+                target = redirect_target(self.base_url, self.bot_username, platform, placement, click["id"])
+            response = web.Response(status=302, headers={**HEADERS, "Location": target})
+            if browser_id is not None and request.cookies.get(VISITOR_COOKIE) != str(browser_id):
+                response.set_cookie(VISITOR_COOKIE, str(browser_id), max_age=int(VISITOR_TTL.total_seconds()),
+                                    secure=True, httponly=True, samesite="Lax", path="/")
+            return response
+        except ValueError:
+            raise web.HTTPNotFound(headers=HEADERS)
