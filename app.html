@@ -3326,7 +3326,7 @@ function trendsDrift(grid){const reduce=matchMedia('(prefers-reduced-motion:redu
  const end=e=>{if(!touch||e.pointerId!==tid)return;touch=false;tid=null;if(e.type==='pointerup'&&e.timeStamp-tt<100)pend+=tv*220;tv=0};
  grid.addEventListener('pointerup',end);grid.addEventListener('pointercancel',end);
  grid.addEventListener('click',e=>{if(drag>8){e.stopPropagation();e.preventDefault();drag=0}},true);
- return{set(cols){C=cols.map(({tr,dur})=>({tr,dur,pos:null}));pend=0;clearTimeout(tm);if(reduce)return;measure();requestAnimationFrame(()=>{measure();kick()});tm=setTimeout(measure,700)}}}
+ let epoch=0;return{set(cols){const gen=++epoch;cancelAnimationFrame(raf);raf=0;clearTimeout(tm);C=cols.map(({tr,dur})=>({tr,dur,pos:null}));pend=0;last=0;auto=1;over=false;touch=false;tid=null;drag=0;tv=0;if(reduce||!C.length)return;measure();requestAnimationFrame(()=>{if(gen!==epoch||!grid.isConnected)return;measure();kick()});tm=setTimeout(()=>{if(gen===epoch&&grid.isConnected)measure()},700)}}}
 async function trendsView(v){const grid=el('div',{className:'tmas twall fadein',role:'list'}),bar=el('div',{className:'tbar'});
  const sug=el('button',{type:'button',className:'tsug',textContent:'+ Предложить свой тренд'});sug.onclick=suggestTrend;
  let sort='popular',cat='',items=[];try{const q=localStorage.getItem('gs.trends.sort');sort=q==='new'||q==='liked'?q:'popular'}catch(e){}
