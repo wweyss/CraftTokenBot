@@ -50,7 +50,7 @@ with sync_playwright() as pw:
             for w in (320,390,899,900,390):
                 page.set_viewport_size({'width':w,'height':844})
                 dock.wait_for(state='hidden')
-            for dest in ('trends','library','studio','profile','models'):
+            for dest in ('trends','library','studio','models'):
                 page.locator('#side-toggle').tap()
                 page.locator(f'#side a[data-k="{dest}"]').tap()
                 page.wait_for_url('**/app#'+dest)
@@ -64,6 +64,9 @@ with sync_playwright() as pw:
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
             print(name, errors)
             assert not errors
+            page.locator('#pchip').tap()
+            page.locator('#ppop .pm-card').tap()
+            page.wait_for_url('**/app#profile')
             page.close()
             continue
         active('home')
@@ -100,13 +103,16 @@ with sync_playwright() as pw:
             page.wait_for_url('**/app#trends')
             dock.wait_for(state='hidden')
             page.locator('#side a[data-k="trends"].active').wait_for(state='attached')
-            for dest in ('library','studio','profile'):
+            for dest in ('library','studio'):
                 page.locator('#side-toggle').tap()
                 page.locator(f'#side a[data-k="{dest}"]').tap()
                 page.wait_for_url('**/app#'+dest)
                 page.locator(f'#side a[data-k="{dest}"].active').wait_for(state='attached')
                 assert not page.locator('body').evaluate("b=>b.classList.contains('drawer')")
         if name=='landing':
+            page.locator('#pchip').tap()
+            page.locator('#ppop .pm-card').tap()
+            page.wait_for_url('**/app#profile')
             page.route('**/api/auth/me',lambda route:route.fulfill(json={'ok':True,'user':None}))
             page.goto('https://local.test/')
             tap('profile')
