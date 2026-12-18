@@ -371,7 +371,7 @@ def ref_limit(spec) -> int:
 # Preferred substitutes when a model cannot take the user's photos (first suitable one that is sellable wins).
 ALT_PREFERENCE = {"image": ("banana_pro", "seedream", "banana3", "gpt_image26", "gpt_image", "kling_image"),
                   "video": ("seedance_flash", "kling_5", "runway45", "wan3", "seedance"),
-                  "edit": ("edit_quality", "edit_speed")}
+                  "edit": ("edit_quality", "edit_banana3", "edit_speed")}
 
 
 def suggest_alternative(spec, refs=1, *, available=None):
@@ -465,9 +465,32 @@ EDIT = (
               "Скорость • Быстрая правка фото", "⚡", brand="editor", hint="мгновенная правка для соцсетей", fallback_usd=Decimal("0.025"), legacy_media=True),
     ModelSpec("edit_quality", "edit", "google/gemini-3-pro-image", "💎 Качество", "image",
               "Качество • Высокая детализация и ретушь", "💎", brand="editor", hint="высокая детализация и ретушь", fallback_usd=Decimal("0.067"), legacy_media=True),
+    ModelSpec("edit_banana3", "edit", "google/gemini-nano-banana-3", "🍌 Nano Banana 3", "image",
+              "Nano Banana 3 • Точная правка и стили по фото", "🍌", brand="editor", hint="точная правка по фото", fallback_usd=Decimal("0.045"), legacy_media=True, web_only=True),
 )
-EDIT_TIERS = {"speed": EDIT[0], "quality": EDIT[1]}
+EDIT_TIERS = {"speed": EDIT[0], "quality": EDIT[1], "banana3": EDIT[2]}
 DEFAULT_EDIT_TIER = "speed"
+_edit_conf = {"enabled": None, "default": None}   # admin setting `photo_edit_models` (app_settings): None = every tier is on, default = DEFAULT_EDIT_TIER
+
+
+def set_edit_conf(data) -> None:
+    """Apply the admin's {"enabled": [tier, ...], "default": tier}; unknown tiers are dropped, an empty / invalid list keeps every tier on."""
+    enabled = [t for t in (data or {}).get("enabled", []) if t in EDIT_TIERS] if isinstance(data, dict) and isinstance(data.get("enabled"), list) else []
+    default = data.get("default") if isinstance(data, dict) else None
+    _edit_conf["enabled"] = enabled or None
+    _edit_conf["default"] = default if default in (enabled or EDIT_TIERS) else None
+
+
+def edit_tier_enabled(tier) -> bool:
+    return tier in EDIT_TIERS and (_edit_conf["enabled"] is None or tier in _edit_conf["enabled"])
+
+
+def default_edit_tier() -> str:
+    return _edit_conf["default"] or (DEFAULT_EDIT_TIER if edit_tier_enabled(DEFAULT_EDIT_TIER) else next(t for t in EDIT_TIERS if edit_tier_enabled(t)))
+
+
+def edit_conf() -> dict:
+    return {"enabled": list(_edit_conf["enabled"] or EDIT_TIERS), "default": default_edit_tier(), "tiers": {t: s.title for t, s in EDIT_TIERS.items()}}
 # key -> (button label, hidden instruction, user text required)
 EDIT_ACTIONS = {
     "rmbg": ("✂️ Удалить фон",
@@ -748,6 +771,8 @@ async def storefront() -> list[dict]:
     music_on = fal_enabled()
     items = []
     for spec in CATALOG:
+        if spec.kind == "edit" and not edit_tier_enabled(next(t for t, v in EDIT_TIERS.items() if v is spec)):
+            continue   # switched off by the admin (Photo editor models)
         q = await quote(spec, catalog, cbr, media)
         item = {"key": spec.key, "kind": spec.kind, "ref": spec.ref_image, "name": spec.title, "desc": spec.desc, "glyph": spec.glyph,
                 "price": q.credits, **({"old": q.old_credits, "disc": q.discount_pct} if q.old_credits and q.old_credits > q.credits else {}),
@@ -774,6 +799,9 @@ async def storefront() -> list[dict]:
             if q.rates:  # credits per token / per request before rounding up: the browser re-prices the answer live with these
                 item["k"] = [credit_coefficient(q.rates[0], cbr, spec.category), credit_coefficient(q.rates[1], cbr, spec.category),
                              credit_coefficient(q.extra_usd, cbr, spec.category)]
+        if spec.kind == "edit":
+            item["edit_tier"] = next(t for t, v in EDIT_TIERS.items() if v is spec)
+            item["edit_default"] = item["edit_tier"] == default_edit_tier()
         if spec.vision:
             item["vision"] = True
         if spec.web_search:

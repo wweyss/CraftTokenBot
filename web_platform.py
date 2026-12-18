@@ -2610,6 +2610,8 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/admin/models/{model_key}/provider", self.admin_model_provider)
         add("POST", "/api/admin/models/{model_key}/chain", self.admin_model_chain)
         add("POST", "/api/admin/pricing/kie-routes", self.admin_kie_routes)
+        add("GET", "/api/admin/photo-edit", self.admin_photo_edit)
+        add("POST", "/api/admin/photo-edit", self.admin_photo_edit)
         add("GET", "/api/admin/price-experiment", self.admin_price_experiment)
         add("POST", "/api/admin/price-experiment", self.admin_price_experiment)
         add("GET", "/api/admin/finance-report.csv", self.admin_finance_csv)

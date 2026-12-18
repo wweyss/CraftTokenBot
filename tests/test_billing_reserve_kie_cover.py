@@ -172,9 +172,9 @@ class PriceExperimentTests(unittest.IsolatedAsyncioTestCase):
 
 class KieImageTests(unittest.TestCase):
     def test_confirmed_ids_are_defaults_and_operator_routes_win(self):
-        self.assertEqual({k: kie_client.KNOWN_IMAGE_ROUTES[k] for k in ("gemini_image", "gpt_image", "grok_image")},
-                         {"gemini_image": "nano-banana-2", "gpt_image": "gpt-image-2-text-to-image", "grok_image": "grok-imagine-image-2-0/text-to-image"})
-        self.assertNotIn("banana3", kie_client.KNOWN_IMAGE_ROUTES)   # not confirmed: only the admin / env may set it
+        self.assertEqual({k: kie_client.KNOWN_IMAGE_ROUTES[k] for k in ("gpt_image", "grok_image", "banana3")},
+                         {"banana3": "nano-banana-3", "gpt_image": "gpt-image-2-text-to-image", "grok_image": "grok-imagine-image-2-0/text-to-image"})
+        self.assertNotIn("gemini_image", kie_client.KNOWN_IMAGE_ROUTES)   # a different (pricier) model than the slot: never auto-routed
         with mock.patch.dict(os.environ, {"KIE_MEDIA_MODELS": '{"gpt_image":"custom/id"}', "KIE_API_KEY": "k"}):
             self.assertEqual(kie_client.media_route("gpt_image"), "custom/id")
             self.assertEqual(kie_client.media_route("grok_image"), "grok-imagine-image-2-0/text-to-image")
@@ -182,7 +182,19 @@ class KieImageTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"KIE_API_KEY": ""}, clear=False):
             self.assertIsNone(kie_client.media_route("grok_image"))   # no Kie key: nothing is routed there
 
+    def test_from_prices_are_not_flat_and_verified_costs_win(self):
+        import provider_prices
+        page = "<table><tr><td>Suno</td><td>from $0.002 per request</td></tr><tr><td>x</td><td>from $0.03 per request</td></tr></table>"
+        self.assertEqual(provider_prices.parse_kie_pricing(page), {})   # "from" is a floor, never a flat price
+        from models_catalog import ALL
+        with mock.patch.dict(os.environ, {"KIE_API_KEY": "k", "KIE_MEDIA_MODELS": ""}):
+            name, usd = provider_prices.kie_row(ALL["banana3"], {"nano banana 3": "0.5"})
+            self.assertEqual((name, usd), ("verified:nano-banana-3", Decimal("0.02")))
+        with mock.patch.dict(os.environ, {"KIE_API_KEY": "k", "KIE_MEDIA_MODELS": '{"banana3":"custom/id"}'}):
+            self.assertNotEqual(provider_prices.kie_row(ALL["banana3"], {})[0], "verified:custom/id")
+
     def test_payloads_follow_each_documented_schema(self):
+        self.assertEqual(kie_client.image_payload("seedream/5-5-text-to-image", "кот", "4:5", "2K"), {"prompt": "кот", "aspect_ratio": "4:5"})
         self.assertEqual(kie_client.image_payload("nano-banana-2", "кот", "16:9", "2K"),
                          {"prompt": "кот", "output_format": "png", "resolution": "2K", "aspect_ratio": "16:9"})
         self.assertEqual(kie_client.image_payload("gpt-image-2-text-to-image", "кот", "auto"), {"prompt": "кот", "aspect_ratio": "auto", "resolution": "1K"})
