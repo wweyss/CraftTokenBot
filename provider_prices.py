@@ -604,6 +604,13 @@ def kie_tier_ok(name, spec) -> bool:
     return True
 
 
+def kie_flat_scaled(spec, usd):
+    """A flat Kie list row without a stated duration is the 5 s base price: a 10 s (multiple of 5 s) slot costs duration/5 times as much."""
+    if usd and spec.kind == "video" and spec.duration > 5 and spec.duration % 5 == 0:
+        return usd * Decimal(spec.duration) / Decimal(5)
+    return usd
+
+
 def kie_row(spec, kie, extra=()) -> tuple:
     """(name, USD) of the Kie.ai pricing row that belongs to a catalog model, else (None, None). Names are normalised (case, spaces, dashes,
     a trailing `api` / `ai`); the catalog title and the routed Kie model id (KIE_MEDIA_MODELS) both count; equality beats containment."""
@@ -872,6 +879,8 @@ def live_match(spec, snap=None, provider=None) -> dict:
             pass   # Suno is a flat $0.06 per generation (description and custom lyrics alike); the Kie list holds only partial "from" rows
         else:
             name, usd = kie_row(spec, snap.get("kie"))
+            if usd and not _KIE_SECS.search(str(name)):
+                usd = kie_flat_scaled(spec, usd)
             if usd:
                 result.update(usd=usd, matched=True)
     else:
@@ -968,8 +977,8 @@ def benchmark(spec, snap=None) -> dict:
                 if per_second:
                     out["kie_usd"] = per_second * spec.duration
             if out["kie_usd"] is None:
-                _, flat = kie_row(spec, snap.get("kie"), extra=(ends["kie_match"],))
-                out["kie_usd"] = flat
+                name, flat = kie_row(spec, snap.get("kie"), extra=(ends["kie_match"],))
+                out["kie_usd"] = flat if _KIE_SECS.search(str(name)) else kie_flat_scaled(spec, flat)
     return out
 
 

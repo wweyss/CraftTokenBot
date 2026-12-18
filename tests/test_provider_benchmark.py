@@ -17,6 +17,16 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(pp.benchmark(SPEC["kling_5"], snap)["fal_usd"], Decimal("0.25"))
         self.assertEqual(pp.benchmark(SPEC["kling_10"], snap)["fal_usd"], Decimal("0.50"))
 
+    def test_10s_scales_to_twice_5s_on_fal_and_kie(self):
+        snap = {"fal": {"fal-ai/kling-video/v2.1/standard": {"unit_price": "0.05", "unit": "second"}}, "kie": {"kling 2.1": "0.2525"}}
+        five, ten = pp.benchmark(SPEC["kling_5"], snap), pp.benchmark(SPEC["kling_10"], snap)
+        self.assertEqual(ten["fal_usd"], five["fal_usd"] * 2)
+        self.assertEqual(five["kie_usd"], Decimal("0.2525"))
+        self.assertEqual(ten["kie_usd"], Decimal("0.5050"))
+        with mock.patch.dict(os.environ, {"KIE_API_KEY": "k", "KIE_MEDIA_MODELS": '{"kling_5": "kling/v2-1-standard", "kling_10": "kling/v2-1-standard"}'}):
+            self.assertEqual(pp.live_match(SPEC["kling_10"], snap, "kie")["usd"], Decimal("0.5050"))
+            self.assertEqual(pp.live_match(SPEC["kling_5"], snap, "kie")["usd"], Decimal("0.2525"))
+
     def test_fal_voice_scaled_to_1000_chars(self):
         row = {"unit_price": "0.00003", "unit": "character"}
         self.assertEqual(pp._fal_scaled(SPEC["voice_tts"], row), Decimal("0.03"))
