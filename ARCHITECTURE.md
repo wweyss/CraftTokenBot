@@ -91,3 +91,6 @@ charge IDs, not client events. Migration `0040_marketing_p0` adds nullable
 settlement paid split/time and separate marketing tables. `MARKETING_ENABLED=0`
 disables collection; the startup coverage marker prevents historical zeroes.
 See `docs/tasks/MARKETING_ANALYTICS_P0.md` for scope, verification and gaps.
+
+### Хранение результатов
+`GENERATION_RETENTION_DAYS` (по умолчанию 90) — срок файлов (`ResultStorage.sweep`) и потолок истории (`history_retention`: 1h/24h/7d/30d/90d, миграция `0043_retention_90d`). Работы, опубликованные в Трендах (`trend_status='approved'`), исключены из очистки: файл результата, обложка и копия «До» (`result.before`) остаются (`Database.approved_trend_keys` передаётся в `sweep(keep=…)`; при сбое запроса очистка пропускается), а TTL-скрытие истории их не трогает. Админские карточки (`<root>/site`) постоянные.

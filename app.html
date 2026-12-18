@@ -2109,8 +2109,8 @@ function jobSection(j){if(j.action==='photo_edit')return 'editor';if(j.action===
 function usePrompt(j){const k=jobSection(j);const d=state.drafts[k]||(state.drafts[k]={prompt:'',model:'',preset:'',files:[]});d.prompt=j.prompt;if(studioModels(k).some(m=>m.key===j.model))d.model=j.model;
  if(location.hash==='#'+k){const ta=$('st-prompt');if(ta){ta.value=j.prompt;ta.dispatchEvent(new Event('input'));ta.focus()}else route()}else location.hash='#'+k}
 function promptActions(j){return el('div',{className:'pact'},el('button',{type:'button',className:'btn sm',textContent:'Копировать запрос',onclick:()=>copyPrompt(j.prompt)}),el('button',{type:'button',className:'btn sm',textContent:'Использовать',onclick:()=>usePrompt(j)}),el('button',{type:'button',className:'btn sm',textContent:'Сохранить как шаблон',onclick:()=>savePrompt(j.prompt,SECTION_PCAT[jobSection(j)])}))}
-const RETENTION=[['1h','1 час'],['24h','1 день'],['7d','1 неделя'],['30d','1 месяц']];
-function historyPanel(reload){const cur=(state.user&&state.user.history_retention)||'30d';const st=el('div',{className:'muted hs',role:'status'});const pills=el('div',{className:'hr'});
+const RETENTION=[['1h','1 час'],['24h','1 день'],['7d','1 неделя'],['30d','1 месяц'],['90d','3 месяца']];
+function historyPanel(reload){const cur=(state.user&&state.user.history_retention)||'90d';const st=el('div',{className:'muted hs',role:'status'});const pills=el('div',{className:'hr'});
  RETENTION.forEach(([v,t])=>{const b=el('button',{type:'button',className:'rp',textContent:t});b.setAttribute('aria-pressed',String(v===cur));
   b.onclick=async()=>{const r=await api('/api/history/settings',{method:'POST',body:JSON.stringify({history_retention:v})});if(r.ok){state.user.history_retention=v;pills.querySelectorAll('.rp').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));st.textContent='Срок хранения сохранён.';reload()}else st.textContent=r.error||'Не удалось сохранить.'};pills.append(b)});
  const clr=el('button',{type:'button',className:'btn',textContent:'Убрать всё в корзину'});const ask=el('span',{className:'hr',hidden:true},el('span',{textContent:'Перенести все работы в корзину?'}));

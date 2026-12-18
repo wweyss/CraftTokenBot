@@ -9,7 +9,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0042_codex_text_slot"
+SCHEMA_REVISION = "0043_retention_90d"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -71,13 +71,13 @@ async def query(conn, sql, **params):
     return await conn.execute(text(sql), params)
 
 
-HISTORY_RETENTION_SECONDS = {"1h": 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
-DEFAULT_RETENTION = "30d"
-MAX_RETENTION_SECONDS = 30 * 86400
+HISTORY_RETENTION_SECONDS = {"1h": 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400, "90d": 90 * 86400}
+DEFAULT_RETENTION = "90d"
+MAX_RETENTION_SECONDS = 90 * 86400
 
 
 def retention_seconds(value):
-    """Visible lifetime of history in seconds; unknown/NULL falls back to the 30-day ceiling."""
+    """Visible lifetime of history in seconds; unknown/NULL falls back to the 90-day ceiling."""
     return min(HISTORY_RETENTION_SECONDS.get(value, MAX_RETENTION_SECONDS), MAX_RETENTION_SECONDS)
 
 
@@ -1265,16 +1265,29 @@ class Database:
         return jobs.rowcount, dialogs.rowcount
 
     async def hide_expired_history(self):
-        """Periodic TTL sweep: hide everything older than min(user period, 30 days). Returns (jobs, dialogs) hidden."""
+        """Periodic TTL sweep: hide everything older than min(user period, 90 days) EXCEPT works published in Trends (approved stay visible). Returns (jobs, dialogs) hidden."""
         age = ("make_interval(secs => LEAST(CASE u.history_retention WHEN '1h' THEN 3600 WHEN '24h' THEN 86400 "
-               f"WHEN '7d' THEN 604800 ELSE {MAX_RETENTION_SECONDS} END, {MAX_RETENTION_SECONDS}))")
+               f"WHEN '7d' THEN 604800 WHEN '30d' THEN 2592000 ELSE {MAX_RETENTION_SECONDS} END, {MAX_RETENTION_SECONDS}))")
         async with self.engine.begin() as conn:
             jobs = await query(conn, f"UPDATE generation_jobs j SET hidden_at=now() FROM users u WHERE u.user_id=j.user_id "
-                                     f"AND j.hidden_at IS NULL AND j.status NOT IN ('queued','running','reconciliation') "
+                                     f"AND j.hidden_at IS NULL AND j.status NOT IN ('queued','running','reconciliation') AND j.trend_status <> 'approved' "
                                      f"AND j.created_at < now() - {age}")
             dialogs = await query(conn, f"UPDATE dialogs d SET hidden_at=now() FROM users u WHERE u.user_id=d.user_id AND d.hidden_at IS NULL "
                                         f"AND COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.dialog_id=d.id), d.created_at) < now() - {age}")
         return jobs.rowcount, dialogs.rowcount
+
+    async def approved_trend_keys(self):
+        """Storage keys (results, covers, the small «До» copy) of every work published in Trends: the file sweep must never delete them."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT result FROM generation_jobs WHERE trend_status='approved' AND result IS NOT NULL")).all()
+        keys = set()
+        for (result,) in rows:
+            if not isinstance(result, dict):
+                continue
+            for entry in [*(result.get("files") or []), result.get("before")]:
+                if isinstance(entry, dict) and entry.get("key"):
+                    keys.add(str(entry["key"]).replace("\\", "/"))
+        return keys
 
     PROMPT_CATEGORIES = ("chat", "image", "video", "photo_editor")
     MAX_SAVED_PROMPTS = 200

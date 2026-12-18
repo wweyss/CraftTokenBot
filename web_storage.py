@@ -10,7 +10,7 @@ EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "video/mp4
 
 
 class ResultStorage:
-    def __init__(self, root, retention_days=30):
+    def __init__(self, root, retention_days=90):
         self.root, self.retention = root, max(1, int(retention_days))
 
     def save(self, data: bytes, mime: str) -> str:
@@ -81,17 +81,21 @@ class ResultStorage:
             except OSError:
                 pass
 
-    def sweep(self, now=None):
-        """Retention: remove results older than the retention period and abandoned temp files (> 1 h). Returns the count."""
+    def sweep(self, now=None, keep=()):
+        """Retention: remove results older than the retention period and abandoned temp files (> 1 h). `keep` = storage keys that are never removed
+        (works published in Trends). Returns the count."""
         if not self.root or not os.path.isdir(self.root):
             return 0
         now = time.time() if now is None else now
         removed = 0
+        keep = {str(k).replace("\\", "/") for k in keep or ()}
         for folder, dirs, files in os.walk(self.root):
             if os.path.realpath(folder) == os.path.realpath(self.root):
                 dirs[:] = [d for d in dirs if d != "site"]  # admin-managed trend media (<root>/site) is permanent, never swept
             for name in files:
                 path = os.path.join(folder, name)
+                if os.path.relpath(path, self.root).replace(os.sep, "/") in keep:
+                    continue
                 limit = 3600 if name.endswith(".tmp") else self.retention * 86400
                 try:
                     if now - os.path.getmtime(path) > limit:

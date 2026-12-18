@@ -202,7 +202,8 @@ class WebJobs:
     async def _sweeper(self):
         while True:
             try:
-                await asyncio.get_running_loop().run_in_executor(None, self.storage.sweep)
+                keep = await self.db.approved_trend_keys()   # published trends (and their «До» copies) are permanent; if this fails the sweep is skipped
+                await asyncio.get_running_loop().run_in_executor(None, lambda: self.storage.sweep(keep=keep))
                 await asyncio.get_running_loop().run_in_executor(None, fal_client.sweep_spool)
             except Exception:
                 log.warning("storage sweep failed")

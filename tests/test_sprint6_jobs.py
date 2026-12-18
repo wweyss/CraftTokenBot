@@ -461,6 +461,17 @@ class StorageTests(unittest.TestCase):
             self.assertEqual(st.sweep(now=__import__("time").time() + 3 * 86400), 1)
             self.assertIsNone(st.read(key))
 
+    def test_sweep_never_removes_published_trend_files(self):
+        with tempfile.TemporaryDirectory() as root:
+            st = web_storage.ResultStorage(root, 1)
+            result, before, other = st.save(PNG, "image/png"), st.save(PNG, "image/png"), st.save(PNG, "image/png")
+            future = __import__("time").time() + 400 * 86400
+            self.assertEqual(st.sweep(now=future, keep={result, before}), 1)   # only the unpublished file goes
+            self.assertEqual(st.read(result), PNG)
+            self.assertEqual(st.read(before), PNG)
+            self.assertIsNone(st.read(other))
+            self.assertEqual(web_storage.ResultStorage(root).retention, 90)
+
 
 class TelegramLinkTests(JobCase):
     async def start(self, path):
