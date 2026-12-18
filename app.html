@@ -623,7 +623,7 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
 .welcome .sug{border-radius:16px;border:1px solid rgba(255,255,255,.09);background:rgba(20,17,14,.6);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);padding:14px 16px;transition:transform .2s,border-color .2s,background .2s}
 .welcome .sug:hover,.welcome .sug:focus-visible{transform:translateY(-2px);border-color:rgba(var(--ac),.5);background:rgba(var(--ac),.07)}
 .welcome .wstart{display:flex;margin:26px auto 0;padding:14px 38px;font-size:16px;font-weight:700;border-radius:999px;background:linear-gradient(135deg,var(--ga),var(--gc));color:var(--on-ac);box-shadow:0 12px 30px rgba(var(--cu),.4);transition:transform .15s,box-shadow .2s,filter .2s}
-.rotbar{display:flex;justify-content:center;align-items:center;gap:8px;margin:0 0 8px}.rotbar[hidden]{display:none}
+.rotbar{display:flex;flex-direction:column;align-items:center;gap:10px;margin:0 0 8px}.rotgreet{font-size:21px;font-weight:600;text-align:center}.rotrow{display:flex;justify-content:center;align-items:center;gap:8px}.rotbar[hidden]{display:none}
 .rotpill{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 14px;font-size:13px;color:var(--text);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);cursor:pointer}
 .rotic{display:inline-block;color:var(--copper2);transition:transform var(--motion-normal) var(--ease-premium)}
 @media (hover:hover){.rotpill:hover{border-color:rgba(var(--ac),.5)}.rotpill:hover .rotic{transform:rotate(180deg)}}
@@ -2312,15 +2312,15 @@ const SCEN_DESC={erase:'Убрать лишний объект с фото',rmbg
 function showcase(k,d,comp){
  if(k!=='images'&&k!=='editor')return null;
  const items=k==='images'?STYLES.filter(s=>s[0]).map(([id,t,mod])=>({id,title:t,desc:mod.split(',').slice(0,2).join(',').trim(),sel:(d.styleId||'')===id,pick:()=>{d.style=mod;d.styleId=id;d.styleName=t}}))
-  :state.presets.filter(p=>p.key!=='custom'&&PRESET_ICONS[p.key]).sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)).map(p=>({id:p.key,title:p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim(),desc:SCEN_DESC[p.key]||'',sel:d.preset===p.key,pick:()=>{d.preset=p.key}}));
+  :state.presets.filter(p=>p.key!=='custom'&&PRESET_ICONS[p.key]).sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)).map(p=>({id:p.key,title:p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim(),desc:SCEN_DESC[p.key]||'',sel:d.preset===p.key,pick:()=>{d.preset=d.preset===p.key?'':p.key}}));
  if(!items.length)return null;
- let open=d.showOpen===undefined?(!d.prompt&&!(d.files||[]).length):d.showOpen;
+ let open=d.showOpen===undefined?(k==='images'&&!d.prompt&&!(d.files||[]).length):d.showOpen;
  const track=el('div',{className:'ushow-track',role:'list'}),strip=el('section',{className:'ushow'+(open?'':' off'),'aria-label':k==='images'?'Стили':'Сценарии'},track);
  items.forEach(it=>{const t=el('span',{className:'ushow-i','aria-hidden':'true'});
   if(k==='images'){const im=el('img',{src:'/static/styles/'+it.id+'.webp',alt:'',loading:'lazy',decoding:'async',width:64,height:64});im.onerror=()=>im.remove();t.append(im)}else t.innerHTML='<svg '+SVG_ATTR+'>'+PRESET_ICONS[it.id]+'</svg>';
   const b=el('button',{type:'button',role:'listitem',className:'ushow-c'+(it.sel?' sel':''),'aria-pressed':String(it.sel)},t,el('span',{className:'ushow-t'},el('b',{textContent:it.title}),el('small',{textContent:it.desc})));
   b.onclick=()=>{it.pick();d.showOpen=true;route()};track.append(b)});
- const pill=el('button',{type:'button',className:'ibtn showpill','aria-expanded':String(open),textContent:k==='images'?'Стили':'Сценарии'});
+ const pill=el('button',{type:'button',className:'ibtn showpill','aria-expanded':String(open),textContent:k==='images'?'Галерея стилей':'Сценарий'+(d.preset&&(items.find(x=>x.id===d.preset)||{}).title?': '+items.find(x=>x.id===d.preset).title:'')});
  const set=v=>{open=v;d.showOpen=v;strip.classList.toggle('off',!v);pill.setAttribute('aria-expanded',String(v))};
  pill.onclick=()=>set(!open);
  comp.addEventListener('gs-accepted',()=>set(false));   // a generation started: the background library stays open and unobstructed
@@ -2380,12 +2380,8 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
   plusB.onclick=()=>{up.hidden=!up.hidden;plusB.setAttribute('aria-expanded',String(!up.hidden))};
   comp.ondragover=e=>{e.preventDefault()};comp.ondrop=e=>{e.preventDefault();up.hidden=false;add(e.dataTransfer.files)};
   const scen=state.presets.filter(p=>p.key!=='custom').sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)),scenName=p=>p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim();
-  const sp=popPill((panel,close)=>optList(panel,close,[...scen.map(p=>[p.key,scenName(p),'',false]),['','Без сценария (свой запрос)','',false]],d.preset,v=>{d.preset=v;slab()}));
   if(d.preset&&!scen.some(p=>p.key===d.preset))d.preset='';  // by default NO scenario is chosen: a free-form request
-  const slab=()=>{const p=scen.find(x=>x.key===d.preset);sp.setLabel(ico('palette'),(p?scenName(p):'Сценарий')+' ▾');sp.classList.toggle('picked',!!p)};slab();sp.classList.add('presetpill','scenpp');sp.sync=slab;sp.title='Сценарий';sp.heading='Быстрые сценарии';
-  const qp=popPill((panel,close)=>optList(panel,close,models.map((m,i)=>[m.key,i===0?'Скорость':'Качество',tagline(m),false]),d.model,v=>{d.model=v;upd();qlab()}));
-  const qlab=()=>{const i=Math.max(0,models.findIndex(m=>m.key===d.model));qp.setLabel(ico('spark'),i===0?'Скорость':'Качество')};qlab();qp.title='Скорость / Качество';
-  const cp=countPill(d,upd,()=>unitPrice(k,d,currentModel(k)));pills.append(cp,sp,qp);
+  const cp=countPill(d,upd,()=>unitPrice(k,d,currentModel(k)));pills.append(cp);   // one «Сценарий» pill (the strip toggle, added by showcase()) and the speed/quality choice lives in the model picker: no duplicates
  }else{
   if(k==='images'){resP=resolutionPill(d,()=>upd());pills.append(countPill(d,upd,()=>unitPrice(k,d,currentModel(k))),ratioPill(d,'image'),resP,stylePill(d));
    const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',multiple:true,hidden:true,'aria-label':'Фото-референс'});
@@ -2594,7 +2590,7 @@ let chatHooks=null;
 function modelItem(k){return state.catalog.find(i=>i.key===k)}
 function logoBadge(k){const i=modelItem(k);return el('span',{className:'mlogo',title:i?'Нейросеть: '+(i.actual||i.name):'',innerHTML:i?(PROVIDER_ICONS[providerKey(i)]||PROVIDER_ICONS.default):PROVIDER_ICONS.default})}
 function greeting(){const n=((state.user&&state.user.name)||'').trim().split(/\s+/)[0],m=currentModel('chat');
- return el('div',{className:'greet'},el('span',{className:'gplate'},logoBadge(m&&m.key),el('h2',{textContent:'Привет, '+(n?n+', ':'')+'чем могу помочь сегодня?'})))}
+ return el('div',{className:'greet'},el('span',{className:'gplate'},logoBadge(m&&m.key),el('h2',{textContent:'Привет, '+(n?n+', ':'')+'чем я могу помочь сегодня?'})))}
 async function reportMsg(mid){if(!state.user){openAuth();return}if(!mid){toast('Не удалось определить сообщение');return}
  const r=await api('/api/web/support',{method:'POST',body:JSON.stringify({kind:'report',message_id:String(mid)})});toast(r.ok?'Жалоба отправлена. Спасибо!':(r.error||'Не удалось отправить жалобу.'))}
 function closeMd(t){return (String(t).match(/^[ \t]*```/gm)||[]).length%2?t+'\n```':t}
@@ -2623,17 +2619,17 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const CONT='Продолжи ответ ровно с того места, где он оборвался. Не повторяй уже написанное.';
  // the capsule stays hidden (but keeps its space, so nothing jumps) until «Начать общение» or a suggestion is picked
  const intro=on=>{comp.classList.toggle('introhide',!!on);document.body.dataset.activeView=on?'chat-welcome':'chat-active'};
- const start=()=>{intro(false);setTimeout(()=>ta.focus({preventScroll:true}),60)};
- const welcome=reveal=>{wrapF.textContent='';intro(!reveal);const cards=el('div',{className:'cards'});SUG.forEach(([e,t,p])=>{const b=el('button',{type:'button',className:'card sug'},el('b',{textContent:e+' '+t}),el('span',{textContent:p}));b.onclick=()=>{ta.value=p;d.prompt=p;grow();start()};cards.append(b)});
+ const start=()=>{if(wrapF.querySelector('.welcome'))wrapF.textContent='';intro(false);setTimeout(()=>ta.focus({preventScroll:true}),60)};
+ const welcome=reveal=>{wrapF.textContent='';intro(!reveal);if(reveal)return;const cards=el('div',{className:'cards'});SUG.forEach(([e,t,p])=>{const b=el('button',{type:'button',className:'card sug'},el('b',{textContent:e+' '+t}),el('span',{textContent:p}));b.onclick=()=>{ta.value=p;d.prompt=p;grow();start()};cards.append(b)});
   const go2=el('button',{type:'button',className:'btn main wstart',textContent:'Начать общение'});go2.onclick=start;
   wrapF.append(el('div',{className:'welcome'},el('div',{className:'wglow','aria-hidden':'true'}),greeting(),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards,go2))};
  const STARTERS=[['💻 Код и отладка','Помоги найти ошибку в моём коде и объясни, как её исправить. Вот код:\n'],['✍️ Тексты и правки','Отредактируй мой текст: сделай его яснее и живее, сохранив смысл. Вот текст:\n'],['💡 Идеи','Предложи 10 свежих идей для моего проекта и кратко опиши плюсы каждой. Тема: '],['🌐 Перевод и краткий пересказ','Переведи на русский и кратко перескажи главное в 5 пунктах:\n'],['🎓 Объясни по шагам','Объясни пошагово и простым языком, с примерами. Тема: ']];
- let si=0;const rot=el('button',{type:'button',className:'st rotpill','aria-label':'Показать другую подсказку'}),ins=el('button',{type:'button',className:'btn sm rotins',textContent:'Вставить'}),rotbar=el('div',{className:'rotbar'},rot,ins);
+ let si=0;const rot=el('button',{type:'button',className:'st rotpill','aria-label':'Показать другую подсказку'}),ins=el('button',{type:'button',className:'btn sm rotins',textContent:'Вставить'}),rotrow=el('div',{className:'rotrow'},rot,ins),rotbar=el('div',{className:'rotbar'},el('div',{className:'rotgreet',textContent:'Привет, '+(((state.user&&state.user.name)||'').trim().split(/\s+/)[0]?((state.user.name).trim().split(/\s+/)[0]+', '):'')+'чем могу помочь сегодня?'}),rotrow);
  const drawRot=()=>{rot.textContent='';rot.append(el('span',{className:'rotic','aria-hidden':'true',textContent:'↻'}),el('span',{textContent:STARTERS[si][0]}))};
  rot.onclick=()=>{si=(si+1)%STARTERS.length;drawRot()};ins.onclick=()=>{const p=STARTERS[si][1];ta.value=p;d.prompt=p;grow();start()};
  drawRot();comp.prepend(rotbar);
- // visible only while the thread is empty (the welcome block is on screen); the first message removes the block
- const syncRot=()=>{rotbar.hidden=!wrapF.querySelector('.welcome')};new MutationObserver(syncRot).observe(wrapF,{childList:true});syncRot();
+ // only inside the EMPTY chat workspace (the welcome overlay with its own prompt cards is gone and the composer is revealed); the first message hides it
+ const syncRot=()=>{rotbar.hidden=comp.classList.contains('introhide')||!!wrapF.querySelector('.welcome,.msg')};const mo=new MutationObserver(syncRot);mo.observe(wrapF,{childList:true});mo.observe(comp,{attributes:true,attributeFilter:['class']});syncRot();
  const divider=mk=>el('div',{className:'mdiv',role:'separator'},el('span',{textContent:'Переключено на нейросеть: '+(modelName(mk)||mk)}));
  const show=items=>{wrapF.textContent='';lastModel='';if(!items.length)welcome(false);else{intro(false);items.forEach(m=>{if(m.model&&lastModel&&m.model!==lastModel)wrapF.append(divider(m.model));if(m.model)lastModel=m.model;wrapF.append(bubble(m.role,m.content,false,m.model,{at:m.created_at,mid:m.id,reasoning:m.reasoning,canCont:m===items[items.length-1]&&m.role==='assistant'&&!!m.model,onContinue:()=>submit(CONT,m.model)}))})}down()};
  ctx.onModel=()=>{};
