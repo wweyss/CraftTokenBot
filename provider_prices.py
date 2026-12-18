@@ -35,8 +35,9 @@ CACHE_TTL = 6 * 3600
 FAL_UNITS = ("image", "second", "video")
 
 _redis = None
-_memory = {"snap": None, "observed": {}, "promos": {}, "overrides": {}, "pins": {}}
+_memory = {"snap": None, "observed": {}, "promos": {}, "overrides": {}, "pins": {}, "chains": {}}
 PINS_SETTING = "price_pins"   # app_settings JSON {catalog key: credits}: a coin price kept as is after a provider switch
+CHAINS_SETTING = "provider_chains"   # app_settings JSON {catalog key | text model slug: [provider, ...]}: explicit primary -> fallback order
 OVERRIDES_SETTING = "provider_overrides"   # app_settings JSON {catalog key: provider}
 KIE_ROUTES_SETTING = "kie_media_models"   # app_settings JSON {catalog key: kie model id}, overlays the KIE_MEDIA_MODELS env
 PROMO_THRESHOLD = Decimal("0.85")   # a live price at or below 85% of the base price (a >= 15% cut) is a provider discount
@@ -691,6 +692,43 @@ def set_overrides(mapping):
     _memory["overrides"] = {str(k): str(v) for k, v in (mapping or {}).items() if v in SOURCE_LABEL}
 
 
+def provider_chain(key):
+    """The admin-set provider order of a catalog key / text model slug, or None. `provider_overrides` (one provider) keeps working: it is
+    simply the first link when no chain is stored."""
+    chain = _memory["chains"].get(key)
+    if chain:
+        return list(chain)
+    first = _memory["overrides"].get(key)
+    return [first] if first else None
+
+
+def set_chains(mapping):
+    import provider_registry
+    _memory["chains"] = {str(k): [p for p in dict.fromkeys(v) if p in provider_registry.PROVIDERS]
+                         for k, v in (mapping or {}).items() if isinstance(v, (list, tuple)) and v}
+
+
+async def load_chains(db):
+    try:
+        raw = (await db.get_settings(CHAINS_SETTING)).get(CHAINS_SETTING)
+        data = json.loads(raw) if raw else {}
+        env = json.loads(os.getenv("PROVIDER_CHAINS_JSON") or "{}")   # the env value is the default, the DB value (admin) wins per key
+        set_chains({**(env if isinstance(env, dict) else {}), **(data if isinstance(data, dict) else {})})
+    except Exception:
+        log.warning("provider chains were not loaded", exc_info=True)
+
+
+async def save_chain(db, key, chain):
+    """Persist one key's chain (empty / None clears it) and apply it at once, no restart."""
+    current = dict(_memory["chains"])
+    if chain:
+        current[key] = list(chain)
+    else:
+        current.pop(key, None)
+    await db.set_setting(CHAINS_SETTING, json.dumps(current, separators=(",", ":")))
+    set_chains(current)
+
+
 async def load_overrides(db):
     try:
         raw = (await db.get_settings(OVERRIDES_SETTING)).get(OVERRIDES_SETTING)
@@ -840,7 +878,7 @@ def live_match(spec, snap=None, provider=None) -> dict:
         slug, row = openrouter_row(snap.get("openrouter"), spec.model)
         if row is not None:
             result["slug"] = slug
-        if row is not None and spec.kind == "image":
+        if row is not None and spec.kind in ("image", "edit"):
             price = _usd(row.get("image"))
             if price and price >= OPENROUTER_IMAGE_MIN_USD:
                 result.update(usd=price, matched=True)
@@ -859,6 +897,7 @@ def live_match(spec, snap=None, provider=None) -> dict:
 # Explicit equivalents of a catalog slot at the OTHER providers. Defaults come from the catalog (its own provider's id); an id is added here only
 # when it is verified, never guessed: a wrong id would show a wrong competitor price. Missing = that provider column shows "—".
 BENCHMARK_OVERRIDES = {
+    "edit_quality": {"openrouter_id": "google/gemini-3-pro-image-preview"},   # the listing slug verified in docs/MODEL_STACK_2026-12.md (the sold slug is kept)
     "kling_5": {"kie_match": "kling 2.1"}, "kling_10": {"kie_match": "kling 2.1"},
     "seedance": {"kie_match": "seedance 2.5"}, "seedance_10": {"kie_match": "seedance 2.5"},
     "seedance_flash": {"kie_match": "seedance 2.5 flash"},
@@ -1056,6 +1095,7 @@ async def refresh_loop(db, interval=6 * 3600):
     while True:
         try:
             await load_overrides(db)
+            await load_chains(db)
             await load_pins(db)
             await load_kie_routes(db)
             import price_experiments
