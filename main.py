@@ -2144,10 +2144,14 @@ class WebBackend:
         return await (mc.quote(spec, chars=chars) if chars is not None else mc.quote(spec, uid=uid))
 
     @staticmethod
-    def _slot(model, duration=None):
+    def _slot(model, duration=None, resolution=None):
         """Catalog slot of a provider model id. Video variants that differ only by duration share one model id (kling_5 / kling_10):
         the slot whose duration matches the request wins, so each variant keeps its own Kie route and observed price."""
         slots = [(k, s) for k, s in mc.ALL.items() if s.model == model]
+        if duration is not None and resolution:   # slots of one model id that differ by resolution too (Kling 4.5 Preview 480p / 1080p)
+            for key, spec in slots:
+                if spec.kind == "video" and spec.duration == duration and spec.resolution == resolution:
+                    return key
         if duration is not None:
             for key, spec in slots:
                 if spec.kind == "video" and spec.duration == duration:
@@ -2168,6 +2172,19 @@ class WebBackend:
                                                     chain=provider_prices.provider_chain(slot), max_usd=job_limit_usd())
         return result
 
+    def _kie_slot(self, model, duration=None, resolution=None):
+        """Catalog slot of a model served ONLY by Kie.ai (provider="kie"), else None. These have no native provider and no fallback chain."""
+        slot = self._slot(model, duration, resolution)
+        spec = mc.ALL.get(slot) if slot else None
+        return slot if spec is not None and spec.provider == "kie" else None
+
+    async def upscale(self, image_url):
+        """Kie.ai image upscale (x2) of a signed, short-lived input link -> the finished image; the actual Kie credits go to ledger.api_usd."""
+        paid = []
+        result = _image_from_bytes(await kie_client.run_media("edit_upscale", kie_client.upscale_payload(image_url, mc.UPSCALE_FACTOR), "изображение", usd_out=paid))
+        note_provider("kie")
+        return dataclasses.replace(result, api_usd=paid[0]) if paid else result
+
     async def image(self, model, prompt, ratio, refs=None, resolution=""):
         async def kie_call(slot):  # text-to-image only (references would need Kie file upload)
             payload = kie_client.image_payload(kie_client.media_route(slot), prompt, ratio, resolution)
@@ -2175,6 +2192,13 @@ class WebBackend:
             result = _image_from_bytes(await kie_client.run_media(slot, payload, "изображение", usd_out=paid))
             if paid:
                 result = dataclasses.replace(result, api_usd=paid[0])   # actual Kie credits x $0.005 -> ledger.api_usd (a real cost, not an estimate)
+            return result
+        only = self._kie_slot(model)
+        if only:   # a Kie-only model: one provider, no fallback, text-to-image only
+            if refs or resolution:
+                raise AIError("Эта модель принимает только текстовый запрос.")
+            result = await kie_call(only)
+            note_provider("kie")
             return result
         if resolution:   # a priced tier is served by the provider that tier was priced for: no silent switch to another route
             slot = self._slot(model)
@@ -2200,19 +2224,23 @@ class WebBackend:
         sound = {"audio": True} if audio else {}
 
         async def kie_call(slot, task=None):  # text-to-video only; a start frame stays with the native provider
-            payload = {"prompt": prompt, "duration": str(duration)}
-            if resolution:
-                payload["resolution"] = resolution
-            if audio:
-                payload["generate_audio"] = True
+            payload = kie_client.video_payload(kie_client.media_route(slot), prompt, duration, resolution, audio)
             paid = []
             # the saved task id carries a «kie:» prefix, so a restart polls the SAME Kie task and never hands it to another provider
             remember = (lambda task_id: on_request(kie_client.TASK_PREFIX + task_id)) if on_request is not None else None
             data = await kie_client.run_media(slot, payload, "видео", to_disk=to_disk, usd_out=paid, on_request=remember, resume=task)
             return fal_client.FalVideo(data, api_usd=paid[0] if paid else None)
+        only = self._kie_slot(model, duration, resolution)
+        if only:   # a Kie-only model: text-to-video, one provider, no fallback; a saved task id (kie:...) is polled again, never recreated
+            if first_frame is not None:
+                raise AIError("Эта модель создаёт видео только по тексту.")
+            saved_id = str(resume) if resume else ""
+            result = await kie_call(only, saved_id[len(kie_client.TASK_PREFIX):] if saved_id.startswith(kie_client.TASK_PREFIX) else None)
+            note_provider("kie")
+            return result
         saved = str(resume) if resume else ""
         if saved.startswith(kie_client.TASK_PREFIX):   # resumed Kie task: one paid task, no fallback chain
-            slot = self._slot(model, duration)
+            slot = self._slot(model, duration, resolution)
             if not (slot and kie_client.media_route(slot)):
                 raise AIError("Сервис временно недоступен.")
             return await kie_call(slot, saved[len(kie_client.TASK_PREFIX):])

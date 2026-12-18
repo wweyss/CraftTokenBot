@@ -2147,13 +2147,13 @@ async function afterLogin(){const had=state.pending;document.body.classList.remo
  if(had){state.pending=null;await loadCatalog();const draft=state.drafts[had.k]||{};const m=state.catalog.find(i=>i.key===had.model);
   if(m&&m.price===had.price&&!m.unavailable){location.hash='#'+had.k;await route();await send(had.k,true)}else{route();notice('Цена или доступность изменились — проверьте и нажмите «Сгенерировать» ещё раз.')}}else if(!(await heroHandoff()))route()}
 async function applyPriceTest(){if(!state.user)return;const d=await api('/api/web/price-test').catch(()=>null);if(!d||!d.items)return;state.catalog.forEach(m=>{const t=d.items[m.key];if(!t)return;m.price=t.price;if(t.resprices&&m.resprices)Object.keys(t.resprices).forEach(r=>{m.resprices[r]=t.resprices[r]})})}
-async function loadCatalog(){const d=await fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():{}).catch(()=>({}));state.catalog=(d.items||[]).filter(i=>!i.bot_only);state.presets=d.edit_presets||[]}
+async function loadCatalog(){const d=await fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():{}).catch(()=>({}));state.catalog=(d.items||[]).filter(i=>!i.bot_only);state.presets=d.edit_presets||[];state.maxChain=d.max_chain_steps||3}
 function notice(t){const n=$('st-note');if(n)n.textContent=t}
 // ---- studio
 const MUSIC_TAGS=['Поп','Рок','Хип-хоп','Электроника','Lo-fi','Джаз','Классика','Кино','Инструментал'];
 const KIND={chat:'text',images:'image',video:'video',music:'music',voice:'voice',editor:'edit'};const FEED_KIND={images:'image',video:'video',music:'music',voice:'voice',editor:'edit'};const ACTION={chat:'text_request',images:'generate',video:'generate',music:'generate',voice:'generate',editor:'photo_edit'};
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(b=>b.toString(36).padStart(2,'0')).join('')}
-function studioModels(k){return state.catalog.filter(i=>i.kind===KIND[k]&&!i.unavailable&&!i.soon)}
+function studioModels(k){return state.catalog.filter(i=>i.kind===KIND[k]&&!i.unavailable&&!i.soon&&!i.scen)}
 // models that differ only by duration (Kling 5/10 s, ACE-Step 30/60 s) share a group: one entry in the picker, a duration pill switches the slot
 function siblings(m){return m&&m.group?state.catalog.filter(i=>i.group===m.group&&i.kind===m.kind&&!i.unavailable&&!i.soon).sort((a,b)=>a.seconds-b.seconds):[]}
 function pickList(k){const seen=new Set();return studioModels(k).filter(i=>{if(!i.group)return true;if(seen.has(i.group))return false;seen.add(i.group);return true})}
@@ -2166,6 +2166,7 @@ const PRESET_ICONS={rmbg:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3
  bg:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/>',
  erase:'<path d="M20 20H9L4 15a2 2 0 0 1 0-2.800l8-8a2 2 0 0 1 2.8 0l5 5a2 2 0 0 1 0 2.800L13 19"/><path d="M7 11l6 6"/>',
  custom:'<path d="M4 20l1-4L16.5 4.500a2 2 0 0 1 2.8 0l.2.2a2 2 0 0 1 0 2.800L8 19z"/><path d="M14 7l3 3"/>'};
+PRESET_ICONS.upscale='<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.2-4.2M11 8v6M8 11h6"/>';
 function presetPills(d){const g=el('div',{className:'ppills',role:'radiogroup','aria-label':'Сценарий'});const keys=state.presets.map(p=>p.key);if(!keys.includes(d.preset))d.preset=keys[0]||'';
  const sync=()=>g.querySelectorAll('button').forEach(b=>{const on=b.dataset.k===d.preset;b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1;b.classList.toggle('on',on)});
  state.presets.forEach(p=>{const label=p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim();const b=el('button',{type:'button',className:'ppill',role:'radio'},el('span',{className:'pi',innerHTML:'<svg '+SVG_ATTR+'>'+(PRESET_ICONS[p.key]||PRESET_ICONS.custom)+'</svg>'}),el('span',{textContent:label}));b.dataset.k=p.key;
@@ -2303,9 +2304,13 @@ function smoothCapsule(ucomp){const h0=state.compH;state.compH=null;if(!h0||matc
   ucomp.addEventListener('transitionend',e=>{if(e.target===ucomp&&e.propertyName==='height')end()});setTimeout(end,420)})}
 // resolution tier (1K / 2K / 4K) of the image models that sell it; '' = no tier is sent and the base price applies (a Kie-only tier cannot take reference photos)
 function activeRes(k,d,m){if(k!=='images'||!m||!m.resolutions||!m.resolutions.length||!m.resprices)return '';if(m.resnorefs&&(d.files||[]).length)return '';if(!m.resolutions.includes(d.res))d.res=m.resolutions[0];return d.res}
-function unitPrice(k,d,m){if(!m)return 0;const rs=activeRes(k,d,m);if(rs&&m.resprices[rs]){const a=m.resprices[rs];return a[Math.min((d.files||[]).length,a.length-1)]}const t=m.refprices;if(k==='images'&&t&&t.length){const n=Math.min((d.files||[]).length,t.length-1);return t[n]}return m.price}
-function unitsOf(k,d,m){if(k==='images'||k==='editor')return [1,2,4].includes(d.count)?d.count:1;if(k==='video'&&d.long&&m&&m.seconds===10)return d.long/10;return 1}
-const SCEN_ORDER=['erase','rmbg','hd','anime','clothes','face','bg'];
+function unitPrice(k,d,m){if(!m)return 0;if(k==='editor'&&d.preset==='upscale'){const u=upscaleModel();if(u)return u.price}const rs=activeRes(k,d,m);if(rs&&m.resprices[rs]){const a=m.resprices[rs];return a[Math.min((d.files||[]).length,a.length-1)]}const t=m.refprices;if(k==='images'&&t&&t.length){const n=Math.min((d.files||[]).length,t.length-1);return t[n]}return m.price}
+function unitsOf(k,d,m){if(k==='editor'&&presetList(d).length>1)return presetList(d).length;if(k==='editor'&&d.preset==='upscale')return 1;if(k==='images'||k==='editor')return [1,2,4].includes(d.count)?d.count:1;if(k==='video'&&d.long&&m&&m.seconds===10)return d.long/10;return 1}
+const SCEN_ORDER=['erase','rmbg','hd','anime','upscale','clothes','face','bg'];
+// photo editor: one scenario, or 2-3 practical ones (chain:true) in ONE job — d.preset holds the keys joined by a comma, applied one after another
+const presetList=d=>String(d.preset||'').split(',').filter(Boolean);
+const upscaleModel=()=>state.catalog.find(i=>i.scen==='upscale'&&!i.unavailable&&!i.soon);
+function togglePreset(d,p){const L=presetList(d),on=L.includes(p.key);if(!p.chain)return on?'':p.key;const keep=L.filter(x=>(state.presets.find(q=>q.key===x)||{}).chain);return (on?keep.filter(x=>x!==p.key):[...keep,p.key].slice(-(state.maxChain||3))).join(',')}
 const REF_MAX=4,REF_TOTAL=24*1048576,LOCK_SVG='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 // text answers: «от X до Y»; Y is cut to what the account can pay (the server enforces the same cap as a hard max_tokens)
 // answer length of «Текст» / «Чат»: the length sets the input limit (chars), the answer size and the price ceiling; the browser re-prices it live
@@ -2343,11 +2348,11 @@ let libEmbed=false;
 function uiFlag(k){try{return localStorage.getItem(k)==='1'}catch(e){return false}}
 function setUiFlag(k,v){try{localStorage.setItem(k,v?'1':'0')}catch(e){}}
 // «Что делает стиль / сценарий»: one horizontal glass strip above the composer (images = styles, photo editor = scenarios)
-const SCEN_DESC={erase:'Убрать лишний объект с фото',rmbg:'Вырезать фон, оставить объект',hd:'Чётче, чище, лучше свет',anime:'Перерисовать в аниме / 3D',clothes:'Сменить одежду по описанию',face:'Изменить выражение лица',bg:'Заменить фон на другой'};
+const SCEN_DESC={erase:'Убрать лишний объект с фото',rmbg:'Вырезать фон, оставить объект',hd:'Чётче, чище, лучше свет',upscale:'Увеличить фото до 4K',anime:'Перерисовать в аниме / 3D',clothes:'Сменить одежду по описанию',face:'Изменить выражение лица',bg:'Заменить фон на другой'};
 function showcase(k,d,comp){
  if(k!=='images'&&k!=='editor')return null;
  const items=k==='images'?STYLES.filter(s=>s[0]).map(([id,t,mod])=>({id,title:t,desc:mod.split(',').slice(0,2).join(',').trim(),sel:(d.styleId||'')===id,pick:()=>{d.style=mod;d.styleId=id;d.styleName=t}}))
-  :state.presets.filter(p=>p.key!=='custom'&&PRESET_ICONS[p.key]).sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)).map(p=>({id:p.key,title:p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim(),desc:SCEN_DESC[p.key]||'',sel:d.preset===p.key,pick:()=>{d.preset=d.preset===p.key?'':p.key}}));
+  :state.presets.filter(p=>p.key!=='custom'&&PRESET_ICONS[p.key]&&(p.key!=='upscale'||upscaleModel())).sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)).map(p=>({id:p.key,title:p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim(),desc:SCEN_DESC[p.key]||'',sel:presetList(d).includes(p.key),pick:()=>{d.preset=togglePreset(d,p)}}));
  if(!items.length)return null;
  let open=k==='editor'||(d.showOpen===undefined?(!d.prompt&&!(d.files||[]).length):d.showOpen);   // the scenario strip of the photo editor is always open (no duplicate pill)
  const track=el('div',{className:'ushow-track',role:'list'}),strip=el('section',{className:'ushow'+(open?'':' off'),'aria-label':k==='images'?'Стили':'Сценарии'},track);
@@ -2359,7 +2364,7 @@ function showcase(k,d,comp){
  const al=arr('l','‹'),ar=arr('r','›'),edge=()=>{al.hidden=track.scrollLeft<=2;ar.hidden=track.scrollLeft+track.clientWidth>=track.scrollWidth-2};
  track.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)<=Math.abs(e.deltaX)||e.ctrlKey)return;const max=track.scrollWidth-track.clientWidth;if(max<=0||(e.deltaY<0&&track.scrollLeft<=0)||(e.deltaY>0&&track.scrollLeft>=max-1))return;e.preventDefault();track.scrollLeft+=e.deltaY*(e.deltaMode===1?16:1)},{passive:false});
  track.addEventListener('scroll',edge,{passive:true});strip.append(al,ar);requestAnimationFrame(edge);new ResizeObserver(edge).observe(track);
- const pill=el('button',{type:'button',className:'ibtn showpill','aria-expanded':String(open),textContent:k==='images'?'Галерея стилей':'Сценарий'+(d.preset&&(items.find(x=>x.id===d.preset)||{}).title?': '+items.find(x=>x.id===d.preset).title:'')});
+ const pill=el('button',{type:'button',className:'ibtn showpill','aria-expanded':String(open),textContent:k==='images'?'Галерея стилей':'Сценарий'+(()=>{const L=presetList(d).map(x=>(items.find(i=>i.id===x)||{}).title).filter(Boolean);return L.length?': '+L.join(' + '):''})()});
  const set=v=>{open=v;d.showOpen=v;strip.classList.toggle('off',!v);pill.setAttribute('aria-expanded',String(v))};
  pill.onclick=()=>set(!open);
  if(k==='images')comp.addEventListener('gs-accepted',()=>set(false));   // a generation started: the background library stays open and unobstructed
@@ -2419,7 +2424,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
   plusB.onclick=()=>{up.hidden=!up.hidden;plusB.setAttribute('aria-expanded',String(!up.hidden))};
   comp.ondragover=e=>{e.preventDefault()};comp.ondrop=e=>{e.preventDefault();up.hidden=false;add(e.dataTransfer.files)};
   const scen=state.presets.filter(p=>p.key!=='custom').sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)),scenName=p=>p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim();
-  if(d.preset&&!scen.some(p=>p.key===d.preset))d.preset='';  // by default NO scenario is chosen: a free-form request
+  if(d.preset&&!presetList(d).every(x=>scen.some(p=>p.key===x)))d.preset='';  // by default NO scenario is chosen: a free-form request
   const cp=countPill(d,upd,()=>unitPrice(k,d,currentModel(k)));pills.append(cp);   // one «Сценарий» pill (the strip toggle, added by showcase()) and the speed/quality choice lives in the model picker: no duplicates
  }else{
   if(k==='images'){resP=resolutionPill(d,()=>upd());pills.append(countPill(d,upd,()=>unitPrice(k,d,currentModel(k))),ratioPill(d,'image'),resP,stylePill(d));
@@ -2572,8 +2577,8 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
 async function send(k,resumed){const libraryOrigin=document.querySelector('.libdockhost .ucomposer');const fromLibrary=libEmbed&&!!libraryOrigin;if(k==='chat')return chatSendFn&&chatSendFn();const d=state.drafts[k],m=currentModel(k);notice('');
  if(!state.user){state.pending={k,model:m.key,price:m.price};openAuth();return}
  d.prompt=($('st-prompt')||{}).value??d.prompt;let text=d.prompt.trim();
- const pr=(state.presets||[]).find(p=>p.key===d.preset);
- if(k==='editor'){if(!d.files.length){notice('Добавьте 1–2 фото.');return}if((!pr||pr.needs_text)&&!text){notice(pr?'Опишите, что изменить.':'Опишите, что сделать с фото, или выберите сценарий.');return}}
+ const pl=presetList(d).map(x=>(state.presets||[]).find(p=>p.key===x)).filter(Boolean),pr=pl.length?{needs_text:pl.some(p=>p.needs_text)}:null;
+ if(k==='editor'){if(!d.files.length){notice('Добавьте 1–2 фото.');return}if((presetList(d).length>1||d.preset==='upscale')&&d.files.length>1){notice('Для нескольких действий и апскейла оставьте одно фото.');return}if((!pr||pr.needs_text)&&!text){notice(pr?'Опишите, что изменить.':'Опишите, что сделать с фото, или выберите сценарий.');return}}
  else if(!text&&!(k==='music'&&d.mmode==='lyrics'&&(d.tags||[]).length)){notice('Введите запрос.');return}
  if((k==='images'||k==='video')&&d.enhOn&&text!==d.enhDone){const orig0=text;const g=$('st-go');if(g)g.disabled=true;let r=null;try{r=await enhancePrompt(k,d,text,notice)}finally{if(g)g.disabled=false}if(!r)return;text=r.trim()||text;d.enhDone=text;d.prompt=text;const t0=$('st-prompt');if(t0){t0.value=text;t0.dispatchEvent(new Event('input'));showEnhanced(t0,orig0,text,d.enhMode)}try{await refresh()}catch(e){}}
  if((k==='images'||k==='video')&&prefOn('gs.pref.enh',false)&&text.length<200)text=autoEnh(k,text);
@@ -2583,10 +2588,10 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if(text.length>MEDIA_MAX){notice('Запрос со стилем слишком длинный (до '+MEDIA_MAX+' знаков) — сократите текст.');return}
  if(k!=='chat'&&k!=='music'&&k!=='voice'&&m&&m.maxprompt&&text.length>m.maxprompt){notice('Для модели «'+m.name+'» запрос — до '+m.maxprompt+' знаков (сейчас '+text.length+'). Сократите текст или выберите другую модель.');return}
  d.rid=d.rid||rid();const fd=new FormData();fd.append('action',ACTION[k]);fd.append('request_id',d.rid);fd.append('prompt',text);
- if(k==='editor'){fd.append('edit_tier',(m&&m.edit_tier)||'speed');fd.append('edit_preset',d.preset||'custom');d.files.forEach(f=>fd.append('images[]',f))}else fd.append('model',m.key);
+ if(k==='editor'){fd.append('edit_tier',d.preset==='upscale'?'upscale':(m&&m.edit_tier)||'speed');fd.append('edit_preset',d.preset||'custom');d.files.forEach(f=>fd.append('images[]',f))}else fd.append('model',m.key);
  if(k==='images'){fd.append('ratio',d.ratio||'auto');const rs=activeRes(k,d,m);if(rs)fd.append('resolution',rs)}
  if(k==='images'&&m.ref)d.files.forEach(f=>fd.append('images[]',f));
- if(k==='images'||k==='editor')fd.append('count',String([1,2,4].includes(d.count)?d.count:1));
+ if(k==='images'||k==='editor')fd.append('count',String(k==='editor'&&(presetList(d).length>1||d.preset==='upscale')?1:[1,2,4].includes(d.count)?d.count:1));
  if(k==='video'&&d.long&&m.seconds===10)fd.append('duration',String(d.long));
  if(k==='video'&&d.files[0])fd.append('images[]',d.files[0]);
  if(k==='music'&&d.mmode==='lyrics'&&(d.lyrics||'').trim())fd.append('lyrics',d.lyrics.trim().slice(0,({minimax_music:600,ace_step:2000})[m.key]||3000));

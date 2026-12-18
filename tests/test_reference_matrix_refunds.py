@@ -27,7 +27,7 @@ class ReferenceMatrixTests(unittest.TestCase):
             if spec.kind == "image":
                 self.assertEqual(limit > 0, spec.ref_image, key)   # a model takes photos exactly when it is sold with references
             if spec.kind == "video":
-                self.assertEqual(limit, 1, key)                   # one start frame
+                self.assertEqual(limit, 0 if spec.provider == "kie" else 1, key)   # one start frame; Kie-only video is text-to-video
             if spec.kind == "edit":
                 self.assertEqual(limit, mc.MAX_EDIT_IMAGES, key)
 

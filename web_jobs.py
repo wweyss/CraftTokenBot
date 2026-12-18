@@ -322,6 +322,8 @@ class WebJobs:
                 return 400, {"ok": False, "error": "Для этого разрешения фото-референс не поддерживается: уберите фото или выберите другое разрешение."}
         if mc.needs_fal(spec) and not fal_client.enabled():
             return 503, {"ok": False, "error": fal_client.UNAVAILABLE}
+        if form["action"] == "photo_edit" and form.get("edit_tier") == "upscale" and not signed_input.sign("probe"):
+            return 503, {"ok": False, "error": "Апскейл временно недоступен."}   # Kie fetches the photo by a signed link: no WEB_SESSION_SECRET, no link
         if getattr(spec, "provider", "") == "suno" and not mc.suno_enabled():
             return 503, {"ok": False, "error": "Suno временно недоступна. Выберите другую модель."}
         if getattr(spec, "kind", None) == "music":  # the model's own lyrics limit: nothing is stored or billed
@@ -522,6 +524,12 @@ class WebJobs:
     def units(spec, form):
         """How many priced units the request holds: photos in a batch (1..4) or 10 s segments of a long video; None = invalid."""
         kind = getattr(spec, "kind", None)
+        if form["action"] == "photo_edit":
+            steps = mc.parse_edit_chain(form.get("edit_preset"))
+            if steps is None:
+                return None
+            if len(steps) > 1 or steps == ["upscale"]:   # a chain: each step is one priced unit (one reservation); an upscale is a single unit
+                return len(steps) if not (form.get("count") or 1) > 1 else None
         if form["action"] == "photo_edit" or kind == "image":
             count = form.get("count") or 1
             return count if 1 <= count <= mc.MAX_IMAGE_COUNT else None
@@ -532,7 +540,8 @@ class WebJobs:
     @staticmethod
     def label(spec, form):
         if form["action"] == "photo_edit":
-            return f"Фоторедактор · {spec.title} · {mc.EDIT_ACTIONS[form['edit_preset']][0]}"
+            steps = mc.parse_edit_chain(form["edit_preset"]) or [form["edit_preset"]]
+            return f"Фоторедактор · {spec.title} · " + " + ".join(mc.BROWSER_EDIT_ACTIONS[k][0] for k in steps if k in mc.BROWSER_EDIT_ACTIONS)
         name = {"image": "Фото", "video": "Видео", "music": "Музыка", "voice": "Голос"}.get(spec.kind, "AI-запрос") + f" · {spec.title}"
         if spec.kind == "image" and (form.get("count") or 1) > 1:
             name += f" ×{form['count']}"
@@ -632,7 +641,7 @@ class WebJobs:
     @staticmethod
     def _timeout(job, spec):
         if job["action"] == "photo_edit":
-            return JOB_TIMEOUTS["edit"]
+            return JOB_TIMEOUTS["edit"] * max(1, len(mc.parse_edit_chain((job.get("params") or {}).get("edit_preset")) or []))
         if ((job.get("params") or {}).get("count") or 1) > 1 and (job["action"] == "photo_edit" or getattr(spec, "kind", None) == "image"):
             return BATCH_TIMEOUT + 30  # the batch settles its own finished images before this ceiling
         if getattr(spec, "kind", None) == "video":
@@ -702,7 +711,39 @@ class WebJobs:
         reported = getattr(out, "api_usd", None)
         return self._media(out.data, "image/png", out.filename, q, reported, await self.actual_credits(spec, q, reported))
 
+    async def _provide_upscale(self, job, spec, q, params):
+        """One-click upscale (Kie.ai): the stored photo is handed over as a short-lived signed link (deleted with the job's inputs afterwards)."""
+        inputs = params.get("inputs") or []
+        link = signed_input.url(inputs[0]["key"]) if len(inputs) == 1 else None
+        if not link:
+            raise AIError("Сервис временно недоступен.")   # no signing secret / no photo: nothing was sent, the reservation goes back
+        async with self._api_slots:
+            out = await self.backend.upscale(link)
+        reported = getattr(out, "api_usd", None)
+        return self._media(out.data, "image/png", out.filename, q, reported, await self.actual_credits(spec, q, reported))
+
+    async def _edit_chain(self, job, q, steps, photos):
+        """Several scenarios in ONE job: step 1 edits the photo, every next step edits the previous result. The whole price (one unit per step) was
+        reserved up front and is captured once; any failing step fails the job, so the reservation is refunded in full (no partial charge)."""
+        current = photos[:1]
+        out = None
+        for key in steps:
+            system = mc.EDIT_ACTIONS[key][1]
+            if job["prompt"] and key == "erase":
+                system += "\n\nUser instruction: " + job["prompt"]   # only «Убрать лишнее» takes the user's words (which objects)
+            async with self._api_slots:
+                out = await self.backend.edit(q.model, system, current)
+            current = [(out.data, self._sniff(out.data, "image/png"))]
+        result = self._media(out.data, "image/png", out.filename, q, None, q.credits * len(steps))
+        result["usd"] = q.api_usd * len(steps)   # estimated: one call per step
+        return result
+
     async def _provide_photo_edit(self, job, spec, q, params):
+        steps = mc.parse_edit_chain(params["edit_preset"]) or []
+        if steps == ["upscale"]:
+            return await self._provide_upscale(job, spec, q, params)
+        if len(steps) > 1:
+            return await self._edit_chain(job, q, steps, self._read_inputs(params, "Исходное фото недоступно."))
         label, system, _ = mc.EDIT_ACTIONS[params["edit_preset"]]
         if job["prompt"]:
             system += "\n\nUser instruction: " + job["prompt"]

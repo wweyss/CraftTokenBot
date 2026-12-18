@@ -1,12 +1,23 @@
-"""Draws the 12 composer «Стили» thumbnails into static/styles/<id>.webp (256x256, procedural, no external assets).
+"""Draws the 12 composer «Стили» thumbnails into static/styles/<id>.webp (256x256).
 
-    python scripts/generate_style_previews.py
+    python scripts/generate_style_previews.py                # procedural drawings, no network, deterministic (fixed seed)
+    python scripts/generate_style_previews.py --kie          # DRY RUN: prints the plan and the cost, calls nothing
+    python scripts/generate_style_previews.py --kie --yes    # ONE-TIME paid run: real samples from Kie.ai (Grok Imagine Image 2.0, $0.02 per image)
 
-The ids match WebPlatform.ENHANCE_STYLES and the STYLES table in app.html. Output is deterministic (fixed seed).
+The ids match WebPlatform.ENHANCE_STYLES and the STYLES table in app.html. The paid mode reads KIE_API_KEY from the environment (or, when it is not
+set, from the repo-root .env without printing it), uses the cheapest verified Kie image model (kie_client.KNOWN_IMAGE_ROUTES["grok_image"]),
+renders one square sample per style from the same subject and overwrites static/styles/<id>.webp only after the image was downloaded.
+`--only anime,neon` limits the run to some styles; `--proxy URL` (or HTTPS_PROXY) sends the requests through the explicit Xray proxy.
 """
+import argparse
+import io
+import json
 import math
 import os
 import random
+import sys
+import time
+import urllib.request
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
@@ -287,9 +298,98 @@ STYLES = {"photoreal": photoreal, "cinema": cinema, "anime": anime, "render3d": 
           "minimal": minimal, "sovietretro": sovietretro, "interior": interior, "anim3d": anim3d, "cyberpunk": cyberpunk, "film35": film35}
 
 
+# ---------------------------------------------------------------- real samples through Kie.ai (one-time, paid)
+KIE_BASE = "https://api.kie.ai"
+KIE_MODEL = "grok-imagine-image-2-0/text-to-image"   # == kie_client.KNOWN_IMAGE_ROUTES["grok_image"]: $0.02 per image (live /api/v1/models, 2026-12-18)
+KIE_USD = 0.02
+SUBJECT = "a lone traveler with a lantern standing on a hill above a small town at dusk"
+KIE_PROMPTS = {   # one subject, twelve looks: the same wording as the style modifiers of the composer (app.html STYLES)
+    "photoreal": "photorealistic studio-quality photograph, natural skin and material textures, sharp focus, shallow depth of field",
+    "cinema": "cinematic film still, deep color grading, anamorphic lens, dramatic rim light, widescreen composition",
+    "anime": "anime illustration, clean line art, expressive eyes, flat colors with soft shadows, vivid palette",
+    "render3d": "Pixar-style 3D render, soft light, rounded shapes, smooth materials, warm palette",
+    "watercolor": "watercolor painting, soft gradients, transparent glazes, bleeding edges, paper texture, light pastel palette",
+    "neon": "neon cyberpunk night city, glowing signs, reflections on wet asphalt, pink and blue contrast",
+    "minimal": "minimalist composition, lots of empty space, a single accent, calm limited palette, even soft light",
+    "sovietretro": "Soviet retro photo from the 1970s, film grain, faded warm tones, soft focus, light vignette",
+    "interior": "architectural interior visualization rendering, soft daylight, realistic materials, wide-angle lens",
+    "anim3d": "3D animated feature film frame, expressive characters, volumetric light, bright colors, soft depth of field",
+    "cyberpunk": "cyberpunk megacity, neon lights, rain, holograms, dense fog, high contrast and cold shadows",
+    "film35": "35mm film photograph, grain, vintage color grading, halation around highlights, muted blacks",
+}
+
+
+def _kie_key():
+    key = os.getenv("KIE_API_KEY", "").strip()
+    env = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".env")
+    if not key and os.path.isfile(env):
+        for line in open(env, encoding="utf-8"):
+            if line.startswith("KIE_API_KEY="):
+                key = line.split("=", 1)[1].strip().strip("\"'")
+    return key
+
+
+def _kie(method, path, key, body=None, opener=None):
+    req = urllib.request.Request(KIE_BASE + path, data=json.dumps(body).encode() if body is not None else None, method=method,
+                                 headers={"Authorization": "Bearer " + key, "Content-Type": "application/json", "User-Agent": "gptstudio-style-previews"})
+    with (opener or urllib.request.build_opener()).open(req, timeout=60) as resp:
+        payload = json.load(resp)
+    if payload.get("code") != 200:
+        raise RuntimeError("Kie code %s" % payload.get("code"))   # never echo the response body: it may carry account details
+    return payload["data"]
+
+
+def kie_sample(name, key, opener):
+    task = _kie("POST", "/api/v1/jobs/createTask", key, {"model": KIE_MODEL, "input": {"prompt": "%s, %s" % (SUBJECT, KIE_PROMPTS[name]), "aspect_ratio": "1:1"}}, opener)["taskId"]
+    for _ in range(90):
+        time.sleep(4)
+        info = _kie("GET", "/api/v1/jobs/recordInfo?taskId=" + task, key, opener=opener)
+        if info.get("state") == "success":
+            url = json.loads(info["resultJson"])["resultUrls"][0]
+            with opener.open(urllib.request.Request(url, headers={"User-Agent": "gptstudio-style-previews"}), timeout=60) as resp:
+                return Image.open(io.BytesIO(resp.read())).convert("RGB")
+        if info.get("state") == "fail":
+            raise RuntimeError("Kie task failed: %s" % str(info.get("failMsg"))[:120])
+    raise RuntimeError("Kie task timed out")
+
+
+def run_kie(names, confirmed, proxy):
+    print("Kie.ai samples: %d x $%.2f = about $%.2f (model %s)" % (len(names), KIE_USD, KIE_USD * len(names), KIE_MODEL))
+    if not confirmed:
+        print("Dry run: nothing was sent. Add --yes to spend it.")
+        return 0
+    key = _kie_key()
+    if not key:
+        print("KIE_API_KEY is not set (environment or .env).")
+        return 1
+    handlers = [urllib.request.ProxyHandler({"https": proxy, "http": proxy})] if proxy else []
+    opener = urllib.request.build_opener(*handlers)
+    failed = 0
+    for name in names:
+        try:
+            ImageOps.fit(kie_sample(name, key, opener), (S, S), Image.LANCZOS).save(os.path.join(OUT, name + ".webp"), "WEBP", quality=82, method=6)
+            print("wrote", name)
+        except Exception as error:   # one failed style keeps its previous file; the run goes on
+            failed += 1
+            print("failed", name, type(error).__name__, str(error)[:120])
+    return 1 if failed else 0
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--kie", action="store_true", help="real samples through Kie.ai (dry run unless --yes)")
+    parser.add_argument("--yes", action="store_true", help="confirm the paid run")
+    parser.add_argument("--only", default="", help="comma-separated style ids")
+    parser.add_argument("--proxy", default=os.getenv("HTTPS_PROXY", ""), help="explicit proxy URL for the paid run")
+    args = parser.parse_args()
+    chosen = [n.strip() for n in args.only.split(",") if n.strip()] or list(STYLES)
+    unknown = [n for n in chosen if n not in STYLES]
+    if unknown:
+        sys.exit("unknown style id: " + ", ".join(unknown))
     os.makedirs(OUT, exist_ok=True)
+    if args.kie:
+        sys.exit(run_kie(chosen, args.yes, args.proxy))
     random.seed(1)
-    for name, fn in STYLES.items():
-        fn().convert("RGB").save(os.path.join(OUT, name + ".webp"), "WEBP", quality=82, method=6)
+    for name in chosen:
+        STYLES[name]().convert("RGB").save(os.path.join(OUT, name + ".webp"), "WEBP", quality=82, method=6)
         print("wrote", name)

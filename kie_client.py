@@ -97,6 +97,7 @@ KNOWN_IMAGE_ROUTES = {
     "gpt_image": "gpt-image-2-text-to-image",              # kie.ai/gpt-image-2: 1K $0.03 · 2K $0.05 · 4K $0.08
     "grok_image": "grok-imagine-image-2-0/text-to-image",  # kie.ai/grok-imagine-image-2: $0.02 per image
     "banana3": "nano-banana-3",                            # kie.ai/nano-banana-3: 1K $0.02 · 2K $0.03 · 4K $0.045 (8K $0.09 is not sold)
+    "seedream55": "seedream/5-5-text-to-image",            # live /api/v1/models 2026-12-18: 1K / 1.5K $0.018 · 2K $0.0315 · 3K $0.071 (fal.ai: $0.03 at 1.5 MP)
 }
 # Verified Kie USD per output (kie.ai pricing pages, 2026-12-18): tier -> USD. The cheapest tier is the reference price of the slot; "from" rows of
 # the public price list never replace these figures (see provider_prices.parse_kie_pricing).
@@ -104,7 +105,47 @@ KNOWN_KIE_COSTS = {
     "gpt_image": {"1K": "0.03", "2K": "0.05", "4K": "0.08"},
     "grok_image": {"": "0.02"},
     "banana3": {"1K": "0.02", "2K": "0.03", "4K": "0.045"},
+    "seedream55": {"1.5K": "0.018", "2K": "0.0315"},
 }
+# Kie-only slots (provider="kie" in the catalog), ids confirmed on the Kie.ai model pages 2026-12-18. The admin's Kie id (Admin -> Prices) overrides each.
+KNOWN_KIE_ROUTES = {
+    "kling45p_480": "kling-4.5-preview/text-to-video", "kling45p_5": "kling-4.5-preview/text-to-video", "kling45p_10": "kling-4.5-preview/text-to-video",
+    "pixverse7_5": "pixverse-v7/text-to-video", "pixverse7_10": "pixverse-v7/text-to-video",
+    "qwen_image3": "qwen3/text-to-image",     # kie.ai/qwen-image-3: ~$0.024 per output image (1K and 2K)
+    "wan3": "wan/3-0-video",                  # live /api/v1/models 2026-12-18: 480P $0.04/s · 720P $0.08/s · 1080P $0.16/s (OpenRouter slot: $0.25 for 5 s)
+    "edit_upscale": "kie/image-upscale",      # kie.ai/image-upscaler: 2K $0.0075 · 4K $0.02 · 8K $0.06 by OUTPUT size
+}
+QWEN_RATIOS = {"1:1": "1:1", "3:2": "3:2", "2:3": "2:3", "4:3": "4:3", "3:4": "3:4", "16:9": "16:9", "9:16": "9:16", "21:9": "21:9", "4:5": "3:4", "5:4": "4:3"}
+VIDEO_RATIO = "16:9"
+SEEDREAM_RATIOS = {"1:1": "1:1", "4:3": "4:3", "3:4": "3:4", "16:9": "16:9", "9:16": "9:16", "2:3": "2:3", "3:2": "3:2", "21:9": "21:9", "4:5": "3:4", "5:4": "4:3"}
+
+
+def video_payload(kie_id, prompt, duration, resolution, audio=False) -> dict:
+    """Text-to-video `input` of a Kie model per its documented schema. Kling 4.5 Preview: `resolution` + whole-second `duration` (audio is always on);
+    PixVerse V7: `quality` + `aspect_ratio` + `generate_audio_switch`. Any other id keeps the generic fields."""
+    kid = str(kie_id or "")
+    if kid.startswith("kling-4.5"):
+        payload = {"prompt": prompt, "duration": int(duration), "aspect_ratio": "auto"}
+        if resolution:
+            payload["resolution"] = resolution
+        return payload
+    if kid.startswith("wan/3-0"):   # Wan 3.0 Video: UPPERCASE resolution, integer duration, `audio` switch (default on, so it is always sent explicitly)
+        return {"prompt": prompt, "duration": int(duration), "resolution": (resolution or "480p").upper(), "aspect_ratio": "16:9", "audio": bool(audio)}
+    if kid.startswith("pixverse-v7"):
+        return {"prompt": prompt, "duration": int(duration), "quality": resolution or "720p", "aspect_ratio": VIDEO_RATIO, "generate_audio_switch": bool(audio)}
+    payload = {"prompt": prompt, "duration": str(duration)}
+    if resolution:
+        payload["resolution"] = resolution
+    if audio:
+        payload["generate_audio"] = True
+    return payload
+
+
+def upscale_payload(image_url, factor=2) -> dict:
+    """`kie/image-upscale` input: a public (signed, short-lived) image URL and the factor as a string: "1" / "2" / "4" / "8" (live schema)."""
+    return {"image_url": image_url, "upscale_factor": str(int(factor))}
+
+
 GPT_IMAGE_RATIOS = ("1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "16:9", "9:16", "2:1", "1:2", "3:1", "1:3", "21:9", "9:21")
 GROK_IMAGE_RATIOS = {"1:1": "1:1", "2:3": "2:3", "3:2": "3:2", "16:9": "16:9", "9:16": "9:16", "4:5": "2:3", "3:4": "2:3", "4:3": "3:2"}  # nearest supported
 STD_IMAGE_RATIOS = ("1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
@@ -114,6 +155,10 @@ def image_payload(kie_id, prompt, ratio="auto", resolution="") -> dict:
     """Text-to-image `input` of a Kie model, per its documented schema (the field sets differ: Nano Banana takes output_format, GPT Image takes
     `auto` ratios and a resolution, Grok takes only a prompt and one of five ratios)."""
     kie_id = str(kie_id or "")
+    if kie_id.startswith("seedream/5-5"):   # aspect_ratio is REQUIRED and the default size is the dearer 2K: ask the priced 1.5K tier explicitly
+        return {"prompt": prompt, "aspect_ratio": SEEDREAM_RATIOS.get(ratio, "1:1"), "size": "1.5K", "output_format": "png"}
+    if kie_id.startswith("qwen3/"):
+        return {"prompt": prompt, "image_size": QWEN_RATIOS.get(ratio, "1:1"), "resolution": "1K", "output_format": "png"}
     if kie_id.startswith("grok-imagine"):
         return {"prompt": prompt, "aspect_ratio": GROK_IMAGE_RATIOS.get(ratio, "1:1")}
     if kie_id.startswith("gpt-image"):
@@ -135,7 +180,7 @@ def configured_routes() -> dict:
 
 def media_routes() -> dict:
     """Effective {catalog key: kie model id}: the confirmed image defaults, overlaid by the env map, overlaid by the admin's DB map."""
-    return {**KNOWN_IMAGE_ROUTES, **configured_routes()}
+    return {**KNOWN_IMAGE_ROUTES, **KNOWN_KIE_ROUTES, **configured_routes()}
 
 
 def media_route(catalog_key: str):

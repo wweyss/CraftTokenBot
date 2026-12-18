@@ -452,7 +452,7 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
     """Strict schema for POST /api/miniapp/generate; returns a normalised dict or raises FormError.
     Both modes accept text_request; browser mode refuses the Telegram-only prompt assistant."""
     from ai_provider import sniff_image_mime
-    from models_catalog import (EDIT_ACTIONS, EDIT_TIERS, edit_tier_enabled, IMAGE, IMAGE_WEB, MAX_IMAGE_COUNT, MUSIC_WEB, TEXT_BY_KEY, VIDEO, VIDEO_DURATIONS,
+    from models_catalog import (BROWSER_EDIT_ACTIONS, parse_edit_chain, EDIT_TIERS, edit_tier_enabled, IMAGE, IMAGE_WEB, MAX_IMAGE_COUNT, MUSIC_WEB, TEXT_BY_KEY, VIDEO, VIDEO_DURATIONS,
                                 VIDEO_LONG, VIDEO_WEB, VOICE_KEYS, VOICE_WEB)
     IMAGE_ALL = (*IMAGE, *IMAGE_WEB) if browser else IMAGE  # fal.ai image models exist in the browser studio only
     action = fields.get("action")
@@ -472,11 +472,12 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
         raise FormError("Неподдерживаемый параметр.")
     if action == "photo_edit":
         preset = fields.get("edit_preset", "")
-        if fields.get("edit_tier") not in EDIT_TIERS or preset not in EDIT_ACTIONS or not edit_tier_enabled(fields.get("edit_tier")):
+        steps = parse_edit_chain(preset, browser)   # one scenario, or 2-3 chainable ones in one job (browser only); `upscale` only with its own tier
+        if fields.get("edit_tier") not in EDIT_TIERS or steps is None or not edit_tier_enabled(fields.get("edit_tier")) or (steps == ["upscale"]) != (fields.get("edit_tier") == "upscale"):
             raise FormError("Выбери уровень и сценарий редактора.")
-        if not 1 <= len(images) <= MAX_EDIT_FORM_IMAGES:
-            raise FormError("Прикрепи 1 или 2 фото.")
-        if len(prompt) > media_max or (EDIT_ACTIONS[preset][2] and not prompt):
+        if not 1 <= len(images) <= MAX_EDIT_FORM_IMAGES or (len(images) != 1 and (len(steps) > 1 or steps == ["upscale"])):
+            raise FormError("Прикрепи 1 фото." if len(steps) > 1 or steps == ["upscale"] else "Прикрепи 1 или 2 фото.")
+        if len(prompt) > media_max or (any(BROWSER_EDIT_ACTIONS[k][2] for k in steps) and not prompt):
             raise FormError(f"Опиши, что изменить (до {media_max} символов).")
         mimes = [sniff_image_mime(data) for data in images]
         if not all(mimes):
@@ -688,7 +689,7 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         return web.json_response(body, status=status, headers={"Cache-Control": "no-store"})
 
     async def public_catalog(request):
-        from models_catalog import EDIT_ACTIONS, MAX_EDIT_IMAGES, compact_catalog
+        from models_catalog import BROWSER_EDIT_ACTIONS, CHAIN_PRESETS, MAX_CHAIN_STEPS, MAX_EDIT_IMAGES, compact_catalog
         try:
             items = await catalog() if catalog else []
         except Exception:
@@ -696,8 +697,9 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
             items = []
         if not items:
             return web.json_response({"ok": False, "error": "Каталог временно недоступен."}, status=503, headers={"Cache-Control": "no-store"})
-        presets = [{"key": k, "label": v[0], "needs_text": bool(v[2])} for k, v in EDIT_ACTIONS.items()]
-        body = {"ok": True, "items": items, "c": compact_catalog(items), "edit_presets": presets, "max_edit_images": MAX_EDIT_IMAGES, "max_ref_images": MAX_FORM_IMAGES}
+        presets = [{"key": k, "label": v[0], "needs_text": bool(v[2]), "chain": k in CHAIN_PRESETS} for k, v in BROWSER_EDIT_ACTIONS.items()]
+        body = {"ok": True, "items": items, "c": compact_catalog(items), "edit_presets": presets, "max_edit_images": MAX_EDIT_IMAGES, "max_ref_images": MAX_FORM_IMAGES,
+                "max_chain_steps": MAX_CHAIN_STEPS}
         return web.json_response(body, headers={"Cache-Control": "public, max-age=30", "X-Content-Type-Options": "nosniff"})
 
     async def miniapp_profile(request):

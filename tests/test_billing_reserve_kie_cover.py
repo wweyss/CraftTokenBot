@@ -194,7 +194,8 @@ class KieImageTests(unittest.TestCase):
             self.assertNotEqual(provider_prices.kie_row(ALL["banana3"], {})[0], "verified:custom/id")
 
     def test_payloads_follow_each_documented_schema(self):
-        self.assertEqual(kie_client.image_payload("seedream/5-5-text-to-image", "кот", "4:5", "2K"), {"prompt": "кот", "aspect_ratio": "4:5"})
+        # live /schema 2026-12-18: aspect_ratio is required (no 4:5), the default size is the dearer 2K -> the priced 1.5K tier is always sent
+        self.assertEqual(kie_client.image_payload("seedream/5-5-text-to-image", "кот", "4:5", "2K"), {"prompt": "кот", "aspect_ratio": "3:4", "size": "1.5K", "output_format": "png"})
         self.assertEqual(kie_client.image_payload("nano-banana-2", "кот", "16:9", "2K"),
                          {"prompt": "кот", "output_format": "png", "resolution": "2K", "aspect_ratio": "16:9"})
         self.assertEqual(kie_client.image_payload("gpt-image-2-text-to-image", "кот", "auto"), {"prompt": "кот", "aspect_ratio": "auto", "resolution": "1K"})
