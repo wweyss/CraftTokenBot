@@ -203,6 +203,23 @@ class KieImageTests(unittest.TestCase):
         self.assertEqual(kie_client.image_payload("grok-imagine-image-2-0/text-to-image", "кот", "4:5")["aspect_ratio"], "2:3")
 
 
+class PhotoEditSettingTests(unittest.TestCase):
+    def tearDown(self):
+        import models_catalog as mc
+        mc.set_edit_conf({})
+
+    def test_admin_setting_limits_tiers_and_default(self):
+        import models_catalog as mc
+        self.assertTrue(all(mc.edit_tier_enabled(t) for t in mc.EDIT_TIERS))
+        mc.set_edit_conf({"enabled": ["banana3", "quality", "bogus"], "default": "banana3"})
+        self.assertFalse(mc.edit_tier_enabled("speed"))
+        self.assertEqual((mc.default_edit_tier(), mc.edit_conf()["enabled"]), ("banana3", ["banana3", "quality"]))
+        mc.set_edit_conf({"enabled": ["quality"], "default": "speed"})   # a default outside the enabled list is ignored
+        self.assertEqual(mc.default_edit_tier(), "quality")
+        mc.set_edit_conf({"enabled": []})   # an empty list never switches the editor off
+        self.assertTrue(mc.edit_tier_enabled("speed"))
+
+
 class CoverTests(unittest.TestCase):
     def test_sample_limits(self):
         self.assertEqual(mini_app.check_cover_sample(wav(10))[1], "audio/wav")

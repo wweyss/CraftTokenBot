@@ -39,11 +39,9 @@ def main():
                 page.wait_for_selector(".ushow", state="attached", timeout=15000)
                 page.wait_for_timeout(300)
                 tag = f"{route}@{w}x{h}"
-                if route == "editor":   # closed by default so the upload dropzone stays unobstructed; the single pill opens it
-                    if "off" not in (page.get_attribute(".ushow", "class") or ""):
-                        failures.append(f"{tag}: the scenario strip must be closed by default")
-                    page.locator(".showpill").click()
-                    page.wait_for_timeout(350)
+                if route == "editor":   # always open: the strip itself shows the chosen scenario, so there is no duplicate pill
+                    if "off" in (page.get_attribute(".ushow", "class") or "") or page.locator(".showpill").count():
+                        failures.append(f"{tag}: the scenario strip must be open and without a toggle pill")
                 box = page.evaluate("() => { const s = document.querySelector('.ushow').getBoundingClientRect(), c = document.querySelector('.ucomp').getBoundingClientRect(); return {h: s.height, bottom: s.bottom, top: c.top, scroll: document.documentElement.scrollWidth > innerWidth}; }")
                 if box["h"] > 140 or box["h"] < 40:
                     failures.append(f"{tag}: strip height {box['h']}")
@@ -60,6 +58,9 @@ def main():
                 if dupes:
                     failures.append(f"{tag}: duplicate pills in .ucomp-bar: {dupes}")
                 pill = page.locator(".showpill")
+                if route == "editor":
+                    ctx.close()
+                    continue
                 pill.click()
                 page.wait_for_timeout(350)
                 if "off" not in (page.get_attribute(".ushow", "class") or "") or pill.get_attribute("aria-expanded") != "false":
