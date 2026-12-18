@@ -3311,14 +3311,14 @@ async function suggestTrend(){if(!state.user){openAuth();return}
 // Trends wall: each column drifts up on the GPU (rAF + translate3d) at its own depth speed; the mouse wheel / a touch swipe scrubs forward and
 // back through ALL cards with the same per-column ratios (parallax). Auto-drift eases to a stop while the pointer is over the wall or a finger is down.
 function trendsDrift(grid){const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;let C=[],pend=0,auto=1,over=false,touch=false,last=0,raf=0,tm=0,drag=0,tid=null,ty=0,tv=0,tt=0;
- const measure=()=>{C.forEach((c,i)=>{c.half=c.tr.scrollHeight/2||1;if(c.pos==null)c.pos=((i*37)%100)/100*c.half;c.spd=c.half/c.dur});const m=C.reduce((a,c)=>a+c.spd,0)/(C.length||1)||1;C.forEach(c=>c.k=c.spd/m)};
+ const measure=()=>{C.forEach((c,i)=>{c.half=c.tr.scrollHeight/2||1;if(c.pos==null||!Number.isFinite(c.pos))c.pos=0;c.spd=c.half/c.dur});const m=C.reduce((a,c)=>a+c.spd,0)/(C.length||1)||1;C.forEach(c=>c.k=c.spd/m)};
  const frame=now=>{raf=0;if(!grid.isConnected){C=[];return}const dt=Math.min(.064,(now-(last||now))/1000);last=now;
   auto+=((over||touch?0:1)-auto)*Math.min(1,dt*6);
   const damping=1-Math.pow(1-.12,dt*60);let d=pend*damping;if(Math.abs(pend)<.05)d=pend;pend-=d;
-  C.forEach(c=>{c.pos=(((c.pos+c.spd*dt*auto+d*c.k)%c.half)+c.half)%c.half;c.tr.style.transform='translate3d(0,'+(-c.pos).toFixed(2)+'px,0)'});
+  C.forEach(c=>{if(!c.half||!Number.isFinite(c.spd))return;c.pos=(((c.pos+c.spd*dt*auto+d*c.k)%c.half)+c.half)%c.half;c.tr.style.transform='translate3d(0,'+(-c.pos).toFixed(2)+'px,0)'});
   raf=requestAnimationFrame(frame)};
  const kick=()=>{if(!raf&&C.length&&!reduce){last=0;raf=requestAnimationFrame(frame)}};
- grid.addEventListener('wheel',e=>{if(reduce||!C.length)return;e.preventDefault();pend+=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1);kick()},{passive:false});
+ grid.addEventListener('wheel',e=>{if(reduce||!C.length||e.ctrlKey)return;e.preventDefault();pend+=(e.deltaY||e.deltaX)*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1);kick()},{passive:false});
  grid.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')over=true});grid.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')over=false});
  grid.addEventListener('focusin',()=>{over=true});grid.addEventListener('focusout',()=>{over=false});
  grid.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||reduce)return;touch=true;tid=e.pointerId;ty=e.clientY;tv=0;tt=e.timeStamp;drag=0});
@@ -3326,7 +3326,7 @@ function trendsDrift(grid){const reduce=matchMedia('(prefers-reduced-motion:redu
  const end=e=>{if(!touch||e.pointerId!==tid)return;touch=false;tid=null;if(e.type==='pointerup'&&e.timeStamp-tt<100)pend+=tv*220;tv=0};
  grid.addEventListener('pointerup',end);grid.addEventListener('pointercancel',end);
  grid.addEventListener('click',e=>{if(drag>8){e.stopPropagation();e.preventDefault();drag=0}},true);
- return{set(cols){C=cols.map(({tr,dur})=>({tr,dur,pos:null}));pend=0;clearTimeout(tm);if(reduce)return;requestAnimationFrame(()=>{measure();kick()});tm=setTimeout(measure,700)}}}
+ return{set(cols){C=cols.map(({tr,dur})=>({tr,dur,pos:null}));pend=0;clearTimeout(tm);if(reduce)return;measure();requestAnimationFrame(()=>{measure();kick()});tm=setTimeout(measure,700)}}}
 async function trendsView(v){const grid=el('div',{className:'tmas twall fadein',role:'list'}),bar=el('div',{className:'tbar'});
  const sug=el('button',{type:'button',className:'tsug',textContent:'+ Предложить свой тренд'});sug.onclick=suggestTrend;
  let sort='popular',cat='',items=[];try{const q=localStorage.getItem('gs.trends.sort');sort=q==='new'||q==='liked'?q:'popular'}catch(e){}
@@ -3342,12 +3342,13 @@ async function trendsView(v){const grid=el('div',{className:'tmas twall fadein',
  try{const r=await fetch('/api/public/trends-feed',{credentials:'same-origin'});const d=r.ok?await r.json():null;
   if(d&&d.ok&&Array.isArray(d.items))items=d.items.filter(t=>/^\/api\/public\/(site-trends|trends)\//.test(String(t.media_url||'')))}catch(e){}
  if(!items.length)items=TREND_FALLBACK;
+ const seenIds=new Set(),seenMedia=new Set();items=items.filter(t=>{const id=String(t.id??''),media=String(t.media_url||'');if((id&&seenIds.has(id))||(media&&seenMedia.has(media)))return false;if(id)seenIds.add(id);if(media)seenMedia.add(media);return true});
  const ordered=()=>{let a=items.filter(t=>!cat||t.category===cat);if(sort==='liked')a=a.filter(isLiked);return sort==='new'?a.slice().sort((x,y)=>String(y.created_at||'').localeCompare(String(x.created_at||''))):a.slice().sort((x,y)=>(y.likes_count||0)-(x.likes_count||0)||(y.stars||0)-(x.stars||0))};
  const COLAR=[['2/3','3/4','5/7'],['2/3','5/7','3/4'],['4/5','1/1','5/6'],['1/1','4/5','5/6'],['4/3','3/2','5/4'],['3/2','5/4','4/3']],COLDUR=[56,64,40,46,28,34];
  const drift=trendsDrift(grid),draw=()=>{if(_tvo)_tvo.disconnect();grid.textContent='';drift.set([]);const list0=ordered();if(!list0.length)return;
-  const w=grid.clientWidth||innerWidth,n=w>1100?6:w>640?3:2,list=list0.length<n?Array.from({length:n},(_,i)=>list0[i%list0.length]):list0,ci=Array.from({length:n},()=>[]);list.forEach((t,i)=>ci[i%n].push(t));
+  const w=grid.clientWidth||innerWidth,n=Math.min(list0.length,w>1100?6:w>640?3:2),list=list0,ci=Array.from({length:n},()=>[]);list.forEach((t,i)=>ci[i%n].push(t));
   const cols=ci.map((arr,c)=>{const col=el('div',{className:'tcol'}),tr=el('div',{className:'ttrack'}),ar=COLAR[c%COLAR.length];
-   const fill=arr.length?Array.from({length:Math.max(10,arr.length)},(_,k)=>arr[k%arr.length]):arr;
+   const fill=arr;
    fill.forEach((t,i)=>tr.append(trendCard(t,i*n+c,openTrend,false,ar[i%ar.length])));
    fill.forEach((t,i)=>{const d=trendCard(t,i*n+c,openTrend,false,ar[i%ar.length]);d.setAttribute('aria-hidden','true');d.tabIndex=-1;tr.append(d)});
    col.append(tr);grid.append(col);return{tr,dur:COLDUR[c%COLDUR.length]}});
