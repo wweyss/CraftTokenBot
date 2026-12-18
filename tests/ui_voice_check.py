@@ -97,6 +97,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = self.path.split("#")[0]
         if path in ("/", "/app", "/app.html"):
             body, kind = open(os.path.join(ROOT, "app.html"), "rb").read(), "text/html; charset=utf-8"
+        elif path.split("?")[0] in ("/gs-music.js", "/gs-music.css", "/themes.css"):
+            name = path.split("?")[0][1:]
+            body = open(os.path.join(ROOT, name if name == "themes.css" else os.path.join("docs", name)), "rb").read()
+            kind = "text/javascript; charset=utf-8" if name.endswith(".js") else "text/css; charset=utf-8"
         elif "/download" in path:
             body, kind = PNG, "image/png"
         elif path.startswith("/api/"):
@@ -132,7 +136,7 @@ def check_size(browser, base, label, width, height, failures, shots):
     fail = lambda msg: failures.append(f"{label}: {msg}")
     EXISTING["voice"] = False
     page.goto(base + "/app#voice")
-    page.wait_for_selector(".vshow .vcard")
+    page.wait_for_selector(".ucomp")
     page.wait_for_timeout(500)
     # --- navigation: the sidebar entry and the mode switch order
     if not page.locator('#side a[data-k="voice"]').count() or "Голос" not in page.inner_text('#side a[data-k="voice"]'):
@@ -140,24 +144,9 @@ def check_size(browser, base, label, width, height, failures, shots):
     modes = [t.strip() for t in page.locator(".umodes button").all_inner_texts()]
     if modes != ["Текст", "Картинка", "Видео", "Музыка", "Голос", "Обработка фото"]:
         fail(f"mode switch is {modes}")
-    # --- the empty start screen: two glass cards, 24px radius
-    cards = page.locator(".vshow .vcard")
-    if cards.count() != 2:
-        fail(f"{cards.count()} showcase cards, expected 2")
-    else:
-        radius = page.evaluate("[...document.querySelectorAll('.vshow .vcard')].map(c => getComputedStyle(c).borderTopLeftRadius)")
-        blur = page.evaluate("getComputedStyle(document.querySelector('.vshow .vcard')).backdropFilter || getComputedStyle(document.querySelector('.vshow .vcard')).webkitBackdropFilter")
-        if radius != ["24px", "24px"] or "blur" not in str(blur):
-            fail(f"showcase cards: radius {radius}, backdrop {blur}")
-        text = page.inner_text(".vshow")
-        for need in ("Озвучка текста (Диктор)", "Reels, Shorts, презентаций и рекламы", "Клонирование голоса", "10–15 сек"):
-            if need not in text:
-                fail(f"showcase misses «{need}»")
-        boxes = page.evaluate("[...document.querySelectorAll('.vshow .vcard')].map(c => { const r = c.getBoundingClientRect(); return [r.left, r.top, r.width] })")
-        if width >= 760 and abs(boxes[0][1] - boxes[1][1]) > 6:
-            fail(f"cards are not in two columns: {boxes}")
-        if width < 760 and boxes[1][1] <= boxes[0][1]:
-            fail(f"cards do not stack on a phone: {boxes}")
+    # --- the duplicate voice cards are gone from the start screen: the Music & Voice hub owns them
+    if page.locator(".vshow, .vcard").count():
+        fail("voice start screen still shows the duplicate TTS / cloning cards")
     if overflow(page) > 1:
         fail(f"horizontal scroll {overflow(page)}px")
     if shots:

@@ -66,6 +66,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = self.path.split("#")[0]
         if path in ("/", "/app", "/app.html"):
             body, kind = open(os.path.join(ROOT, "app.html"), "rb").read(), "text/html; charset=utf-8"
+        elif path.split("?")[0] in ("/gs-music.js", "/gs-music.css", "/themes.css"):
+            name = path.split("?")[0][1:]
+            body = open(os.path.join(ROOT, name if name == "themes.css" else os.path.join("docs", name)), "rb").read()
+            kind = "text/javascript; charset=utf-8" if ".js" in path.split("?")[0] else "text/css; charset=utf-8"
         elif "/download" in path:
             body, kind = PNG, "image/png"
         elif path.startswith("/api/"):

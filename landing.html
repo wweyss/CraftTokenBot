@@ -606,6 +606,8 @@ details.fq.on summary::after{transform:rotate(135deg)}
 #ppop .pm-linked-check{position:absolute;right:-3px;bottom:-3px;display:grid;place-items:center;width:13px;height:13px;border-radius:50%;background:#16834a;color:white;font-size:10px;line-height:1}
 </style>
 <link rel="stylesheet" href="/themes.css">
+<link rel="stylesheet" href="/gs-music.css?v=1">
+<script defer src="/gs-music.js?v=1"></script>
 <script defer src="/gs-mobile.js?v=3"></script>
 </head>
 <body>
@@ -653,6 +655,12 @@ details.fq.on summary::after{transform:rotate(135deg)}
 <section id="trends"><div class="wrap">
  <h2 class="reveal" style="text-align:center;margin-bottom:24px">Тренды</h2>
  <div id="tstage"><div class="tmosaic" id="trends-flow" role="list" aria-label="Примеры работ"></div><p class="tmore"><a class="linkbtn" href="/app#trends">Смотреть все тренды →</a></p></div>
+</div></section>
+
+<section id="chart" hidden><div class="wrap gm-chart">
+ <h2 class="reveal gm-chart-h">Топ AI-треков</h2>
+ <p class="lead reveal gm-chart-sub">Слушайте без регистрации, смотрите жанр и текст — и создайте свой трек в этом стиле.</p>
+ <div id="chart-stage"></div><div id="chart-player"></div>
 </div></section>
 
 <section class="flag" id="models"><div class="wrap"><h2 class="reveal">Нейросети в одном окне</h2><p class="lead reveal">Выберите модель — откроется студия с уже выбранной нейросетью.</p>
@@ -1412,5 +1420,27 @@ window.gsPkIcon=i=>{const u='pk'+(++n),g=(id,a,b,c)=>'<linearGradient id="'+u+id
   return W(0,'<circle cx="32" cy="32" r="20" fill="url(#'+u+'a)" opacity=".5" filter="url(#'+u+'f)"/>'+f+'<path d="M32 4 39 22 58 24 43 36 49 57 32 46 15 57 21 36 6 24 25 22z" fill="none" stroke="#fff" stroke-opacity=".5" stroke-linejoin="round"/><circle cx="32" cy="31" r="5" fill="#fff" opacity=".85"/>')}
  if(i===4)return W(0,'<circle cx="32" cy="34" r="22" fill="url(#'+u+'a)" opacity=".45" filter="url(#'+u+'f)"/><path d="M8 22 21 36 32 12 43 36 56 22 51 49H13z" fill="url(#'+u+'a)"/><path d="M21 36 32 12 32 49H13zM43 36 32 12 32 49H51z" fill="url(#'+u+'b)" opacity=".7"/><path d="M32 22 41 36 32 49 23 36z" fill="url(#'+u+'c)"/><path d="M13 49h38l-1.6 8H14.6z" fill="url(#'+u+'c)"/><circle cx="8" cy="22" r="3" fill="#fff"/><circle cx="32" cy="11" r="3.2" fill="#fff"/><circle cx="56" cy="22" r="3" fill="#fff"/><path d="M8 22 21 36 32 12 43 36 56 22 51 49H13z" fill="none" stroke="#fff" stroke-opacity=".5" stroke-linejoin="round"/>'+hl(22,30,4,2,-35));
  return W(0,'<circle cx="32" cy="32" r="26" fill="url(#'+u+'a)" opacity=".4" filter="url(#'+u+'f)"/><g stroke="url(#'+u+'b)" stroke-width="1.6" stroke-linecap="round" opacity=".8"><path d="M32 2v6M32 56v6M2 30h6M56 30h6M10 10l4 4M50 50l4 4M54 10l-4 4M10 50l4-4"/></g><path d="M18 18h28l10 12-24 26L8 30z" fill="url(#'+u+'a)"/><path d="M18 18h28l-6 12H24z" fill="url(#'+u+'b)"/><path d="M8 30h16l8 26zM56 30H40L32 56z" fill="url(#'+u+'c)"/><path d="M24 30h16L32 56z" fill="url(#'+u+'a)" opacity=".85"/><path d="M18 18 24 30M46 18 40 30" stroke="#fff" stroke-opacity=".5"/><path d="M18 18h28l10 12-24 26L8 30z" fill="none" stroke="#fff" stroke-opacity=".5" stroke-linejoin="round"/>'+hl(26,22,5,2,-20))};
-const st=document.createElement('style');st.textContent='.pkart{display:block;overflow:visible;filter:drop-shadow(0 0 10px rgba(var(--ac),.5))}';document.head.append(st)})()</script></body>
+const st=document.createElement('style');st.textContent='.pkart{display:block;overflow:visible;filter:drop-shadow(0 0 10px rgba(var(--ac),.5))}';document.head.append(st)})()</script>
+<script>
+// Mini AI music chart: approved public audio trends on the shared 2.5D stage + player (docs/gs-music.js). Guests can listen; «Создать в этом стиле» hands the genre prompt to /app#audio.
+window.addEventListener('DOMContentLoaded',function(){
+ var sec=document.getElementById('chart');if(!sec||!window.GSMusic)return;var G=window.GSMusic;
+ fetch('/api/public/trends',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+  var items=((d&&d.items)||[]).filter(function(t){return t.kind==='music'&&t.media_url}).slice(0,12).map(function(t){return{id:String(t.id),title:t.track_title||t.title||'Трек',sub:t.label||'',cover:t.cover_url||'',lyrics:t.lyrics||'',genre:t.prompt||'',url:t.media_url,model:t.model||''}});
+  if(!items.length)return;
+  var eng=G.engine(items);
+  function style(it){try{sessionStorage.setItem('gs.trend',JSON.stringify({id:it.id,mode:'music',model:it.model,prompt:it.genre,act:'style'}))}catch(e){}
+   var to='/app#audio';if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(to);return}location.href=to}
+  var slots=items.map(function(it,i){
+   var play=G.h('button','btn',{type:'button'});play.append(G.icon('play'),G.h('span','',{text:'Слушать'}));play.onclick=function(){eng.play(i)};
+   var mk=G.h('button','btn main',{type:'button'});mk.append(G.icon('style'),G.h('span','',{text:'Создать в этом стиле'}));mk.onclick=function(){style(it)};
+   var card=G.h('article','gm-tc',{},G.h('span','gm-rank',{text:'№ '+(i+1)}),G.cover(it,''),G.h('div','gm-tt',{text:it.title}),G.h('div','gm-genre',{text:it.genre}),
+    it.lyrics?G.h('div','gm-snip',{text:it.lyrics}):null,G.h('div','gm-tact',{},play,mk));
+   return{key:'t'+i,el:card}});
+  var st=G.stage(slots,{label:'Топ AI-треков',start:'t0'});
+  document.getElementById('chart-stage').append(st.el);
+  document.getElementById('chart-player').append(G.playerCard(eng,{listTitle:'Чарт',onOpen:function(it){eng.play(items.indexOf(it)<0?0:items.indexOf(it))}}).el);
+  sec.hidden=false;st.mount()}).catch(function(){})});
+</script>
+</body>
 </html>

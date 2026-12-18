@@ -131,6 +131,7 @@ for(const size of [{width:320,height:568},{width:390,height:844},{width:768,heig
 
 // Actual browser studio restoration, with all traffic confined to the virtual QA origin.
 const appHtml=fs.readFileSync(path.resolve(__dirname,'../../app.html'),'utf8');
+const musicJs=fs.readFileSync(path.resolve(__dirname,'../../docs/gs-music.js'),'utf8');
 const locatorId='abcdefghijklmnopqrstuv';
 const webCatalog=[
   {key:'flux',kind:'image',name:'Nano Banana Lite',price:5,ref:true},
@@ -144,6 +145,7 @@ async function studioBoot(page,kind,draft,{denied=false}={}){
     const req=route.request(),u=new URL(req.url());
     if(u.origin!==ORIGIN)return route.abort();
     if(u.pathname==='/app')return route.fulfill({contentType:'text/html; charset=utf-8',body:appHtml});
+    if(u.pathname==='/gs-music.js')return route.fulfill({contentType:'application/javascript',body:musicJs});
     if(u.pathname==='/api/auth/me')return route.fulfill({json:{ok:true,user:{name:'QA',paid:1000,bonus:5,providers:['telegram']},csrf:'qa-csrf'}});
     if(u.pathname==='/api/auth/methods')return route.fulfill({json:{ok:true,methods:{telegram:true}}});
     if(u.pathname==='/api/miniapp/catalog')return route.fulfill({json:{ok:true,items:webCatalog,edit_presets:[]}});

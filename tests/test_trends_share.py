@@ -127,6 +127,25 @@ class TrendPublishTests(TrendCase):
         media = await self.client.get(item["media_url"])
         self.assertEqual((media.status, media.headers["Content-Type"]), (200, "image/webp"))
 
+    async def test_music_chart_item_has_genre_lyrics_snippet_and_cover_route(self):
+        os.makedirs(os.path.join(self.tmp.name, "ef"), exist_ok=True)
+        files = [{"key": "ef/" + "8" * 8 + "-8888-4888-8888-" + "1" * 12 + ".mp3", "mime": "audio/mpeg", "name": "a"},
+                 {"key": "ef/" + "8" * 8 + "-8888-4888-8888-" + "2" * 12 + ".jpg", "mime": "image/jpeg", "name": "c"}]
+        for f in files:
+            with open(os.path.join(self.tmp.name, f["key"]), "wb") as handle:
+                handle.write(b"x")
+        self.db.rows[GID]["result"] = {"files": files, "tracks": [{"title": "Рассвет", "lyrics": "x" * 900}]}
+        self.db.rows[GID]["prompt"] = "synthwave, female vocal"
+        await self.post(f"/api/history/{GID}/trend")
+        await self.db.moderate_trend(GID, True)
+        item = (await (await self.client.get("/api/public/trends")).json())["items"][0]
+        self.assertEqual((item["kind"], item["prompt"], item["track_title"]), ("music", "synthwave, female vocal", "Рассвет"))
+        self.assertEqual(len(item["lyrics"]), 300)
+        self.assertEqual(item["cover_url"], f"/api/public/trends/{GID}/media?part=cover")
+        cover = await self.client.get(item["cover_url"])
+        self.assertEqual((cover.status, cover.headers["Content-Type"]), (200, "image/jpeg"))
+        self.assertNotIn("ef/", str(item))
+
     async def test_admin_by_telegram_id_or_email_is_approved_at_once(self):
         with mock.patch.dict(os.environ, {"ADMIN_IDS": "777"}):
             self.db.tg[self.uid] = 777
@@ -202,6 +221,45 @@ class PrivateShareTests(TrendCase):
             await self.post(f"/api/history/{GID}/share")
             html = await (await self.client.get("/s/" + "T" * 32)).text()
             self.assertIn(f'property="{tag}"', html)
+
+    def music_work(self, with_cover=True):
+        os.makedirs(os.path.join(self.tmp.name, "ef"), exist_ok=True)
+        files = [{"key": "ef/" + "5" * 8 + "-5555-4555-8555-" + "6" * 12 + ".mp3", "mime": "audio/mpeg", "name": "a"}]
+        if with_cover:
+            files.append({"key": "ef/" + "5" * 8 + "-5555-4555-8555-" + "7" * 12 + ".jpg", "mime": "image/jpeg", "name": "c"})
+        for f in files:
+            with open(os.path.join(self.tmp.name, f["key"]), "wb") as handle:
+                handle.write(b"x")
+        self.db.rows[GID]["result"] = {"files": files, "tracks": [{"title": "Рассвет", "lyrics": "Строка <b>1</b>\nСтрока 2"}]}
+
+    async def test_music_share_shows_cover_lyrics_and_og_cover(self):
+        self.music_work()
+        await self.post(f"/api/history/{GID}/share")
+        html = await (await self.client.get("/s/" + "T" * 32)).text()
+        self.assertIn(f'property="og:image" content="{BASE}/s/{"T" * 32}/cover"', html)
+        self.assertIn("Строка &lt;b&gt;1&lt;/b&gt;", html)
+        self.assertNotIn("<b>1</b>", html)
+        self.assertNotIn("hero.webp", html)
+        cover = await self.client.get("/s/" + "T" * 32 + "/cover")
+        self.assertEqual((cover.status, cover.headers["Content-Type"]), (200, "image/jpeg"))
+
+    async def test_music_without_cover_and_video_fall_back_to_logo(self):
+        self.music_work(with_cover=False)
+        await self.post(f"/api/history/{GID}/share")
+        html = await (await self.client.get("/s/" + "T" * 32)).text()
+        self.assertIn(f"{BASE}/social-preview-v2.png", html)
+        self.assertEqual((await self.client.get("/s/" + "T" * 32 + "/cover")).status, 404)
+
+    async def test_cover_is_404_for_images_and_unknown_tokens(self):
+        await self.post(f"/api/history/{GID}/share")
+        self.assertEqual((await self.client.get("/s/" + "T" * 32 + "/cover")).status, 404)
+        self.assertEqual((await self.client.get("/s/" + "Z" * 32 + "/cover")).status, 404)
+
+    async def test_unknown_codes_are_rate_limited(self):
+        for _ in range(20):
+            self.assertEqual((await self.client.get("/s/" + "X" * 8)).status, 404)
+        self.assertEqual((await self.client.get("/s/" + "X" * 8)).status, 429)
+        self.assertEqual((await self.client.get("/s/" + "T" * 32)).status, 429)
 
     async def test_unknown_trashed_or_malformed_token_is_404(self):
         await self.post(f"/api/history/{GID}/share")
@@ -292,6 +350,62 @@ class ModerationCallbackTests(unittest.IsolatedAsyncioTestCase):
         kb = main.trend_keyboard(GID)
         self.assertEqual([b.text for b in kb.inline_keyboard[0]], ["✅ Одобрить в Тренды", "❌ Отклонить"])
         self.assertLessEqual(max(len(b.callback_data.encode()) for b in kb.inline_keyboard[0]), 64)
+
+
+class ShareCodeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_new_codes_are_8_base62_and_lookup_accepts_old_and_new_lengths(self):
+        import database
+
+        class Conn:
+            def __init__(self): self.seen = []
+        rows = {"private_share_token": None}
+        calls = []
+
+        class Res:
+            def __init__(self, v): self.v = v
+            def mappings(self): return self
+            def one_or_none(self): return self.v
+            def first(self): return None
+
+        async def fake_query(conn, sql, **kw):
+            calls.append(kw)
+            return Res(rows if "FOR UPDATE" in sql else None)
+
+        class Eng:
+            def begin(self):
+                class CM:
+                    async def __aenter__(s): return object()
+                    async def __aexit__(s, *a): return False
+                return CM()
+
+        db = database.Database.__new__(database.Database)
+        db.engine = Eng()
+        with mock.patch.object(database, "query", fake_query):
+            code = await db.ensure_private_share(1, "11111111-1111-4111-8111-111111111111", None)
+        self.assertRegex(code, r"^[A-Za-z0-9]{8}$")
+
+        async def lookup(token):
+            seen = []
+
+            class E2:
+                def connect(self):
+                    class CM:
+                        async def __aenter__(s): return object()
+                        async def __aexit__(s, *a): return False
+                    return CM()
+
+            async def q(conn, sql, **kw):
+                seen.append(kw["t"]); return Res(None)
+            d2 = database.Database.__new__(database.Database)
+            d2.engine = E2()
+            with mock.patch.object(database, "query", q):
+                await d2.get_shared(token)
+            return bool(seen)
+
+        for ok in ("a" * 7, "a" * 8, "a" * 32, "a_-" * 8):
+            self.assertTrue(await lookup(ok), ok)
+        for bad in ("a" * 6, "a" * 9, "a" * 15, "a" * 65, "a b" * 3, "../" * 3):
+            self.assertFalse(await lookup(bad), bad)
 
 
 class MigrationTests(unittest.TestCase):

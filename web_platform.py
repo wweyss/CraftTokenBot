@@ -186,6 +186,21 @@ def work_kind(row):
     return MEDIA_MIMES.get(files[0].get("mime")) if files and isinstance(files[0], dict) else None
 
 
+def cover_index(row):
+    """Index of the first track's cover image in a finished music work (the first image file after the first audio file), else None."""
+    files = ((row.get("result") or {}).get("files") or []) if isinstance(row.get("result"), dict) else []
+    audio = next((i for i, f in enumerate(files) if isinstance(f, dict) and str(f.get("mime", "")).startswith("audio/")), None)
+    if audio is None:
+        return None
+    for i in range(audio + 1, len(files)):
+        mime = str(files[i].get("mime", "")) if isinstance(files[i], dict) else ""
+        if mime.startswith("audio/"):
+            return None
+        if mime in ("image/png", "image/jpeg", "image/webp"):
+            return i
+    return None
+
+
 def model_title(slot):
     spec = mc.ALL.get(slot) or mc.EDIT_TIERS.get(slot) or mc.TEXT_BY_KEY.get(mc.LEGACY_SLOTS.get(slot, ""))  # a removed slot shows its successor
     return spec.title if spec else "нейросеть GPT Studio"
@@ -204,20 +219,21 @@ SHARE_PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta
 <meta property="og:site_name" content="GPT Studio"><meta property="og:type" content="website"><meta property="og:title" content="{title}">
 <meta property="og:description" content="{desc}"><meta property="og:url" content="{url}">{og_media}
 <meta name="twitter:card" content="{card}"><meta name="twitter:title" content="{title}"><meta name="twitter:description" content="{desc}">
-<style>*{{box-sizing:border-box}}body{{margin:0;min-height:100vh;font-family:Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;color:#f5f5f4;
-background:radial-gradient(900px 500px at 15% -10%,rgba(245,158,11,.18),transparent 60%),radial-gradient(800px 500px at 100% 10%,rgba(124,58,237,.16),transparent 60%),#0b0b0d;
+<style>:root{{--bg:#0b0d10;--panel:#151518;--line:#26262a;--text:#f4efe9;--muted:#a39a90;--copper:#ff923f;--copper2:#ffb87f;--ac:245,158,11;--on-ac:#1a0f05}}
+*{{box-sizing:border-box}}body{{margin:0;min-height:100vh;font-family:Roboto,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:var(--text);
+background:radial-gradient(900px 500px at 15% -10%,rgba(var(--ac),.18),transparent 60%),var(--bg);
 display:flex;align-items:center;justify-content:center;padding:24px 16px}}
-.card{{width:min(560px,100%);border:1px solid rgba(255,255,255,.14);border-radius:24px;background:rgba(20,20,22,.62);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
-box-shadow:0 24px 70px rgba(0,0,0,.55);overflow:hidden}}.media{{background:#000;display:flex;justify-content:center}}.media img,.media video{{display:block;width:100%;max-height:70vh;object-fit:contain}}
-.media audio{{width:calc(100% - 32px);margin:28px 16px}}.body{{padding:20px 22px 24px}}.brand{{font-weight:700;letter-spacing:-.01em;color:#fbbf24;font-size:14px}}
-.model{{margin:6px 0 10px;font-size:20px;font-weight:700}}.lbl{{font-size:12px;color:#a8a29e;margin-bottom:4px}}.prompt{{white-space:pre-wrap;word-break:break-word;font-size:15px;line-height:1.5;
-color:#e7e5e4;max-height:9em;overflow:auto;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}}
-.go{{display:block;width:100%;margin-top:18px;padding:14px 18px;border:0;border-radius:14px;font:inherit;font-weight:700;font-size:16px;cursor:pointer;color:#1c1917;
-background:linear-gradient(180deg,#fbbf24,#ea580c)}}.go:hover,.go:focus-visible{{filter:brightness(1.08)}}.note{{margin-top:12px;font-size:12px;color:#a8a29e;text-align:center}}</style></head>
+.card{{width:min(560px,100%);border:1px solid rgba(255,255,255,.12);border-radius:24px;background:rgba(14,16,22,.88);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);
+box-shadow:0 24px 70px rgba(0,0,0,.55);overflow:hidden}}.media{{background:var(--bg);display:flex;flex-direction:column;align-items:center}}.media img,.media video{{display:block;width:100%;max-height:70vh;object-fit:contain}}
+.media audio{{width:calc(100% - 32px);margin:16px;height:40px;color-scheme:dark;accent-color:var(--copper)}}.body{{padding:20px 22px 24px}}.brand{{font-weight:700;color:var(--copper2);font-size:14px}}
+.model{{margin:6px 0 10px;font-size:21px;font-weight:700}}.lbl{{font-size:12px;color:var(--muted);margin:12px 0 4px}}.prompt{{white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.5;
+color:var(--text);max-height:9em;overflow:auto;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}}.lyr{{max-height:14em}}
+.go{{display:block;width:100%;margin-top:18px;min-height:46px;padding:12px 18px;border:0;border-radius:14px;font:inherit;font-weight:700;font-size:16px;cursor:pointer;color:var(--on-ac);
+background:linear-gradient(135deg,var(--copper),var(--copper2))}}.go:hover,.go:focus-visible{{filter:brightness(1.08)}}.note{{margin-top:12px;font-size:12px;color:var(--muted);text-align:center}}</style></head>
 <body><main class="card"><div class="media">{media}</div><div class="body"><div class="brand">GPT Studio</div><h1 class="model">{model}</h1>
-<div class="lbl">Запрос</div><div class="prompt">{prompt}</div>
+<div class="lbl">Запрос</div><div class="prompt">{prompt}</div>{lyrics}
 <button class="go" id="go" type="button">Повторить этот запрос в GPT Studio</button>
-<div class="note">Создано в GPT Studio. Новым пользователям — бонус на старт.</div></main>
+<div class="note">Создано в GPT Studio. Новым пользователям — бонус на старт.</div></div></main>
 <script>(function(){{var D={data};document.getElementById('go').onclick=function(){{
 try{{if(D.ref){{localStorage.setItem('gs_ref',D.ref);document.cookie='gs_ref='+D.ref+'; max-age=2592000; path=/; SameSite=Lax; Secure'}}}}catch(e){{}}
 try{{sessionStorage.setItem('gs.hero',JSON.stringify({{mode:D.mode,model:D.model,prompt:D.prompt}}))}}catch(e){{}}
@@ -1585,9 +1601,17 @@ class WebPlatform(AdminMixin):
         kind = work_kind(row)
         slot = row["model_slot"]
         files = row["result"]["files"]
-        return {"id": str(row["id"]), "kind": kind, "mode": kind, "model": slot if slot in mc.ALL else "", "label": model_title(slot),
+        item = {"id": str(row["id"]), "kind": kind, "mode": kind, "model": slot if slot in mc.ALL else "", "label": model_title(slot),
                 "prompt": row["prompt"][:600], "title": short_title(row["prompt"]), "mime": files[0].get("mime"),
                 "media_url": f"/api/public/trends/{row['id']}/media"}
+        if kind == "music":  # genre prompt = `prompt`; the chart also shows the track title, a lyrics snippet and the cover
+            tracks = _public_tracks(row["result"])
+            first = tracks[0] if tracks else {}
+            item["track_title"] = first.get("title", "")
+            item["lyrics"] = first.get("lyrics", "")[:300]
+            if cover_index(row) is not None:
+                item["cover_url"] = f"/api/public/trends/{row['id']}/media?part=cover"
+        return item
 
     async def public_trends(self, request):
         rows = [r for r in await self.db.list_trends(24) if work_kind(r)]
@@ -1688,7 +1712,16 @@ class WebPlatform(AdminMixin):
             if path and (mime or "").startswith("video/"):
                 return await self._trend_poster(path)
             return web.Response(status=404)
+        if request.query.get("part") == "cover":
+            return await self.cover_response(row, "public, max-age=300")
         return await self.media_response_marked(row, "public, max-age=300")
+
+    async def cover_response(self, row, cache):
+        """The cover image of a music work as its own response (404 for any work without one)."""
+        idx = cover_index(row) if row else None
+        if idx is None:
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        return await self.media_response_marked({**row, "result": {"files": [row["result"]["files"][idx]]}}, cache)
 
     # ----------------------------------------------------------------- admin-managed trend cards (hero «летающие карточки» + «Тренды»)
     SITE_IMAGE_MAX, SITE_VIDEO_MAX, SITE_TEXT_MAX = 8 * 1024 * 1024, 20 * 1024 * 1024, 20000
@@ -2180,12 +2213,36 @@ class WebPlatform(AdminMixin):
         url = f"{self.public_base()}/s/{value}" + (f"?ref={ref}" if ref else "")
         return reply(200, {"ok": True, "url": url, "model": model_title(row["model_slot"])})
 
+    SHARE_404_LIMIT, SHARE_404_WINDOW = 20, 600
+
+    def share_blocked(self, request, miss=False):
+        """Per-visitor limit of unknown /s/* codes: True once a visitor has had too many misses in the window; `miss` records one."""
+        import time
+        ip = wa.ip_hash(client_ip(request), self.config.session_secret or "share")
+        hits = self.__dict__.setdefault("_share_miss", {})
+        now = time.monotonic()
+        bucket = hits.setdefault(ip, [])
+        bucket[:] = [t for t in bucket if now - t < self.SHARE_404_WINDOW]
+        if miss:
+            bucket.append(now)
+            if len(hits) > 5000:
+                hits.clear()
+        return len(bucket) >= self.SHARE_404_LIMIT
+
+    def share_missing(self, request):
+        blocked = self.share_blocked(request)
+        if not blocked:
+            self.share_blocked(request, miss=True)
+        return web.Response(status=429 if blocked else 404, text="Слишком много запросов." if blocked else "Ссылка не найдена или работа удалена.",
+                            content_type="text/plain", charset="utf-8", headers={**NO_STORE, "X-Robots-Tag": "noindex"})
+
     async def share_page(self, request):
+        if self.share_blocked(request):
+            return self.share_missing(request)
         row = await self.db.get_shared(request.match_info["token"])
         kind = work_kind(row) if row else None
         if not row or kind is None or not self.work_file(row)[0]:
-            return web.Response(status=404, text="Ссылка не найдена или работа удалена.", content_type="text/plain", charset="utf-8",
-                                headers={**NO_STORE, "X-Robots-Tag": "noindex"})
+            return self.share_missing(request)
         tok = request.match_info["token"]
         ref = request.query.get("ref", "")
         ref = ref if re.fullmatch(r"[0-9]{1,19}", ref) else (row.get("shared_by_ref_code") or "")
@@ -2196,26 +2253,48 @@ class WebPlatform(AdminMixin):
         title = f"Работа в GPT Studio · {model}"
         desc = " ".join(row["prompt"].split())[:180]
         mime = row["result"]["files"][0].get("mime", "")
+        logo = f'<meta property="og:image" content="{e(base)}/social-preview-v2.png">'
+        lyrics, name = "", ""
         if kind == "image":
             og, card, media = f'<meta property="og:image" content="{e(media_url)}">', "summary_large_image", f'<img src="/s/{e(tok)}/media" alt="Работа">'
         elif kind == "video":
-            og = (f'<meta property="og:image" content="{e(base)}/hero.webp"><meta property="og:video" content="{e(media_url)}">'
-                  f'<meta property="og:video:type" content="{e(mime)}">')
+            og = logo + f'<meta property="og:video" content="{e(media_url)}"><meta property="og:video:type" content="{e(mime)}">'
             card, media = "summary_large_image", f'<video src="/s/{e(tok)}/media" controls playsinline preload="metadata"></video>'
         else:
-            og = f'<meta property="og:image" content="{e(base)}/hero.webp"><meta property="og:audio" content="{e(media_url)}"><meta property="og:audio:type" content="{e(mime)}">'
-            card, media = "summary", f'<audio src="/s/{e(tok)}/media" controls preload="none"></audio>'
+            tracks = _public_tracks(row["result"])
+            lyrics, name = (tracks[0].get("lyrics", ""), tracks[0].get("title", "")) if tracks else ("", "")
+            has_cover = cover_index(row) is not None
+            cover_url = f"{base}/s/{tok}/cover"
+            og = (f'<meta property="og:image" content="{e(cover_url)}">' if has_cover else logo) + \
+                f'<meta property="og:audio" content="{e(media_url)}"><meta property="og:audio:type" content="{e(mime)}">'
+            card = "summary_large_image" if has_cover else "summary"
+            media = (f'<img src="/s/{e(tok)}/cover" alt="Обложка">' if has_cover else "") + f'<audio src="/s/{e(tok)}/media" controls preload="none"></audio>'
+        if name:
+            title = f"{name} · {model}"
+        lyr = f'<div class="lbl">Текст</div><div class="prompt lyr">{e(lyrics)}</div>' if lyrics else ""
         data = json.dumps({"ref": ref, "mode": kind, "model": row["model_slot"] if row["model_slot"] in mc.ALL else "",
                            "prompt": row["prompt"][:1500], "section": {"image": "images", "video": "video", "music": "music"}[kind]},
                           ensure_ascii=False).replace("<", "\\u003c")
         body = SHARE_PAGE.format(title=e(title), desc=e(desc), url=e(url), og_media=og, card=card, media=media, model=e(model),
-                                 prompt=e(row["prompt"][:1500]), data=data)
+                                 prompt=e(row["prompt"][:1500]), lyrics=lyr, data=data)
         return web.Response(text=body, content_type="text/html", charset="utf-8",
                             headers={"Cache-Control": "private, max-age=60", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
                                      "X-Robots-Tag": "noindex, nofollow", **SHARE_CSP})
 
     async def share_media(self, request):
-        return await self.media_response_marked(await self.db.get_shared(request.match_info["token"]) or {}, "public, max-age=300")
+        if self.share_blocked(request):
+            return self.share_missing(request)
+        row = await self.db.get_shared(request.match_info["token"])
+        return await self.media_response_marked(row, "public, max-age=300") if row else self.share_missing(request)
+
+    async def share_cover(self, request):
+        """GET /s/{token}/cover: the cover of a shared music work. Scoped to the share token; no cover or an unknown token -> 404."""
+        if self.share_blocked(request):
+            return self.share_missing(request)
+        row = await self.db.get_shared(request.match_info["token"])
+        if not row or work_kind(row) != "music" or cover_index(row) is None:
+            return self.share_missing(request)
+        return await self.cover_response(row, "public, max-age=300")
 
     async def download(self, request):
         uid, _ = await self.session(request)
@@ -2485,6 +2564,7 @@ class WebPlatform(AdminMixin):
         add("*", "/api/web/admin/{tail:.*}", self.admin_not_found)
         add("GET", "/s/{token}", self.share_page)
         add("GET", "/s/{token}/media", self.share_media)
+        add("GET", "/s/{token}/cover", self.share_cover)
         add("POST", "/api/web/support", self.support)
         add("GET", "/api/web/support/threads", self.support_threads)
         add("POST", "/api/web/support/{rid}/reply", self.support_user_reply)
