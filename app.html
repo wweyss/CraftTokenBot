@@ -1123,6 +1123,8 @@ main:focus,main:focus-visible,#view:focus{outline:none}
 :is(button,a,[role=tab],[role=button],summary,input,select,textarea,[tabindex]):focus-visible{outline:2px solid rgba(var(--ac),.55);outline-offset:2px}
 header.top .logo{margin-left:2px;transition:filter .25s ease}.logo:hover{transform:none}.logo:hover,.logo:focus-visible{outline:none;filter:drop-shadow(0 0 12px rgba(var(--ac),.55))}
 aside{background:rgba(12,13,18,.74)!important;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-right:1px solid rgba(255,255,255,.08)!important}
+/* expanded rail: the page layers behind it start at the collapsed width (64px), so a translucent panel showed a seam there and a lighter strip on the left edge — one uniform, near-opaque glass from left:0 over the full width */
+aside{background-origin:border-box;background-clip:border-box;transition:width .22s ease,box-shadow .22s ease,background-color .22s ease}aside:hover,aside:has(a:focus-visible){background:rgba(12,13,18,.96)!important}
 aside a .lb2{display:flex;flex-direction:column;gap:2px;line-height:1.15}aside a .lb2 small{font-size:11px;color:var(--muted);font-weight:400;letter-spacing:.01em}
 aside a[data-k=studio]{height:54px}
 body.fullmode main{padding:0;max-width:none}
