@@ -840,7 +840,7 @@ def live_match(spec, snap=None, provider=None) -> dict:
         slug, row = openrouter_row(snap.get("openrouter"), spec.model)
         if row is not None:
             result["slug"] = slug
-        if row is not None and spec.kind == "image":
+        if row is not None and spec.kind in ("image", "edit"):
             price = _usd(row.get("image"))
             if price and price >= OPENROUTER_IMAGE_MIN_USD:
                 result.update(usd=price, matched=True)
@@ -859,6 +859,7 @@ def live_match(spec, snap=None, provider=None) -> dict:
 # Explicit equivalents of a catalog slot at the OTHER providers. Defaults come from the catalog (its own provider's id); an id is added here only
 # when it is verified, never guessed: a wrong id would show a wrong competitor price. Missing = that provider column shows "—".
 BENCHMARK_OVERRIDES = {
+    "edit_quality": {"openrouter_id": "google/gemini-3-pro-image-preview"},   # the listing slug verified in docs/MODEL_STACK_2026-12.md (the sold slug is kept)
     "kling_5": {"kie_match": "kling 2.1"}, "kling_10": {"kie_match": "kling 2.1"},
     "seedance": {"kie_match": "seedance 2.5"}, "seedance_10": {"kie_match": "seedance 2.5"},
     "seedance_flash": {"kie_match": "seedance 2.5 flash"},

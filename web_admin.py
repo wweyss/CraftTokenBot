@@ -665,8 +665,6 @@ class AdminMixin:
         catalog, media = await openrouter_pricing.get_catalog(), await openrouter_pricing.get_media_catalog()
         rows = []
         for spec in mc.CATALOG:
-            if spec.kind in ("edit", "voice"):
-                continue
             cur = await mc.quote(spec, catalog, cbr, media)
             live_usd, live_credits = None, None
             provider = provider_prices.primary_provider(spec)
@@ -679,6 +677,9 @@ class AdminMixin:
             else:
                 match = provider_prices.live_match(spec, snap)
                 matched, live_usd = match["matched"], match["usd"]
+                if live_usd is None and spec.kind == "voice":   # per-1000-character tariff of fal.ai (the reference price of the slot)
+                    live_usd = provider_prices.benchmark(spec, snap).get(provider + "_usd")
+                    matched = live_usd is not None
                 if live_usd is not None:
                     live_usd += pricing.ref_surcharge_usd(spec.ref_input_usd, 0)
                     live_credits = pricing.fixed_price(live_usd, cbr, spec.category)
@@ -688,7 +689,8 @@ class AdminMixin:
             fallback_label = "🟡 Fallback (нет FAL_KEY)" if no_fal_key else "🟡 Fallback (slug не найден)"
             row = {"key": spec.key, "name": spec.title + (f" · {spec.duration}с · {spec.res_label}" if spec.kind == "video" else ""),
                    "providers": provider_prices.provider_options(spec), "kie_id": kie_client.media_routes().get(spec.key) or "",
-                   "kie_editable": spec.kind in ("image", "video") and spec.provider != "suno", "price_pinned": provider_prices.price_pin(spec.key),
+                   "kie_editable": spec.kind in ("image", "video") and spec.provider != "suno",
+                   "tier_hidden": bool(spec.res_usd) and not mc.tier_route_ready(spec), "price_pinned": provider_prices.price_pin(spec.key),
                    "provider_id": provider, "provider_default": provider_prices.default_provider(spec),
                    "provider_pinned": provider_prices.provider_override(spec.key) == provider, "category": spec.category,
                    "provider": label, "db_usd": float(cur.api_usd), "db_credits": cur.credits,
@@ -705,15 +707,6 @@ class AdminMixin:
                 row.update(live_usd=float(live_usd), live_credits=live_credits, drift_pct=round(drift, 1), drift=abs(drift) >= self.DRIFT_PCT)
             row.update(self.compare_fields(spec, snap, provider, live_usd if live_usd is not None else cur.api_usd))
             rows.append(row)
-        for spec in mc.CATALOG:   # edit / voice have no sellable live quote here: they appear for the USD comparison only
-            if spec.kind in ("edit", "voice"):
-                provider = provider_prices.primary_provider(spec)
-                row = {"key": spec.key, "name": spec.title, "category": spec.category, "provider": provider_prices.SOURCE_LABEL[provider],
-                       "db_usd": None, "db_credits": None, "live_usd": None, "live_credits": None, "drift_pct": None, "drift": False,
-                       "source": "fallback", "source_label": "⚪ Только сравнение", "slug": spec.model, "promo_pct": 0, "promo_active": False,
-                       "old_credits": None, "bench_only": True}
-                row.update(self.compare_fields(spec, snap, provider, None))
-                rows.append(row)
         return rows
 
     @staticmethod
