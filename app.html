@@ -1708,6 +1708,12 @@ dialog.lib-dlg .pact .btn{min-height:40px}.lib-pills2{padding-top:10px;border-to
 .acct>.balwrap .acc-bal,.acct>.balwrap .acc-bal:hover,.acct>.balwrap .acc-bal:focus-visible{background:none;border:0;box-shadow:none;border-radius:0}
 .acct>.balwrap .acc-bal{padding:0 12px 0 8px}
 .acct>.balwrap .acc-bal:hover,.acct>.balwrap .acc-bal:focus-visible{color:var(--copper2)}
+.lib-stage .lmedia{overflow:hidden;border-radius:12px;position:relative}.lib-stage .lmedia img{transform:translate(var(--zx,0px),var(--zy,0px)) scale(var(--zs,1));transform-origin:50% 50%;touch-action:pan-y;user-select:none;-webkit-user-drag:none;will-change:transform}
+.lib-stage .lmedia.zt img{transition:transform .2s var(--ease-premium)}.lib-stage .lmedia.zm img{touch-action:none;cursor:grab}.lib-stage .lmedia.zm img:active{cursor:grabbing}
+.lib-zoom{position:absolute;top:12px;left:12px;z-index:4;display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:rgba(14,15,20,.72);border:1px solid var(--glass-line);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);opacity:0;transition:opacity var(--motion-fast)}
+.lib-zoom[hidden]{display:none}.lib-zoom.on,.lib-zoom:focus-within{opacity:1}@media (hover:hover){.lib-stage:hover .lib-zoom{opacity:1}}
+.lib-zb,.lib-zr{border:0;background:transparent;color:var(--text);font:inherit;font-size:15px;font-weight:600;min-width:34px;height:34px;border-radius:999px;cursor:pointer;font-variant-numeric:tabular-nums}.lib-zr{font-size:12px;min-width:52px}.lib-zb:hover,.lib-zr:hover,.lib-zb:focus-visible,.lib-zr:focus-visible{background:rgba(var(--ac),.16)}
+@media (prefers-reduced-motion:reduce){.lib-stage .lmedia.zt img,.lib-zoom{transition:none}}
 </style>
 <script defer src="/gs-mobile.js?v=4"></script>
 <script defer src="/gs-studio.js?v=1"></script>
@@ -2845,15 +2851,39 @@ async function editPhoto(j,i,preset){try{const r=await fetch(dlUrl(j,0,i),{crede
 // a prompt with someone's own look in it: the author should swap it for their own subject before suggesting it as a trend
 const PERSONAL_RE=/(\b\d{1,2}\s*(?:лет|года|год)\b|\bрост\s*\d|брюнет|блонд|рыжеволос|рыжая|рыжий|карие|голубые глаза|зелёные глаза|\bмоя\b|\bмой\b|\bмоё\b|\bменя\b|\bмне\b|\bmy\b|\bme\b)/i;
 const trendBtnText=j=>j.trend==='approved'?'Снять с публикации':(state.user&&state.user.can_publish_trends?'Опубликовать в Тренды':'Предложить в тренды');
+// Library lightbox zoom 1x-4x: wheel (cursor-anchored), double click / double tap (1x <-> 2.5x), two-finger pinch, drag / one-finger pan when zoomed; native Pointer events only
+function lbZoom(media,pill,swipe){const MIN=1,MAX=4,P=new Map();let img=null,s=1,x=0,y=0,g=null,last=null,pinch=null;
+ const pct=el('button',{type:'button',className:'lib-zr','aria-label':'Сбросить масштаб',textContent:'100%'});
+ const bar=(t,l,f)=>el('button',{type:'button',className:'lib-zb','aria-label':l,textContent:t,onclick:f});
+ const clamp=()=>{if(!img)return;const mx=(s-1)*img.offsetWidth/2,my=(s-1)*img.offsetHeight/2;x=Math.max(-mx,Math.min(mx,x));y=Math.max(-my,Math.min(my,y))};
+ const paint=smooth=>{if(!img)return;clamp();media.classList.toggle('zt',!!smooth);media.classList.toggle('zm',s>1.001);img.style.setProperty('--zs',String(s));img.style.setProperty('--zx',x+'px');img.style.setProperty('--zy',y+'px');pct.textContent=Math.round(s*100)+'%';pill.classList.toggle('on',s>1.001)};
+ const origin=()=>{const r=img.getBoundingClientRect();return{x:r.left+r.width/2-x,y:r.top+r.height/2-y}};   // centre of the untransformed image
+ const zoomAt=(ns,px,py,smooth)=>{ns=Math.max(MIN,Math.min(MAX,ns));x=px-(px-x)*ns/s;y=py-(py-y)*ns/s;s=ns<=1.001?1:ns;if(s===1){x=0;y=0}paint(smooth)};
+ const at=e=>{const o=origin();return{x:e.clientX-o.x,y:e.clientY-o.y}};
+ pct.onclick=()=>zoomAt(1,0,0,true);pill.append(bar('−','Уменьшить',()=>zoomAt(s/1.5,0,0,true)),pct,bar('+','Увеличить',()=>zoomAt(s*1.5,0,0,true)));
+ media.addEventListener('wheel',e=>{if(!img||e.target!==img)return;e.preventDefault();const p=at(e);zoomAt(s*Math.exp(-e.deltaY*(e.deltaMode===1?.05:.0018)),p.x,p.y)},{passive:false});
+ media.addEventListener('pointerdown',e=>{if(!img||e.target!==img||(e.pointerType==='mouse'&&e.button!==0))return;try{media.setPointerCapture(e.pointerId)}catch(x){}P.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(P.size===1)g={sx:e.clientX,sy:e.clientY,t:performance.now(),moved:0,px:x,py:y};else if(P.size===2){const[a,b]=[...P.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,s0:s};if(g)g.moved=99}});
+ media.addEventListener('pointermove',e=>{const q=P.get(e.pointerId);if(!q||!img)return;q.x=e.clientX;q.y=e.clientY;
+  if(P.size===2&&pinch){const[a,b]=[...P.values()],o=origin();zoomAt(pinch.s0*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d,(a.x+b.x)/2-o.x,(a.y+b.y)/2-o.y)}
+  else if(g&&P.size===1){const dx=e.clientX-g.sx,dy=e.clientY-g.sy;g.moved=Math.max(g.moved,Math.hypot(dx,dy));if(s>1.001){x=g.px+dx;y=g.py+dy;paint()}}});
+ const end=e=>{if(!P.has(e.pointerId))return;P.delete(e.pointerId);
+  if(P.size===1){const[r]=[...P.values()];g={sx:r.x,sy:r.y,t:performance.now(),moved:99,px:x,py:y};pinch=null;return}
+  if(P.size>0||!g||!img)return;const dx=e.clientX-g.sx,dy=e.clientY-g.sy,now=performance.now();
+  if(g.moved<8&&now-g.t<350&&e.type==='pointerup'){const p=at(e);if(last&&now-last.t<320&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<30){last=null;if(s>1.001)zoomAt(1,0,0,true);else zoomAt(2.5,p.x,p.y,true)}else last={t:now,x:e.clientX,y:e.clientY}}
+  else if(s<=1.001&&g.moved<99&&Math.abs(dx)>60&&Math.abs(dy)<45&&swipe&&e.type==='pointerup')swipe(dx<0?1:-1);
+  g=null;pinch=null};
+ media.addEventListener('pointerup',end);media.addEventListener('pointercancel',e=>{P.clear();g=null;pinch=null});
+ return{attach(n){img=n||null;s=1;x=0;y=0;g=null;last=null;pinch=null;P.clear();pill.hidden=!img;if(img)paint();else{media.classList.remove('zm','zt')}}}}
 function openLightbox(j,onHide,idx=0,nav){const dlg=el('dialog',{className:'mdlg glassdlg lib-dlg lbox','aria-label':'Просмотр работы'});const files=j.files||[];let cur=Math.min(Math.max(0,idx),Math.max(0,files.length-1));
- const media=el('div',{className:'lmedia'}),dim=el('span',{className:'lib-dim'});
+ const media=el('div',{className:'lmedia'}),dim=el('span',{className:'lib-dim'}),zpill=el('div',{className:'lib-zoom',role:'group','aria-label':'Масштаб'});let swipeGo=null;const zoom=lbZoom(media,zpill,d=>{if(swipeGo)swipeGo(d)});
  const dl=el('button',{type:'button',className:'lib-dl',textContent:'Скачать',onclick:()=>downloadWork(j,cur)});
  const pill=(t,fn)=>el('button',{type:'button',className:'btn sm',textContent:t,onclick:fn});
  const anim=pill('Оживить в видео',()=>{dlg.close();animatePhoto(j,cur)}),rmbg=pill('Убрать фон',()=>{dlg.close();editPhoto(j,cur,'rmbg')}),enh=pill('Улучшить',()=>{dlg.close();editPhoto(j,cur,'hd')}),cpb=pill('Копировать фото',()=>copyPhoto(j,cur));
  const photoOnly=[anim,rmbg,enh,cpb];
  const strip=files.length>1&&!files.some(x=>x.mime.startsWith('audio/'))?el('div',{className:'sortbar',role:'group','aria-label':'Фото'}):null;
  const show=i=>{cur=i;const f=files[i];media.textContent='';dim.textContent='';
-  if(f&&f.mime.startsWith('image/')){const im=el('img',{src:dlUrl(j,1,i),alt:'Результат',className:'zoomable',title:'Открыть во весь экран',onclick:()=>zoomImg(dlUrl(j,0,i))});im.onload=()=>{dim.textContent=im.naturalWidth+'×'+im.naturalHeight};media.append(im)}else if(f&&f.mime.startsWith('video/'))media.append(el('video',{src:dlUrl(j,1,i),controls:true,preload:'metadata'}));else if(f&&f.mime.startsWith('audio/'))media.append(audioPlayer(j,{preload:'metadata'}));
+  if(f&&f.mime.startsWith('image/')){const im=el('img',{src:dlUrl(j,1,i),alt:'Результат',className:'zoomable',draggable:false});im.onload=()=>{dim.textContent=im.naturalWidth+'×'+im.naturalHeight;zoom.attach(im)};media.append(im);zoom.attach(im)}else{zoom.attach(null);if(f&&f.mime.startsWith('video/'))media.append(el('video',{src:dlUrl(j,1,i),controls:true,preload:'metadata'}));else if(f&&f.mime.startsWith('audio/'))media.append(audioPlayer(j,{preload:'metadata'}))}
   dl.hidden=!f;const isImg=!!(f&&f.mime.startsWith('image/'));photoOnly.forEach(b=>b.hidden=!isImg);if(strip)strip.querySelectorAll('button').forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)))};
  if(strip)files.forEach((f,i)=>strip.append(el('button',{type:'button',textContent:'Фото '+(i+1),'aria-pressed':'false',onclick:()=>show(i)})));
  const meta=el('div',{className:'lib-meta'},el('span',{className:'lib-badge',textContent:jobModel(j)}),el('span',{className:'muted',textContent:relative(j.created_at)}),dim,...(j.status==='succeeded'&&j.credits>0&&!j.refunded?[el('span',{className:'lbcost'},j.credits+' ',coin())]:[]));
@@ -2865,10 +2895,10 @@ function openLightbox(j,onHide,idx=0,nav){const dlg=el('dialog',{className:'mdlg
  if(isMedia(j))act2.append(pill('🔗 Поделиться',()=>openShare(j)),pill(trendBtnText(j),async function(){if(j.trend!=='approved')return publishTrend(j);const r=await api('/api/history/'+j.id+'/unpublish',{method:'POST',body:'{}'});if(r.ok){j.trend='none';toast('Работа снята с публикации')}else toast(r.error||'Не удалось снять с публикации.')}));
  if(onHide)act2.append(pill('В корзину',async()=>{const r=await api('/api/history/'+j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){dlg.close();onHide();toast('Перенесено в корзину')}else toast(r.error||'Не удалось переместить.')}));
  const wm=wmBtn(j);
- const stage=el('div',{className:'lib-stage'},media,strip);
+ const stage=el('div',{className:'lib-stage'},media,zpill,strip);
  const side=el('div',{className:'lib-side'},meta,j.text?el('pre',{className:'lp',textContent:j.text}):null,prompt,hint,dl,wm,act,act2);
  dlg.append(el('button',{type:'button',className:'cbtn lib-x',textContent:'✕','aria-label':'Закрыть',onclick:()=>dlg.close()}),el('div',{className:'lib-body'},stage,side));
- if(nav){const at=nav.items.indexOf(nav.ent);const open=n=>{dlg.close();openLightbox(n.j,()=>{n.c.remove();const x=nav.items.indexOf(n);if(x>=0)nav.items.splice(x,1)},0,{items:nav.items,ent:n})};const go=d=>{const n=nav.items[at+d];if(n)open(n)};
+ if(nav){const at=nav.items.indexOf(nav.ent);const open=n=>{dlg.close();openLightbox(n.j,()=>{n.c.remove();const x=nav.items.indexOf(n);if(x>=0)nav.items.splice(x,1)},0,{items:nav.items,ent:n})};const go=d=>{const n=nav.items[at+d];if(n)open(n)};swipeGo=go;
   const mk=(d,t,c)=>{const b=el('button',{type:'button',className:'lnav '+c,textContent:t,'aria-label':d<0?'Предыдущая работа':'Следующая работа',hidden:!nav.items[at+d]});b.onclick=()=>go(d);return b};
   stage.append(mk(-1,'‹','prev'),mk(1,'›','next'));
   const film=el('div',{className:'lib-film',role:'group','aria-label':'Работы библиотеки'});
