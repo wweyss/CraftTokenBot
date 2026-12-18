@@ -1,5 +1,6 @@
 """OpenRouter gateway: text and image generation through a single entry point (via Xray proxy)."""
 import asyncio
+import contextvars
 import base64
 import binascii
 import io
@@ -43,6 +44,16 @@ def model_id(value: str) -> str:
     if not re.fullmatch(MODEL_PATTERN, value) or len(value) > 150:
         raise ValueError("Model must be an explicit OpenRouter model ID")
     return value
+
+
+PROVIDER_USED = contextvars.ContextVar("provider_used", default=None)   # a {} holder installed per job: tasks copy the context, the dict is shared
+
+
+def note_provider(name) -> None:
+    """Record which provider really served the current job (primary or a fallback link); no-op outside a job."""
+    holder = PROVIDER_USED.get()
+    if holder is not None and name:
+        holder["provider"] = str(name)
 
 
 class AIError(Exception):
@@ -139,8 +150,10 @@ def reasoning_param(model: str, max_tokens: int, level: str = "low") -> dict:
     return {"effort": level}
 
 
-def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None, reasoning_mode: str | None = None, length: str | None = None, reasoning_effort: str | None = None, temperature: float | None = None, reasoning_off: bool = True):
+def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None, reasoning_mode: str | None = None, length: str | None = None, reasoning_effort: str | None = None, temperature: float | None = None, reasoning_off: bool = True, prompt_cache: str = ""):
     own = (f"Сейчас ты отвечаешь как модель «{model_name}». Если спросят, какая ты модель, назови это название. " if model_name else "")
+    # Stable prefix first (prefix caching at DeepSeek / OpenAI matches the longest identical start); the parts that vary between
+    # requests (the model name, the answer-length hint) go last so they never break the cached prefix.
     identity = (
         "Ты универсальный текстовый AI-ассистент в Telegram-сервисе GPT Studio. "
         "GPT Studio — название сервиса, а не конкретной модели или разработчика нейросети. "
@@ -148,13 +161,12 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
         "Не утверждай, что можешь выполнять внешние действия, создавать файлы, "
         "генерировать изображения или пользоваться инструментами, которых у тебя нет. "
         "Отвечай на языке пользователя. "
-        + own
     )
     instruction = (
         identity + "Отвечай ясно, кратко и по существу."
         if mode == "fast" else
         identity + "Предлагай оригинальные идеи и варианты, когда это полезно."
-    )
+    ) + (" " + own.strip() if own else "")
     style = LENGTH_STYLE.get(length or "")
     if style:
         instruction += " " + style  # soft length hint; «Средний» does not touch the model's own style
@@ -181,7 +193,25 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
         body["reasoning"] = reasoning_param(model, body["max_tokens"], reasoning_effort or "low")  # visible chain of thought; its tokens count inside max_tokens and the real usage.cost
     if config.providers:
         body["provider"] = {"only": list(config.providers), "allow_fallbacks": False}
+    if prompt_cache == "explicit":
+        add_cache_breakpoints(body["messages"])
     return body
+
+
+CACHE_MIN_CHARS = 4000   # ~1000 tokens: below the providers' minimum cacheable prefix a breakpoint only adds the cache-write surcharge
+
+
+def add_cache_breakpoints(messages: list) -> bool:
+    """Anthropic / Gemini explicit prompt caching (OpenRouter `cache_control`): a breakpoint on the system message and on the last history
+    message (everything before the new user turn). Skipped when the prefix is shorter than CACHE_MIN_CHARS. Mutates `messages`."""
+    prefix = messages[:-1]   # the last message is the new user turn: never cached
+    if sum(len(m["content"]) if isinstance(m.get("content"), str) else 0 for m in prefix) < CACHE_MIN_CHARS:
+        return False
+    for index in {0, len(prefix) - 1}:
+        message = messages[index]
+        if isinstance(message.get("content"), str):   # a copy: the caller's history dicts are never modified
+            messages[index] = {**message, "content": [{"type": "text", "text": message["content"], "cache_control": {"type": "ephemeral"}}]}
+    return True
 
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
@@ -237,7 +267,9 @@ def extract_reasoning(message) -> str:
 
 async def generate_with_usage(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, **options) -> TextResult:
     try:
-        return await with_retry(lambda: _generate_once(config, model, mode, context, prompt, **options))
+        result = await with_retry(lambda: _generate_once(config, model, mode, context, prompt, **options))
+        note_provider("openrouter")
+        return result
     except TransientError as first:
         # Reserve chat route through Kie.ai (KIE_API_KEY + KIE_CHAT_ROUTES): only after OpenRouter was overloaded / unreachable (never
         # after UnknownOutcome, so one request is never paid twice). One answer -> one Capture by the caller.
@@ -248,7 +280,9 @@ async def generate_with_usage(config: AIConfig, model: str, mode: str, context: 
         logging.getLogger(__name__).warning("chat fallback to the reserve provider")
         kie_config = replace(config, api_key=kie_client.api_key(), providers=())
         try:
-            return await _generate_once(kie_config, model, mode, context, prompt, url=f"{kie_client.base_url()}/{kie_model}/v1/chat/completions", **options)
+            result = await _generate_once(kie_config, model, mode, context, prompt, url=f"{kie_client.base_url()}/{kie_model}/v1/chat/completions", **{**options, "prompt_cache": ""})
+            note_provider("kie")
+            return result
         except UnknownOutcome:
             raise
         except AIError:

@@ -13,7 +13,7 @@ import os
 import time
 from decimal import Decimal, InvalidOperation
 
-from ai_provider import AIError, TransientError, UnknownOutcome
+from ai_provider import AIError, TransientError, UnknownOutcome, note_provider
 
 COOLDOWN = 120.0
 log = logging.getLogger(__name__)
@@ -64,7 +64,9 @@ async def run_chain(key, attempts: dict, default_first, pinned=None):
     last = None
     for provider in order(key, list(attempts), default_first, pinned=pinned):
         try:
-            return await attempts[provider](), provider
+            result = await attempts[provider]()
+            note_provider(provider)
+            return result, provider
         except UnknownOutcome:
             raise
         except TransientError as exc:

@@ -137,7 +137,24 @@ def api_cost(usage, rates, extra_usd=0):
                 return value, False
         except ArithmeticError:
             pass
-    return tokens_cost_usd(rates, usage.get("prompt_tokens") or 0, usage.get("completion_tokens") or 0) + Decimal(str(extra_usd)), True
+    prompt_tokens = usage.get("prompt_tokens") or 0
+    hit = usage.get("prompt_cache_hit_tokens") or 0   # DeepSeek direct: automatic prefix cache; billed at a lower, operator-verified rate
+    if hit and hit <= prompt_tokens:
+        discount = cache_hit_factor()
+        inp, out = rates
+        return (Decimal(str(inp)) * (prompt_tokens - hit) + Decimal(str(inp)) * hit * discount
+                + Decimal(str(out)) * int(usage.get("completion_tokens") or 0) + Decimal(str(extra_usd))), True
+    return tokens_cost_usd(rates, prompt_tokens, usage.get("completion_tokens") or 0) + Decimal(str(extra_usd)), True
+
+
+def cache_hit_factor() -> Decimal:
+    """Share of the prompt rate billed for cached prompt tokens when the provider did not report usage.cost. 1 = no discount assumed
+    (the safe default: an unverified discount is never used); set PROMPT_CACHE_HIT_FACTOR (e.g. 0.1) only from the provider's price page."""
+    try:
+        value = Decimal(os.getenv("PROMPT_CACHE_HIT_FACTOR") or "1")
+    except ArithmeticError:
+        return Decimal(1)
+    return value if Decimal(0) < value <= 1 else Decimal(1)
 
 
 # ---------------------------------------------------------------- answer length modes (browser «Текст» / «Чат»)

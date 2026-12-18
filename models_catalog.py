@@ -55,6 +55,7 @@ class ModelSpec:
     web_search: bool = False      # text: the answer is grounded in a live internet search (Perplexity Sonar)
     res_usd: tuple = ()           # image: ((tier, USD per output image), ...) verified provider tariffs; empty = no resolution choice
     res_route: str = ""           # image: "kie" = a chosen tier is served ONLY by the Kie.ai twin (never by the native provider, whose tier cost is unverified)
+    prompt_cache: str = ""        # text: "explicit" = cache_control breakpoints (Anthropic / Gemini) | "auto" = provider prefix cache, nothing to send | "" = derive from the model id (cache_mode)
     reasoning: str = "none"       # text: none = no chain of thought | toggleable = hybrid, can be switched off (off by default) | always_on = cannot be disabled
 
     @property
@@ -70,6 +71,14 @@ class ModelSpec:
     @property
     def paid_only(self):
         return self.category in PAID_ONLY_CATEGORIES and not self.bonus_ok
+
+
+def cache_mode(spec) -> str:
+    """Prompt-cache mode of a text model: the catalog value, else by vendor (Anthropic / Gemini need explicit breakpoints; DeepSeek / OpenAI cache a stable prefix by themselves)."""
+    if spec.prompt_cache:
+        return spec.prompt_cache
+    vendor = spec.model.split("/", 1)[0]
+    return "explicit" if vendor == "anthropic" or spec.model.startswith("google/gemini") else ("auto" if vendor in ("deepseek", "openai") else "")
 
 
 def tier_route_ready(spec) -> bool:

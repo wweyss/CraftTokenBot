@@ -33,7 +33,7 @@ import daily_reports
 import openrouter_monitor
 import request_store
 import attachments
-from ai_provider import _image_from_bytes
+from ai_provider import _image_from_bytes, note_provider
 from ai_provider import (AIConfig, AIError, VideoUnsupported, close_markdown, edit_image, generate_image, generate_video,
                          generate_with_usage)
 from cbr_rate import get_usd_rub
@@ -2150,7 +2150,9 @@ class WebBackend:
         caller reserved the coins once and captures / refunds once, so a fallback never charges twice."""
         slot = self._slot(model, duration)
         if not (usable and slot and kie_client.media_route(slot)):
-            return await native()
+            result = await native()
+            note_provider("fal" if mc.is_fal_model(model) or fal_client.is_image_endpoint(model) else "openrouter")
+            return result
         first = "fal" if mc.is_fal_model(model) or fal_client.is_image_endpoint(model) else "openrouter"
         pinned = provider_prices.provider_override(slot)   # the admin's 1-click choice (Admin -> Pricing) goes first, the other stays a fallback
         result, _ = await provider_routing.run_chain(f"{kind}:{slot}", {first: native, "kie": lambda: kie_call(slot)}, first, pinned=pinned)
@@ -2253,7 +2255,7 @@ class WebBackend:
             max_tokens = max(1, min(max_tokens, length_out_tokens(length, thinking)))
         result = await generate_with_usage(ai_config, q.model, mode, plan.base, full_prompt, model_name=spec.title,
                                            max_tokens=max_tokens, reasoning=bool(thinking), reasoning_effort=thinking if isinstance(thinking, str) else None, images=images,
-                                           reasoning_mode=reasoning_caps.mode(spec, q.model), reasoning_off=reasoning_caps.caps(spec, q.model)[1], length=length,
+                                           reasoning_mode=reasoning_caps.mode(spec, q.model), reasoning_off=reasoning_caps.caps(spec, q.model)[1], length=length, prompt_cache=mc.cache_mode(spec),
                                            **({"on_explanation": on_explanation} if thinking and on_explanation else {}))
         api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
         cut = result.finish_reason == "length"
