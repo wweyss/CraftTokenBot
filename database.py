@@ -2607,6 +2607,64 @@ class Database:
         return {"topup_credits": int(top[0]), "topup_stars": int(top[1]), "spent_credits": int(spent),
                 "models": [(m, float(u), float(e)) for m, u, e in models]}
 
+    async def margin_audit(self, start, end, usd_rub, *, only_anomalies=False):
+        """Read-only snapshot: successful settled web jobs + standalone captures.
+        Jobs use completion/last-update time; standalone entries have only the
+        reservation timestamp. The ledger row already contains the final charge.
+        Free trials have no ledger entry; their provider costs stay on the job.
+        Do not join by user_id: an account merge moves jobs, not their ledger.
+        """
+        from margin_watchdog import MarginAudit
+
+        audit = MarginAudit(usd_rub, only_anomalies=only_anomalies)
+        stmt = text("""
+            WITH job_captures AS (
+                SELECT DISTINCT ON (l.id)
+                       j.id AS job_id, l.id AS ledger_id, j.user_id, j.source,
+                       COALESCE(l.model, j.actual_model, j.model_slot) AS model,
+                       COALESCE(l.provider_used, j.provider_used) AS provider_used,
+                       -l.amount AS credits_charged,
+                       COALESCE(l.api_usd, j.api_usd) AS api_usd,
+                       CASE WHEN l.api_usd IS NOT NULL THEN l.api_usd_estimated
+                            ELSE j.api_usd_estimated END AS api_usd_estimated,
+                       j.created_at, j.updated_at AS observed_at,
+                       (j.charged_credits IS DISTINCT FROM -l.amount) AS settlement_mismatch
+                FROM generation_jobs j JOIN ledger l ON l.id=j.reservation_ledger_id
+                WHERE j.status='succeeded' AND NOT j.refunded AND j.charged_credits IS NOT NULL
+                  AND l.settle_state='captured' AND l.amount<0
+                  AND j.updated_at>=:start AND j.updated_at<:end
+                ORDER BY l.id, j.updated_at DESC, j.id DESC
+            ), settled AS (
+                SELECT * FROM job_captures
+                UNION ALL
+                SELECT j.id, NULL::bigint, j.user_id, j.source,
+                       COALESCE(j.actual_model, j.model_slot), j.provider_used,
+                       j.charged_credits, j.api_usd, j.api_usd_estimated,
+                       j.created_at, j.updated_at, FALSE
+                FROM generation_jobs j
+                WHERE j.status='succeeded' AND NOT j.refunded
+                  AND j.reservation_ledger_id IS NULL AND j.charged_credits=0
+                  AND j.updated_at>=:start AND j.updated_at<:end
+                UNION ALL
+                SELECT NULL::uuid, l.id, l.user_id, 'ledger',
+                       l.model, l.provider_used, -l.amount, l.api_usd, l.api_usd_estimated,
+                       l.created_at, l.created_at, FALSE
+                FROM ledger l
+                WHERE l.settle_state='captured' AND l.amount<0
+                  AND l.created_at>=:start AND l.created_at<:end
+                  AND NOT EXISTS (
+                      SELECT 1 FROM generation_jobs j WHERE j.reservation_ledger_id=l.id
+                  )
+            )
+            SELECT * FROM settled
+            ORDER BY observed_at DESC, job_id DESC NULLS LAST, ledger_id DESC NULLS LAST
+        """)
+        async with self.engine.connect() as conn:
+            async with conn.stream(stmt, {"start": start, "end": end}) as result:
+                async for row in result.mappings():
+                    audit.add(row)
+        return audit.payload()
+
     async def finance_rows(self, start, end):
         """Per Moscow day and provider model: provider USD (real + estimated) and coins spent, for the admin charts."""
         async with self.engine.connect() as conn:

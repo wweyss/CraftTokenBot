@@ -488,6 +488,49 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await self.db.finalize_job_failure(stored, "late", "a"))               # and never refunded afterwards
         self.assertEqual((await self.wallet(123))["paid_credits"], 15)
 
+    async def test_margin_watchdog_counts_final_capture_and_standalone_once(self):
+        import datetime as dt
+        await self.user(bonus=False)
+        await self.db.admin_credit(1, 123, 200)
+        _, row = await self.db.create_job(123, self.job(), 50, "job", paid_only=True)
+        job = await self.db.claim_job(row["id"])
+        await self.db.save_job_result(job["id"], {"text": "ok"}, api_usd=Decimal("0.05"),
+                                      actual_model="actual", provider_used="kie")
+        self.assertEqual(await self.db.finalize_job_success(job, 20, "job", paid_only=True), 20)
+        # Jobs completed in the window count even when reserved earlier.
+        async with self.db.engine.begin() as conn:
+            await query(conn, "UPDATE generation_jobs SET created_at=now()-interval '2 hours' WHERE id=:id", id=job["id"])
+            await query(conn, "UPDATE ledger SET created_at=now()-interval '2 hours' WHERE id=:id", id=job["reservation_ledger_id"])
+        direct = await self.db.reserve_credits(123, 30, "bot", paid_only=True)
+        await self.db.capture_credits(123, direct, 10, "bot", api_usd=Decimal(".01"), model="direct", api_estimated=True)
+        no_cost = await self.db.reserve_credits(123, 5, "no cost", paid_only=True)
+        await self.db.capture_credits(123, no_cost, 5, "no cost")
+        refunded = await self.db.reserve_credits(123, 7, "failure", paid_only=True)
+        await self.db.refund_credits(123, refunded, "refund")
+        await self.db.reserve_credits(123, 8, "running", paid_only=True)
+        _, trial = await self.db.create_job(123, self.job(params={"trial": True}), 0, "trial", paid_only=True, trial=True)
+        trial = await self.db.claim_job(trial["id"])
+        await self.db.save_job_result(trial["id"], {"text": "ok"}, api_usd=Decimal(".02"), provider_used="fal")
+        self.assertEqual(await self.db.finalize_job_success(trial, 1, "trial", paid_only=True), 0)
+        end = dt.datetime.now(dt.timezone.utc)
+        data = await self.db.margin_audit(end-dt.timedelta(hours=1), end, Decimal(100))
+        summary = data["summary"]
+        self.assertEqual(summary["total_requests"], 4)
+        self.assertEqual(summary["credits_charged"], 35)
+        self.assertEqual(summary["loss_count"], 2)
+        self.assertEqual(summary["low_margin_count"], 2)
+        self.assertEqual(summary["missing_cost_count"], 1)
+        self.assertEqual(summary["estimated_cost_count"], 1)
+        self.assertEqual(summary["known_api_cost_rub"], 8)
+        self.assertIsNone(summary["gross_margin_pct"])
+        rows = {r["job_id"]: r for r in data["rows"] if r["job_id"]}
+        self.assertEqual(rows[str(job["id"])]["credits_charged"], 20)
+        self.assertEqual(rows[str(job["id"])]["provider_used"], "kie")
+        self.assertEqual(rows[str(trial["id"])]["credits_charged"], 0)
+        anomalies = await self.db.margin_audit(end-dt.timedelta(hours=1), end, Decimal(100), only_anomalies=True)
+        self.assertEqual(anomalies["summary"], summary)
+        self.assertEqual(len(anomalies["rows"]), 4)
+
     async def test_full_refund_restores_the_expiring_bonus_with_its_original_expiry(self):
         await self.user(bonus=False)
         await self.promo(123, 30)
