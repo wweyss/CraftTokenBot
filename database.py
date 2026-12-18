@@ -7,7 +7,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0035_payment_legal_cryptobot"
+SCHEMA_REVISION = "0036_support_screenshots"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -2091,7 +2091,7 @@ class Database:
     SUPPORT_COLUMNS = ("id, user_id, kind, text, status, created_at, job_id, task_id, message_id, model_slot, cost_credits, admin_reply, replied_at, "
                        "ai_category, ai_needs_human, ai_draft, ai_replied")
 
-    async def add_support_request(self, user_id, kind, text, *, job_id=None, task_id=None, message_id=None, model_slot=None, cost_credits=None):
+    async def add_support_request(self, user_id, kind, text, *, job_id=None, task_id=None, message_id=None, model_slot=None, cost_credits=None, attachment_key=None):
         """Store a ticket from any visitor (user_id None = guest, virtual web ids included). No Telegram, no FK to users. The optional
         context (job / provider task / chat message / model / price) is filled on the SERVER from the user's own rows, never trusted from the browser."""
         async with self.engine.begin() as conn:
@@ -2102,7 +2102,7 @@ class Database:
                                 task=str(task_id)[:120] if task_id else None, m=str(message_id)[:40] if message_id else None,
                                 slot=str(model_slot)[:64] if model_slot else None,
                                 cost=int(cost_credits) if cost_credits is not None else None)).scalar_one()
-            await query(conn, "INSERT INTO support_messages(request_id, author, text) VALUES (:r, 'user', :t)", r=rid, t=str(text)[:2000])
+            await query(conn, "INSERT INTO support_messages(request_id, author, text, attachment_key) VALUES (:r, 'user', :t, :a)", r=rid, t=str(text)[:2000], a=attachment_key)
         return rid
 
     async def list_support_requests(self, status=None, limit=200):
@@ -2142,7 +2142,7 @@ class Database:
                                  ai_replied=(ai_replied OR :ai) WHERE id=:i""", s=status, t=str(text)[:2000], adm=admin_id, ai=author == "ai", i=int(request_id))
             return row["user_id"]
 
-    async def add_user_support_message(self, request_id, user_id, text):
+    async def add_user_support_message(self, request_id, user_id, text, *, attachment_key=None):
         """The ticket owner writes into their own open thread; the ticket goes back to «new» for the admins.
         'ok' | 'missing' (not this user's ticket) | 'closed' (done / rejected) | 'full' (thread cap)."""
         async with self.engine.begin() as conn:
@@ -2153,7 +2153,7 @@ class Database:
                 return "closed"
             if (await query(conn, "SELECT count(*) FROM support_messages WHERE request_id=:i", i=int(request_id))).scalar_one() >= 60:
                 return "full"
-            await query(conn, "INSERT INTO support_messages(request_id, author, text) VALUES (:r, 'user', :t)", r=int(request_id), t=str(text)[:2000])
+            await query(conn, "INSERT INTO support_messages(request_id, author, text, attachment_key) VALUES (:r, 'user', :t, :a)", r=int(request_id), t=str(text)[:2000], a=attachment_key)
             await query(conn, "UPDATE support_requests SET status='new', resolved_at=NULL WHERE id=:i", i=int(request_id))
             return "ok"
 
@@ -2162,7 +2162,7 @@ class Database:
             await query(conn, "UPDATE support_requests SET ai_category=:c, ai_needs_human=:h, ai_draft=:d WHERE id=:i",
                         c=str(category)[:16], h=bool(needs_human), d=(str(draft)[:2000] if draft else None), i=int(request_id))
 
-    async def delete_support_request(self, request_id):
+    async def delete_support_request(self, request_id, *, removed_attachments=None):
         """Permanent delete of a resolved / rejected / spam ticket: 'deleted' | 'forbidden' (still open) | 'missing'."""
         async with self.engine.begin() as conn:
             row = (await query(conn, "SELECT status, ai_category FROM support_requests WHERE id=:i FOR UPDATE", i=int(request_id))).mappings().one_or_none()
@@ -2170,6 +2170,9 @@ class Database:
                 return "missing"
             if row["status"] not in ("done", "rejected") and row["ai_category"] != "spam":
                 return "forbidden"
+            if removed_attachments is not None:
+                rows = (await query(conn, "SELECT attachment_key FROM support_messages WHERE request_id=:i AND attachment_key IS NOT NULL", i=int(request_id))).scalars().all()
+                removed_attachments.extend(rows)
             await query(conn, "DELETE FROM support_requests WHERE id=:i", i=int(request_id))
         return "deleted"
 
@@ -2186,6 +2189,13 @@ class Database:
             threads[int(m["request_id"])].append({"author": "support" if m["author"] == "admin" else m["author"], "text": m["text"], "at": m["created_at"].isoformat()})
         return [{"id": int(r["id"]), "kind": r["kind"], "status": r["status"], "created_at": r["created_at"].isoformat(),
                  "messages": threads[int(r["id"])]} for r in rows]
+
+    async def support_attachments(self, request_id):
+        """Admin-only callers: resolve screenshots through the ticket, never a client-provided path."""
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT id, attachment_key, created_at FROM support_messages WHERE request_id=:r AND attachment_key IS NOT NULL ORDER BY id",
+                                r=int(request_id))).mappings().all()
+        return [dict(row) for row in rows]
 
     async def support_chat_context(self, user_id, message_id, around=3):
         """The reported assistant message and its neighbours in the user's own dialog (admin ticket modal). [] when not found."""
