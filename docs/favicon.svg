@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-labelledby="gs-logo-title">
   <title id="gs-logo-title">GPT Studio — glass cube</title>
-  <rect width="800" height="800" rx="120" fill="#050814"/>
   <defs>
     <linearGradient id="gs-logo-glass" x1="60" y1="0" x2="740" y2="0" gradientUnits="userSpaceOnUse">
       <stop class="gs-brand-hi" offset="0" stop-color="#98E9FC"/>
