@@ -44,6 +44,7 @@ from web_auth import WebConfig
 from web_jobs import WebJobs
 from web_storage import ResultStorage
 import support_media
+import bot_support
 from web_platform import WebPlatform, public_reason
 from mini_app import build_profile_url, build_web_app, credits_full, credits_text, start_web_server, parse_payload, safe_webapp_url, verify_webapp_sender
 from payments import (CURRENCY, PACKAGES, intent_id_from_payload, intent_matches, intent_payload, invoice_kwargs, payment_valid,
@@ -295,6 +296,7 @@ def top_up_message(needed):
 
 async def navigate(uid, section):
     await db.set_section(uid, section)
+    support_sessions.clear(uid)
     for store in (image_drafts, preview_drafts, edit_drafts, video_choice, music_choice):
         store.pop(uid, None)
 
@@ -385,6 +387,8 @@ SUPPORT_REPLY = "💬 Дополнение к обращению №"
 SUPPORT_STATES = {"new": "Получено", "in_progress": "В работе", "answered": "Есть ответ",
                   "auto": "Ответ ИИ", "done": "Закрыто", "rejected": "Отклонено"}
 _support_times = {}
+support_sessions = bot_support.SupportSessions()
+support_routing = None
 
 
 def support_keyboard(*rows):
@@ -394,7 +398,7 @@ def support_keyboard(*rows):
 
 
 def support_home():
-    return support_keyboard(("✍️ Написать в поддержку", "new"), ("📨 Мои обращения", "list"))
+    return support_keyboard(("✍️ Написать в поддержку", "new"), ("👨‍💻 Позвать оператора", "operator"), ("📨 Мои обращения", "list"))
 
 
 @router.message(Command("support"))
@@ -402,18 +406,23 @@ def support_home():
 async def support_menu(message: types.Message):
     await register(message.from_user)
     await navigate(message.from_user.id, "help")
-    await message.answer("💬 Поддержка GPT Studio\n\nПоможем с оплатой, генерациями и аккаунтом. "
-                         "Ответ придёт сюда и сохранится в «Моих обращениях». Монетки не списываются.",
-                         reply_markup=support_home())
+    support_sessions.set(message.from_user.id)
+    await message.answer("💬 Поддержка GPT Studio\n\nНапишите вопрос прямо здесь или приложите скриншот. "
+                         "Простые вопросы может обработать ИИ, сложные передадим оператору. "
+                         "Ответ сохранится в «Моих обращениях». Монетки не списываются.\n\n"
+                         f"Email: {bot_support.SUPPORT_EMAIL}\nFAQ: {bot_support.FAQ_URL}\n"
+                         "Не отправляйте пароли, коды входа и данные карты. Для выхода — /cancel или /menu.",
+                         reply_markup=support_home(), disable_web_page_preview=True)
 
 
-async def support_prompt(message, rid=0):
+async def support_prompt(message, rid=0, *, uid=None, force=False):
+    support_sessions.set(uid if uid is not None else message.from_user.id, rid, force)
     title = f"{SUPPORT_REPLY}{rid}" if rid else SUPPORT_NEW
     size = "2–1000" if rid else "5–500"
-    await message.answer(f"{title}\n\nОтветьте на это сообщение текстом ({size} символов) или скриншотом с подписью. "
+    await message.answer(f"{title}\n\nНапишите здесь текст ({size} символов) или отправьте скриншот с подписью. "
                          "Можно отправить одно фото или файл PNG, JPEG, WebP до 8 МБ. "
                          "Опишите, что произошло и когда. Скройте пароли, коды входа и данные карты на скриншоте."
-                         "\n\nДля выхода нажмите /menu.",
+                         "\n\nДля выхода нажмите /cancel или /menu.",
                          reply_markup=types.ForceReply(input_field_placeholder="Ваш вопрос поддержке"))
 
 
@@ -424,8 +433,8 @@ async def support_action(callback: types.CallbackQuery):
     await register(user)
     await navigate(user.id, "help")
     action = callback.data.split(":", 1)[1]
-    if action == "new":
-        return await support_prompt(message)
+    if action in ("new", "operator"):
+        return await support_prompt(message, uid=user.id, force=action == "operator")
     threads = await db.user_support_threads(user.id)
     if action == "list":
         rows = [(f"№{t['id']} · {SUPPORT_STATES.get(t['status'], 'Получено')} · {t['created_at'][:10]}",
@@ -435,15 +444,27 @@ async def support_action(callback: types.CallbackQuery):
                                     reply_markup=support_keyboard(*rows))
     mode, _, key = action.partition(":")
     thread = next((t for t in threads if str(t["id"]) == key), None)
-    if not thread or mode not in ("view", "reply"):
+    if not thread or mode not in ("view", "reply", "operator"):
         return await message.answer("Обращение недоступно.", reply_markup=support_home())
     rid = thread["id"]
     closed = thread["status"] in ("done", "rejected")
     if mode == "reply" and not closed:
-        return await support_prompt(message, rid)
+        return await support_prompt(message, rid, uid=user.id)
+    if mode == "operator" and not closed:
+        if not await db.request_support_operator(rid, user.id, reopen=True):
+            return await message.answer("Обращение недоступно.", reply_markup=support_home())
+        support_sessions.set(user.id, rid, True)
+        await message.answer(f"👨‍💻 Обращение №{rid} передано оператору. Можете дополнить вопрос в этом чате.",
+                             reply_markup=support_keyboard(("📨 Открыть обращение", f"view:{rid}")))
+        if support_routing is not None:
+            support_routing.enqueue(rid, source="Telegram", force=True)
+        else:
+            await notify_support_admins(callback.bot, support_media.notice_text(rid, source="Telegram"))
+        return
     buttons = [("📨 Мои обращения", "list")]
     if not closed:
         buttons.insert(0, ("✍️ Дополнить", f"reply:{rid}"))
+        buttons.insert(1, ("👨‍💻 Позвать оператора", f"operator:{rid}"))
     names = {"user": "Вы", "ai": "ИИ-ассистент", "support": "Поддержка"}
     parts = []
     for item in reversed(thread["messages"]):
@@ -458,20 +479,32 @@ async def support_action(callback: types.CallbackQuery):
                          disable_web_page_preview=True, reply_markup=support_keyboard(*buttons))
 
 
+@router.message(Command("cancel"))
+async def support_cancel(message: types.Message):
+    await register(message.from_user)
+    await navigate(message.from_user.id, "home")
+    await message.answer("Режим поддержки закрыт. Обращения сохранены.", reply_markup=menu())
+
+
 async def support_target(message: types.Message):
-    # Only explicit replies to this bot, never arbitrary chat text or service updates.
-    parent = message.reply_to_message
-    if not parent or not parent.from_user or parent.from_user.id != message.bot.id:
-        return False
+    # Explicit support replies remain usable after restart; active sessions accept direct text.
     if not any(getattr(message, name, None) for name in ("text", "caption", "photo", "voice", "document", "sticker", "video", "audio", "animation", "video_note")):
         return False
     if (message.text or "").startswith("/") or message.text in (HOME, CHAT, STUDIO, CATALOG, HISTORY, PROFILE, WALLET, HELP, SUPPORT):
         return False
-    title = (parent.text or "").partition("\n")[0]
-    if title == SUPPORT_NEW:
-        return {"support_id": 0}
-    match = re.fullmatch(r"(?:💬 Дополнение к обращению|💬 Ответ поддержки GPT Studio|🤖 Ответ ИИ-ассистента GPT Studio) №([1-9][0-9]{0,17})", title)
-    return {"support_id": int(match[1])} if match else False
+    parent = message.reply_to_message
+    if parent and parent.from_user and parent.from_user.id == message.bot.id:
+        title = (parent.text or "").partition("\n")[0]
+        if title == SUPPORT_NEW:
+            active = support_sessions.get(message.from_user.id)
+            return {"support_id": active[0], "support_force": active[1]} if active is not None else {"support_id": 0}
+        match = re.fullmatch(r"(?:💬 Дополнение к обращению|💬 Ответ поддержки GPT Studio|🤖 Ответ ИИ-ассистента GPT Studio) №([1-9][0-9]{0,17})", title)
+        if match:
+            return {"support_id": int(match[1])}
+    active = support_sessions.get(message.from_user.id)
+    if active is not None:
+        return {"support_id": active[0], "support_force": active[1]}
+    return False
 
 
 async def notify_support_admins(bot, text):
@@ -497,7 +530,7 @@ async def save_support_screenshot(message, file):
 
 
 @router.message(support_target)
-async def support_submit(message: types.Message, support_id: int):
+async def support_submit(message: types.Message, support_id: int, support_force: bool = False):
     uid = message.from_user.id
     photos = getattr(message, "photo", None)
     attachment = photos[-1] if photos else getattr(message, "document", None)
@@ -505,7 +538,7 @@ async def support_submit(message: types.Message, support_id: int):
     low, high = (2, 1000) if support_id else (5, 500)
     if len(text) > high or (not attachment and len(text) < low) or re.fullmatch(r"\d{6}", text):
         await message.answer("Проверьте длину текста. Можно прикрепить один скриншот (PNG, JPEG, WebP до 8 МБ). Коды входа не принимаются.")
-        return await support_prompt(message, support_id)
+        return await support_prompt(message, support_id, force=support_force)
     now = time.monotonic()
     key = (uid, bool(support_id))
     if len(_support_times) > 5000:
@@ -522,7 +555,7 @@ async def support_submit(message: types.Message, support_id: int):
         except Exception:
             logging.getLogger(__name__).warning("Support screenshot was not saved")
             await message.answer("Не удалось прикрепить скриншот. Попробуйте PNG, JPEG или WebP до 8 МБ или отправьте текст.")
-            return await support_prompt(message, support_id)
+            return await support_prompt(message, support_id, force=support_force)
         # Keep a visible marker in all existing text-only thread views.
         text = "📎 Скриншот" + (". " + text if text else "")
     extra = {"attachment_key": attachment_key} if attachment_key else {}
@@ -539,16 +572,21 @@ async def support_submit(message: types.Message, support_id: int):
         return await message.answer("Не удалось подтвердить отправку. Проверьте «Мои обращения» перед повтором.",
                                     reply_markup=support_home())
     if not rid:
+        support_sessions.clear(uid)
         if storage:
             await asyncio.to_thread(storage.delete, attachment_key)
         return await message.answer("Обращение закрыто или недоступно. Создайте новое.", reply_markup=support_home())
+    support_sessions.set(uid, rid, support_force)
     try:
         await message.answer(f"✅ Обращение №{rid} {'дополнено' if support_id else 'принято'}."
                              + (" Скриншот прикреплён." if attachment_key else "") + " Ответ придёт в этот чат.",
-                             reply_markup=support_keyboard(("📨 Открыть обращение", f"view:{rid}")))
+                             reply_markup=support_keyboard(("📨 Открыть обращение", f"view:{rid}"), ("👨‍💻 Позвать оператора", f"operator:{rid}")))
     finally:
-        await notify_support_admins(message.bot, support_media.notice_text(rid, source="Telegram",
-                                                                          updated=bool(support_id), attachment=bool(attachment_key)))
+        if support_routing is not None:
+            support_routing.enqueue(rid, source="Telegram", updated=bool(support_id), force=bool(support_force or attachment_key))
+        else:
+            await notify_support_admins(message.bot, support_media.notice_text(rid, source="Telegram",
+                                                                              updated=bool(support_id), attachment=bool(attachment_key)))
 
 
 @router.message(CommandStart())
@@ -1191,9 +1229,12 @@ async def invite_friend(callback: types.CallbackQuery):
 async def paysupport(message: types.Message):
     """Payment support entry required by Telegram for bots that sell digital goods: contacts and refund rules come from the LEGAL_* settings."""
     import legal_docs
+    await register(message.from_user)
+    await navigate(message.from_user.id, "help")
+    support_sessions.set(message.from_user.id, force=True)
     v = legal_docs.values()
-    email, bot_name, hours = v["SUPPORT_EMAIL"], legal_docs.support_bot(), v["SUPPORT_HOURS"]
-    lines = ["💬 Поддержка по платежам", "Двойное списание, зачисление монеток, возврат — напишите нам и укажите дату, сумму и ID платежа."]
+    email, bot_name, hours = v["SUPPORT_EMAIL"] or bot_support.SUPPORT_EMAIL, legal_docs.support_bot(), v["SUPPORT_HOURS"]
+    lines = ["💬 Поддержка по платежам", "Напишите прямо в этот чат дату, сумму и ID платежа. Ваш вопрос получит оператор. Не присылайте данные карты или коды входа."]
     if email:
         lines.append(f"Email: {email}")
     if bot_name:
@@ -2255,7 +2296,7 @@ async def notify_interrupted(bot, notes):
 
 
 async def main():
-    global db, ai_config, web_bot, abuse_guard, web_accepting, enhance_prices_ref
+    global db, ai_config, web_bot, abuse_guard, web_accepting, enhance_prices_ref, support_routing
     web_accepting = True
     ai_config = AIConfig.from_env()
     token = os.getenv("BOT_TOKEN")
@@ -2273,6 +2314,7 @@ async def main():
         # One in-process handler per user/chat; PostgreSQL protects shared quotas/balances.
         dispatcher = Dispatcher(events_isolation=SimpleEventIsolation())
         dispatcher.include_router(router)
+        dispatcher.include_router(bot_support.build_group_router(lambda: support_routing))
         async with Bot(token=token) as bot:
             web_bot = bot
             await notify_interrupted(bot, interrupted)
@@ -2313,6 +2355,8 @@ async def main():
                 platform = WebPlatform(db, web_config, jobs=jobs, avatar=web_avatar, enhancer=web_enhance, enhance_prices=enhance_pricing.prices, guard=guard,
                                        triager=web_triage, user_notify=notify_user,
                                        support_notify=lambda text: notify_support_admins(bot, text))
+                support_routing = bot_support.SupportRouting(db, bot, platform, admin_ids, notify_support_admins)
+                platform.support_route = support_routing.enqueue
                 reports_task = asyncio.create_task(daily_reports.run(platform, alert_admins))
                 web_runner = await start_web_server(build_web_app(token, web_submit, catalog=mini_app_catalog, profile=mini_app_profile, platform=platform), os.getenv("WEB_HOST", "0.0.0.0"),
                                                     int(os.getenv("WEB_PORT", "8080")))
@@ -2322,6 +2366,8 @@ async def main():
                 # The outer Bot context owns the session; keep it open until HTTP jobs finish cleanup.
                 await dispatcher.start_polling(bot, close_bot_session=False)
             finally:
+                if support_routing is not None:
+                    await support_routing.close()
                 cleanup.cancel()
                 price_sync.cancel()
                 if provider_sync:
