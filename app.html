@@ -384,6 +384,19 @@ a.btn:not(.main){display:inline-flex;align-items:center;color:var(--text);text-d
 .uchips{display:flex;gap:6px;overflow-x:auto;margin:8px 0 0;scrollbar-width:none;-ms-overflow-style:none}.uchips::-webkit-scrollbar{display:none}
 .uchip{flex:none;border:0;background:rgba(255,255,255,.07);color:#d9d4cd;border-radius:999px;padding:5px 12px;font-size:12.5px;cursor:pointer;white-space:nowrap}.uchip:hover{background:rgba(255,255,255,.12)}.uchip.on{background:rgba(var(--cu),.18);color:var(--copper2)}
 @media (prefers-reduced-motion:reduce){.uind,.vind,.ucomp,.ucomp.swap>*,.ucomp-bar{transition:none;animation:none}}
+/* contextual showcase above the composer: styles (images) / scenarios (photo editor); collapses when a generation starts */
+.ushow{width:100%;max-width:940px;margin:0 auto 8px;max-height:136px;overflow:hidden;border:1px solid var(--glass-line);border-radius:18px;background:rgba(18,19,22,.82);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);transition:max-height var(--motion-normal) var(--ease-premium),opacity var(--motion-normal),margin var(--motion-normal)}
+.ushow.off{max-height:0;opacity:0;margin-bottom:0;border-width:0;pointer-events:none}
+.ushow-track{display:flex;gap:8px;padding:8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}.ushow-track::-webkit-scrollbar{display:none}
+.ushow-c{flex:none;width:204px;display:grid;grid-template-columns:64px 1fr;gap:10px;align-items:center;scroll-snap-align:start;min-height:76px;padding:6px;text-align:left;color:var(--text);border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.04)}
+.ushow-c:focus-visible{outline:2px solid var(--copper);outline-offset:2px}.ushow-c.sel{border-color:rgba(var(--ac),.35);background:rgba(var(--cu),.16)}
+.ushow-i{width:64px;height:64px;border-radius:12px;overflow:hidden;display:grid;place-items:center;background:rgba(var(--cu),.16);color:var(--copper2)}.ushow-i img{width:100%;height:100%;object-fit:cover;display:block}.ushow-i svg{width:28px;height:28px}
+.ushow-t{min-width:0;display:grid;gap:2px}.ushow-t b{font-size:14px;font-weight:600}.ushow-t small{font-size:12px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.showpill[aria-expanded=true]{background:rgba(var(--cu),.16);color:var(--copper2)}
+@media (hover:hover){.ushow-c:hover{border-color:var(--copper)}}
+@media (max-width:640px){.ushow-c{width:172px;grid-template-columns:56px 1fr}.ushow-i{width:56px;height:56px}.ushow-c{min-height:68px}}
+.gs-lite .ushow{-webkit-backdrop-filter:none;backdrop-filter:none}
+@media (prefers-reduced-motion:reduce){.ushow{transition:none}}
 /* aurora borealis */
 .aur{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
 .aur i{position:absolute;display:block;border-radius:50%;mix-blend-mode:screen;filter:blur(55px);will-change:transform}
@@ -2286,6 +2299,25 @@ let libEmbed=false;
 // small UI switches kept per device (localStorage may be unavailable: default = off)
 function uiFlag(k){try{return localStorage.getItem(k)==='1'}catch(e){return false}}
 function setUiFlag(k,v){try{localStorage.setItem(k,v?'1':'0')}catch(e){}}
+// «Что делает стиль / сценарий»: one horizontal glass strip above the composer (images = styles, photo editor = scenarios)
+const SCEN_DESC={erase:'Убрать лишний объект с фото',rmbg:'Вырезать фон, оставить объект',hd:'Чётче, чище, лучше свет',anime:'Перерисовать в аниме / 3D',clothes:'Сменить одежду по описанию',face:'Изменить выражение лица',bg:'Заменить фон на другой'};
+function showcase(k,d,comp){
+ if(k!=='images'&&k!=='editor')return null;
+ const items=k==='images'?STYLES.filter(s=>s[0]).map(([id,t,mod])=>({id,title:t,desc:mod.split(',').slice(0,2).join(',').trim(),sel:(d.styleId||'')===id,pick:()=>{d.style=mod;d.styleId=id;d.styleName=t}}))
+  :state.presets.filter(p=>p.key!=='custom'&&PRESET_ICONS[p.key]).sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)).map(p=>({id:p.key,title:p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim(),desc:SCEN_DESC[p.key]||'',sel:d.preset===p.key,pick:()=>{d.preset=p.key}}));
+ if(!items.length)return null;
+ let open=d.showOpen===undefined?(!d.prompt&&!(d.files||[]).length):d.showOpen;
+ const track=el('div',{className:'ushow-track',role:'list'}),strip=el('section',{className:'ushow'+(open?'':' off'),'aria-label':k==='images'?'Стили':'Сценарии'},track);
+ items.forEach(it=>{const t=el('span',{className:'ushow-i','aria-hidden':'true'});
+  if(k==='images'){const im=el('img',{src:'/static/styles/'+it.id+'.webp',alt:'',loading:'lazy',decoding:'async',width:64,height:64});im.onerror=()=>im.remove();t.append(im)}else t.innerHTML='<svg '+SVG_ATTR+'>'+PRESET_ICONS[it.id]+'</svg>';
+  const b=el('button',{type:'button',role:'listitem',className:'ushow-c'+(it.sel?' sel':''),'aria-pressed':String(it.sel)},t,el('span',{className:'ushow-t'},el('b',{textContent:it.title}),el('small',{textContent:it.desc})));
+  b.onclick=()=>{it.pick();d.showOpen=true;route()};track.append(b)});
+ const pill=el('button',{type:'button',className:'ibtn showpill','aria-expanded':String(open),textContent:k==='images'?'Стили':'Сценарии'});
+ const set=v=>{open=v;d.showOpen=v;strip.classList.toggle('off',!v);pill.setAttribute('aria-expanded',String(v))};
+ pill.onclick=()=>set(!open);
+ comp.addEventListener('gs-accepted',()=>set(false));   // a generation started: the background library stays open and unobstructed
+ return {strip,pill};
+}
 function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=KIND[k],models=studioModels(k);libEmbed=!!lib;if(!lib)document.body.classList.add('studiomode');
  const stage=el('div',{className:'ustage'}),comp=el('form',{className:'ucomposer'+(lib?' libdock':'')});if(lib){comp.id='lib-generator';v.append(comp)}else v.append(stage,comp);
  const ucomp=el('div',{className:'ucomp'});
@@ -2445,10 +2477,11 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const price=el('div',{className:'uprow'},el('span',{className:'uprill'},pl,pv,cnt));
  const settingsB=el('button',{type:'button',className:'lib-settings-btn ibtn','aria-label':'Настройки генерации','aria-expanded':'false',title:'Настройки генерации',textContent:'⚙'});
  settingsB.onclick=()=>{const open=ucomp.classList.toggle('lib-settings-open');settingsB.setAttribute('aria-expanded',String(open))};
+ const sc=lib?null:showcase(k,d,comp);if(sc)pills.append(sc.pill);
  ucomp.append(...head,el('div',{className:'ubody'},ta,noTpl?null:el('div',{className:'utpl'},tplBtn,saveB)),...(chipsRow?[chipsRow]:[]),el('div',{className:'ucomp-bar'},plusB,settingsB,pills,el('div',{className:'uright'},mp,mic,go)),...(lh?[lh]:[]),note);
  const memo=el('div',{className:'refmemo',role:'note',hidden:true,textContent:'Загружайте только свои фото или материалы, на использование которых у вас есть разрешение. Входные фото автоматически удаляются сразу после генерации.'});
  const tr0=k==='images'&&trialOn()&&models.some(x=>x.key===state.user.trial.model)?el('div',{className:'trialhint',role:'status'},'🎁 1 бесплатная пробная генерация · '+(state.user.trial.model_name||(models.find(x=>x.key===state.user.trial.model)||{}).name||'')+' · с водяным знаком'):null;
- comp.append(tabs,...(tr0?[tr0]:[]),...(docHint?[docHint]:[]),warn,ucomp,price,memo);
+ comp.append(tabs,...(tr0?[tr0]:[]),...(docHint?[docHint]:[]),warn,...(sc?[sc.strip]:[]),ucomp,price,memo);
  smoothCapsule(ucomp);
  ctx.syncPrice=upd;if(k==='images')comp.addEventListener('gs-price-refresh',upd);upd();ctx.warn();const syncSend=()=>{memo.hidden=!(d.files&&d.files.some(f=>/^image\//.test(f.type)));ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote));if(k==='chat')upd()};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend();if(chk)chk();if(k==='chat')upd();else lenSync()};grow();syncSend();if(chk)chk();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
  ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();comp.requestSubmit()}};

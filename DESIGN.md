@@ -54,6 +54,8 @@ Themes (`themes.css`): `html[data-theme=indigo|burgundy|emerald|sapphire|ruby|or
 - Сайдбар (desktop): рейка 64 px, подписи `.lb` схлопываются в `max-width:0` + `overflow:hidden`, у ссылок в рейке `gap:0` — ничего не выходит за стеклянную панель. Мини-плеер `.gplayer`: свёрнутый — обложка 40 px, × `.gp-x`; появление/скрытие — `.off` (opacity + max-height), не `hidden`.
 - Композер `.ucomp`: нижний padding 8px (mobile — 6px), `.ucomp-bar` `margin-top:6px; min-height:34px` — панель пилюль прижата к нижней границе.
 - Публичная страница шеринга `/s/{code}`: токены `:root` (`--bg --panel --text --muted --copper(2) --ac --on-ac`), glass-карточка radius 24px, CTA как `.btn.main`, блок текста для музыки.
+- **Витрина «Стили / Сценарии»** (Studio, `images` и `editor`): `section.ushow` над `.ucomp` — стекло `rgba(18,19,22,.82)` + blur 18px, radius 18px, высота ≤ 136px, `.ushow-track` со `scroll-snap`, карточки `.ushow-c` (radius 14px, миниатюра `.ushow-i` 64px / 56px на мобильном; `.sel` — `rgba(var(--cu),.16)`), переключатель — пилюля `.ibtn.showpill` в `.ucomp-bar`. Сворачивается `.off` (opacity + max-height, не `hidden`), на `.gs-lite` блюр снят, `prefers-reduced-motion` отключает переход. Без inline-стилей и новых цветов.
+- Админка, цены и провайдеры: строка модели — название, `Модель: <slug>`, кнопка `.btn.sm.admchain` «Цепочка: A → B → C»; шапка — `.admprov` с пилюлями `.tag` (● ключ задан / ○ нет) и строка «Сработал fallback: N за 24 ч».
 - **Forbidden:** sharp-cornered/unstyled native dialogs; a bordered card nested inside a bordered card (double borders — use background tint or divider instead); one-off colors/radii.
 
 ## 5. Layout & Responsive Rules
