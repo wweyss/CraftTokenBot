@@ -805,7 +805,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
           id: String(t.id),
           mode: t.kind === 'video' ? 'video' : 'image',
           kind: t.kind === 'video' ? 'video' : t.before_url ? 'before_after' : 'image',
-          before_url: /^\/api\/public\/site-trends\/\d+\/media\?part=before(?:&|$)/.test(t.before_url) ? t.before_url : '',
+          before_url: /^\/api\/public\/(?:site-trends\/\d+|trends\/[0-9a-f-]{36})\/media\?part=before(?:&|$)/.test(t.before_url) ? t.before_url : '',
           title: String(t.title || (t.kind === 'video' ? 'Видео' : 'Фото')),
           prompt: t.prompt,
           media_url: t.media_url,

@@ -159,7 +159,7 @@ STYLE = (
     ".brand{color:var(--tx);font-weight:800;letter-spacing:.2px;text-decoration:none;font-size:17px}.brand span{color:var(--ac)}"
     ".back{color:var(--tx);text-decoration:none;font-size:14px;border:1px solid var(--line);border-radius:999px;padding:7px 14px;background:var(--card);white-space:nowrap}"
     ".back:hover{border-color:var(--ac)}"
-    ".tabs{max-width:840px;margin:0 auto;padding:0 16px 10px;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}"
+    ".tabs{max-width:840px;margin:0 auto;padding:0 16px 10px;display:flex;flex-wrap:wrap;gap:8px}"
     ".tabs::-webkit-scrollbar{display:none}"
     ".tabs a{flex:none;color:var(--mut);text-decoration:none;font-size:14px;line-height:1;padding:9px 14px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}"
     ".tabs a:hover{color:var(--tx)}.tabs a.on{color:#1a1007;background:linear-gradient(135deg,var(--ac),var(--ac2));border-color:transparent;font-weight:700}"

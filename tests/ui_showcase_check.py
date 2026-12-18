@@ -39,9 +39,9 @@ def main():
                 page.wait_for_selector(".ushow", state="attached", timeout=15000)
                 page.wait_for_timeout(300)
                 tag = f"{route}@{w}x{h}"
-                if route == "editor":   # always open: the strip itself shows the chosen scenario, so there is no duplicate pill
-                    if "off" in (page.get_attribute(".ushow", "class") or "") or page.locator(".showpill").count():
-                        failures.append(f"{tag}: the scenario strip must be open and without a toggle pill")
+                # ONE style / scenario selector: the strip above the composer, always open, with no toggle pill and no «Стили» popover pill
+                if "off" in (page.get_attribute(".ushow", "class") or "") or page.locator(".showpill").count():
+                    failures.append(f"{tag}: the strip must be open and without a toggle pill")
                 box = page.evaluate("() => { const s = document.querySelector('.ushow').getBoundingClientRect(), c = document.querySelector('.ucomp').getBoundingClientRect(); return {h: s.height, bottom: s.bottom, top: c.top, scroll: document.documentElement.scrollWidth > innerWidth}; }")
                 if box["h"] > 140 or box["h"] < 40:
                     failures.append(f"{tag}: strip height {box['h']}")
@@ -57,22 +57,12 @@ def main():
                 dupes = sorted({x for x in labels if x and labels.count(x) > 1})
                 if dupes:
                     failures.append(f"{tag}: duplicate pills in .ucomp-bar: {dupes}")
-                pill = page.locator(".showpill")
-                if route == "editor":
-                    ctx.close()
-                    continue
-                pill.click()
-                page.wait_for_timeout(350)
-                if "off" not in (page.get_attribute(".ushow", "class") or "") or pill.get_attribute("aria-expanded") != "false":
-                    failures.append(f"{tag}: the pill does not collapse the strip")
-                pill.click()
-                page.wait_for_timeout(350)
-                if "off" in (page.get_attribute(".ushow", "class") or ""):
-                    failures.append(f"{tag}: the pill does not reopen the strip")
+                if page.evaluate("() => [...document.querySelectorAll('.ucomp-bar .upills > *, .ucomp-bar .pp2')].some(e => /^стили$/i.test(e.textContent.replace(/[▾▼]/g, '').trim()))"):
+                    failures.append(f"{tag}: a duplicate «Стили» pill is back in .ucomp-bar")
                 page.evaluate("() => document.querySelector('.ucomposer').dispatchEvent(new Event('gs-accepted'))")
                 page.wait_for_timeout(350)
-                if "off" not in (page.get_attribute(".ushow", "class") or ""):
-                    failures.append(f"{tag}: the strip stays open after a generation was accepted")
+                if "off" in (page.get_attribute(".ushow", "class") or ""):
+                    failures.append(f"{tag}: the strip closed after a generation was accepted")
                 if errors:
                     failures.append(f"{tag}: page errors {errors[:2]}")
                 ctx.close()

@@ -390,7 +390,7 @@ class GenerateTests(JobCase):
         text_job = [j for j in self.db.by_id.values() if j["action"] == "text_request"][0]
         self.assertEqual(text_job["result"]["text"], "Ответ")
         inputs = os.listdir(self.tmp.name)  # input photos were removed after the run
-        self.assertEqual(sum(len(f) for _, _, f in os.walk(self.tmp.name)), 2)  # only the edit + video results remain
+        self.assertEqual(sum(len(f) for _, _, f in os.walk(self.tmp.name)), 3)  # the edit + video results + the small «До» copy of the first photo reference
         self.assertTrue(inputs)
 
     async def test_text_job_keeps_reasoning_truncation_and_continue_flag(self):
@@ -460,6 +460,17 @@ class StorageTests(unittest.TestCase):
             self.assertEqual(st.sweep(), 0)
             self.assertEqual(st.sweep(now=__import__("time").time() + 3 * 86400), 1)
             self.assertIsNone(st.read(key))
+
+    def test_sweep_never_removes_published_trend_files(self):
+        with tempfile.TemporaryDirectory() as root:
+            st = web_storage.ResultStorage(root, 1)
+            result, before, other = st.save(PNG, "image/png"), st.save(PNG, "image/png"), st.save(PNG, "image/png")
+            future = __import__("time").time() + 400 * 86400
+            self.assertEqual(st.sweep(now=future, keep={result, before}), 1)   # only the unpublished file goes
+            self.assertEqual(st.read(result), PNG)
+            self.assertEqual(st.read(before), PNG)
+            self.assertIsNone(st.read(other))
+            self.assertEqual(web_storage.ResultStorage(root).retention, 90)
 
 
 class TelegramLinkTests(JobCase):

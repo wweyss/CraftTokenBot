@@ -48,9 +48,9 @@ class WebConfig:
         support = get("SUPPORT_URL")
         self.support_url = support if re.fullmatch(r"https://t\.me/[A-Za-z0-9_+/-]{3,64}", support) else ""
         try:
-            self.retention_days = max(1, int(get("GENERATION_RETENTION_DAYS", "30") or 30))
+            self.retention_days = max(1, int(get("GENERATION_RETENTION_DAYS", "90") or 90))
         except ValueError:
-            self.retention_days = 30
+            self.retention_days = 90
 
         try:
             self.max_user_cr_per_hour = max(0, int(get("MAX_USER_CR_PER_HOUR", "5000") or 5000))

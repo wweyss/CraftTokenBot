@@ -325,7 +325,7 @@ body.studiomode .ucomposer:not(.libdock){position:relative;z-index:8}
 .lcell{position:relative;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:#111;border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
 .lcell img,.lcell video{width:100%;height:100%;object-fit:cover;display:block}.lcell .ltxt{padding:12px;font-size:13px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:9;line-clamp:9;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
 .lov{position:absolute;inset:auto 0 0 0;display:flex;justify-content:center;gap:8px;padding:10px;background:rgba(10,10,12,.62);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;transform:translateY(8px);transition:opacity .18s,transform .18s}
-.lcell:hover .lov,.lcell:focus-within .lov{opacity:1;transform:none}@media (hover:none){.lov{opacity:1;transform:none}}
+@media (hover:hover){.lcell:hover .lov{opacity:1;transform:none}}.lcell:has(:focus-visible) .lov{opacity:1;transform:none}@media (hover:none){.lov{opacity:1;transform:none}}
 .lov button{width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:0;display:grid;place-items:center}.lov button:hover{border-color:var(--copper);color:var(--copper2)}.lov svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .lcell .lst{position:absolute;top:8px;left:8px}.ltrash{padding:10px;display:flex;flex-direction:column;gap:8px;height:100%}.ltrash .ltxt{flex:1;padding:0}
 dialog.lbox{width:min(980px,96vw);max-height:92vh;overflow:auto;background:rgba(18,15,12,.94);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}dialog.lbox::backdrop{background:rgba(0,0,0,.72)}
@@ -485,7 +485,7 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
 .fcard .bgrid{margin:6px 0}
 .lov a{width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);padding:0;display:grid;place-items:center;color:var(--text)}.lov a:hover{border-color:var(--copper);color:var(--copper2)}.lov a svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .lcell.lbatch{background:transparent;border:0;box-shadow:none;overflow:visible}.lcell.lbatch.n2{aspect-ratio:2/1}.lbatch .bgrid{height:100%;gap:4px}.lbatch .bcell{aspect-ratio:auto;border:1px solid var(--line)}
-.lbatch .bcell .lov{opacity:0;transform:translateY(6px);padding:3px;gap:3px}.lbatch .bcell:hover .lov,.lbatch .bcell:focus-within .lov{opacity:1;transform:none}@media (hover:none){.lbatch .bcell .lov{opacity:1;transform:none}}
+.lbatch .bcell .lov{opacity:0;transform:translateY(6px);padding:3px;gap:3px}@media (hover:hover){.lbatch .bcell:hover .lov{opacity:1;transform:none}}.lbatch .bcell:has(:focus-visible) .lov{opacity:1;transform:none}.bcell>.lov{inset:auto 0 0 0;top:auto}@media (hover:none){.lbatch .bcell .lov{opacity:1;transform:none}}
 .lbatch .bcell .lov button,.lbatch .bcell .lov a{width:26px;height:26px}.lbatch .bcell .lov svg{width:14px;height:14px}
 .bcell{cursor:pointer}.bcell:focus-visible{outline:2px solid var(--copper2);outline-offset:2px}
 .sup{max-width:760px;display:grid;gap:14px}.sup .scard{border:1px solid var(--line);border-radius:20px;padding:20px;background:rgba(255,255,255,.05);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
@@ -1677,6 +1677,43 @@ body.collapsed aside .lb{max-width:0}
 @media (max-width:640px){.stylep .sgrid{max-height:calc(100dvh - 300px)}}
 body.inchat .sidechats{min-height:180px}.sidechats .cdl{min-height:120px;overflow-y:auto}.gplayer{margin:4px 0 0;padding:6px 8px;gap:4px 8px}
 @media (max-width:640px){.topupdlg .pk{grid-template-columns:repeat(2,minmax(0,1fr))}.topupdlg .pk .pkb:last-child:nth-child(odd){grid-column:1/-1}}
+/* Library composer: an open model popover sits above the mode tabs, the grid and the dock host clip */
+body.libmode .lib>.libdockhost:has(.mpick.open),body.libmode .libdockhost:has(.mpick.open){overflow:visible;z-index:60}
+.libdock:has(.mpick.open){z-index:60}.libdock .ucomp:has(.mpick.open),.libdock .ucomp-bar:has(.mpick.open){position:relative;z-index:60}
+.libdock .mpick.open{z-index:61}.libdock .mpick.open .mppanel{z-index:62}
+/* Library lightbox: two columns (stage + glass side panel), phone: stacked */
+dialog.lib-dlg{width:min(1080px,94vw);max-height:92vh;padding:0;overflow:hidden;border-radius:24px;background:var(--glass);border:1px solid var(--glass-line);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%)}
+dialog.lib-dlg .lib-x{position:absolute;top:12px;right:12px;z-index:5}
+.lib-body{display:grid;grid-template-columns:minmax(0,1fr) 340px;max-height:92vh}
+.lib-stage{position:relative;display:flex;flex-direction:column;justify-content:center;gap:10px;min-width:0;padding:16px;background:rgba(0,0,0,.28)}
+.lib-stage .lmedia{margin:0;flex:1 1 auto;align-items:center;min-height:0}.lib-stage .lmedia img,.lib-stage .lmedia video{max-height:calc(92vh - 150px);object-fit:contain}
+.lib-stage .lnav{position:absolute;top:calc(50% - 40px);width:40px;height:40px}.lib-stage .lnav.prev{left:12px}.lib-stage .lnav.next{right:12px;left:auto}
+.lib-film{display:flex;gap:6px;overflow-x:auto;padding:2px;scrollbar-width:none}.lib-film::-webkit-scrollbar{display:none}
+.lib-th{flex:none;width:52px;height:52px;padding:0;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--muted);display:grid;place-items:center;cursor:pointer}.lib-th img{width:100%;height:100%;object-fit:cover;display:block}
+.lib-th[aria-current=true]{border-color:var(--copper);box-shadow:0 0 0 2px rgba(var(--ac),.35)}
+.lib-side{display:flex;flex-direction:column;gap:12px;padding:20px 18px;overflow-y:auto;border-left:1px solid var(--glass-line);background:rgba(255,255,255,.03)}
+.lib-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding-right:36px;font-size:13px}.lib-dim{color:var(--muted);font-variant-numeric:tabular-nums}
+.lib-badge{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;color:var(--copper2)}
+.lib-prompt{border:0;border-radius:14px;background:rgba(255,255,255,.05);padding:10px 12px}.lib-prompt summary{cursor:pointer;font-size:13px;color:var(--muted);min-height:24px}.lib-prompt .lp{max-height:150px;overflow-y:auto}.lib-prompt .lpc-b{display:flex;gap:6px;flex-wrap:wrap}
+.lib-hint{margin:0;font-size:13px;color:var(--copper2)}
+.lib-dl{border:0;border-radius:999px;background:#fff;color:#111;font:inherit;font-size:15px;font-weight:700;min-height:46px;padding:0 18px;cursor:pointer}.lib-dl[hidden]{display:none}
+dialog.lib-dlg .pact .btn{min-height:40px}.lib-pills2{padding-top:10px;border-top:1px solid var(--glass-line)}
+.tba{position:absolute;top:8px;left:8px;z-index:3;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(14,15,20,.78);color:var(--copper2);pointer-events:none}
+@media (max-width:760px){dialog.lib-dlg{width:100vw;max-width:100vw;max-height:94dvh;margin:auto 0 0;border-radius:24px 24px 0 0;overflow-y:auto}.lib-body{display:block;max-height:none}.lib-stage{padding:48px 12px 10px;min-height:260px}.lib-stage .lmedia img,.lib-stage .lmedia video{max-height:46dvh}.lib-side{border-left:0;border-top:1px solid var(--glass-line);overflow:visible;padding:14px 14px 20px}}
+/* Header capsule: bell flush with the left edge (full inner height, no ring), coin counter without its own rectangle, one smooth outline */
+.acct>.ncwrap{padding:0;margin:0;align-items:center}
+.acct>.ncwrap .ncbell{width:40px;height:40px;border:0;background:transparent;box-shadow:none}
+.acct>.ncwrap .ncbell:hover,.acct>.ncwrap .ncbell[aria-expanded=true]{background:rgba(var(--ac),.14)}
+.acct>.balwrap{margin-block:0;border-inline:0;align-items:stretch}
+.acct>.balwrap .acc-bal,.acct>.balwrap .acc-bal:hover,.acct>.balwrap .acc-bal:focus-visible{background:none;border:0;box-shadow:none;border-radius:0}
+.acct>.balwrap .acc-bal{padding:0 12px 0 8px}
+.acct>.balwrap .acc-bal:hover,.acct>.balwrap .acc-bal:focus-visible{color:var(--copper2)}
+.lib-stage .lmedia{overflow:hidden;border-radius:12px;position:relative}.lib-stage .lmedia img{transform:translate(var(--zx,0px),var(--zy,0px)) scale(var(--zs,1));transform-origin:50% 50%;touch-action:pan-y;user-select:none;-webkit-user-drag:none;will-change:transform}
+.lib-stage .lmedia.zt img{transition:transform .2s var(--ease-premium)}.lib-stage .lmedia.zm img{touch-action:none;cursor:grab}.lib-stage .lmedia.zm img:active{cursor:grabbing}
+.lib-zoom{position:absolute;top:12px;left:12px;z-index:4;display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:rgba(14,15,20,.72);border:1px solid var(--glass-line);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);opacity:0;transition:opacity var(--motion-fast)}
+.lib-zoom[hidden]{display:none}.lib-zoom.on,.lib-zoom:focus-within{opacity:1}@media (hover:hover){.lib-stage:hover .lib-zoom{opacity:1}}
+.lib-zb,.lib-zr{border:0;background:transparent;color:var(--text);font:inherit;font-size:15px;font-weight:600;min-width:34px;height:34px;border-radius:999px;cursor:pointer;font-variant-numeric:tabular-nums}.lib-zr{font-size:12px;min-width:52px}.lib-zb:hover,.lib-zr:hover,.lib-zb:focus-visible,.lib-zr:focus-visible{background:rgba(var(--ac),.16)}
+@media (prefers-reduced-motion:reduce){.lib-stage .lmedia.zt img,.lib-zoom{transition:none}}
 </style>
 <script defer src="/gs-mobile.js?v=4"></script>
 <script defer src="/gs-studio.js?v=1"></script>
@@ -2064,6 +2101,7 @@ function ncSync(){const w=$('nc-wrap');if(w)w.hidden=!state.user;if(!state.user)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)ncPoll()});
 function askConfirm(msg,ok){return new Promise(res=>{const d=el('dialog',{className:'askdlg mdlg','aria-label':'Подтверждение'});let v=false;const y=el('button',{type:'button',className:'btn main sm',textContent:ok||'Да',onclick:()=>{v=true;d.close()}}),n=el('button',{type:'button',className:'btn sm',textContent:'Отмена',onclick:()=>d.close()});
  d.append(el('p',{textContent:String(msg||'')}),el('div',{className:'ask-b'},n,y));d.addEventListener('close',()=>{d.remove();res(v)});document.body.append(d);d.showModal();n.focus()})}
+document.addEventListener('close',e=>{if(!(e.target instanceof HTMLDialogElement))return;const x=()=>{const a=document.activeElement;if(a&&a!==document.body&&a.closest&&a.closest('.lcell,.bcell'))a.blur();document.querySelectorAll('.lcell.tap,.lcell.cc-open').forEach(n=>n.classList.remove('tap','cc-open'))};x();requestAnimationFrame(x)},true);
 function zoomImg(src){const d=el('dialog',{className:'zoomdlg','aria-label':'Просмотр на весь экран'});d.append(el('img',{src,alt:'Результат'}),el('button',{type:'button',className:'zoomx','aria-label':'Закрыть',textContent:'✕'}));d.addEventListener('click',()=>d.close());d.addEventListener('close',()=>d.remove());document.body.append(d);d.showModal()}
 async function copyText(text){try{await navigator.clipboard.writeText(text)}catch(e){const t=el('textarea',{value:text,style:'position:fixed;opacity:0'});document.body.append(t);t.select();try{document.execCommand('copy')}catch(x){}t.remove()}}
 async function copyPrompt(text){try{await navigator.clipboard.writeText(text)}catch(e){const t=el('textarea',{value:text,style:'position:fixed;opacity:0'});document.body.append(t);t.select();try{document.execCommand('copy')}catch(x){}t.remove()}toast('Запрос скопирован')}
@@ -2071,8 +2109,8 @@ function jobSection(j){if(j.action==='photo_edit')return 'editor';if(j.action===
 function usePrompt(j){const k=jobSection(j);const d=state.drafts[k]||(state.drafts[k]={prompt:'',model:'',preset:'',files:[]});d.prompt=j.prompt;if(studioModels(k).some(m=>m.key===j.model))d.model=j.model;
  if(location.hash==='#'+k){const ta=$('st-prompt');if(ta){ta.value=j.prompt;ta.dispatchEvent(new Event('input'));ta.focus()}else route()}else location.hash='#'+k}
 function promptActions(j){return el('div',{className:'pact'},el('button',{type:'button',className:'btn sm',textContent:'Копировать запрос',onclick:()=>copyPrompt(j.prompt)}),el('button',{type:'button',className:'btn sm',textContent:'Использовать',onclick:()=>usePrompt(j)}),el('button',{type:'button',className:'btn sm',textContent:'Сохранить как шаблон',onclick:()=>savePrompt(j.prompt,SECTION_PCAT[jobSection(j)])}))}
-const RETENTION=[['1h','1 час'],['24h','1 день'],['7d','1 неделя'],['30d','1 месяц']];
-function historyPanel(reload){const cur=(state.user&&state.user.history_retention)||'30d';const st=el('div',{className:'muted hs',role:'status'});const pills=el('div',{className:'hr'});
+const RETENTION=[['1h','1 час'],['24h','1 день'],['7d','1 неделя'],['30d','1 месяц'],['90d','3 месяца']];
+function historyPanel(reload){const cur=(state.user&&state.user.history_retention)||'90d';const st=el('div',{className:'muted hs',role:'status'});const pills=el('div',{className:'hr'});
  RETENTION.forEach(([v,t])=>{const b=el('button',{type:'button',className:'rp',textContent:t});b.setAttribute('aria-pressed',String(v===cur));
   b.onclick=async()=>{const r=await api('/api/history/settings',{method:'POST',body:JSON.stringify({history_retention:v})});if(r.ok){state.user.history_retention=v;pills.querySelectorAll('.rp').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));st.textContent='Срок хранения сохранён.';reload()}else st.textContent=r.error||'Не удалось сохранить.'};pills.append(b)});
  const clr=el('button',{type:'button',className:'btn',textContent:'Убрать всё в корзину'});const ask=el('span',{className:'hr',hidden:true},el('span',{textContent:'Перенести все работы в корзину?'}));
@@ -2358,7 +2396,7 @@ function showcase(k,d,comp){
  const items=k==='images'?STYLES.filter(s=>s[0]).map(([id,t,mod])=>({id,title:t,desc:mod.split(',').slice(0,2).join(',').trim(),sel:(d.styleId||'')===id,pick:()=>{d.style=mod;d.styleId=id;d.styleName=t}}))
   :state.presets.filter(p=>p.key!=='custom'&&PRESET_ICONS[p.key]&&(p.key!=='upscale'||upscaleModel())).sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)).map(p=>({id:p.key,title:p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim(),desc:SCEN_DESC[p.key]||'',sel:presetList(d).includes(p.key),pick:()=>{d.preset=togglePreset(d,p)}}));
  if(!items.length)return null;
- let open=k==='editor'||(d.showOpen===undefined?(!d.prompt&&!(d.files||[]).length):d.showOpen);   // the scenario strip of the photo editor is always open (no duplicate pill)
+ const open=true;   // the scenario strip of the photo editor is always open (no duplicate pill)
  const track=el('div',{className:'ushow-track',role:'list'}),strip=el('section',{className:'ushow'+(open?'':' off'),'aria-label':k==='images'?'Стили':'Сценарии'},track);
  items.forEach(it=>{const t=el('span',{className:'ushow-i','aria-hidden':'true'});
   if(k==='images'){const im=el('img',{src:'/static/styles/'+it.id+'.webp',alt:'',loading:'lazy',decoding:'async',width:64,height:64});im.onerror=()=>im.remove();t.append(im)}else t.innerHTML='<svg '+SVG_ATTR+'>'+PRESET_ICONS[it.id]+'</svg>';
@@ -2368,11 +2406,7 @@ function showcase(k,d,comp){
  const al=arr('l','‹'),ar=arr('r','›'),edge=()=>{al.hidden=track.scrollLeft<=2;ar.hidden=track.scrollLeft+track.clientWidth>=track.scrollWidth-2};
  track.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)<=Math.abs(e.deltaX)||e.ctrlKey)return;const max=track.scrollWidth-track.clientWidth;if(max<=0||(e.deltaY<0&&track.scrollLeft<=0)||(e.deltaY>0&&track.scrollLeft>=max-1))return;e.preventDefault();track.scrollLeft+=e.deltaY*(e.deltaMode===1?16:1)},{passive:false});
  track.addEventListener('scroll',edge,{passive:true});track.before(al);track.after(ar);requestAnimationFrame(edge);new ResizeObserver(edge).observe(track);
- const pill=el('button',{type:'button',className:'ibtn showpill','aria-expanded':String(open),textContent:k==='images'?'Галерея стилей':'Сценарий'+(()=>{const L=presetList(d).map(x=>(items.find(i=>i.id===x)||{}).title).filter(Boolean);return L.length?': '+L.join(' + '):''})()});
- const set=v=>{open=v;d.showOpen=v;strip.classList.toggle('off',!v);pill.setAttribute('aria-expanded',String(v))};
- pill.onclick=()=>set(!open);
- if(k==='images')comp.addEventListener('gs-accepted',()=>set(false));   // a generation started: the background library stays open and unobstructed
- return {strip,pill:k==='images'?pill:null};
+ return {strip,pill:null};
 }
 function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=KIND[k],models=studioModels(k);libEmbed=!!lib;if(!lib)document.body.classList.add('studiomode');
  const stage=el('div',{className:'ustage'}),comp=el('form',{className:'ucomposer'+(lib?' libdock':'')});if(lib){comp.id='lib-generator';v.append(comp)}else v.append(stage,comp);
@@ -2431,7 +2465,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
   if(d.preset&&!presetList(d).every(x=>scen.some(p=>p.key===x)))d.preset='';  // by default NO scenario is chosen: a free-form request
   const cp=countPill(d,upd,()=>unitPrice(k,d,currentModel(k)));pills.append(cp);   // one «Сценарий» pill (the strip toggle, added by showcase()) and the speed/quality choice lives in the model picker: no duplicates
  }else{
-  if(k==='images'){resP=resolutionPill(d,()=>upd());pills.append(countPill(d,upd,()=>unitPrice(k,d,currentModel(k))),ratioPill(d,'image'),resP,stylePill(d));
+  if(k==='images'){resP=resolutionPill(d,()=>upd());pills.append(countPill(d,upd,()=>unitPrice(k,d,currentModel(k))),ratioPill(d,'image'),resP);
    const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',multiple:true,hidden:true,'aria-label':'Фото-референс'});
    const up=el('div',{className:'uup uframe',hidden:true});const th=el('div',{className:'uthumbs'});
    const fb=el('button',{type:'button',className:'uplus','aria-label':'Фото-референс','aria-expanded':'false'},el('span',{className:'pl',textContent:'+'}));plusB=fb;
@@ -2781,7 +2815,7 @@ async function downloadWork(j,i=0){const f=(j.files||[])[i];if(!f)return;
   setTimeout(()=>{a.remove();URL.revokeObjectURL(u)},4000);toast('Файл сохранён: '+name)}
  catch(e){toast('Не удалось скачать файл. Попробуйте ещё раз.')}}
 const isMedia=j=>j.status==='succeeded'&&j.action!=='text_request'&&(j.files||[]).some(f=>/^(image|video|audio)\//.test(f.mime));
-async function publishTrend(j){const r=await api('/api/history/'+j.id+'/trend',{method:'POST',body:'{}'});toast(r.ok?(r.message||'Готово'):(r.error||'Не удалось опубликовать.'))}
+async function publishTrend(j){if(j.prompt&&PERSONAL_RE.test(j.prompt)&&!(state.user&&state.user.can_publish_trends))toast('Опишите своего персонажа или загрузите фото');const r=await api('/api/history/'+j.id+'/trend',{method:'POST',body:'{}'});toast(r.ok?(r.message||'Отправлено на модерацию — после проверки появится в Трендах'):(r.error||'Не удалось отправить.'))}
 // «🔗 Поделиться»: a private link (/s/<token>?ref=<code>) — the work does NOT enter the public showcase
 async function openShare(j){const r=await api('/api/history/'+j.id+'/share',{method:'POST',body:'{}'});if(!r.ok){toast(r.error||'Не удалось создать ссылку.');return}
  const dlg=el('dialog',{className:'mdlg glassdlg pdlg sharedlg','aria-label':'Поделиться работой'});
@@ -2810,22 +2844,67 @@ function batchGrid(j,onHide){const items=(j.files||[]).map((f,i)=>[f,i]).filter(
   const cell=el('div',{className:'bcell',tabIndex:0,role:'button','aria-label':'Открыть фото '+(n+1)},el('img',{src:dlUrl(j,1,i),alt:'Фото '+(n+1),loading:'lazy'}));
   cell.append(el('div',{className:'lov'},svgBtn('expand','Открыть во весь экран',open),dlLink(j,i),svgBtn('copyimg','Копировать фото',()=>copyPhoto(j,i)),svgBtn('film','Оживить в видео',()=>animatePhoto(j,i))));
   cell.onclick=e=>{e.stopPropagation();if(!e.target.closest('.lov'))open()};cell.onkeydown=e=>{if(e.target===cell&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open()}};g.append(cell)});return g}
-function openLightbox(j,onHide,idx=0,nav){const dlg=el('dialog',{className:'pdlg lbox','aria-label':'Просмотр работы'});const files=j.files||[];let cur=Math.min(Math.max(0,idx),Math.max(0,files.length-1));
- const media=el('div',{className:'lmedia'});const dl=el('button',{type:'button',className:'btn sm main',textContent:'Скачать',onclick:()=>downloadWork(j,cur)});const anim=el('button',{type:'button',className:'btn sm',textContent:'Оживить в видео',onclick:()=>{dlg.close();animatePhoto(j,cur)}});
+// Photo of any result -> «Обработка фото» with a ready scenario (Убрать фон / Улучшить)
+async function editPhoto(j,i,preset){try{const r=await fetch(dlUrl(j,0,i),{credentials:'same-origin'});if(!r.ok)throw new Error('x');const b=await r.blob();
+  const type=/^image\/(png|jpeg|webp)$/.test(b.type)?b.type:'image/png',d=draftOf('editor');d.files=[new File([b],'photo.'+type.split('/')[1],{type})];d.preset=preset;
+  if(location.hash==='#editor')route();else location.hash='#editor'}catch(e){toast('Не удалось открыть фото в обработке.')}}
+// a prompt with someone's own look in it: the author should swap it for their own subject before suggesting it as a trend
+const PERSONAL_RE=/(\b\d{1,2}\s*(?:лет|года|год)\b|\bрост\s*\d|брюнет|блонд|рыжеволос|рыжая|рыжий|карие|голубые глаза|зелёные глаза|\bмоя\b|\bмой\b|\bмоё\b|\bменя\b|\bмне\b|\bmy\b|\bme\b)/i;
+const trendBtnText=j=>j.trend==='approved'?'Снять с публикации':(state.user&&state.user.can_publish_trends?'Опубликовать в Тренды':'Предложить в тренды');
+// Library lightbox zoom 1x-4x: wheel (cursor-anchored), double click / double tap (1x <-> 2.5x), two-finger pinch, drag / one-finger pan when zoomed; native Pointer events only
+function lbZoom(media,pill,swipe){const MIN=1,MAX=4,P=new Map();let img=null,s=1,x=0,y=0,g=null,last=null,pinch=null;
+ const pct=el('button',{type:'button',className:'lib-zr','aria-label':'Сбросить масштаб',textContent:'100%'});
+ const bar=(t,l,f)=>el('button',{type:'button',className:'lib-zb','aria-label':l,textContent:t,onclick:f});
+ const clamp=()=>{if(!img)return;const mx=(s-1)*img.offsetWidth/2,my=(s-1)*img.offsetHeight/2;x=Math.max(-mx,Math.min(mx,x));y=Math.max(-my,Math.min(my,y))};
+ const paint=smooth=>{if(!img)return;clamp();media.classList.toggle('zt',!!smooth);media.classList.toggle('zm',s>1.001);img.style.setProperty('--zs',String(s));img.style.setProperty('--zx',x+'px');img.style.setProperty('--zy',y+'px');pct.textContent=Math.round(s*100)+'%';pill.classList.toggle('on',s>1.001)};
+ const origin=()=>{const r=img.getBoundingClientRect();return{x:r.left+r.width/2-x,y:r.top+r.height/2-y}};   // centre of the untransformed image
+ const zoomAt=(ns,px,py,smooth)=>{ns=Math.max(MIN,Math.min(MAX,ns));x=px-(px-x)*ns/s;y=py-(py-y)*ns/s;s=ns<=1.001?1:ns;if(s===1){x=0;y=0}paint(smooth)};
+ const at=e=>{const o=origin();return{x:e.clientX-o.x,y:e.clientY-o.y}};
+ pct.onclick=()=>zoomAt(1,0,0,true);pill.append(bar('−','Уменьшить',()=>zoomAt(s/1.5,0,0,true)),pct,bar('+','Увеличить',()=>zoomAt(s*1.5,0,0,true)));
+ media.addEventListener('wheel',e=>{if(!img||e.target!==img)return;e.preventDefault();const p=at(e);zoomAt(s*Math.exp(-e.deltaY*(e.deltaMode===1?.05:.0018)),p.x,p.y)},{passive:false});
+ media.addEventListener('pointerdown',e=>{if(!img||e.target!==img||(e.pointerType==='mouse'&&e.button!==0))return;try{media.setPointerCapture(e.pointerId)}catch(x){}P.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(P.size===1)g={sx:e.clientX,sy:e.clientY,t:performance.now(),moved:0,px:x,py:y};else if(P.size===2){const[a,b]=[...P.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,s0:s};if(g)g.moved=99}});
+ media.addEventListener('pointermove',e=>{const q=P.get(e.pointerId);if(!q||!img)return;q.x=e.clientX;q.y=e.clientY;
+  if(P.size===2&&pinch){const[a,b]=[...P.values()],o=origin();zoomAt(pinch.s0*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d,(a.x+b.x)/2-o.x,(a.y+b.y)/2-o.y)}
+  else if(g&&P.size===1){const dx=e.clientX-g.sx,dy=e.clientY-g.sy;g.moved=Math.max(g.moved,Math.hypot(dx,dy));if(s>1.001){x=g.px+dx;y=g.py+dy;paint()}}});
+ const end=e=>{if(!P.has(e.pointerId))return;P.delete(e.pointerId);
+  if(P.size===1){const[r]=[...P.values()];g={sx:r.x,sy:r.y,t:performance.now(),moved:99,px:x,py:y};pinch=null;return}
+  if(P.size>0||!g||!img)return;const dx=e.clientX-g.sx,dy=e.clientY-g.sy,now=performance.now();
+  if(g.moved<8&&now-g.t<350&&e.type==='pointerup'){const p=at(e);if(last&&now-last.t<320&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<30){last=null;if(s>1.001)zoomAt(1,0,0,true);else zoomAt(2.5,p.x,p.y,true)}else last={t:now,x:e.clientX,y:e.clientY}}
+  else if(s<=1.001&&g.moved<99&&Math.abs(dx)>60&&Math.abs(dy)<45&&swipe&&e.type==='pointerup')swipe(dx<0?1:-1);
+  g=null;pinch=null};
+ media.addEventListener('pointerup',end);media.addEventListener('pointercancel',e=>{P.clear();g=null;pinch=null});
+ return{attach(n){img=n||null;s=1;x=0;y=0;g=null;last=null;pinch=null;P.clear();pill.hidden=!img;if(img)paint();else{media.classList.remove('zm','zt')}}}}
+function openLightbox(j,onHide,idx=0,nav){const dlg=el('dialog',{className:'mdlg glassdlg lib-dlg lbox','aria-label':'Просмотр работы'});const files=j.files||[];let cur=Math.min(Math.max(0,idx),Math.max(0,files.length-1));
+ const media=el('div',{className:'lmedia'}),dim=el('span',{className:'lib-dim'}),zpill=el('div',{className:'lib-zoom',role:'group','aria-label':'Масштаб'});let swipeGo=null;const zoom=lbZoom(media,zpill,d=>{if(swipeGo)swipeGo(d)});
+ const dl=el('button',{type:'button',className:'lib-dl',textContent:'Скачать',onclick:()=>downloadWork(j,cur)});
+ const pill=(t,fn)=>el('button',{type:'button',className:'btn sm',textContent:t,onclick:fn});
+ const anim=pill('Оживить в видео',()=>{dlg.close();animatePhoto(j,cur)}),rmbg=pill('Убрать фон',()=>{dlg.close();editPhoto(j,cur,'rmbg')}),enh=pill('Улучшить',()=>{dlg.close();editPhoto(j,cur,'hd')}),cpb=pill('Копировать фото',()=>copyPhoto(j,cur));
+ const photoOnly=[anim,rmbg,enh,cpb];
  const strip=files.length>1&&!files.some(x=>x.mime.startsWith('audio/'))?el('div',{className:'sortbar',role:'group','aria-label':'Фото'}):null;
- const show=i=>{cur=i;const f=files[i];media.textContent='';
-  if(f&&f.mime.startsWith('image/'))media.append(el('img',{src:dlUrl(j,1,i),alt:'Результат',className:'zoomable',title:'Открыть во весь экран',onclick:()=>zoomImg(dlUrl(j,0,i))}));else if(f&&f.mime.startsWith('video/'))media.append(el('video',{src:dlUrl(j,1,i),controls:true,preload:'metadata'}));else if(f&&f.mime.startsWith('audio/'))media.append(audioPlayer(j,{preload:'metadata'}));
-  dl.hidden=!f;anim.hidden=cpb.hidden=!(f&&f.mime.startsWith('image/'));if(strip)strip.querySelectorAll('button').forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)))};
+ const show=i=>{cur=i;const f=files[i];media.textContent='';dim.textContent='';
+  if(f&&f.mime.startsWith('image/')){const im=el('img',{src:dlUrl(j,1,i),alt:'Результат',className:'zoomable',draggable:false});im.onload=()=>{dim.textContent=im.naturalWidth+'×'+im.naturalHeight;zoom.attach(im)};media.append(im);zoom.attach(im)}else{zoom.attach(null);if(f&&f.mime.startsWith('video/'))media.append(el('video',{src:dlUrl(j,1,i),controls:true,preload:'metadata'}));else if(f&&f.mime.startsWith('audio/'))media.append(audioPlayer(j,{preload:'metadata'}))}
+  dl.hidden=!f;const isImg=!!(f&&f.mime.startsWith('image/'));photoOnly.forEach(b=>b.hidden=!isImg);if(strip)strip.querySelectorAll('button').forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)))};
  if(strip)files.forEach((f,i)=>strip.append(el('button',{type:'button',textContent:'Фото '+(i+1),'aria-pressed':'false',onclick:()=>show(i)})));
- const cpb=el('button',{type:'button',className:'btn sm',textContent:'Копировать фото',onclick:()=>copyPhoto(j,cur)});const act=el('div',{className:'pact'});act.append(dl,cpb,anim);{const w=wmBtn(j);if(w)act.append(w)}
- if(isMedia(j))act.append(el('button',{type:'button',className:'btn sm',textContent:'🔗 Поделиться',onclick:()=>openShare(j)}),el('button',{type:'button',className:'btn sm',textContent:j.trend==='approved'?'Снять с публикации':'Опубликовать в Тренды',onclick:async()=>{if(j.trend!=='approved')return publishTrend(j);const r=await api('/api/history/'+j.id+'/unpublish',{method:'POST',body:'{}'});if(r.ok){j.trend='none';toast('Работа снята с публикации')}else toast(r.error||'Не удалось снять с публикации.')}}));
- act.append(el('button',{type:'button',className:'btn sm',textContent:'Повторить запрос',onclick:()=>{dlg.close();usePrompt(j)}}));
- if(onHide)act.append(el('button',{type:'button',className:'btn sm',textContent:'В корзину',onclick:async()=>{const r=await api('/api/history/'+j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){dlg.close();onHide();toast('Перенесено в корзину')}else toast(r.error||'Не удалось переместить.')}}));
- dlg.append(el('header',{},el('span',{className:'lbhd'},jobModel(j)+' · '+relative(j.created_at),...(j.status==='succeeded'&&j.credits>0&&!j.refunded?[' · ',el('span',{className:'lbcost'},j.credits+' ',coin())]:[])),el('button',{type:'button',className:'cbtn',textContent:'✕','aria-label':'Закрыть',onclick:()=>dlg.close()})),media,strip,
-  j.text?el('pre',{className:'lp',textContent:j.text}):null,j.prompt?el('div',{className:'lpcard'},el('div',{className:'lpc-h'},el('span',{className:'muted',textContent:'Запрос'}),el('div',{className:'lpc-b'},el('button',{type:'button',className:'btn sm',textContent:'Копировать',onclick:()=>copyPrompt(j.prompt)}),el('button',{type:'button',className:'btn sm',textContent:'+ В шаблоны',onclick:()=>savePrompt(j.prompt,PCAT_BY_SECTION[jobSection(j)]||'image')}))),el('div',{className:'lp',textContent:j.prompt})):null,act);
- if(nav){const at=nav.items.indexOf(nav.ent);const go=d=>{const n=nav.items[at+d];if(!n)return;dlg.close();openLightbox(n.j,()=>{n.c.remove();const x=nav.items.indexOf(n);if(x>=0)nav.items.splice(x,1)},0,{items:nav.items,ent:n})};
+ const meta=el('div',{className:'lib-meta'},el('span',{className:'lib-badge',textContent:jobModel(j)}),el('span',{className:'muted',textContent:relative(j.created_at)}),dim,...(j.status==='succeeded'&&j.credits>0&&!j.refunded?[el('span',{className:'lbcost'},j.credits+' ',coin())]:[]));
+ const prompt=j.prompt?el('details',{className:'lib-prompt'},el('summary',{textContent:'Запрос'}),el('div',{className:'lp',textContent:j.prompt}),
+  el('div',{className:'lpc-b'},pill('Копировать',()=>copyPrompt(j.prompt)),pill('+ В шаблоны',()=>savePrompt(j.prompt,PCAT_BY_SECTION[jobSection(j)]||'image')))):null;
+ if(prompt&&matchMedia('(min-width:700px)').matches)prompt.open=true;
+ const hint=j.prompt&&PERSONAL_RE.test(j.prompt)&&isMedia(j)&&j.trend!=='approved'&&!(state.user&&state.user.can_publish_trends)?el('p',{className:'lib-hint',role:'note',textContent:'Опишите своего персонажа или загрузите фото'}):null;
+ const act=el('div',{className:'pact lib-pills'},anim,rmbg,enh,pill('Повторить запрос',()=>{dlg.close();usePrompt(j)}),cpb),act2=el('div',{className:'pact lib-pills2'});
+ if(isMedia(j))act2.append(pill('🔗 Поделиться',()=>openShare(j)),pill(trendBtnText(j),async function(){if(j.trend!=='approved')return publishTrend(j);const r=await api('/api/history/'+j.id+'/unpublish',{method:'POST',body:'{}'});if(r.ok){j.trend='none';toast('Работа снята с публикации')}else toast(r.error||'Не удалось снять с публикации.')}));
+ if(onHide)act2.append(pill('В корзину',async()=>{const r=await api('/api/history/'+j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){dlg.close();onHide();toast('Перенесено в корзину')}else toast(r.error||'Не удалось переместить.')}));
+ const wm=wmBtn(j);
+ const stage=el('div',{className:'lib-stage'},media,zpill,strip);
+ const side=el('div',{className:'lib-side'},meta,j.text?el('pre',{className:'lp',textContent:j.text}):null,prompt,hint,dl,wm,act,act2);
+ dlg.append(el('button',{type:'button',className:'cbtn lib-x',textContent:'✕','aria-label':'Закрыть',onclick:()=>dlg.close()}),el('div',{className:'lib-body'},stage,side));
+ if(nav){const at=nav.items.indexOf(nav.ent);const open=n=>{dlg.close();openLightbox(n.j,()=>{n.c.remove();const x=nav.items.indexOf(n);if(x>=0)nav.items.splice(x,1)},0,{items:nav.items,ent:n})};const go=d=>{const n=nav.items[at+d];if(n)open(n)};swipeGo=go;
   const mk=(d,t,c)=>{const b=el('button',{type:'button',className:'lnav '+c,textContent:t,'aria-label':d<0?'Предыдущая работа':'Следующая работа',hidden:!nav.items[at+d]});b.onclick=()=>go(d);return b};
-  dlg.append(mk(-1,'‹','prev'),mk(1,'›','next'));dlg.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();go(-1)}else if(e.key==='ArrowRight'){e.preventDefault();go(1)}})}
+  stage.append(mk(-1,'‹','prev'),mk(1,'›','next'));
+  const film=el('div',{className:'lib-film',role:'group','aria-label':'Работы библиотеки'});
+  nav.items.slice(Math.max(0,at-12),at+13).forEach(n=>{const f=(n.j.files||[]).find(x=>/^image\//.test(x.mime));const b=el('button',{type:'button',className:'lib-th','aria-label':'Открыть работу','aria-current':String(n===nav.ent)},f?el('img',{src:dlUrl(n.j,1,(n.j.files||[]).indexOf(f)),alt:'',loading:'lazy'}):el('span',{textContent:n.j.files&&n.j.files[0]&&/^video\//.test(n.j.files[0].mime)?'▶':'♪'}));if(n!==nav.ent)b.onclick=()=>open(n);film.append(b)});
+  stage.append(film);requestAnimationFrame(()=>{const c=film.querySelector('[aria-current=true]');if(c)c.scrollIntoView({block:'nearest',inline:'center'})});
+  dlg.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();go(-1)}else if(e.key==='ArrowRight'){e.preventDefault();go(1)}})}
  show(cur);dlg.addEventListener('close',()=>dlg.remove());document.body.append(dlg);dlg.showModal()}
 const LBL={queued:'В очереди',running:'Создаётся',reconciliation:'Проверяем',needs_review:'На проверке',failed:'Ошибка'};
 function viewMode(key){try{return localStorage.getItem(key)==='list'?'list':'grid'}catch(e){return'grid'}}
@@ -2881,7 +2960,7 @@ function libraryView(v){let tab='lib',q='',kind='visual',order='new',fold='';win
    const trash=async()=>{const r=await api('/api/history/'+j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){gone();if(!grid.children.length)reload();toast('Перенесено в корзину')}else toast(r.error||'Не удалось переместить.')};
    const pick=()=>{selMode=true;items.forEach(x=>x.c.classList.add('lselmode'));selected.add(ent);c.classList.add('lsel');selUi()};
    cardChrome(c,{modelKey:j.model,modelName:jobModel(j),tap:true,onDownload:f?()=>downloadWork(j,0):null,onUse:edit,useTitle:isImg?'Взять за основу':'Повторить запрос',
-    menu:[['Изменить / Редактировать',edit],...(isImg?[['Копировать фото',()=>copyPhoto(j,0)]]:[]),['В корзину',trash],...(isMedia(j)?[['Поделиться',()=>openShare(j)]]:[]),['Добавить в папку',()=>pickFolder(['w:'+j.id],drawFold)],['Выбрать',pick],['Скопировать промпт',()=>copyPrompt(j.prompt)],...(isMedia(j)?[j.trend==='approved'?['Снять с публикации',async()=>{if(!await askConfirm('Снять работу с публикации в Трендах?','Снять'))return;const r=await api('/api/history/'+j.id+'/unpublish',{method:'POST',body:'{}'});if(r.ok){j.trend='none';toast('Работа снята с публикации')}else toast(r.error||'Не удалось снять с публикации.')}]:['Опубликовать в Тренды',()=>publishTrend(j)]]:[])]})}
+    menu:[['Изменить / Редактировать',edit],...(isImg?[['Копировать фото',()=>copyPhoto(j,0)]]:[]),['В корзину',trash],...(isMedia(j)?[['Поделиться',()=>openShare(j)]]:[]),['Добавить в папку',()=>pickFolder(['w:'+j.id],drawFold)],['Выбрать',pick],['Скопировать промпт',()=>copyPrompt(j.prompt)],...(isMedia(j)?[j.trend==='approved'?['Снять с публикации',async()=>{if(!await askConfirm('Снять работу с публикации в Трендах?','Снять'))return;const r=await api('/api/history/'+j.id+'/unpublish',{method:'POST',body:'{}'});if(r.ok){j.trend='none';toast('Работа снята с публикации')}else toast(r.error||'Не удалось снять с публикации.')}]:[state.user&&state.user.can_publish_trends?'Опубликовать в Тренды':'Предложить в тренды',()=>publishTrend(j)]]:[])]})}
   c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-label','Открыть предпросмотр');c.classList.add('lopen');
   c.addEventListener('mousedown',e=>{if(e.shiftKey&&!e.target.closest('input,textarea,audio'))e.preventDefault()});
   c.addEventListener('click',e=>{if(e.target.closest('.lov,.lmenu,.cc-col,.cc-menu,audio,button,a,input,.aplr'))return;
@@ -3181,7 +3260,7 @@ const TREND_FALLBACK=[
  {id:'f4',kind:'image',title:'Скандинавский интерьер',category:'Интерьер',badge:'Nano Banana 3',model:'banana3',mode:'image',prompt:'Светлая гостиная в скандинавском стиле, дерево, мягкий дневной свет, уютный текстиль.',g:'linear-gradient(150deg,#134e4a,#0f766e 50%,#d6d3d1)'}];
 function trendMedia(t){const box=el('div',{className:'tmedia'});if(t.g)box.style.background=t.g;
  if(t.kind==='before_after'&&t.media_url&&t.before_url){box.classList.add('ba');const a=el('img',{src:t.media_url,alt:'После',loading:'lazy'}),b=el('img',{src:t.before_url,alt:'До',loading:'lazy',className:'bef'});
-  const r=el('input',{type:'range',min:0,max:100,value:50,'aria-label':'Сравнить: до и после — '+t.title});r.oninput=()=>box.style.setProperty('--p',r.value+'%');box.append(a,b,el('span',{className:'lb l',textContent:'До'}),el('span',{className:'lb r',textContent:'После'}),r)}
+  const r=el('input',{type:'range',min:0,max:100,value:50,'aria-label':'Сравнить: до и после — '+t.title});r.oninput=()=>box.style.setProperty('--p',r.value+'%');box.append(a,b,el('span',{className:'tba',textContent:'До / После'}),el('span',{className:'lb l',textContent:'До'}),el('span',{className:'lb r',textContent:'После'}),r)}
  else if(t.kind==='video'&&t.media_url){const v=el('video',{src:t.media_url,poster:t.media_url+(t.media_url.includes('?')?'&':'?')+'part=poster',muted:true,loop:true,playsInline:true,preload:'none'});v.muted=true;box.append(v);box.onmouseenter=()=>v.play().catch(()=>{});box.onmouseleave=()=>v.pause()}
  else if(t.media_url)box.append(el('img',{src:t.media_url,alt:t.title,loading:'lazy'}));
  return box}

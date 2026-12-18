@@ -16,7 +16,7 @@ class RetentionDB(FakeDB):
         self.retention, self.cleared, self.hidden_calls, self.trash_calls, self.outcome = {}, [], [], [], "ok"
 
     async def history_retention(self, uid):
-        return self.retention.get(uid, "30d")
+        return self.retention.get(uid, "90d")
 
     async def set_history_retention(self, uid, value):
         if value not in database.HISTORY_RETENTION_SECONDS:
@@ -44,13 +44,13 @@ class RetentionDB(FakeDB):
 
 class RetentionUnits(unittest.TestCase):
     def test_periods(self):
-        self.assertEqual({k: database.retention_seconds(k) for k in ("1h", "24h", "7d", "30d")},
-                         {"1h": 3600, "24h": 86400, "7d": 604800, "30d": 2592000})
+        self.assertEqual({k: database.retention_seconds(k) for k in ("1h", "24h", "7d", "30d", "90d")},
+                         {"1h": 3600, "24h": 86400, "7d": 604800, "30d": 2592000, "90d": 7776000})
 
-    def test_unknown_or_missing_falls_back_to_30_days_ceiling(self):
+    def test_unknown_or_missing_falls_back_to_90_days_ceiling(self):
         for bad in (None, "", "90d", "forever", "1H"):
-            self.assertEqual(database.retention_seconds(bad), 30 * 86400)
-        self.assertEqual(database.DEFAULT_RETENTION, "30d")
+            self.assertEqual(database.retention_seconds(bad), 90 * 86400)
+        self.assertEqual(database.DEFAULT_RETENTION, "90d")
         self.assertLessEqual(max(database.HISTORY_RETENTION_SECONDS.values()), database.MAX_RETENTION_SECONDS)
 
     def test_sql_filters_hidden_and_old_rows_without_delete(self):
@@ -98,12 +98,12 @@ class RetentionApi(PlatformCase):
 
     async def test_save_valid_and_reject_invalid_periods(self):
         await self.login()
-        for value in ("1h", "24h", "7d", "30d"):
+        for value in ("1h", "24h", "7d", "30d", "90d"):
             r = await self.post("/api/history/settings", {"history_retention": value})
             self.assertEqual((r.status, (await r.json())["history_retention"]), (200, value))
-        for bad in ("90d", "", None, 7, "1H"):
+        for bad in ("365d", "", None, 7, "1H"):
             self.assertEqual((await self.post("/api/history/settings", {"history_retention": bad})).status, 400)
-        self.assertEqual((await (await self.client.get("/api/history/settings")).json())["history_retention"], "30d")
+        self.assertEqual((await (await self.client.get("/api/history/settings")).json())["history_retention"], "90d")
 
     async def test_writes_need_csrf(self):
         await self.login()

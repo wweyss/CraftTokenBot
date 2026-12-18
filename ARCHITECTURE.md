@@ -61,7 +61,7 @@
 - **Публичная страница `/s/{token}`** (`web_platform.share_page`, `SHARE_PAGE`): `og:image` — обложка `/s/{token}/cover` (только музыка с обложкой; токен-ограниченный маршрут, пробный водяной знак — как у `/media`), иначе `social-preview-v3.jpg` (видео/текст/музыка без обложки); для музыки показывается текст. Новые коды — 8 символов base62 (`Database.ensure_private_share`, повтор при коллизии); поиск принимает длины 7–8 и 16–64, поэтому старые 32-символьные ссылки работают без миграции. Неизвестные коды ограничены по IP (`share_blocked`, 20 промахов за 10 минут → 429). `hero.webp` остаётся только в Mini App.
 
 ## 3c. Студия: витрина стилей и сценариев
-`app.html` → `showcase(k,d,comp)` (режимы `images` и `editor`): горизонтальная стеклянная лента `.ushow` над композером. Стили — миниатюры `/static/styles/<id>.webp`, сценарии фоторедактора — существующие `PRESET_ICONS` и однострочные описания `SCEN_DESC`. Открыта, пока нет запроса/фото; пилюля «Стили» / «Сценарии» в `.ucomp-bar` открывает/сворачивает; событие `gs-accepted` (генерация принята) сворачивает ленту. Только `app.html` (Mini App `index.html` не затронут). Проверка: `tests/ui_showcase_check.py`.
+`app.html` → `showcase(k,d,comp)` (режимы `images` и `editor`): горизонтальная стеклянная лента `.ushow` над композером. Стили — миниатюры `/static/styles/<id>.webp`, сценарии фоторедактора — существующие `PRESET_ICONS` и однострочные описания `SCEN_DESC`. Всегда открыта: единственный селектор стиля/сценария (пилюли-переключателя и поповера «Стили» в `.ucomp-bar` нет). Только `app.html` (Mini App `index.html` не затронут). Проверка: `tests/ui_showcase_check.py`.
 
 ## 4. Поддержка
 - Бот: `main.py` — `/support`, `/paysupport`, `/cancel`, сохранение текста и скриншотов в существующей CRM. `bot_support.py` — состояние диалога (15 минут, после перезапуска раздел help не запускает платную генерацию), маршрутизация и отдельный Router для группы.
@@ -91,3 +91,6 @@ charge IDs, not client events. Migration `0040_marketing_p0` adds nullable
 settlement paid split/time and separate marketing tables. `MARKETING_ENABLED=0`
 disables collection; the startup coverage marker prevents historical zeroes.
 See `docs/tasks/MARKETING_ANALYTICS_P0.md` for scope, verification and gaps.
+
+### Хранение результатов
+`GENERATION_RETENTION_DAYS` (по умолчанию 90) — срок файлов (`ResultStorage.sweep`) и потолок истории (`history_retention`: 1h/24h/7d/30d/90d, миграция `0043_retention_90d`). Работы, опубликованные в Трендах (`trend_status='approved'`), исключены из очистки: файл результата, обложка и копия «До» (`result.before`) остаются (`Database.approved_trend_keys` передаётся в `sweep(keep=…)`; при сбое запроса очистка пропускается), а TTL-скрытие истории их не трогает. Админские карточки (`<root>/site`) постоянные.
