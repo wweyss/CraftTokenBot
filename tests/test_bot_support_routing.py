@@ -65,6 +65,12 @@ class RoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.route.route(41), "group")
         self.db.request_support_operator.assert_awaited_once()
 
+    async def test_already_answered_ticket_does_not_reopen_on_late_routing(self):
+        self.ctx = context(status="answered", ai_needs_human=True)
+        self.assertEqual(await self.route.route(41, force=True), "answered")
+        self.db.request_support_operator.assert_not_awaited()
+        self.bot.send_message.assert_not_awaited()
+
     async def test_missing_group_uses_minimal_fallback(self):
         self.route.config = GroupConfig()
         self.ctx = context(text="Не пришла оплата PRIVATE")
