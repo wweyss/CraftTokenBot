@@ -1,13 +1,15 @@
-"""Draws the 12 composer «Стили» thumbnails into static/styles/<id>.webp (256x256).
+"""Draws the composer «Стили» / scenario thumbnails into static/styles/<id>.webp (256x256).
 
     python scripts/generate_style_previews.py                # procedural drawings, no network, deterministic (fixed seed)
     python scripts/generate_style_previews.py --kie          # DRY RUN: prints the plan and the cost, calls nothing
-    python scripts/generate_style_previews.py --kie --yes    # ONE-TIME paid run: real samples from Kie.ai (Grok Imagine Image 2.0, $0.02 per image)
+    python scripts/generate_style_previews.py --kie --yes    # ONE-TIME paid run: real samples from Kie.ai (Seedream 5.5, 1.5K tier, $0.018/image)
 
-The ids match WebPlatform.ENHANCE_STYLES and the STYLES table in app.html. The paid mode reads KIE_API_KEY from the environment (or, when it is not
-set, from the repo-root .env without printing it), uses the cheapest verified Kie image model (kie_client.KNOWN_IMAGE_ROUTES["grok_image"]),
-renders one square sample per style from the same subject and overwrites static/styles/<id>.webp only after the image was downloaded.
-`--only anime,neon` limits the run to some styles; `--proxy URL` (or HTTPS_PROXY) sends the requests through the explicit Xray proxy.
+The ids match WebPlatform.ENHANCE_STYLES and the STYLES table in app.html. Two flagship cards — "anime" and "rmbg" ("Удалить фон") — are a local
+GPT Studio mascot cameo composited from brand/dora_ref.webp (no network call, no cost). The remaining cards each get their own diverse scene
+(portrait, product shot, architecture, 3D) through the cheapest verified Kie text-to-image model (kie_client.KNOWN_IMAGE_ROUTES["seedream55"],
+1.5K tier, $0.018/image — see docs/PROVIDER_COSTS.md). The paid mode reads KIE_API_KEY from the environment (or, when it is not set, from the
+repo-root .env without printing it), renders one square sample per style and overwrites static/styles/<id>.webp only after the image was
+downloaded. `--only anime,neon` limits the run to some styles; `--proxy URL` (or HTTPS_PROXY) sends the requests through the explicit Xray proxy.
 """
 import argparse
 import io
@@ -21,8 +23,13 @@ import urllib.request
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import kie_client  # noqa: E402  (repo root on sys.path above; gives the verified route + payload schema, no extra network import)
+
 S = 256
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "static", "styles")
+BRAND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "brand")
+DORA_REF = os.path.join(BRAND_DIR, "dora_ref.webp")
 
 
 def vgrad(top, bottom):
@@ -294,28 +301,69 @@ def film35():
     return frame
 
 
-STYLES = {"photoreal": photoreal, "cinema": cinema, "anime": anime, "render3d": render3d, "watercolor": watercolor, "neon": neon,
-          "minimal": minimal, "sovietretro": sovietretro, "interior": interior, "anim3d": anim3d, "cyberpunk": cyberpunk, "film35": film35}
+def rmbg():
+    """Local placeholder for the "Удалить фон" scenario: a checkerboard transparency backdrop (no network, no cost)."""
+    im = Image.new("RGB", (S, S), (30, 30, 34))
+    d = ImageDraw.Draw(im)
+    cell = 16
+    for y in range(0, S, cell):
+        for x in range(0, S, cell):
+            if (x // cell + y // cell) % 2:
+                d.rectangle((x, y, x + cell, y + cell), fill=(46, 46, 52))
+    d.ellipse((60, 50, 196, 206), fill=(210, 160, 110))
+    return im
+
+
+def mascot_cameo(mode):
+    """A GPT Studio mascot cameo cropped from brand/dora_ref.webp — the flagship look for "anime" and "rmbg" ("Удалить фон"). Purely local
+    (PIL only): no Kie call, no cost. Falls back to the procedural look of the same id if the reference image is missing."""
+    if not os.path.isfile(DORA_REF):
+        return (anime if mode == "anime" else rmbg)()
+    im = ImageOps.fit(Image.open(DORA_REF).convert("RGB"), (S, S), Image.LANCZOS)
+    if mode == "anime":
+        im = ImageOps.posterize(im, 4)
+        im = Image.blend(im, Image.new("RGB", (S, S), (255, 110, 170)), .12)
+        return vignette(glow(im, 6, 1.05), .55)
+    # rmbg: lift the subject onto the same transparency checkerboard used by rmbg(), no real matting (preview only)
+    board = rmbg()
+    return Image.composite(im, board, Image.new("L", (S, S), 235))
+
+
+STYLES = {"photoreal": photoreal, "cinema": cinema, "anime": lambda: mascot_cameo("anime"), "render3d": render3d, "watercolor": watercolor,
+          "neon": neon, "minimal": minimal, "sovietretro": sovietretro, "interior": interior, "anim3d": anim3d, "cyberpunk": cyberpunk,
+          "film35": film35, "rmbg": lambda: mascot_cameo("rmbg")}
+MASCOT_IDS = {"anime", "rmbg"}   # flagship cards: local Dora cameo only, never sent to Kie
 
 
 # ---------------------------------------------------------------- real samples through Kie.ai (one-time, paid)
 KIE_BASE = "https://api.kie.ai"
-KIE_MODEL = "grok-imagine-image-2-0/text-to-image"   # == kie_client.KNOWN_IMAGE_ROUTES["grok_image"]: $0.02 per image (live /api/v1/models, 2026-12-18)
-KIE_USD = 0.02
-SUBJECT = "a lone traveler with a lantern standing on a hill above a small town at dusk"
-KIE_PROMPTS = {   # one subject, twelve looks: the same wording as the style modifiers of the composer (app.html STYLES)
-    "photoreal": "photorealistic studio-quality photograph, natural skin and material textures, sharp focus, shallow depth of field",
-    "cinema": "cinematic film still, deep color grading, anamorphic lens, dramatic rim light, widescreen composition",
-    "anime": "anime illustration, clean line art, expressive eyes, flat colors with soft shadows, vivid palette",
-    "render3d": "Pixar-style 3D render, soft light, rounded shapes, smooth materials, warm palette",
-    "watercolor": "watercolor painting, soft gradients, transparent glazes, bleeding edges, paper texture, light pastel palette",
-    "neon": "neon cyberpunk night city, glowing signs, reflections on wet asphalt, pink and blue contrast",
-    "minimal": "minimalist composition, lots of empty space, a single accent, calm limited palette, even soft light",
-    "sovietretro": "Soviet retro photo from the 1970s, film grain, faded warm tones, soft focus, light vignette",
-    "interior": "architectural interior visualization rendering, soft daylight, realistic materials, wide-angle lens",
-    "anim3d": "3D animated feature film frame, expressive characters, volumetric light, bright colors, soft depth of field",
-    "cyberpunk": "cyberpunk megacity, neon lights, rain, holograms, dense fog, high contrast and cold shadows",
-    "film35": "35mm film photograph, grain, vintage color grading, halation around highlights, muted blacks",
+KIE_MODEL = kie_client.KNOWN_IMAGE_ROUTES["seedream55"]   # seedream/5-5-text-to-image, 1.5K tier: $0.018/image (live /api/v1/models, 2026-12-18)
+KIE_USD = 0.018
+# Each non-mascot card gets its own scene (not one shared subject) so the strip reads as varied, high-trust samples: portraits, a product
+# shot, architecture, 3D — the look applies through the same wording as the composer's style modifiers (app.html STYLES / SCEN_DESC).
+KIE_SCENES = {
+    "photoreal": ("a studio portrait of a woman in a tailored blazer, three-quarter view",
+                  "photorealistic studio-quality photograph, natural skin and material textures, sharp focus, shallow depth of field"),
+    "cinema": ("a detective standing in a rain-lit alley at night, coat collar up",
+               "cinematic film still, deep color grading, anamorphic lens, dramatic rim light, widescreen composition"),
+    "render3d": ("a small robot watering a potted plant on a wooden desk",
+                 "Pixar-style 3D render, soft light, rounded shapes, smooth materials, warm palette"),
+    "watercolor": ("a quiet harbor with fishing boats at sunrise",
+                   "watercolor painting, soft gradients, transparent glazes, bleeding edges, paper texture, light pastel palette"),
+    "neon": ("a street food vendor's cart on a rain-soaked city block at night",
+             "neon cyberpunk night city, glowing signs, reflections on wet asphalt, pink and blue contrast"),
+    "minimal": ("a single ceramic cup of coffee on an empty marble counter",
+                "minimalist composition, lots of empty space, a single accent, calm limited palette, even soft light"),
+    "sovietretro": ("a family having a picnic by a lake, an old car parked nearby",
+                     "Soviet retro photo from the 1970s, film grain, faded warm tones, soft focus, light vignette"),
+    "interior": ("a bright living room with a sofa, a bookshelf and large windows",
+                 "architectural interior visualization rendering, soft daylight, realistic materials, wide-angle lens"),
+    "anim3d": ("two friendly animated fox characters exploring a forest clearing",
+               "3D animated feature film frame, expressive characters, volumetric light, bright colors, soft depth of field"),
+    "cyberpunk": ("a lone courier on a motorcycle crossing a dense megacity overpass",
+                  "cyberpunk megacity, neon lights, rain, holograms, dense fog, high contrast and cold shadows"),
+    "film35": ("a street musician playing guitar on an old European square",
+               "35mm film photograph, grain, vintage color grading, halation around highlights, muted blacks"),
 }
 
 
@@ -340,7 +388,9 @@ def _kie(method, path, key, body=None, opener=None):
 
 
 def kie_sample(name, key, opener):
-    task = _kie("POST", "/api/v1/jobs/createTask", key, {"model": KIE_MODEL, "input": {"prompt": "%s, %s" % (SUBJECT, KIE_PROMPTS[name]), "aspect_ratio": "1:1"}}, opener)["taskId"]
+    subject, look = KIE_SCENES[name]
+    body = kie_client.image_payload(KIE_MODEL, "%s, %s" % (subject, look), ratio="1:1")
+    task = _kie("POST", "/api/v1/jobs/createTask", key, {"model": KIE_MODEL, "input": body}, opener)["taskId"]
     for _ in range(90):
         time.sleep(4)
         info = _kie("GET", "/api/v1/jobs/recordInfo?taskId=" + task, key, opener=opener)
@@ -354,7 +404,13 @@ def kie_sample(name, key, opener):
 
 
 def run_kie(names, confirmed, proxy):
-    print("Kie.ai samples: %d x $%.2f = about $%.2f (model %s)" % (len(names), KIE_USD, KIE_USD * len(names), KIE_MODEL))
+    skipped = set(names) & MASCOT_IDS
+    names = [n for n in names if n not in MASCOT_IDS]   # "anime" / "rmbg" are the local Dora cameo, never sent to Kie
+    if not names:
+        print("Nothing to send to Kie.ai: only mascot ids were chosen (drawn locally, see generate_previews() / --only).")
+        return 0
+    print("Kie.ai samples: %d x $%.3f = about $%.3f (model %s)%s" % (len(names), KIE_USD, KIE_USD * len(names), KIE_MODEL,
+          "" if not skipped else " — skipping mascot id(s) " + ", ".join(sorted(skipped))))
     if not confirmed:
         print("Dry run: nothing was sent. Add --yes to spend it.")
         return 0
