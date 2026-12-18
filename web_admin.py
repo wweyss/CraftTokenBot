@@ -309,9 +309,10 @@ class AdminMixin:
         return web.FileResponse(path, headers={"Cache-Control": "private, no-store", "Content-Type": "image/jpeg",
                                                "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff"})
 
-    async def deliver_support_reply(self, rid, text, *, author, status, admin_id=None):
+    async def deliver_support_reply(self, rid, text, *, author, status, admin_id=None, group_reply=None):
         """Thread row + ticket status + the user's in-app notification (+ Telegram when the account is linked). False = no such ticket / already answered."""
-        owner = await self.db.add_support_reply(rid, author, text, status, admin_id)
+        extra = {"group_reply": group_reply} if group_reply is not None else {}
+        owner = await self.db.add_support_reply(rid, author, text, status, admin_id, **extra)
         if owner is False:
             return False
         if owner is not None:
@@ -549,12 +550,12 @@ class AdminMixin:
     TRIAGE_SYSTEM = ("Ты — первая линия поддержки сервиса GPT Studio (нейросети для текста, картинок, видео и музыки в браузере; оплата монетками 🪙). "
                      "FAQ: монетки списываются только за успешный результат; при ошибке генерации резерв возвращается автоматически; "
                      "бонусные монетки тратятся на недорогие текстовые модели, платные — на всё остальное; цена показана перед запуском; "
-                     "результаты хранятся в «Библиотеке», диалоги — в «Чате»; видео и музыка могут генерироваться несколько минут. "
+                     "результаты хранятся в «Библиотеке», диалоги — в «Чате»; видео и музыка могут генерироваться несколько минут. В Telegram помощь открывается через /support, FAQ — https://gptstudioai.ru/#faq. Аккаунт Telegram привязывается через профиль сайта. "
                      "Верни ТОЛЬКО JSON без пояснений: {\"category\": \"bug|billing|howto|feedback|spam\", \"needs_human\": true|false, "
                      "\"suggested_reply\": \"короткий вежливый ответ по-русски\"}. needs_human=true, если затронуты деньги, возврат, зависшая генерация "
                      "или спор по аккаунту; false — для простых вопросов «как пользоваться». Не обещай возвраты и не называй провайдеров.")
     TRIAGE_CATEGORIES = ("bug", "billing", "howto", "feedback", "spam")
-    MONEY_WORDS = re.compile(r"деньг|возврат|вернит|верните|списал|списан|оплат|платеж|платёж|refund|завис|не пришл|не появил", re.I)
+    MONEY_WORDS = re.compile(r"деньг|возврат|вернит|верните|списал|списан|оплат|платеж|платёж|refund|завис|не пришл|не появил|не начисл|не зачисл|пропал.{0,20}монет|баланс.{0,20}не |chargeback", re.I)
 
     @classmethod
     def parse_triage(cls, raw, ticket_text="", has_job=False):
