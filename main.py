@@ -2216,7 +2216,7 @@ class WebBackend:
     async def edit(self, model, system, photos):
         return await edit_image(ai_config, model, system, photos)
 
-    async def text(self, uid, spec, q, prompt, continue_last=False, budget=None, by_balance=None, images=None, docs=None, reasoning=False, length=None, on_explanation=None):
+    async def text(self, uid, spec, q, prompt, continue_last=False, budget=None, by_balance=None, images=None, docs=None, reasoning=False, length=None, on_explanation=None, on_text=None):
         """-> (answer, api_usd, estimated, final credits, meta). Uses the account's shared dialog; over-long history -> ask for a new dialog.
         `budget` is the confirmed price ceiling Y in credits: it is converted into a hard max_tokens (15% margin) before the request,
         so the generation stops before Y is exceeded. meta['stop_reason']: completed | budget_cap | insufficient_balance."""
@@ -2257,7 +2257,7 @@ class WebBackend:
         result = await generate_with_usage(ai_config, q.model, mode, plan.base, full_prompt, model_name=spec.title,
                                            max_tokens=max_tokens, reasoning=bool(thinking), reasoning_effort=thinking if isinstance(thinking, str) else None, images=images,
                                            reasoning_mode=reasoning_caps.mode(spec, q.model), reasoning_off=reasoning_caps.caps(spec, q.model)[1], length=length, prompt_cache=mc.cache_mode(spec), chain=mc.text_chain(spec),
-                                           **({"on_explanation": on_explanation} if thinking and on_explanation else {}))
+                                           **({"on_explanation": on_explanation} if thinking and on_explanation else {}), **({"on_text": on_text} if on_text else {}))
         api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
         cut = result.finish_reason == "length"
         text = close_markdown(result.text) if cut else result.text
