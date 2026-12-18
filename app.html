@@ -2629,7 +2629,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  // the capsule stays hidden (but keeps its space, so nothing jumps) until «Начать общение» or a suggestion is picked
  const intro=on=>{comp.classList.toggle('introhide',!!on);document.body.dataset.activeView=on?'chat-welcome':'chat-active'};
  const start=()=>{if(wrapF.querySelector('.welcome'))wrapF.textContent='';intro(false);setTimeout(()=>ta.focus({preventScroll:true}),60)};
- const welcome=reveal=>{wrapF.textContent='';intro(!reveal);if(reveal)return;const cards=el('div',{className:'cards'});SUG.forEach(([e,t,p])=>{const b=el('button',{type:'button',className:'card sug'},el('b',{textContent:e+' '+t}),el('span',{textContent:p}));b.onclick=()=>{ta.value=p;d.prompt=p;grow();start()};cards.append(b)});
+ const welcome=reveal=>{chatReady=true;++typeTok;wrapF.textContent='';intro(!reveal);if(reveal)return;const cards=el('div',{className:'cards'});SUG.forEach(([e,t,p])=>{const b=el('button',{type:'button',className:'card sug'},el('b',{textContent:e+' '+t}),el('span',{textContent:p}));b.onclick=()=>{ta.value=p;d.prompt=p;grow();start()};cards.append(b)});
   const go2=el('button',{type:'button',className:'btn main wstart',textContent:'Начать общение'});go2.onclick=start;
   wrapF.append(el('div',{className:'welcome'},el('div',{className:'wglow','aria-hidden':'true'}),greeting(),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards,go2))};
  const STARTERS=[['💻 Код и отладка','Помоги найти ошибку в моём коде и объясни, как её исправить. Вот код:\n'],['✍️ Тексты и правки','Отредактируй мой текст: сделай его яснее и живее, сохранив смысл. Вот текст:\n'],['💡 Идеи','Предложи 10 свежих идей для моего проекта и кратко опиши плюсы каждой. Тема: '],['🌐 Перевод и краткий пересказ','Переведи на русский и кратко перескажи главное в 5 пунктах:\n'],['🎓 Объясни по шагам','Объясни пошагово и простым языком, с примерами. Тема: ']];
@@ -2640,17 +2640,17 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const drawModel=()=>{const m=currentModel('chat');rotModel.textContent='';if(m)rotModel.append(logoBadge(m.key),el('span',{textContent:m.name}));rotModel.hidden=!m};
  const greetText='Привет, '+(((state.user&&state.user.name)||'').trim().split(/\s+/)[0]?((state.user.name).trim().split(/\s+/)[0]+', '):'')+'чем могу помочь сегодня?';
  const drawRot=()=>typeOut(STARTERS[si][0],t=>{rotLbl.textContent=t});
- typeOut(greetText,t=>{rotgreet.textContent=t},drawRot);
+ rotgreet.textContent=greetText;rotLbl.textContent=STARTERS[si][0];rotbar.hidden=true;
  cyc.onclick=()=>{si=(si+1)%STARTERS.length;drawRot()};
  rot.onclick=()=>{const p=STARTERS[si][1];start();typeOut(p,t=>{ta.value=t;d.prompt=t;grow()},()=>{ta.focus({preventScroll:true});ta.setSelectionRange(ta.value.length,ta.value.length)})};
  drawModel();comp.prepend(rotbar);
  // only inside the EMPTY chat workspace (the welcome overlay with its own prompt cards is gone and the composer is revealed); the first message hides it
- const syncRot=()=>{rotbar.hidden=comp.classList.contains('introhide')||!!wrapF.querySelector('.welcome,.msg')};const mo=new MutationObserver(syncRot);mo.observe(wrapF,{childList:true});mo.observe(comp,{attributes:true,attributeFilter:['class']});syncRot();
+ let chatReady=false;const syncRot=()=>{rotbar.hidden=!chatReady||comp.classList.contains('introhide')||!!wrapF.querySelector('.welcome,.msg')};const mo=new MutationObserver(syncRot);mo.observe(wrapF,{childList:true});mo.observe(comp,{attributes:true,attributeFilter:['class']});syncRot();
  const divider=mk=>el('div',{className:'mdiv',role:'separator'},el('span',{textContent:'Переключено на нейросеть: '+(modelName(mk)||mk)}));
- const show=items=>{wrapF.textContent='';lastModel='';if(!items.length)welcome(false);else{intro(false);items.forEach(m=>{if(m.model&&lastModel&&m.model!==lastModel)wrapF.append(divider(m.model));if(m.model)lastModel=m.model;wrapF.append(bubble(m.role,m.content,false,m.model,{at:m.created_at,mid:m.id,reasoning:m.reasoning,canCont:m===items[items.length-1]&&m.role==='assistant'&&!!m.model,onContinue:()=>submit(CONT,m.model)}))})}down()};
+ const show=items=>{chatReady=true;++typeTok;wrapF.textContent='';lastModel='';if(!items.length)welcome(false);else{intro(false);items.forEach(m=>{if(m.model&&lastModel&&m.model!==lastModel)wrapF.append(divider(m.model));if(m.model)lastModel=m.model;wrapF.append(bubble(m.role,m.content,false,m.model,{at:m.created_at,mid:m.id,reasoning:m.reasoning,canCont:m===items[items.length-1]&&m.role==='assistant'&&!!m.model,onContinue:()=>submit(CONT,m.model)}))})}down()};
  ctx.onModel=()=>{};
  const typing=()=>el('div',{className:'msg ai'},el('span',{className:'mav',textContent:'✦'}),el('div',{className:'mbody'},el('span',{className:'typing','aria-label':'Печатает'},el('i'),el('i'),el('i'))));
- const loadMsgs=async id=>{const r=await api('/api/web/dialogs/'+id+'/messages');if(run!==chatRun)return;if(r.ok)show(r.items||[]);else say(r.error||'Не удалось загрузить чат.')};
+ const loadMsgs=async id=>{chatReady=false;++typeTok;syncRot();const r=await api('/api/web/dialogs/'+id+'/messages');if(run!==chatRun)return;if(r.ok)show(r.items||[]);else say(r.error||'Не удалось загрузить чат.')};
 
  // «Мои чаты» live in the left sidebar (desktop) and in the mobile drawer; there is no right column
  const dl=el('div',{className:'cdl'});
