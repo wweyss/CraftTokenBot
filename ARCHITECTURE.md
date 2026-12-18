@@ -9,7 +9,7 @@
 - **Провайдеры**: `ai_provider.py` (OpenRouter, общий proxy Xray, `AIError/TransientError/UnknownOutcome`), `fal_client.py`, `kie_client.py`, `music_provider.py` (Suno/голос).
 - **Деньги/БД**: `database.py` (класс `Database`), `payments.py`, `payment_gateways.py`, `anti_abuse.py`, `moderation.py`. Миграции — `migrations/` (Alembic).
 - **Страницы** (`mini_app.py`): `landing.html` — публичная; `app.html` — веб-студия (SPA, `admin_panel.js` — админка внутри неё); `index.html` — Telegram Mini App.
-- **Зеркало**: `index.html` ≡ `docs/index.html` (GitHub Pages, запасной вариант через `sendData`) — проверять `cmp`. `app.html` и `landing.html` не зеркалятся. Статика: `themes.css`, `docs/gs-*.js`, `static/`, `assets/`.
+- **Зеркало**: `index.html` ≡ `docs/index.html` (GitHub Pages, запасной вариант через `sendData`) — проверять `cmp`. `app.html` и `landing.html` не зеркалятся. Статика: `themes.css`, `docs/gs-*.js`, `docs/gs-music.css`, `static/`, `assets/` (явный allowlist `STATIC_FILES` в `mini_app.py`).
 
 ## 2. БД и биллинг
 БД — **PostgreSQL** (`postgresql+asyncpg://`), не SQLite. Основные таблицы:
@@ -39,6 +39,13 @@
 - Suno идёт через Kie.ai (`music_provider._generate_suno`): `POST /api/v1/generate`, опрос `/api/v1/generate/record-info`. С записью пользователя (`sample`, только Suno, только браузер) — `POST /api/v1/generate/upload-cover` с `uploadUrl`; дальше тот же опрос и скачивание.
 - Запись: MP3/WAV до 20 МБ, 3 с – 2 мин (`mini_app.check_cover_sample`; WAV — по заголовку, MP3 — по битрейту первого кадра). Клонирование голоса остаётся ≤ 5 МБ.
 - Файл лежит в приватном хранилище задания; Kie получает **подписанную ссылку на 15 минут** (`signed_input`, HMAC от `WEB_SESSION_SECRET`, `GET /api/public/job-input/{token}`); файл удаляется в `finally` в `WebJobs.execute`. Без секрета ссылок нет — задание завершается ошибкой и возвращает монеты. Цена — как у обычной песни (`suno`); фактическая стоимость пишется в `ledger.api_usd` — сверить с тарифом Kie для upload-cover.
+
+## 3b. Музыка и голос: хаб, плеер, шеринг
+- **Хаб** (`app.html`, `#audio[?tool=music|tts|clone]`, `audioView` → `audioHub`): «2.5D-сцена» из `docs/gs-music.js` + `docs/gs-music.css` (общие для `app.html` и `landing.html`; `window.GSMusic`). По центру карточка Player, по бокам — карточки режимов «Создать музыку» / «Диктор» / «Клонирование»; активная карточка открывает композер (`#music` / `#voice`). Пилюли «Музыка»/«Голос» в `.umodes` из других режимов ведут в хаб (внутри music/voice переключаются как раньше); дубли карточек Диктора/клонирования на стартовом экране `#voice` удалены.
+- **Плеер**: один `<audio>` на сайт (`GP` в `app.html`); хаб и Track Overlay работают через `gpEngine` (адаптер к `GP`), на лендинге — `GSMusic.engine`. ≡ в карточке переключает её внутренность в компактный список. Track Overlay (`openTrack` → `GSMusic.trackDialog`, `dialog.mdlg.glassdlg`): обложка, управление, текст, «Поделиться / Скачать / Повторить стиль». Текст — `result.tracks[].lyrics` (`music_provider`: поле `prompt` ответа Suno, т.е. свой или сгенерированный текст, плюс загруженный пользователем).
+- **Мини-плеер сайдбара**: состояние `{state, dismissed}` в `localStorage` `gs.gp.ui`; на десктопе сайдбар — рейка 64 px (развёртывается по hover), свёрнутый плеер — обложка 40 px; × скрывает плеер (пауза), новый запуск трека снова показывает.
+- **Чарт на лендинге**: `GET /api/public/trends` для музыки отдаёт `track_title`, `lyrics` (≤ 300 симв.), `cover_url` (`/api/public/trends/{id}/media?part=cover`); «Создать в этом стиле» → `sessionStorage gs.trend {act:'style', mode:'music', prompt}` → `/app#audio` (гость сначала входит).
+- **Публичная страница `/s/{token}`** (`web_platform.share_page`, `SHARE_PAGE`): `og:image` — обложка `/s/{token}/cover` (только музыка с обложкой; токен-ограниченный маршрут, пробный водяной знак — как у `/media`), иначе `social-preview-v2.png` (видео/текст/музыка без обложки); для музыки показывается текст. Новые коды — 8 символов base62 (`Database.ensure_private_share`, повтор при коллизии); поиск принимает длины 7–8 и 16–64, поэтому старые 32-символьные ссылки работают без миграции. Неизвестные коды ограничены по IP (`share_blocked`, 20 промахов за 10 минут → 429). `hero.webp` остаётся только в Mini App и `glossary.html`.
 
 ## 4. Поддержка
 - Бот: `main.py` — `/support`, `/paysupport`, `/cancel`, сохранение текста и скриншотов в существующей CRM. `bot_support.py` — состояние диалога (15 минут, после перезапуска раздел help не запускает платную генерацию), маршрутизация и отдельный Router для группы.

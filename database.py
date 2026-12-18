@@ -1,6 +1,7 @@
 """PostgreSQL-only storage for GPT Studio; async SQLAlchemy Core."""
 import logging
 import os
+import re
 from dataclasses import dataclass
 
 import cbr_rate
@@ -1587,6 +1588,7 @@ class Database:
         """Own finished media work -> its personal share token (created once, then returned as is). None for a foreign / unfinished work.
         The work stays out of every public list: only the unguessable token opens it."""
         import secrets
+        import string
         import uuid
         try:
             uuid.UUID(str(generation_id))
@@ -1598,15 +1600,21 @@ class Database:
             if row is None:
                 return None
             token = row["private_share_token"]
-            if not token:
-                token = secrets.token_urlsafe(24)
+            if not token:  # new codes are 8 base62 characters; older 32-character tokens stay valid as stored
+                alphabet = string.ascii_letters + string.digits
+                for _ in range(8):
+                    token = "".join(secrets.choice(alphabet) for _ in range(8))
+                    if (await query(conn, "SELECT 1 FROM generation_jobs WHERE private_share_token=:t", t=token)).first() is None:
+                        break
+                else:
+                    raise RuntimeError("share code space is exhausted")
             await query(conn, "UPDATE generation_jobs SET private_share_token=:t, shared_by_ref_code=:r WHERE id=CAST(:i AS UUID)",
                         t=token, r=ref_code or None, i=str(generation_id))
             return token
 
     async def get_shared(self, token):
         """The work behind a private share token (the owner's trash or a stopped job -> None)."""
-        if not isinstance(token, str) or not (16 <= len(token) <= 64):
+        if not isinstance(token, str) or not (len(token) in (7, 8) or 16 <= len(token) <= 64) or not re.fullmatch(r"[A-Za-z0-9_-]+", token):
             return None
         async with self.engine.connect() as conn:
             row = (await query(conn, f"SELECT {self.SHARE_COLUMNS} FROM generation_jobs WHERE private_share_token=:t AND hidden_at IS NULL "

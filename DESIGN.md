@@ -49,6 +49,11 @@ Themes (`themes.css`): `html[data-theme=indigo|burgundy|emerald|sapphire|ruby|or
 - Музыка → Suno «Свой вокал» (`.mcover`): галочка + блок загрузки на существующих `.uup.uwide.vsamp` / `.uadd` / `.vsinfo` / `.cbtn`; без новых радиусов и цветов, чекбокс `accent-color:var(--copper)`.
 - Строка цены ответа в чате: «Стоимость ответа: ~X–Y 🪙 · макс. резерв Z 🪙 (неиспользованное вернётся)» — `.uenh`, число — `tabular-nums`.
 - Карточки поддержки (`.sup .scard`): кнопка `a.btn` — `inline-flex`, min-height 40px, нижний отступ 14px, чтобы не слипаться со следующим абзацем.
+- Музыка и голос (`docs/gs-music.css`, общий для app и лендинга): **2.5D-сцена** `.gm-stage > .gm-track > .gm-slot` — `scroll-snap` + только `transform:scale()`/`opacity` (активный `.d0` 1/1, соседний `.d1` .9/.72, остальные .82/.45, без `perspective`, на `.gs-lite` блюр снят). Карточка Player `.gm-pc` (glass `rgba(14,16,22,.88)` + blur 28px, radius 24px); ≡ переключает её содержимое в `.gm-list` с тёмным фоном `rgba(12,13,18,.86)`. Карточки режимов — существующий `.vcard` (+`.gm-mode`), чарт — `.gm-tc`. Иконки плеера — только монохромные inline-SVG `GSMusic.icon` (`currentColor`; кнопка play — `--ac-hi→--ac-mid`, ползунок — `--copper`), заглушки обложек — `.gm-g0…4` на токенах; эмодзи и случайные HSL-градиенты запрещены.
+- **Track Overlay**: `dialog.mdlg.glassdlg.gm-dlg` (обложка, управление, текст, действия `.btn`/`.btn.main`); открывается кликом по обложке любого плеера.
+- Сайдбар (desktop): рейка 64 px, подписи `.lb` схлопываются в `max-width:0` + `overflow:hidden`, у ссылок в рейке `gap:0` — ничего не выходит за стеклянную панель. Мини-плеер `.gplayer`: свёрнутый — обложка 40 px, × `.gp-x`; появление/скрытие — `.off` (opacity + max-height), не `hidden`.
+- Композер `.ucomp`: нижний padding 8px (mobile — 6px), `.ucomp-bar` `margin-top:6px; min-height:34px` — панель пилюль прижата к нижней границе.
+- Публичная страница шеринга `/s/{code}`: токены `:root` (`--bg --panel --text --muted --copper(2) --ac --on-ac`), glass-карточка radius 24px, CTA как `.btn.main`, блок текста для музыки.
 - **Forbidden:** sharp-cornered/unstyled native dialogs; a bordered card nested inside a bordered card (double borders — use background tint or divider instead); one-off colors/radii.
 
 ## 5. Layout & Responsive Rules
