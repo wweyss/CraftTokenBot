@@ -134,7 +134,7 @@ def web_profile(p):
 
 
 def menu():
-    markup = keyboard((CHAT, STUDIO), (CATALOG, HISTORY), (PROFILE, WALLET), (HELP,))
+    markup = keyboard((CHAT, STUDIO), (CATALOG, HISTORY), (PROFILE, WALLET), (HELP, SUPPORT))
     uid = current_uid.get()
     base_url = os.getenv("MINI_APP_URL", "")
     # Never sign an empty profile: a data-less payload would hide the catalog. Without a profile open the plain page
@@ -378,10 +378,139 @@ async def trend_decision(callback: types.CallbackQuery):
             pass
 
 
+SUPPORT = "💬 Поддержка"
+SUPPORT_NEW = "💬 Новое обращение"
+SUPPORT_REPLY = "💬 Дополнение к обращению №"
+SUPPORT_STATES = {"new": "Получено", "in_progress": "В работе", "answered": "Есть ответ",
+                  "auto": "Ответ ИИ", "done": "Закрыто", "rejected": "Отклонено"}
+_support_times = {}
+
+
+def support_keyboard(*rows):
+    return types.InlineKeyboardMarkup(inline_keyboard=[
+        [types.InlineKeyboardButton(text=title, callback_data="support:" + action)] for title, action in rows
+    ])
+
+
+def support_home():
+    return support_keyboard(("✍️ Написать в поддержку", "new"), ("📨 Мои обращения", "list"))
+
+
+@router.message(Command("support"))
+@router.message(F.text == SUPPORT)
+async def support_menu(message: types.Message):
+    await register(message.from_user)
+    await navigate(message.from_user.id, "help")
+    await message.answer("💬 Поддержка GPT Studio\n\nПоможем с оплатой, генерациями и аккаунтом. "
+                         "Ответ придёт сюда и сохранится в «Моих обращениях». Монетки не списываются.",
+                         reply_markup=support_home())
+
+
+async def support_prompt(message, rid=0):
+    title = f"{SUPPORT_REPLY}{rid}" if rid else SUPPORT_NEW
+    size = "2–1000" if rid else "5–500"
+    await message.answer(f"{title}\n\nОтветьте на это сообщение одним текстом ({size} символов). "
+                         "Опишите, что произошло и когда. Не присылайте пароли, коды входа и данные карты."
+                         "\n\nДля выхода нажмите /menu.",
+                         reply_markup=types.ForceReply(input_field_placeholder="Ваш вопрос поддержке"))
+
+
+@router.callback_query(F.data.startswith("support:"))
+async def support_action(callback: types.CallbackQuery):
+    user, message = callback.from_user, callback.message
+    await callback.answer()
+    await register(user)
+    await navigate(user.id, "help")
+    action = callback.data.split(":", 1)[1]
+    if action == "new":
+        return await support_prompt(message)
+    threads = await db.user_support_threads(user.id)
+    if action == "list":
+        rows = [(f"№{t['id']} · {SUPPORT_STATES.get(t['status'], 'Получено')} · {t['created_at'][:10]}",
+                 f"view:{t['id']}") for t in threads]
+        rows.append(("✍️ Новое обращение", "new"))
+        return await message.answer("📨 Последние обращения" if threads else "У вас пока нет обращений.",
+                                    reply_markup=support_keyboard(*rows))
+    mode, _, key = action.partition(":")
+    thread = next((t for t in threads if str(t["id"]) == key), None)
+    if not thread or mode not in ("view", "reply"):
+        return await message.answer("Обращение недоступно.", reply_markup=support_home())
+    rid = thread["id"]
+    closed = thread["status"] in ("done", "rejected")
+    if mode == "reply" and not closed:
+        return await support_prompt(message, rid)
+    buttons = [("📨 Мои обращения", "list")]
+    if not closed:
+        buttons.insert(0, ("✍️ Дополнить", f"reply:{rid}"))
+    names = {"user": "Вы", "ai": "ИИ-ассистент", "support": "Поддержка"}
+    parts = []
+    for item in reversed(thread["messages"]):
+        part = f"{names.get(item['author'], 'Поддержка')}\n{item['text']}"
+        if len(part) + sum(len(p) + 2 for p in parts) > 3700:
+            break
+        parts.append(part)
+    if len(parts) < len(thread["messages"]):
+        parts.append("Показаны последние сообщения.")
+    title = f"Обращение №{rid} · {SUPPORT_STATES.get(thread['status'], 'Получено')}"
+    await message.answer("\n\n".join([title, *reversed(parts)]), parse_mode=None,
+                         disable_web_page_preview=True, reply_markup=support_keyboard(*buttons))
+
+
+async def support_target(message: types.Message):
+    # Only explicit replies to this bot, never arbitrary chat text or service updates.
+    parent = message.reply_to_message
+    if not parent or not parent.from_user or parent.from_user.id != message.bot.id:
+        return False
+    if not (message.text or message.caption or message.photo or message.voice or message.document or message.sticker):
+        return False
+    if (message.text or "").startswith("/") or message.text in (HOME, CHAT, STUDIO, CATALOG, HISTORY, PROFILE, WALLET, HELP, SUPPORT):
+        return False
+    title = (parent.text or "").partition("\n")[0]
+    if title == SUPPORT_NEW:
+        return {"support_id": 0}
+    match = re.fullmatch(r"(?:💬 Дополнение к обращению|💬 Ответ поддержки GPT Studio|🤖 Ответ ИИ-ассистента GPT Studio) №([1-9][0-9]{0,17})", title)
+    return {"support_id": int(match[1])} if match else False
+
+
+@router.message(support_target)
+async def support_submit(message: types.Message, support_id: int):
+    uid = message.from_user.id
+    text = " ".join((message.text or "").split())
+    low, high = (2, 1000) if support_id else (5, 500)
+    if not low <= len(text) <= high or re.fullmatch(r"\d{6}", text):
+        await message.answer("Проверьте длину текста. Вложения и коды входа не принимаются.")
+        return await support_prompt(message, support_id)
+    now = time.monotonic()
+    key = (uid, bool(support_id))
+    if len(_support_times) > 5000:
+        for old in [k for k, times in _support_times.items() if now - times[-1] >= 3600]:
+            del _support_times[old]
+    recent = [t for t in _support_times.get(key, ()) if now - t < 3600]
+    if len(recent) >= (20 if support_id else 3):
+        return await message.answer("Достигнут часовой лимит обращений. Попробуйте позже.", reply_markup=support_home())
+    _support_times[key] = [*recent, now]
+    try:
+        if support_id:
+            result = await db.add_user_support_message(support_id, uid, text)
+            rid = support_id if result == "ok" else None
+        else:
+            rid = await db.add_support_request(uid, "ticket", text)
+    except Exception:
+        logging.getLogger(__name__).warning("Telegram support submission failed")
+        return await message.answer("Не удалось подтвердить отправку. Проверьте «Мои обращения» перед повтором.",
+                                    reply_markup=support_home())
+    if not rid:
+        return await message.answer("Обращение закрыто или недоступно. Создайте новое.", reply_markup=support_home())
+    await message.answer(f"✅ Обращение №{rid} {'дополнено' if support_id else 'принято'}. Ответ придёт в этот чат.",
+                         reply_markup=support_keyboard(("📨 Открыть обращение", f"view:{rid}")))
+
+
 @router.message(CommandStart())
 @router.message(Command("menu"))
 @router.message(F.text == HOME)
 async def start(message: types.Message, command: CommandObject | None = None):
+    if command and command.args == "support":
+        return await support_menu(message)
     if command and (command.args or "").startswith("weblogin_") and message.text and message.text.startswith("/start"):
         await confirm_web_code(message, command.args[9:])
         return
@@ -1026,7 +1155,7 @@ async def paysupport(message: types.Message):
     if hours:
         lines.append(f"График: {hours}")
     lines.append("Правила возврата: https://gptstudioai.ru/legal/tariffs")
-    await message.answer("\n".join(lines), disable_web_page_preview=True)
+    await message.answer("\n".join(lines), disable_web_page_preview=True, reply_markup=support_home())
 
 
 @router.message(F.text == WALLET)
@@ -1222,7 +1351,7 @@ async def help_message(message: types.Message):
         "/models — каталог\n/profile — профиль\n/image — создать изображение\n"
         "Запросы сохраняются в базе. Текст и контекст передаются сторонним сервисам для обработки выбранной AI-моделью. Не отправляй пароли и личные данные. "
         "Удаление в боте не удаляет сообщения из Telegram.\n" +
-        (f"Поддержка: {contact}" if contact else "Контакт поддержки ещё не настроен."),
+        "/support — написать в поддержку" + (f"\nПоддержка: {contact}" if contact else ""),
         reply_markup=menu(),
     )
 
