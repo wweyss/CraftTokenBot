@@ -2656,7 +2656,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const show=items=>{chatReady=true;++typeTok;wrapF.textContent='';lastModel='';if(!items.length)welcome(false);else{intro(false);items.forEach(m=>{if(m.model&&lastModel&&m.model!==lastModel)wrapF.append(divider(m.model));if(m.model)lastModel=m.model;wrapF.append(bubble(m.role,m.content,false,m.model,{at:m.created_at,mid:m.id,reasoning:m.reasoning,canCont:m===items[items.length-1]&&m.role==='assistant'&&!!m.model,onContinue:()=>submit(CONT,m.model)}))})}down()};
  ctx.onModel=()=>{};
  const typing=()=>el('div',{className:'msg ai'},el('span',{className:'mav',textContent:'✦'}),el('div',{className:'mbody'},el('span',{className:'typing','aria-label':'Печатает'},el('i'),el('i'),el('i'))));
- const loadMsgs=async id=>{chatReady=false;++typeTok;syncRot();const r=await api('/api/web/dialogs/'+id+'/messages');if(run!==chatRun)return;if(r.ok)show(r.items||[]);else say(r.error||'Не удалось загрузить чат.')};
+ const loadMsgs=async id=>{chatReady=false;++typeTok;syncRot();const r=await api('/api/web/dialogs/'+id+'/messages');if(run!==chatRun)return;if(r.ok)show(r.items||[]);else{chatReady=true;intro(false);syncRot();say(r.error||'Не удалось загрузить чат.')}};
 
  // «Мои чаты» live in the left sidebar (desktop) and in the mobile drawer; there is no right column
  const dl=el('div',{className:'cdl'});
@@ -2676,7 +2676,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
    dl.append(el('div',{className:'chat-list-row'},b,del))})};
  sq.oninput=drawList;
  const openList=async()=>{const r=await api('/api/web/dialogs');if(run!==chatRun)return;
-  if(!r.ok){dItems=[];dNote=r.error||'Войдите, чтобы увидеть чаты.'}else{dNote='';dItems=r.items||[];dCur=r.current}drawList()};
+  if(!r.ok){dItems=[];dNote=r.error||'Войдите, чтобы увидеть чаты.'}else{dNote='';dItems=r.items||[];dCur=r.current}drawList();return r};
  const newChat=async()=>{if(busy){say('Дождитесь ответа, затем начинайте новый чат.');return false}say('');const r=await api('/api/web/dialogs',{method:'POST',body:'{}'});if(!r.ok){say(r.error||'Не удалось создать чат.');return false}closeDr();wrapF.textContent='';lastModel='';welcome(true);openList();return true};
  nb.onclick=async()=>{if(await newChat())ta.focus()};
  const railAction=(label,symbol,action)=>el('button',{type:'button',title:label,'aria-label':label,onclick:action},el('span',{className:'sc-icon','aria-hidden':'true',textContent:symbol}),el('span',{className:'sc-label','aria-hidden':'true',textContent:label}));
@@ -2686,7 +2686,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  {const old=$('side-chats');if(old)old.remove();const sd=$('side');sd.insertBefore(side,sd.querySelector('.gap'));document.body.classList.add('inchat')}
  const hb=el('button',{type:'button',className:'btn sm hbchats',textContent:'🗂 Мои чаты'});hb.onclick=()=>{document.body.classList.add('drawer');$('side-toggle').setAttribute('aria-expanded','true')};
  main.append(el('div',{className:'uhead'},el('span',{className:'csp'}),hb),wrapF);stage.append(main);
- openList();
+ intro(true);
  const waitJob=async(id,t,mk)=>{const until=Date.now()+300000;let delay=900,preview=null,ptt=null,live=null,liveText='';
   while(run===chatRun&&Date.now()<until){await new Promise(r=>setTimeout(r,delay));if(run!==chatRun)return;if(document.hidden){delay=4000;continue}delay=2000;let r;try{r=await api('/api/miniapp/history/'+id)}catch(e){continue}const j=r.item;if(!j||run!==chatRun)continue;
    if(j.status==='running'){
@@ -2734,7 +2734,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   newChat:async t=>{if(await newChat()){d.quote=String(t).slice(0,1500);if(ctx.drawAtt)ctx.drawAtt();intro(false);ta.focus()}},
   cont:()=>submit(CONT,lastModel||null),report:reportMsg};
  chatSendFn=()=>submit();ctx.onModel=()=>{drawModel();ctx.thinkRefresh&&ctx.thinkRefresh();ctx.syncPrice&&ctx.syncPrice()};
- (async()=>{if(!state.user){welcome(false);return}const r=await api('/api/web/dialogs');if(run!==chatRun)return;
+ (async()=>{if(!state.user){welcome(false);return}const r=await openList();if(run!==chatRun||!r)return;
   if(r.ok&&r.current&&(r.items||[]).some(x=>x.id===r.current))await loadMsgs(r.current);else welcome(false)})()}
 // ---- «Библиотека | Корзина»: visual gallery of the user's works (hidden_at IS NULL / NOT NULL; restore = UPDATE, never DELETE)
 const isVoice=j=>{const m=state.catalog.find(i=>i.key===j.model);return !!m&&m.kind==='voice'};
