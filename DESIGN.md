@@ -64,3 +64,11 @@ Themes (`themes.css`): `html[data-theme=indigo|burgundy|emerald|sapphire|ruby|or
 - Breakpoints in use: 520/560, 640, 700, 860, 899/900, 1100px. Landing nav collapses at 900px.
 - Touch targets ≥36px (primary 44–46px). Respect `prefers-reduced-motion` and `@media (hover:hover)` for hover effects.
 - **Rule:** reuse existing CSS variables and component classes. New UI needs a class in the stylesheet using tokens above; no ad-hoc inline `style`, hardcoded accent colors, or new radius/blur values. Keep `index.html` and `docs/index.html` identical.
+
+## 6. Studio & Library: дополнения
+- **Lightbox библиотеки** `dialog.lib-dlg`: две колонки (медиа / детали и действия), зум `1x–4x` колесом мыши и pinch; на мобильном — одна колонка.
+- **«Как считается стоимость» (`ⓘ`)**: модалка `.pinfo-dlg` с живой разбивкой цены; цвет «ок/выгода» — токен `--ok` (`--ok-rgb`), не хардкод.
+- **Шапка**: единая правая капсула (аккаунт, баланс, тема) вместо россыпи кнопок.
+- **Витрины `Стили` / `Сценарии`**: сворачиваются одной пилюлей-переключателем `.ustog.ushow-tg` в `.ucomp-bar` (рядом с `+`; по одному контролу на режим), лента `.ushow` плавно схлопывается (`.off`: max-height/opacity/transform), дорожка листается колесом мыши (`deltaY → scrollLeft`).
+- **Анимации студии**: карточка `.uwel` и пилюли фона `.ubgseg` появляются через `--motion-*` + `--ease-premium`; композер (`.studio-compose-fold`) при прокрутке вниз плавно уезжает в язычок `.studio-compose-tab` и возвращается при прокрутке вверх/клике, оставаясь выше медиа-сцены (`z-index`). `prefers-reduced-motion` отключает переходы.
+- **Тренды**: колонки бесконечной ленты зациклены и движутся с разной скоростью.
