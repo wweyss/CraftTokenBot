@@ -119,6 +119,19 @@ html[data-theme] .bottom{background:var(--panel);border-color:var(--line)}
 html[data-theme] .bottom button[aria-current=page]{background:color-mix(in srgb,var(--panel) 75%,var(--ac-hi) 25%);color:var(--ac-hi);box-shadow:none}
 html[data-theme] .bottom button.create{color:var(--ac-hi)}
 html[data-theme] .box textarea{background:var(--bg);border-color:var(--line)}
+/* Mini App surfaces follow the active shared palette. */
+html[data-theme] :is(.box,.model,.outline,.toolcard,.draft,.balancechip,.tabs,.avatar,.empty,.mpbtn,.searchrow input,#assist-model,select.pick){background:var(--panel);border-color:var(--line)}
+html[data-theme] :is(.toolcard .glyph,.model .logo,.model .logo.mint,.model .logo.violet,.tag,.tag.mint){background:var(--panel-hi);color:var(--ac-hi);border-color:var(--line)}
+html[data-theme] :is(.package,.genmodels button,.chipbtn,#edit-presets button)[aria-pressed=true]{background:rgba(var(--ac),.14);border-color:var(--ac-mid);color:var(--ac-hi)}
+html[data-theme] :is(.textlink,.brand small,.hero h1 em,.claude-mark small,.claude-mark .claude-star,.model .logo.claude){color:var(--ac-hi)}
+html[data-theme] .cta{background:linear-gradient(110deg,var(--ac-hi),var(--ac-mid));color:var(--on-ac);border-color:var(--ac-mid);box-shadow:0 0 18px rgba(var(--ac),.2)}
+html[data-theme] .hero{background:radial-gradient(ellipse at 32% 33%,rgba(var(--ac),.3),var(--panel) 45%,var(--bg) 72%);border-color:var(--line);box-shadow:0 14px 40px rgba(0,0,0,.5)}
+html[data-theme] .hero-art{background-image:linear-gradient(0deg,var(--bg),transparent 44%),url('hero.webp')}
+html[data-theme] .hero p{color:var(--muted)}
+html[data-theme] .hero-top .eyebrow{background:var(--panel);border-color:var(--line)}
+html[data-theme] .status-dot{background:var(--ac-hi);box-shadow:0 0 8px rgba(var(--ac),.5)}
+html[data-theme] .genbar{background:linear-gradient(transparent,var(--bg) 40%)}
+html[data-theme] .toast:not(.ok){background:var(--panel-hi);border-color:var(--line);color:var(--text)}
 .mini-theme summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px}
 .mini-theme summary::before{content:'';width:14px;height:14px;border-radius:50%;background:var(--ac-hi)}
 .mini-theme .swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
