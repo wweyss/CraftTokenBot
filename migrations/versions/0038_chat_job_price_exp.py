@@ -5,7 +5,7 @@ Additive only: a new nullable column, new indexes and a new table; no existing d
 """
 from alembic import op
 
-revision = "0038_chat_job_link_price_exposure"
+revision = "0038_chat_job_price_exp"
 down_revision = "0037_support_group_routing"
 branch_labels = None
 depends_on = None
