@@ -158,6 +158,14 @@ TEXT = (
     ModelSpec("qwen4_fast", "text", "qwen/qwen4-35b-a3b", "Qwen4 35B", "mass_text",
               "Qwen4 35B — Сверхдешёвая модель для повседневных задач", "Q", brand="qwen", hint="сверхдёшево",
               bonus_ok=True, fallback_rates=("0.03", "0.15"), is_new=True, reasoning="toggleable"),
+    # Added 2026-12-18 from the live OpenRouter list (GET /api/v1/models; x-ai/grok-4.1-fast and x-ai/grok-4 are NOT listed any more, so the current
+    # xAI slugs are sold instead): grok-4.3 $1.25 / $2.50 per 1M tokens (1M context), grok-4.7 $2 / $6 (500K); both take photos and a reasoning parameter.
+    ModelSpec("grok43", "text", "x-ai/grok-4.3", "Grok 4.3", "flagship_text",
+              "Grok 4.3 — xAI: быстрые умные ответы и огромный контекст 1M", "G", brand="grok", hint="быстро, контекст 1M",
+              fallback_rates=("1.25", "2.50"), is_new=True, vision=True, reasoning="toggleable", web_only=True),
+    ModelSpec("grok47", "text", "x-ai/grok-4.7", "Grok 4.7", "flagship_text",
+              "Grok 4.7 — Флагман xAI: сложные задачи, код и анализ", "G", brand="grok", hint="флагман xAI",
+              fallback_rates=("2", "6"), is_new=True, vision=True, reasoning="toggleable", web_only=True),
     # Reasoning modes were checked against the live OpenRouter list on 2026-12-15 (supported_parameters has `reasoning` / `include_reasoning`
     # for every model marked toggleable; deepseek-chat, gpt-4o, qwen-max and Perplexity Sonar do not list it). DeepSeek R1 always thinks.
     # Added 2026-12-15 from the live OpenRouter list (USD per 1M tokens; web_search $0.005 per request on the list, the conservative
@@ -331,6 +339,34 @@ VIDEO_WEB = (*VIDEO_WEB,
               "Grok Imagine Video 1.5 Lite — xAI: быстрое и доступное видео со звуком", "G", brand="grok", hint="быстрое видео со звуком 5 сек",
               fallback_usd=Decimal("0.15"), duration=5, resolution="720p", audio=True, web_only=True, is_new=True),
 )
+# Added 2026-12-18, served ONLY by Kie.ai (provider="kie"; the id is the default Kie route and can be replaced in Admin -> Prices without a deploy).
+# Verified on kie.ai/kling-4-5 and kie.ai/pixverse-v7: Kling 4.5 Preview (kling-4.5-preview/text-to-video) 480p $0.044/s, 1080p $0.177/s, audio always on
+# (promotional rates); PixVerse V7 (pixverse-v7/text-to-video) 480p $0.036/s, 720p $0.071/s, 1080p $0.142/s, 2K $0.267/s, audio is free.
+# The start frame needs a public URL, so these slots are text-to-video only (ref_limit 0). Actual Kie credits of a finished task replace the price.
+VIDEO_WEB = (*VIDEO_WEB,
+    ModelSpec("kling45p_480", "video", "kling-4.5-preview/text-to-video", "Kling 4.5 Preview 480p", "video",
+              "Kling 4.5 Preview — Kling нового поколения со звуком: быстрое и недорогое видео 480p", "K", brand="kling", hint="со звуком, 480p 5 сек",
+              fallback_usd=Decimal("0.22"), duration=5, resolution="480p", provider="kie", audio=True, web_only=True, is_new=True),
+    ModelSpec("kling45p_5", "video", "kling-4.5-preview/text-to-video", "Kling 4.5 Preview", "video",
+              "Kling 4.5 Preview — Kling нового поколения: кинокартинка 1080p и звук по тексту", "K", brand="kling", hint="кино 1080p со звуком",
+              fallback_usd=Decimal("0.885"), duration=5, resolution="1080p", provider="kie", audio=True, group="kling45p", web_only=True, is_new=True),
+    ModelSpec("kling45p_10", "video", "kling-4.5-preview/text-to-video", "Kling 4.5 Preview", "video",
+              "Kling 4.5 Preview — Kling нового поколения: кинокартинка 1080p и звук по тексту", "K", brand="kling", hint="кино 1080p со звуком",
+              fallback_usd=Decimal("1.77"), duration=10, resolution="1080p", provider="kie", audio=True, group="kling45p", web_only=True, is_new=True),
+    ModelSpec("pixverse7_5", "video", "pixverse-v7/text-to-video", "PixVerse V7", "video",
+              "PixVerse V7 — Динамичное видео 720p со звуком по тексту", "P", brand="pixverse", hint="динамика 720p со звуком",
+              fallback_usd=Decimal("0.355"), duration=5, resolution="720p", provider="kie", audio=True, group="pixverse7", web_only=True, is_new=True),
+    ModelSpec("pixverse7_10", "video", "pixverse-v7/text-to-video", "PixVerse V7", "video",
+              "PixVerse V7 — Динамичное видео 720p со звуком по тексту", "P", brand="pixverse", hint="динамика 720p со звуком",
+              fallback_usd=Decimal("0.71"), duration=10, resolution="720p", provider="kie", audio=True, group="pixverse7", web_only=True, is_new=True),
+)
+# Qwen Image 3 on Kie.ai (qwen3/text-to-image, kie.ai/qwen-image-3, 2026-12-18): ~$0.024 per output image at 1K and 2K (the $0.0025 on the price list is the
+# fee of ONE INPUT image of image-to-image, not the generation price). Pro text-to-image has no published price and is not sold. Text-to-image only.
+IMAGE_WEB = (*IMAGE_WEB,
+    ModelSpec("qwen_image3", "image", "qwen3/text-to-image", "Qwen Image 3", "image",
+              "Qwen Image 3 — Alibaba: быстрые недорогие картинки, хорошо понимает русский и английский текст запроса", "Q", brand="qwen",
+              hint="быстро и недорого", fallback_usd=Decimal("0.024"), provider="kie", web_only=True, is_new=True),
+)
 # Groups whose 10 s slot can be chained into 20 / 30 / 60 s videos (Image-to-Video: the last frame starts the next segment).
 LONG_VIDEO_GROUPS = ("kling", "wan", "seedance")
 LONG_SEGMENT = 10
@@ -362,7 +398,7 @@ def ref_limit(spec) -> int:
     if spec.max_refs:
         return min(spec.max_refs, MAX_IMAGE_COUNT)
     if spec.kind == "video":
-        return 1
+        return 0 if spec.provider == "kie" else 1   # Kie-only video is text-to-video: a start frame would need a public URL
     if spec.kind == "edit":
         return MAX_EDIT_IMAGES
     return MAX_IMAGE_COUNT if spec.kind == "image" and spec.ref_image else 0
@@ -468,29 +504,36 @@ EDIT = (
     ModelSpec("edit_banana3", "edit", "google/gemini-nano-banana-3", "🍌 Nano Banana 3", "image",
               "Nano Banana 3 • Точная правка и стили по фото", "🍌", brand="editor", hint="точная правка по фото", fallback_usd=Decimal("0.045"), legacy_media=True, web_only=True),
 )
-EDIT_TIERS = {"speed": EDIT[0], "quality": EDIT[1], "banana3": EDIT[2]}
+# One-click upscale of the photo editor (Kie.ai `kie/image-upscale`, kie.ai/image-upscaler 2026-12-18: billed per OUTPUT size 2K $0.0075, 4K $0.02, 8K $0.06).
+# A browser photo is shrunk to <= 2048 px and upscaled x2 -> at most ~4096 px = the 4K tier, so the flat price is the 4K tier. Not a quality tier: it is
+# sold by its own «Апскейл» scenario (EDIT_SCENARIOS) and never listed in the tier picker. Needs KIE_API_KEY and WEB_SESSION_SECRET (signed input link).
+UPSCALE = ModelSpec("edit_upscale", "edit", "kie/image-upscale", "🔍 Апскейл", "image", "Апскейл • Увеличение фото до 4K без потери деталей", "🔍",
+                    brand="editor", hint="увеличение до 4K", fallback_usd=Decimal("0.02"), provider="kie", web_only=True, legacy_media=True)
+UPSCALE_FACTOR = 2
+EDIT_TIERS = {"speed": EDIT[0], "quality": EDIT[1], "banana3": EDIT[2], "upscale": UPSCALE}
 DEFAULT_EDIT_TIER = "speed"
+PICKER_TIERS = tuple(t for t in EDIT_TIERS if t != "upscale")   # the quality tiers of the model picker (the upscale scenario has its own button)
 _edit_conf = {"enabled": None, "default": None}   # admin setting `photo_edit_models` (app_settings): None = every tier is on, default = DEFAULT_EDIT_TIER
 
 
 def set_edit_conf(data) -> None:
     """Apply the admin's {"enabled": [tier, ...], "default": tier}; unknown tiers are dropped, an empty / invalid list keeps every tier on."""
-    enabled = [t for t in (data or {}).get("enabled", []) if t in EDIT_TIERS] if isinstance(data, dict) and isinstance(data.get("enabled"), list) else []
+    enabled = [t for t in (data or {}).get("enabled", []) if t in EDIT_TIERS and t != "upscale"] if isinstance(data, dict) and isinstance(data.get("enabled"), list) else []
     default = data.get("default") if isinstance(data, dict) else None
     _edit_conf["enabled"] = enabled or None
-    _edit_conf["default"] = default if default in (enabled or EDIT_TIERS) else None
+    _edit_conf["default"] = default if default in (enabled or PICKER_TIERS) else None
 
 
 def edit_tier_enabled(tier) -> bool:
-    return tier in EDIT_TIERS and (_edit_conf["enabled"] is None or tier in _edit_conf["enabled"])
+    return tier in EDIT_TIERS and (tier == "upscale" or _edit_conf["enabled"] is None or tier in _edit_conf["enabled"])
 
 
 def default_edit_tier() -> str:
-    return _edit_conf["default"] or (DEFAULT_EDIT_TIER if edit_tier_enabled(DEFAULT_EDIT_TIER) else next(t for t in EDIT_TIERS if edit_tier_enabled(t)))
+    return _edit_conf["default"] or (DEFAULT_EDIT_TIER if edit_tier_enabled(DEFAULT_EDIT_TIER) else next(t for t in PICKER_TIERS if edit_tier_enabled(t)))
 
 
 def edit_conf() -> dict:
-    return {"enabled": list(_edit_conf["enabled"] or EDIT_TIERS), "default": default_edit_tier(), "tiers": {t: s.title for t, s in EDIT_TIERS.items()}}
+    return {"enabled": list(_edit_conf["enabled"] or PICKER_TIERS), "default": default_edit_tier(), "tiers": {t: s.title for t, s in EDIT_TIERS.items() if t in PICKER_TIERS}}
 # key -> (button label, hidden instruction, user text required)
 EDIT_ACTIONS = {
     "rmbg": ("✂️ Удалить фон",
@@ -519,8 +562,26 @@ EDIT_ACTIONS = {
                "else unchanged.", True),
 }
 MAX_EDIT_IMAGES = 2
+# Browser-only scenario of the photo editor that is not a prompt: a one-click Kie.ai upscale, sold as the `upscale` tier (flat price, see UPSCALE).
+UPSCALE_ACTION = ("🔍 Апскейл фото", "", False)
+BROWSER_EDIT_ACTIONS = {**EDIT_ACTIONS, "upscale": UPSCALE_ACTION}
+# Scenarios that may be combined in ONE job (multi-select in the browser): they need no text from the user and keep the subject, so they run one after
+# another on the previous result. Each step is one priced unit of the chosen tier (one reservation for all steps, one capture).
+CHAIN_PRESETS = ("erase", "rmbg", "hd", "anime")
+MAX_CHAIN_STEPS = 3
 
-CATALOG = (*TEXT, *IMAGE, *IMAGE_WEB, *VIDEO, *VIDEO_WEB, *VIDEO_LONG, *MUSIC, *MUSIC_WEB, *VOICE_WEB, *EDIT)
+
+def parse_edit_chain(raw, browser=True):
+    """Scenario keys of a photo-editor request: `rmbg` or `rmbg,hd` -> ["rmbg", "hd"]; None when the value is not allowed. A chain holds 2..3 distinct
+    chainable scenarios; `upscale` and the scenarios that need the user's text only work alone; outside the browser only a single bot scenario is valid."""
+    keys = [k.strip() for k in str(raw or "").split(",")]
+    if not keys or any(not k for k in keys) or len(set(keys)) != len(keys) or len(keys) > MAX_CHAIN_STEPS:
+        return None
+    if len(keys) == 1:
+        return keys if keys[0] in (BROWSER_EDIT_ACTIONS if browser else EDIT_ACTIONS) else None
+    return keys if browser and all(k in CHAIN_PRESETS for k in keys) else None
+
+CATALOG = (*TEXT, *IMAGE, *IMAGE_WEB, *VIDEO, *VIDEO_WEB, *VIDEO_LONG, *MUSIC, *MUSIC_WEB, *VOICE_WEB, *EDIT, UPSCALE)
 ALL = {spec.key: spec for spec in CATALOG}
 for _spec in CATALOG:   # explicit direct-provider model ids of a spec become known to the registry
     for _route in _spec.routes:
@@ -552,8 +613,19 @@ def needs_fal(spec) -> bool:
     return spec.kind in ("music", "voice") or spec.provider == "fal"
 
 
+def kie_ready(spec) -> bool:
+    """A Kie-only slot is sellable while Kie has a key AND a route (the built-in verified id or the admin's Kie id) for it."""
+    try:
+        import kie_client
+        return bool(kie_client.media_route(spec.key))
+    except Exception:
+        return False
+
+
 def provider_enabled(spec) -> bool:
     """The backend of this media model is configured."""
+    if spec.provider == "kie":
+        return kie_ready(spec)
     return suno_enabled() if spec.provider == "suno" else fal_enabled()
 
 
@@ -700,7 +772,7 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
             return Quote(spec, spec.model, Decimal(0), 0, available=False)
         usd = voice_cost_usd(count, spec.usd_per_1k)
         return Quote(spec, spec.model, usd, voice_price(count, spec.usd_per_1k, cbr), available=fal_enabled())
-    if spec.kind == "music" or spec.provider in ("fal", "suno"):
+    if spec.kind == "music" or spec.provider in ("fal", "suno", "kie"):
         # fal.ai / Suno models: flat USD per generation; sellable only while FAL_KEY is configured (never swapped for another model)
         usd = live_or_fallback(provider_prices.cached_override_usd(spec), spec.fallback_usd)  # a live tariff moves the price up and down
         if tier_usd is not None:
@@ -801,6 +873,8 @@ async def storefront() -> list[dict]:
                              credit_coefficient(q.extra_usd, cbr, spec.category)]
         if spec.kind == "edit":
             item["edit_tier"] = next(t for t, v in EDIT_TIERS.items() if v is spec)
+            if spec is UPSCALE:
+                item["scen"] = "upscale"   # not a quality tier: the browser sells it as the «Апскейл» scenario, never in the model picker
             item["edit_default"] = item["edit_tier"] == default_edit_tier()
         if spec.vision:
             item["vision"] = True

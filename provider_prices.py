@@ -654,13 +654,16 @@ def kie_row(spec, kie, extra=()) -> tuple:
     return (best[1], best[2]) if best else (None, None)
 
 
+KIE_ONLY = ("suno", "kie")   # catalog providers served by Kie.ai alone (Suno and the Kie-only image / video / upscale slots)
+
+
 def default_provider(spec) -> str:
     """The provider that serves a catalog model by default (no admin override): text / edit and every OpenRouter-native image or video
     model -> openrouter (a KIE_MEDIA_MODELS entry for them is only a runtime fallback twin, never a re-labelling); Suno -> kie; a fal.ai
     model is shown as kie only when KIE_MEDIA_MODELS routes it there; other fal.ai endpoints -> fal."""
     if spec.kind in ("text", "edit"):
         return "openrouter"
-    if spec.provider == "suno":
+    if spec.provider in KIE_ONLY:
         return "kie"
     if spec.provider == "fal":
         try:
@@ -675,12 +678,12 @@ def default_provider(spec) -> str:
 
 def native_provider(spec) -> str:
     """The provider that owns the model's own endpoint (fal.ai for fal slots, else OpenRouter); Suno is Kie only."""
-    return "kie" if spec.provider == "suno" else "fal" if spec.provider == "fal" else "openrouter"
+    return "kie" if spec.provider in KIE_ONLY else "fal" if spec.provider == "fal" else "openrouter"
 
 
 def available_providers(spec) -> list:
     """Providers that can really serve the slot RIGHT NOW (key configured, route known). Text / edit / voice / Suno have one."""
-    if spec.kind in ("text", "edit", "voice", "music") or spec.provider == "suno":
+    if spec.kind in ("text", "edit", "voice", "music") or spec.provider in KIE_ONLY:
         return [default_provider(spec)]
     out = []
     native = native_provider(spec)
@@ -812,7 +815,7 @@ def provider_options(spec) -> list:
     [{id, label, selectable, note}], note `нет ключа` (API key missing) / `нет роута` (the runtime has no route to it: only the native provider
     and a Kie twin from KIE_MEDIA_MODELS can serve a request). Text / edit / voice / Suno have exactly one."""
     native = native_provider(spec)
-    if spec.kind in ("text", "edit", "voice", "music") or spec.provider == "suno":
+    if spec.kind in ("text", "edit", "voice", "music") or spec.provider in KIE_ONLY:
         only = default_provider(spec)
         return [{"id": only, "label": SOURCE_LABEL[only], "selectable": True, "note": ""}]
     ends = benchmark_endpoints(spec)
@@ -898,7 +901,7 @@ def live_match(spec, snap=None, provider=None) -> dict:
             result["slug"] = kie_id
         if observed:   # actual credits consumed by a finished task beat the price list
             result.update(usd=observed, matched=True)
-        elif spec.provider == "suno":
+        elif spec.provider in KIE_ONLY:
             pass   # Suno is a flat $0.06 per generation (description and custom lyrics alike); the Kie list holds only partial "from" rows
         else:
             name, usd = kie_row(spec, snap.get("kie"))
@@ -990,8 +993,8 @@ def benchmark(spec, snap=None) -> dict:
     if ends["fal_id"]:
         row = fal_row(snap, spec) if spec.provider == "fal" else (snap.get("fal") or {}).get(ends["fal_id"])
         out["fal_usd"] = _fal_scaled(spec, row)
-    if ends["kie_match"] or spec.provider == "suno":
-        if spec.provider == "suno":
+    if ends["kie_match"] or spec.provider in KIE_ONLY:
+        if spec.provider in KIE_ONLY:
             out["kie_usd"] = None   # flat catalog price, see live_match
         else:
             seconds = snap.get("kie_second") or {}

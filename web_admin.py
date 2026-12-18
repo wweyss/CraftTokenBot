@@ -694,7 +694,7 @@ class AdminMixin:
             fallback_label = "🟡 Fallback (нет FAL_KEY)" if no_fal_key else "🟡 Fallback (slug не найден)"
             row = {"key": spec.key, "name": spec.title + (f" · {spec.duration}с · {spec.res_label}" if spec.kind == "video" else ""),
                    "providers": provider_prices.provider_options(spec), "kie_id": kie_client.media_routes().get(spec.key) or "",
-                   "kie_editable": spec.kind in ("image", "video") and spec.provider != "suno",
+                   "kie_editable": (spec.kind in ("image", "video") or spec.key == "edit_upscale") and spec.provider != "suno",
                    "tier_hidden": bool(spec.res_usd) and not mc.tier_route_ready(spec), "price_pinned": provider_prices.price_pin(spec.key),
                    "provider_id": provider, "provider_default": provider_prices.default_provider(spec),
                    "provider_pinned": provider_prices.provider_override(spec.key) == provider, "category": spec.category,
@@ -902,7 +902,7 @@ class AdminMixin:
         uid, denied = await self.admin_gate(request, True)
         if denied:
             return denied
-        eligible = {s.key for s in mc.CATALOG if s.kind in ("image", "video") and s.provider != "suno"}
+        eligible = {s.key for s in mc.CATALOG if (s.kind in ("image", "video") or s.key == "edit_upscale") and s.provider != "suno"}
         valid = lambda v: isinstance(v, str) and kie_client.MODEL_ID.fullmatch(v) is not None
         try:
             body = await request.json()
