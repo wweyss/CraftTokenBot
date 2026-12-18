@@ -516,7 +516,7 @@ EDIT = (
     ModelSpec("edit_quality", "edit", "google/gemini-3-pro-image", "💎 Качество", "image",
               "Качество • Высокая детализация и ретушь", "💎", brand="editor", hint="высокая детализация и ретушь", fallback_usd=Decimal("0.067"), legacy_media=True),
     ModelSpec("edit_banana3", "edit", "google/gemini-nano-banana-3", "🍌 Nano Banana 3", "image",
-              "Nano Banana 3 • Точная правка и стили по фото", "🍌", brand="editor", hint="точная правка по фото", fallback_usd=Decimal("0.045"), legacy_media=True, web_only=True),
+              "Nano Banana 3 • Точная правка и стили по фото", "🍌", brand="editor", hint="Точная правка по фото", fallback_usd=Decimal("0.045"), legacy_media=True, web_only=True),
 )
 # One-click upscale of the photo editor (Kie.ai `kie/image-upscale`, kie.ai/image-upscaler 2026-12-18: billed per OUTPUT size 2K $0.0075, 4K $0.02, 8K $0.06).
 # A browser photo is shrunk to <= 2048 px and upscaled x2 -> at most ~4096 px = the 4K tier, so the flat price is the 4K tier. Not a quality tier: it is
