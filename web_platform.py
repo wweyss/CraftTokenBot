@@ -293,6 +293,7 @@ class WebPlatform(AdminMixin):
         self.user_notify = user_notify  # async (telegram_id, text) -> None: Telegram copy of a support reply (main.py)
         self._bg = set()
         self.support_notify = support_notify  # async (text) -> None, delivers a user note to the admins (main.py)
+        self.support_route = None  # optional shared Telegram support router (assigned in main.py)
         self._support_log = {}
         self.guard = guard  # anti_abuse.AbuseGuard (hourly spend cap, circuit breaker, per-IP limit); optional
         self.db, self.config, self.jobs = db, config, jobs
@@ -1095,14 +1096,16 @@ class WebPlatform(AdminMixin):
         kind = "job_review" if job_review else "report" if report else body.get("kind")
         try:  # Every note is kept in the admin panel; notify admins after a signed-in support ticket is saved.
             rid = await self.db.add_support_request(uid, kind, job_note if job_error else (f"[сообщение {message_id}] " if report else "") + clean, **ctx)
-            if self.triager is not None and uid is not None:   # AI first line: never blocks or fails the user's request
+            if self.support_route is not None and uid is not None and kind in ("ticket", "report", "job_review", "job_error"):
+                self.support_route(rid, source="Сайт / Mini App")
+            elif self.triager is not None and uid is not None:   # AI first line: never blocks or fails the user's request
                 task = asyncio.create_task(self.triage_ticket(rid))
                 self._bg.add(task)
                 task.add_done_callback(self._bg.discard)
         except Exception:
             log.warning("support note was not stored")
             return reply(503, {"ok": False, "error": "Не удалось отправить. Попробуйте позже."})
-        if rid is not None and uid is not None and kind in ("ticket", "report", "job_error", "job_review"):
+        if self.support_route is None and rid is not None and uid is not None and kind in ("ticket", "report", "job_error", "job_review"):
             self.queue_support_notice(rid)
         return reply(200, {"ok": True, "id": int(rid) if rid is not None else None})
 
@@ -1141,7 +1144,10 @@ class WebPlatform(AdminMixin):
         if outcome != "ok":
             errors = {"closed": "Обращение закрыто. Создайте новое.", "full": "В обращении слишком много сообщений. Создайте новое."}
             return reply(404 if outcome == "missing" else 409, {"ok": False, "error": errors.get(outcome, "Обращение не найдено.")})
-        self.queue_support_notice(rid, updated=True)
+        if self.support_route is not None:
+            self.support_route(int(rid), source="Сайт / Mini App", updated=True)
+        else:
+            self.queue_support_notice(rid, updated=True)
         return reply(200, {"ok": True})
 
     async def support_threads(self, request):
