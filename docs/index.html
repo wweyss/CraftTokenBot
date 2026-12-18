@@ -108,7 +108,7 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 <script defer src="/gs-studio.js?v=1"></script>
 <script defer src="/gs-library.js?v=1"></script>
 <link rel="stylesheet" href="themes.css">
-<link rel="icon" href="favicon.svg?v=3" type="image/svg+xml">
+<link rel="icon" href="favicon.svg?v=4" type="image/svg+xml">
 <style>
 html{--ac-hi:#ff923f;--ac-mid:#ff923f;--ac-lo:#b75b23;--ac:255,146,63;--on-ac:#1a0e07;--panel-hi:#201916}
 html[data-theme]{--accent:var(--ac-hi);--mint:var(--ac-hi);--panel2:var(--panel-hi)}
@@ -477,8 +477,9 @@ document.querySelector('#view-profile .profilecard').after(d);let k='default';tr
 })();
 </script>
 <script>(()=>{let svg=null,busy=0;const link=()=>{let l=document.querySelector('link[rel~=icon]');if(!l){l=document.createElement('link');l.rel='icon';l.type='image/svg+xml';document.head.append(l)}return l};
-const paint=()=>{if(!svg)return;try{const css=getComputedStyle(document.documentElement),l=link(),colors={'#98E9FC':'--ac-hi','#729EDB':'--ac-mid','#B18AF8':'--ac-lo'};l.type='image/svg+xml';l.href='data:image/svg+xml,'+encodeURIComponent(svg.replace(/#98E9FC|#729EDB|#B18AF8/g,c=>css.getPropertyValue(colors[c]).trim()||c))}catch(e){}};
-fetch('favicon.svg?v=3').then(r=>r.ok?r.text():null).then(t=>{if(t){svg=t;paint()}}).catch(()=>{});
+let revision=0;
+const paint=()=>{if(!svg)return;try{const css=getComputedStyle(document.documentElement),l=link(),colors={'#98E9FC':'--ac-hi','#729EDB':'--ac-mid','#B18AF8':'--ac-lo'},url='data:image/svg+xml,'+encodeURIComponent(svg.replace(/#98E9FC|#729EDB|#B18AF8/g,c=>css.getPropertyValue(colors[c]).trim()||c)),id=++revision; l.type='image/svg+xml';l.href=url;const img=new Image();img.onload=()=>{if(id!==revision)return;try{const canvas=document.createElement('canvas');canvas.width=canvas.height=48;canvas.getContext('2d').drawImage(img,0,0,48,48);l.type='image/png';l.href=canvas.toDataURL('image/png')}catch(e){}};img.src=url}catch(e){}};
+fetch('favicon.svg?v=4').then(r=>r.ok?r.text():null).then(t=>{if(t){svg=t;paint()}}).catch(()=>{});
 new MutationObserver(()=>{clearTimeout(busy);busy=setTimeout(paint,30)}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})})()</script>
 </body></html>
 
