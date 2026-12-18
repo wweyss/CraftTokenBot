@@ -46,5 +46,28 @@ class ReserveIsServerSideTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("rate500", src)
 
 
+class PriceBreakdownUiTests(unittest.TestCase):
+    def test_catalog_exposes_context_window_for_text(self):
+        import inspect as i
+        self.assertIn('item["window"]', i.getsource(mc))
+
+    def test_modal_shows_live_breakdown_with_design_tokens(self):
+        html = open("app.html", encoding="utf-8").read()
+        for needle in ("Как считается стоимость", "Контекст: ", "Запрос (input) / 1K", "Ответ (output) / 1K", "Системный промпт",
+                       "История и вложения", "pi-tip", "--ok-rgb", "btn main pi-ok"):
+            self.assertIn(needle, html)
+
+    def test_trends_wall_loops_seamlessly_and_button_is_legible(self):
+        html = open("app.html", encoding="utf-8").read()
+        self.assertNotIn("c.dir=-1", html)
+        self.assertIn("ttwin", html)
+        self.assertIn("color:var(--on-ac);box-shadow:0 8px 24px", html)
+
+    def test_landing_menu_prices_are_live(self):
+        html = open("landing.html", encoding="utf-8").read()
+        self.assertIn("drawMenuPrices", html)
+        self.assertNotIn('class="ddp">от', html)
+
+
 if __name__ == "__main__":
     unittest.main()
