@@ -120,7 +120,7 @@ class ThemeFilesTests(unittest.TestCase):
         for key in keys[1:]:
             self.assertRegex(css, r"html\[data-theme=%s\]\{" % key)
         for page in (landing, app):
-            self.assertRegex(page, r'href="/themes\.css(?:\?v=[0-9]+)?"')
+            self.assertRegex(page, r'href="/themes\.css(?:\?v=[0-9]+(?:-[0-9]+)*)?"')
             self.assertIn("['default','burgundy','emerald','sapphire','ruby','orchid','indigo','platinum','titanium','crimson','aqua','amethyst']", page)
             self.assertIn("s==='luxury'", page)  # the retired theme maps to burgundy
             self.assertNotRegex(page, r"html\[data-theme=(indigo|burgundy)\]\{--bg")  # tokens live only in themes.css
