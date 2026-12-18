@@ -121,7 +121,7 @@ class ReferralHandlerTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(main.referrer_from_args(bad))
 
     async def test_start_passes_referrer_to_registration(self):
-        msg = SimpleNamespace(from_user=user(), answer=AsyncMock())
+        msg = SimpleNamespace(from_user=user(), answer=AsyncMock(), text="/start ref_99")
         with patch.object(main, "navigate", AsyncMock()):
             await main.start(msg, SimpleNamespace(args="ref_99"))
         main.db.ensure_user.assert_awaited_once_with(7, "u", 99)
