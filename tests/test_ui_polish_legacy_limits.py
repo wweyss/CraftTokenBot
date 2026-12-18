@@ -94,11 +94,11 @@ class EmptyContentTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(ai_provider, "client_session", return_value=session), patch.object(ai_provider, "proxy_url", return_value=None):
             return await ai_provider._generate_once(SimpleNamespace(api_key="k", providers=()), "anthropic/claude-sonnet-5.5", "fast", [], "hi")
 
-    async def test_empty_content_with_reasoning_is_not_an_error(self):
-        result = await self.run_with({"content": "", "reasoning": "Шаг 1. Разбираю задачу."})
-        self.assertIn("Разбираю задачу", result.text)
-        result = await self.run_with({"content": None, "reasoning_details": [{"text": "детали рассуждения"}]})
-        self.assertIn("детали рассуждения", result.text)
+    async def test_empty_content_with_reasoning_is_an_error_so_the_reserve_is_refunded(self):
+        for message in ({"content": "", "reasoning": "Шаг 1. Разбираю задачу."}, {"content": None, "reasoning_details": [{"text": "детали рассуждения"}]}):
+            with self.assertRaises(ai_provider.AIError) as caught:
+                await self.run_with(message)
+            self.assertIn("reasoning only", caught.exception.raw)
 
     async def test_empty_content_without_reasoning_is_still_rejected(self):
         with self.assertRaises(ai_provider.AIError):

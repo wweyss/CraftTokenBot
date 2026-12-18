@@ -90,9 +90,43 @@ def db_routes() -> dict:
     return dict(_db_routes)
 
 
-def media_routes() -> dict:
-    """Effective {catalog key: kie model id}: the env map overlaid by the admin's DB map."""
+# Kie.ai image models whose API ids and tariffs were CONFIRMED on the official Kie.ai pages (2026-12-18, text-to-image). They are the lowest layer
+# of the route map (env and the admin's DB map win): Kie is a runtime twin / one-click choice for these slots, the default provider stays OpenRouter.
+# Anything not listed here (Nano Banana 3 base route, Nano Banana Pro, ...) gets its Kie id only from the admin / env, never from a guess.
+KNOWN_IMAGE_ROUTES = {
+    "gemini_image": "nano-banana-2",                       # kie.ai/nano-banana-2: 1K $0.04 · 2K $0.06 · 4K $0.09
+    "gpt_image": "gpt-image-2-text-to-image",              # kie.ai/gpt-image-2: 1K $0.03 · 2K $0.05 · 4K $0.08
+    "grok_image": "grok-imagine-image-2-0/text-to-image",  # kie.ai/grok-imagine-image-2: $0.02 per image
+}
+GPT_IMAGE_RATIOS = ("1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "16:9", "9:16", "2:1", "1:2", "3:1", "1:3", "21:9", "9:21")
+GROK_IMAGE_RATIOS = {"1:1": "1:1", "2:3": "2:3", "3:2": "3:2", "16:9": "16:9", "9:16": "9:16", "4:5": "2:3", "3:4": "2:3", "4:3": "3:2"}  # nearest supported
+STD_IMAGE_RATIOS = ("1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
+
+
+def image_payload(kie_id, prompt, ratio="auto", resolution="") -> dict:
+    """Text-to-image `input` of a Kie model, per its documented schema (the field sets differ: Nano Banana takes output_format, GPT Image takes
+    `auto` ratios and a resolution, Grok takes only a prompt and one of five ratios)."""
+    kie_id = str(kie_id or "")
+    if kie_id.startswith("grok-imagine"):
+        return {"prompt": prompt, "aspect_ratio": GROK_IMAGE_RATIOS.get(ratio, "1:1")}
+    if kie_id.startswith("gpt-image"):
+        return {"prompt": prompt, "aspect_ratio": ratio if ratio in GPT_IMAGE_RATIOS else "auto", "resolution": resolution or "1K"}
+    payload = {"prompt": prompt, "output_format": "png"}
+    if resolution:
+        payload["resolution"] = resolution   # the tier that was priced (Kie: 1K / 2K / 4K)
+    if ratio in STD_IMAGE_RATIOS:
+        payload["aspect_ratio"] = ratio
+    return payload
+
+
+def configured_routes() -> dict:
+    """Routes set by the operator (env map overlaid by the admin's DB map), without the built-in confirmed defaults."""
     return {**_load_map("KIE_MEDIA_MODELS"), **_db_routes}
+
+
+def media_routes() -> dict:
+    """Effective {catalog key: kie model id}: the confirmed image defaults, overlaid by the env map, overlaid by the admin's DB map."""
+    return {**KNOWN_IMAGE_ROUTES, **configured_routes()}
 
 
 def media_route(catalog_key: str):

@@ -6,10 +6,11 @@ from dataclasses import dataclass, replace as dc_replace
 from decimal import Decimal
 
 import openrouter_pricing
+import price_experiments
 import provider_prices
 import reasoning_caps
 from cbr_rate import get_usd_rub
-from pricing import PAID_ONLY_CATEGORIES, credit_coefficient, fixed_price, ref_surcharge_usd, start_cost_usd, text_price, tokens_cost_usd, voice_cost_usd, voice_price
+from pricing import LENGTH_MIN, PAID_ONLY_CATEGORIES, credit_coefficient, fixed_price, price_at_margin, ref_surcharge_usd, start_cost_usd, text_price, tokens_cost_usd, voice_cost_usd, voice_price
 
 TEXT_CEILING_PROMPT_TOKENS = 8000      # context assumed for the price ceiling shown / enforced for one browser text answer
 TEXT_CEILING_COMPLETION_TOKENS = 10000  # = anti_abuse.TEXT_MAX_TOKENS (explicit completion cap)
@@ -523,9 +524,7 @@ def thinking_on(spec, requested=False) -> bool:
     if mode == "toggleable":
         if requested:
             return requested if requested in ("low", "medium", "high") else "low"  # the depth level; True / "1" = the light level
-        if not reasoning_caps.caps(spec)[1]:
-            return "medium"   # this model id rejects OFF: it always thinks, «Средний» by default
-    return False
+    return False   # Off stays off: a model id that rejects effort "none" is simply sent no `reasoning` field (see ai_provider.request_body)
 
 
 def text_spec(slot):
@@ -547,6 +546,8 @@ class Quote:
     ceiling: int | None = None   # text: the most one answer can ever be charged (start price .. ceiling is shown to the user)
     old_credits: int | None = None   # a PUBLISHED provider discount: the standard price the discount is measured from
     discount_pct: int = 0            # ... and its size in percent
+    exp: str | None = None           # price experiment id when this price comes from a cohort arm (frozen with the job)
+    arm: str | None = None           # ... and the arm (A / B / C)
 
     @property
     def display(self) -> str:
@@ -560,7 +561,7 @@ MAX_TOKENS_MARGIN = Decimal("0.85")   # the completion allowance keeps a 15% res
 MIN_ANSWER_TOKENS = 64                # a budget that cannot even pay for this much of an answer is refused up front
 
 
-def completion_token_cap(q, cbr, cap_credits, input_tokens, *, hard_max=TEXT_CEILING_COMPLETION_TOKENS):
+def completion_token_cap(q, cbr, cap_credits, input_tokens, *, hard_max=TEXT_CEILING_COMPLETION_TOKENS, length=None):
     """Largest max_tokens such that input + completion at the quote's worst-case rates (+ flat fees) never cost more than
     `cap_credits` once priced, with a 15% safety margin on the completion allowance. 0 = the budget cannot pay for a useful answer."""
     if not q.rates or cap_credits < 1:
@@ -571,7 +572,7 @@ def completion_token_cap(q, cbr, cap_credits, input_tokens, *, hard_max=TEXT_CEI
     lo, hi = 0, int(hard_max)
     while lo < hi:   # price is monotonic in tokens: binary search the largest completion that still fits the cap
         mid = (lo + hi + 1) // 2
-        if text_price(inp * int(input_tokens) + out * mid + q.extra_usd, cbr, q.spec.category) <= cap_credits:
+        if text_price(inp * int(input_tokens) + out * mid + q.extra_usd, cbr, q.spec.category, length) <= cap_credits:
             lo = mid
         else:
             hi = mid - 1
@@ -633,7 +634,7 @@ def media_state(spec: ModelSpec, media, model=None) -> tuple[bool, Decimal]:
     return True, Decimal(usd5) if usd5 else Decimal(0)
 
 
-async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None, refs=0, resolution="") -> Quote:
+async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None, refs=0, resolution="", uid=None) -> Quote:
     """Resolve the model against the live OpenRouter catalogs and price it dynamically."""
     if catalog is None:
         catalog = await openrouter_pricing.get_catalog()
@@ -703,8 +704,12 @@ async def quote(spec: ModelSpec, catalog=None, cbr=None, media=None, chars=None,
         usd = switched
     usd, old, pct = _promo_usd(spec, usd)
     extra_usd = ref_surcharge_usd(spec.ref_input_usd, refs)
-    return _pinned(spec, Quote(spec, model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=sellable,
-                               **_promo_old(spec, old, extra_usd, cbr, pct)))
+    result = Quote(spec, model, usd + extra_usd, fixed_price(usd + extra_usd, cbr, spec.category), available=sellable,
+                   **_promo_old(spec, old, extra_usd, cbr, pct))
+    arm = price_experiments.assignment(spec, uid, tier=bool(resolution)) if uid is not None else None
+    if arm:   # a cohort price test of a Kie-served image model: the arm's target margin replaces the category margin (the provider cost is unchanged)
+        return dc_replace(result, credits=price_at_margin(usd + extra_usd, cbr, spec.category, arm[2]), exp=arm[0], arm=arm[1])
+    return _pinned(spec, result)
 
 
 async def storefront() -> list[dict]:
@@ -736,6 +741,8 @@ async def storefront() -> list[dict]:
             item["reasoning"] = reasoning_caps.mode(spec, q.model)
             item["reasoning_supported"] = supported
             item["reasoning_off"] = off
+            if spec.category == "flagship_text":
+                item["lmin"] = [LENGTH_MIN[x] for x in ("short", "medium", "long")]   # answer floors per length preset (the browser re-prices with them)
             if q.rates:  # credits per token / per request before rounding up: the browser re-prices the answer live with these
                 item["k"] = [credit_coefficient(q.rates[0], cbr, spec.category), credit_coefficient(q.rates[1], cbr, spec.category),
                              credit_coefficient(q.extra_usd, cbr, spec.category)]

@@ -115,15 +115,15 @@ class ReasoningTests(unittest.TestCase):
         self.assertEqual(reasoning_caps.mode(spec), "none")
         self.assertFalse(mc.thinking_on(spec, "high"))
 
-    def test_off_rejected_model_always_thinks_at_medium(self):
+    def test_off_rejected_model_is_sent_no_reasoning_field_when_off(self):
         spec = mc.TEXT_BY_KEY["sonnet55"]
         reasoning_caps.observe_support({spec.model: True})
         reasoning_caps.learn_off_rejected(spec.model)
         self.assertEqual(reasoning_caps.caps(spec), (True, False))
-        self.assertEqual(mc.thinking_on(spec, False), "medium")
+        self.assertFalse(mc.thinking_on(spec, False))   # Off stays off: no thinking tokens in the reserve ceiling
         body = ai_provider.request_body(_cfg(), spec.model, "fast", [], "hi",
                                         reasoning_mode="toggleable", reasoning=False, reasoning_off=False, max_tokens=4000)
-        self.assertNotEqual(body["reasoning"], {"effort": "none"})
+        self.assertNotIn("reasoning", body)   # never effort "none" (rejected) and never a silent medium
 
     def test_hybrid_model_keeps_off(self):
         spec = mc.TEXT_BY_KEY["sonnet55"]
@@ -378,11 +378,11 @@ class AdminCrmTests(SupportCrmCase):
 
 
 class RetryTests(unittest.IsolatedAsyncioTestCase):
-    async def test_a_400_about_reasoning_retries_once_with_medium(self):
+    async def test_a_400_about_reasoning_retries_once_without_reasoning(self):
         seen = []
 
         async def fake(config, model, mode, context, prompt, url=ai_provider.URL, **options):
-            seen.append(options.get("reasoning_effort"))
+            seen.append((options.get("reasoning"), options.get("reasoning_off"), options.get("reasoning_effort")))
             if len(seen) == 1:
                 err = ai_provider.AIError("rejected")
                 err.status, err.raw = 400, "HTTP 400: reasoning effort 'none' is not supported"
@@ -390,7 +390,7 @@ class RetryTests(unittest.IsolatedAsyncioTestCase):
             return "ok"
         with mock.patch.object(ai_provider, "_post_once", fake):
             out = await ai_provider._generate_once(_cfg(), "x/model-retry", "fast", [], "hi", reasoning_mode="toggleable", reasoning=False)
-        self.assertEqual((out, seen), ("ok", [None, "medium"]))
+        self.assertEqual((out, seen), ("ok", [(False, None, None), (False, False, None)]))   # the retry omits the field: Off is never turned into «medium»
         self.assertEqual(reasoning_caps._CAPS["x/model-retry"]["off"], False)
         reasoning_caps._CAPS.pop("x/model-retry")
 

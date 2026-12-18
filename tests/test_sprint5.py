@@ -355,7 +355,7 @@ class CostAndWindowTests(unittest.TestCase):
 
     def test_small_window_forces_choice_and_blocks_pointless_extension(self):
         ctx = turns(10, size=1000)
-        plan = cc.plan(ctx, "mass_text", extension_priceable=True, window=12000, prompt="q")
+        plan = cc.plan(ctx, "mass_text", extension_priceable=True, window=9000, prompt="q")
         self.assertTrue(plan.over_base)  # base limits alone would fit 10 messages, the window does not
         self.assertLess(len(plan.base), 10)
         self.assertIsNone(plan.extended)  # the extended selection cannot be larger than what the window allows

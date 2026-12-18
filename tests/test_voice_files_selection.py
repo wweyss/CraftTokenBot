@@ -162,13 +162,13 @@ class BudgetTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_ceiling_is_cut_to_the_balance(self):
         full = await self.budget(1000)
-        self.assertEqual(full, {"credits": 173, "by_balance": False})
+        self.assertEqual(full, {"credits": 235, "by_balance": False})  # long: 5000 answer tokens at margin 0.75
         low = await self.budget(150)
         self.assertEqual(low, {"credits": 150, "by_balance": True})
 
     async def test_answer_length_sets_the_price_ceiling(self):
-        # live rates (2.5 / 10 USD per 1M tokens): input of this request + ~400 / ~1800 / ~4500 answer tokens, never above the model ceiling 400 (flagship text minimum 35 credits)
-        for length, credits in (("short", 35), ("medium", 77), ("long", 173)):
+        # live rates (2.5 / 10 USD per 1M tokens): input of this request + 600 / 2000 / 5000 answer tokens, never above the model ceiling 400 (length floors 20 / 30 / 40 credits)
+        for length, credits in (("short", 36), ("medium", 99), ("long", 235)):
             got = await self.budget(1000, length=length)
             if got is not None:  # the short budget may be too small for a useful answer on this model: refused up front
                 self.assertEqual(got, {"credits": credits, "by_balance": False})

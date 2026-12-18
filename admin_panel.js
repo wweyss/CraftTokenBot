@@ -213,7 +213,24 @@ const kieCall=async body=>{const x=await adminCall('/api/admin/pricing/kie-route
     c.append(el('div',{},el('b',{textContent:'🔥 -'+r.promo_pct+'% '}),el('span',{className:'muted',textContent:'🪙 '+std+' → '+pr})),b)}
    tr.append(c);tb.append(tr)});t.append(tb);tbl.textContent='';tbl.append(t);msg.textContent='Подсветка — цена в 🪙 расходится с пересчётом по живым тарифам на 5% и больше. Цена и права на баланс считаются на сервере.'};
  const load=async(sync)=>{btn.disabled=true;msg.textContent=sync?'Обновляем…':'Загрузка…';const d=await adminCall(sync?'/api/admin/pricing/sync':'/api/admin/pricing',sync?'POST':'GET',sync?'{}':undefined);btn.disabled=false;if(!d.ok){msg.textContent=d.error||'Не удалось загрузить.';return}draw(d)};
- btn.onclick=()=>load(true);kieBtn.onclick=async()=>{kieBtn.disabled=true;await kieCall({enable_all:true});kieBtn.disabled=false};box.append(el('div',{className:'admtools'},btn,kieBtn),head,msg,tbl);await load(false)}
+ btn.onclick=()=>load(true);kieBtn.onclick=async()=>{kieBtn.disabled=true;await kieCall({enable_all:true});kieBtn.disabled=false};box.append(el('div',{className:'admtools'},btn,kieBtn),head,msg,tbl);adminPriceTest(box);await load(false)}
+async function adminPriceTest(box){const form=el('div',{className:'admform card'}),stats=el('div',{className:'admfsum'}),msg=el('div',{className:'muted',role:'status'});box.append(form,stats,msg);
+ const F=(l,n)=>el('label',{className:'admf'},el('span',{textContent:l}),n);
+ const draw=d=>{form.textContent='';stats.textContent='';const e=d.experiment||{id:'kie-img-1',active:false,keys:[],arms:d.defaults},id=el('input',{type:'text',value:e.id,maxLength:32,'aria-label':'Идентификатор теста'}),on=el('input',{type:'checkbox',checked:!!e.active}),
+   am={};['A','B','C'].forEach(k=>{am[k]=el('input',{type:'number',min:0.4,max:0.9,step:0.01,value:e.arms[k],'aria-label':'Маржа когорты '+k})});
+  const ml=el('div',{className:'chips'});const sel=new Set(e.keys);
+  d.models.forEach(m=>{const c=el('input',{type:'checkbox',checked:sel.has(m.key)});c.onchange=()=>{c.checked?sel.add(m.key):sel.delete(m.key)};ml.append(el('label',{className:'chk2'},c,el('span',{textContent:m.name+(m.kie?'':' (сейчас не через Kie)')})))});
+  const save=async body=>{const r=await adminCall('/api/admin/price-experiment','POST',JSON.stringify(body));if(r.ok){draw(r);msg.textContent='Сохранено.'}else msg.textContent=r.error||'Не удалось сохранить.'};
+  form.append(el('h3',{textContent:'A/B-тест цен (картинки через Kie.ai)'}),el('div',{className:'muted',textContent:'Когорта = хэш(тест, user_id) по трём группам. Меняется только целевая маржа формулы; цена в каталоге и в списании одна и та же. Учитываются только модели, которые сейчас идут через Kie.'}),
+   F('ID теста',id),F('Маржа A (контроль)',am.A),F('Маржа B',am.B),F('Маржа C',am.C),el('div',{className:'muted',textContent:'Модели:'}),ml,
+   el('label',{className:'chk2 wide'},on,el('span',{textContent:'Тест включён'})),
+   el('div',{className:'pact'},el('button',{type:'button',className:'btn sm main',textContent:'Сохранить',onclick:()=>save({id:id.value.trim(),active:on.checked,keys:[...sel],arms:{A:am.A.value,B:am.B.value,C:am.C.value}})}),
+    d.experiment?el('button',{type:'button',className:'btn sm',textContent:'Удалить тест',onclick:()=>{if(confirm('Удалить тест? Цены вернутся к обычным.'))save({delete:true})}}):null));
+  const st=d.stats||{};['A','B','C'].forEach(k=>{const r=st[k]||{},seen=r.seen_users||0,buy=r.buyers||0;
+   stats.append(el('div',{className:'card admrow'},el('div',{className:'admtx'},el('b',{textContent:'Когорта '+k+(e.arms[k]?' · маржа '+e.arms[k]:'')}),
+    el('div',{className:'muted',textContent:'Увидели цену: '+seen+' · начали генерацию: '+(r.job_users||0)+' · купили: '+buy+(seen?' (конверсия '+(100*buy/seen).toFixed(1)+'%)':'')}),
+    el('div',{className:'muted',textContent:'Оплаченных генераций: '+(r.paid_jobs||0)+' · выручка '+(r.coins||0)+' 🪙 · ARPU '+(seen?((r.coins||0)/seen).toFixed(1):'—')+' 🪙 · расход провайдера $'+(r.api_usd||0).toFixed(2)}))))})};
+ const d=await adminCall('/api/admin/price-experiment','GET');if(!d.ok){msg.textContent=d.error||'Не удалось загрузить тест цен.';return}draw(d)}
 async function adminFinance(box){const out=el('div',{className:'admfin'}),sums=el('div',{className:'admfsum'}),main=el('div',{className:'admfmain'}),msg=el('div',{className:'muted',role:'status',textContent:'Загрузка…'});
  const iso=t=>new Date(t).toISOString().slice(0,10),from=el('input',{type:'date',value:iso(Date.now()-29*864e5),'aria-label':'С даты'}),to=el('input',{type:'date',value:iso(Date.now()),'aria-label':'По дату'});
  const csv=el('button',{className:'btn',type:'button',textContent:'Скачать отчёт (CSV)'});csv.onclick=()=>{if(!from.value||!to.value||from.value>to.value){msg.textContent='Укажите корректный период.';return}location.href='/api/admin/finance-report.csv?from='+from.value+'&to='+to.value};

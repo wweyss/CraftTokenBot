@@ -22,7 +22,7 @@ class PriceFormulaTests(unittest.TestCase):
 
     def test_margins_match_spec(self):
         self.assertEqual(pricing.MARGINS["mass_text"], Decimal("0.78"))
-        self.assertEqual(pricing.MARGINS["flagship_text"], Decimal("0.68"))
+        self.assertEqual(pricing.MARGINS["flagship_text"], Decimal("0.75"))
         self.assertEqual(pricing.MARGINS["image"], Decimal("0.63"))
         self.assertEqual(pricing.MARGINS["image_pro"], Decimal("0.68"))
         self.assertEqual(pricing.MARGINS["video"], Decimal("0.48"))
@@ -36,9 +36,11 @@ class PriceFormulaTests(unittest.TestCase):
 
     def test_category_minimums(self):
         self.assertEqual(text_price("0", 85, "mass_text"), 10)        # 1.00 RUB
-        self.assertEqual(text_price("0", 85, "flagship_text"), 35)    # 3.50 RUB
+        self.assertEqual(text_price("0", 85, "flagship_text"), 20)    # 2.00 RUB: the category floor
+        self.assertEqual([text_price("0", 85, "flagship_text", x) for x in ("short", "medium", "long")], [20, 30, 40])  # a flagship answer is floored by its length preset
+        self.assertEqual(text_price("0", 85, "mass_text", "long"), 10)  # mass text has no length floor
         self.assertEqual(fixed_price("0", 85, "video"), 1)            # no category minimum: only the one-credit floor
-        self.assertEqual(text_price("0.01", 90, "flagship_text"), 36)
+        self.assertEqual(text_price("0.01", 90, "flagship_text"), 46)
         self.assertEqual(fixed_price("0.15", 90, "video"), calc_credits("0.15", 90, "0.48"))
 
     def test_start_price_scales_with_rates(self):

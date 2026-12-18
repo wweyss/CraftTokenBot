@@ -62,22 +62,22 @@ class LengthCeilingTests(unittest.TestCase):
 
     def test_ceilings_grow_with_length_input_and_thinking(self):
         short, medium, long = (self.price(x) for x in ("short", "medium", "long"))
-        self.assertEqual((short, medium, long), (35, 77, 173))  # the flagship text minimum is 35 credits
-        self.assertEqual([self.price(x, True) for x in ("short", "medium", "long")], [56, 166, 349])
+        self.assertEqual((short, medium, long), (45, 108, 244))  # margin 0.75; the length floors are 20 / 30 / 40 credits
+        self.assertEqual([self.price(x, True) for x in ("short", "medium", "long")], [81, 221, 470])
         self.assertGreater(self.price("medium", tokens_in=20000), medium)  # a growing dialogue / attached document costs more
         self.assertLess(self.price("long", share=0.5), long)
 
     def test_output_token_budget_per_length(self):
-        self.assertEqual([pricing.length_out_tokens(x) for x in ("short", "medium", "long")], [400, 1800, 4500])
+        self.assertEqual([pricing.length_out_tokens(x) for x in ("short", "medium", "long")], [600, 2000, 5000])
         self.assertGreater(pricing.length_out_tokens("short", True), 400)
-        self.assertEqual(pricing.length_out_tokens("unknown"), 1800)
+        self.assertEqual(pricing.length_out_tokens("unknown"), 2000)
 
     def test_the_browser_coefficients_reproduce_the_server_price(self):
         k = [pricing.credit_coefficient(RATES[0], Decimal(90), "flagship_text"), pricing.credit_coefficient(RATES[1], Decimal(90), "flagship_text")]
         for length in ("short", "medium", "long"):
             for thinking in (False, True):
                 tin, out = 1512, pricing.length_out_tokens(length, thinking)
-                self.assertEqual(max(35, -(-int(round((k[0] * tin + k[1] * out) * 1e6)) // 10 ** 6)), self.price(length, thinking), (length, thinking))
+                self.assertEqual(max(pricing.LENGTH_MIN[length], -(-int(round((k[0] * tin + k[1] * out) * 1e6)) // 10 ** 6)), self.price(length, thinking), (length, thinking))
 
     def test_storefront_exposes_modes_and_coefficients_for_text_only(self):
         import asyncio
@@ -132,7 +132,7 @@ class FrontendWiringTests(unittest.TestCase):
         self.assertRegex(self.html, r"\.pp2\.plen \.mppanel,\.pp2\.thinkpp \.mppanel\{z-index:9999!important;background:rgba\(12,14,20,\.96\)")
 
     def test_thinking_control_and_live_price_are_wired(self):
-        for needle in ("🧠 Размышления", "🧠 Всегда думает", "Стоимость ответа: ", "лимит до", "fd.append('reasoning'"):
+        for needle in ("🧠 Размышления", "🧠 Всегда думает", "Стоимость ответа: ", "макс. резерв", "fd.append('reasoning'"):
             self.assertIn(needle, self.html, needle)
 
     def test_length_limits_match_the_server(self):

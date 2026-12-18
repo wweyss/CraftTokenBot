@@ -25,9 +25,9 @@ KIE_PAGE = ("<table><tr><th>Model</th><th>Price</th></tr><tr><td>Suno V5</td><td
 class MatrixTests(unittest.TestCase):
     def test_base_scale_and_category_minimums(self):
         self.assertEqual(pricing.NET_RUB_PER_CREDIT, Decimal("0.10"))
-        self.assertEqual(pricing.CATEGORY_MIN, {"mass_text": 10, "flagship_text": 35})
+        self.assertEqual(pricing.CATEGORY_MIN, {"mass_text": 10, "flagship_text": 20})
         self.assertEqual(pricing.text_price("0", 85, "mass_text"), 10)
-        self.assertEqual(pricing.text_price("0", 85, "flagship_text"), 35)
+        self.assertEqual(pricing.text_price("0", 85, "flagship_text"), 20)
         self.assertEqual(pricing.calc_credits("0.01", 90, "0.68"), 36)
 
     def test_every_model_has_its_target_margin(self):
@@ -42,7 +42,7 @@ class MatrixTests(unittest.TestCase):
             for key in keys:
                 self.assertEqual(mc.ALL[key].category, category, key)
         self.assertEqual({c: float(m) for c, m in pricing.MARGINS.items()},
-                         {"mass_text": .78, "flagship_text": .68, "image": .63, "image_pro": .68, "video": .48, "music": .68, "voice": .68})
+                         {"mass_text": .78, "flagship_text": .75, "image": .63, "image_pro": .68, "video": .48, "music": .68, "voice": .68})
         for key in expected["video"]:
             self.assertTrue(mc.ALL[key].paid_only, key)
 

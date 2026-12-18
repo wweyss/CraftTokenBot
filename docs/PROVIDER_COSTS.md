@@ -8,11 +8,12 @@
 
 | Модель (ключ каталога) | Каталог, $ (провайдер) | Kie.ai «от», $ | OpenRouter | fal.ai |
 |---|---|---|---|---|
+| Nano Banana 2 (`gemini_image`) | 0.035 (OR) | `nano-banana-2`: 1K 0.04; 2K 0.06; 4K 0.09 (подтверждено kie.ai 2026-12-18) | — | — |
+| GPT Image 2 (`gpt_image`, text-to-image) | 0.058 (OR) | `gpt-image-2-text-to-image`: 1K 0.03; 2K 0.05; 4K 0.08 (подтверждено 2026-12-18) | — | — |
+| Grok Imagine Image 2.0 (`grok_image`) | 0.060 (OR) | `grok-imagine-image-2-0/text-to-image`: 0.02 за картинку (подтверждено 2026-12-18) | — | — |
 | Nano Banana 3 (`banana3`, 1K) | 0.100 (OR) | 0.020 (nano-banana-3, 1K); 2K 0.030; 4K 0.045 | — | — |
 | Nano Banana Pro (`banana_pro`) | 0.134 (OR) | 0.090 | — | — |
-| GPT Image 2 (`gpt_image`) | 0.100 (OR) | 0.030 | — | — |
 | Seedream 5.5 (`seedream55`) | 0.030 (fal) | 0.0072 | — | 0.030 |
-| Grok Imagine Image 2.0 (`grok_image`) | 0.060 (OR) | 0.020 | — | — |
 | Veo 3.1 (`veo31`, 4 с 720p) | 1.60 (OR) | «от» 0.025/видео (вероятно, не 720p) | — | — |
 | Grok Imagine Video 1.5 (`grok_video15`, 5 с) | 0.70 (OR) | 0.012/с → 0.06 (разрешение не уточнено) | — | — |
 | Kling 4.0 (`kling4_5`, 5 с 720p) | 0.785 (fal) | 0.0425/с → 0.2125 | — | 0.785 |

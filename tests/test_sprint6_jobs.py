@@ -114,6 +114,18 @@ class JobDB(FakeDB):
     async def save_job_result(self, jid, result, **kw):
         self.by_id[str(jid)]["result"] = result
 
+    async def save_user_message(self, uid, job_id, prompt, *, model_slot=None):
+        self.chat = getattr(self, "chat", {})
+        if (job_id, "user") in self.chat:
+            return None
+        self.chat[(job_id, "user")] = prompt
+        return len(self.chat)
+
+    async def save_assistant_message(self, uid, job_id, prompt, answer, *, model_slot=None, reasoning=None):
+        self.chat = getattr(self, "chat", {})
+        self.chat.setdefault((job_id, "user"), prompt)
+        self.chat.setdefault((job_id, "assistant"), answer)
+
     async def finalize_job_success(self, job, final, label, *, paid_only):
         row = self.by_id[str(job["id"])]
         if self.fail_capture:
