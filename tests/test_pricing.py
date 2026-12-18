@@ -1,3 +1,4 @@
+import os
 import asyncio
 import unittest
 from decimal import Decimal
@@ -91,3 +92,16 @@ class CbrRateTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CreditsToRubTests(unittest.TestCase):
+    def test_ten_coins_is_one_ruble(self):
+        self.assertEqual(pricing.credits_to_rub(10), 1.0)
+        self.assertEqual(pricing.credits_to_rub(0), 0.0)
+        self.assertEqual(pricing.credits_to_rub(1234), 123.4)
+
+    def test_admin_finance_has_no_legacy_rate(self):
+        src = open(os.path.join(os.path.dirname(__file__), "..", "web_admin.py"), encoding="utf-8").read()
+        self.assertNotIn('* 0.5', src)
+        self.assertNotIn('0,50 ₽', src)
+        self.assertIn("credits_to_rub", src)

@@ -596,6 +596,10 @@ details.fq.on summary::after{transform:rotate(135deg)}
 #ppop .pm-theme{display:flex;flex-direction:column;gap:6px}
 #ppop .pm-theme-toggle{width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;padding:7px 10px;background:transparent;color:inherit;font:inherit;cursor:pointer}
 #ppop .pm-theme [hidden]{display:none!important}
+#ppop .pm-snow{width:auto;flex:none}
+/* logged in: the snow toggle lives in the profile menu, the header keeps one account capsule + the CTA */
+#ny-snow-btn:has(+ #acct:not([hidden])){display:none}
+@media (min-width:901px){#top>.wrap.bar{max-width:1560px;padding-inline:clamp(28px,3.5vw,56px)}}
 @media(min-width:900px){#ppop .pm-ref{margin:3px 0;padding:6px 9px;gap:4px;width:100%;box-sizing:border-box}#ppop .pm-ref b{font-size:12.5px;line-height:1.3}#ppop .pm-refa{gap:5px;flex-wrap:wrap}#ppop .pm-refc{padding:5px 9px;font-size:12px}#ppop .pm-refd{padding:3px 2px;font-size:12px}}
 
 #ppop .pm-linkrow{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
@@ -1268,6 +1272,7 @@ function gsNote(title,body){let st=document.querySelector('.ncstack');if(!st){st
   const fdraw=()=>{fg.textContent='';FN.forEach(([k,n])=>{const b=mk2('button','pm-fb','Aa');b.type='button';b.title=n;b.setAttribute('role','radio');b.setAttribute('aria-label',n);b.setAttribute('aria-checked',String(k===cf()));b.style.fontFamily='"'+n+'",sans-serif';
    b.onclick=e=>{e.stopPropagation();if(k==='roboto')document.documentElement.removeAttribute('data-font');else document.documentElement.setAttribute('data-font',k);try{localStorage.setItem('gs.font',k);localStorage.setItem('gs.dys','0')}catch(x){}fdraw()};fg.append(b)})};fdraw();fr.append(fg);
   const tr=mk2('div','pm-prow pm-theme');if(window.gsTheme){const dots=window.gsTheme.dots(),toggle=mk2('button','pm-theme-toggle','Тема оформления ▾');toggle.type='button';toggle.setAttribute('aria-expanded','false');dots.hidden=true;toggle.onclick=e=>{e.stopPropagation();dots.hidden=!dots.hidden;toggle.setAttribute('aria-expanded',String(!dots.hidden));toggle.textContent='Тема оформления '+(dots.hidden?'▾':'▴')};tr.append(toggle,dots)}
+  const sn=mk2('div','pm-prow');if(window.gsSnow){sn.append(mk2('span',null,'Снег'));const sb=mk2('button','pm-theme-toggle pm-snow');sb.type='button';const sd=()=>{sb.textContent=window.gsSnow.isOn()?'Включён':'Выключен';sb.setAttribute('aria-pressed',String(window.gsSnow.isOn()))};sd();sb.onclick=e=>{e.stopPropagation();window.gsSnow.toggle();sd()};sn.append(sb)}
   const linkRow=mk2('div','pm-linkrow'),linkAction=item(IC.link,'Привязать аккаунт',()=>{location.href='/app#profile'}),quick=mk2('span','pm-quick');
   linkRow.append(linkAction,quick);
   for(const [p,label] of [['telegram','Telegram'],['yandex','Яндекс'],['google','Google'],['email','Почта']]){
@@ -1275,7 +1280,7 @@ function gsNote(title,body){let st=document.querySelector('.ncstack');if(!st){st
    if(!linked)continue;
    const b=mk2('span','pm-q linked');b.title=label+' — привязан';b.setAttribute('role','img');b.setAttribute('aria-label',b.title);b.innerHTML=PROVIDER_ICONS[p==='google'?'gsign':p]||'';const check=mk2('span','pm-linked-check','✓');check.setAttribute('aria-hidden','true');b.append(check);quick.append(b)
   }
-  m.append(card,mk2('div','pm-sec','Счёт списания'),bal,top,linkRow,...(tg?[tg]:[]),...(ref?[ref]:[]),fr,tr,help,item(IC.out,'Выйти',()=>{close();window.gsAuth.logout()}));
+  m.append(card,mk2('div','pm-sec','Счёт списания'),bal,top,linkRow,...(tg?[tg]:[]),...(ref?[ref]:[]),fr,tr,...(window.gsSnow?[sn]:[]),help,item(IC.out,'Выйти',()=>{close();window.gsAuth.logout()}));
   m.hidden=false;chip.setAttribute('aria-expanded','true')});
  document.addEventListener('click',e=>{if(!e.target.closest('#ppop,#pchip'))close()});
  document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});})();
@@ -1307,6 +1312,7 @@ function gsNote(title,body){let st=document.querySelector('.ncstack');if(!st){st
  document.addEventListener('gs-lite-change',()=>{lite=lsGet('gs_lite')==='1';on=dflt();apply()});
  const host=document.getElementById('acct')||document.querySelector('.balancechip');
  if(host&&host.parentNode){if(host.classList.contains('balancechip'))btn.style.marginLeft='auto';host.parentNode.insertBefore(btn,host)}else document.body.appendChild(btn);
+ window.gsSnow={isOn:()=>on,toggle:()=>btn.click()};
  addEventListener('resize',()=>{if(cv)size()});
  document.addEventListener('visibilitychange',()=>{if(!on)return;if(document.hidden){if(raf)cancelAnimationFrame(raf);raf=0}else start()});
  apply();

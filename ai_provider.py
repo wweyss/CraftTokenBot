@@ -294,6 +294,8 @@ async def generate_with_usage(config: AIConfig, model: str, mode: str, context: 
             logging.getLogger(__name__).warning("text fallback link %s skipped: its cost is above the reserved ceiling", name)
             continue
         last = index == len(links) - 1
+        if index and options.get("on_text"):
+            options["on_text"]("")   # a pre-first-token fallback restarts the visible stream from scratch
         if name == "openrouter":
             link_config, link_model, url, link_options = config, model, URL, options
         else:
@@ -332,7 +334,7 @@ async def generate_with_usage(config: AIConfig, model: str, mode: str, context: 
         raise first from None  # the user sees the original (already user-safe) message, never the reserve provider's
 
 
-async def _read_chat_stream(lines, publish):
+async def _read_chat_stream(lines, publish, publish_text=None):
     """Fold SSE deltas into the regular completion shape. Never retry a broken paid stream."""
     answer, explanation, usage, finish = [], "", {}, None
     size = 0
@@ -363,7 +365,10 @@ async def _read_chat_stream(lines, publish):
                 break
             finish = choice.get("finish_reason") or finish
             delta = choice.get("delta") or choice.get("message") or {}
-            answer.append(_message_text(delta))
+            piece = _message_text(delta)
+            answer.append(piece)
+            if piece and publish_text:
+                publish_text("".join(answer))
             if len(explanation) >= 20000:
                 continue
             part = delta.get("reasoning")
@@ -373,7 +378,8 @@ async def _read_chat_stream(lines, publish):
                                for value in [item.get("text") or item.get("summary")] if isinstance(value, str))
             if part:
                 explanation = (explanation + part)[:20000]
-                publish(explanation)
+                if publish:
+                    publish(explanation)
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
         pass
     raise UnknownOutcome("Не удалось получить полный ответ от AI.")
@@ -400,9 +406,10 @@ async def _post_once(config: AIConfig, model: str, mode: str, context: list[dict
     try:
         options.pop("_reasoning_retry", None)
         publish = options.pop("on_explanation", None)
+        publish_text = options.pop("on_text", None)
         proxied = options.pop("use_proxy", True)   # ProxyAPI is reached directly, every international provider through Xray
         body = request_body(config, model, mode, context, prompt, **options)
-        if publish and url == URL:
+        if publish or publish_text:
             body.update(stream=True, stream_options={"include_usage": True})
         async with client_session(60) as session:
             async with session.post(
@@ -417,7 +424,7 @@ async def _post_once(config: AIConfig, model: str, mode: str, context: list[dict
                 if response.status != 200:
                     raise await _status_error(response, "Выбранная модель недоступна. Попробуй позже.")
                 if body["stream"] and getattr(response, "content_type", "") == "text/event-stream":
-                    data = await _read_chat_stream(response.content, publish)
+                    data = await _read_chat_stream(response.content, publish, publish_text)
                 else:
                     data = await response.json()
                 if not isinstance(data, dict):

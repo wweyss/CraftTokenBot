@@ -8,6 +8,11 @@ GATEWAY_FEE = Decimal("1.055")
 VOLATILITY_BUFFER = Decimal("1.15")
 NET_RUB_PER_CREDIT = Decimal("0.10")   # V2.1: 10 credits = 1 RUB
 
+
+def credits_to_rub(credits) -> float:
+    """Net RUB value of coins at the canonical rate (10 coins = 1 RUB). The only place that converts coins to RUB for reports."""
+    return float(Decimal(str(credits)) * NET_RUB_PER_CREDIT)
+
 # One Telegram Star is worth about 0.013 USD to the seller; its RUB value follows the official CBR USD rate.
 STAR_USD = Decimal("0.013")
 

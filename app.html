@@ -623,6 +623,12 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
 .welcome .sug{border-radius:16px;border:1px solid rgba(255,255,255,.09);background:rgba(20,17,14,.6);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);padding:14px 16px;transition:transform .2s,border-color .2s,background .2s}
 .welcome .sug:hover,.welcome .sug:focus-visible{transform:translateY(-2px);border-color:rgba(var(--ac),.5);background:rgba(var(--ac),.07)}
 .welcome .wstart{display:flex;margin:26px auto 0;padding:14px 38px;font-size:16px;font-weight:700;border-radius:999px;background:linear-gradient(135deg,var(--ga),var(--gc));color:var(--on-ac);box-shadow:0 12px 30px rgba(var(--cu),.4);transition:transform .15s,box-shadow .2s,filter .2s}
+.rotbar{display:flex;flex-direction:column;align-items:center;gap:10px;margin:0 0 8px}.rotgreet{font-size:21px;font-weight:600;text-align:center}.rotrow{display:flex;justify-content:center;align-items:center;gap:8px}.rotbar[hidden]{display:none}.rotmodel{display:inline-flex;align-items:center;gap:8px;min-height:30px;padding:3px 12px 3px 6px;font-size:12px;color:var(--muted);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}.rotmodel[hidden]{display:none}.rotgreet{min-height:1.3em}.rotcyc{width:36px;height:36px;padding:0;border-radius:50%;font-size:16px;color:var(--copper2);transition:transform var(--motion-normal) var(--ease-premium)}.rotlbl{min-width:1ch}@media (hover:hover){.rotcyc:hover{transform:rotate(180deg)}}@media (prefers-reduced-motion:reduce){.rotcyc{transition:none}}
+.rotpill{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 14px;font-size:13px;color:var(--text);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);cursor:pointer}
+.rotic{display:inline-block;color:var(--copper2);transition:transform var(--motion-normal) var(--ease-premium)}
+@media (hover:hover){.rotpill:hover{border-color:rgba(var(--ac),.5)}.rotpill:hover .rotic{transform:rotate(180deg)}}
+@media (prefers-reduced-motion:reduce){.rotic{transition:none}}
+.think .tin.live{white-space:pre-wrap;overflow-wrap:anywhere;max-height:28dvh;overflow:auto}
 .welcome .wstart:hover,.welcome .wstart:focus-visible{transform:translateY(-1px);filter:brightness(1.07);box-shadow:0 16px 36px rgba(var(--cu),.5)}
 .ucomposer .umodes,.ucomposer .ucomp,.ucomposer .uprow{transition:opacity .28s ease,transform .28s ease,visibility 0s}
 .ucomposer.introhide .umodes,.ucomposer.introhide .ucomp,.ucomposer.introhide .uprow{opacity:0;visibility:hidden;pointer-events:none;transform:translateY(10px)}
@@ -1117,6 +1123,8 @@ main:focus,main:focus-visible,#view:focus{outline:none}
 :is(button,a,[role=tab],[role=button],summary,input,select,textarea,[tabindex]):focus-visible{outline:2px solid rgba(var(--ac),.55);outline-offset:2px}
 header.top .logo{margin-left:2px;transition:filter .25s ease}.logo:hover{transform:none}.logo:hover,.logo:focus-visible{outline:none;filter:drop-shadow(0 0 12px rgba(var(--ac),.55))}
 aside{background:rgba(12,13,18,.74)!important;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-right:1px solid rgba(255,255,255,.08)!important}
+/* expanded rail: the page layers behind it start at the collapsed width (64px), so a translucent panel showed a seam there and a lighter strip on the left edge — one uniform, near-opaque glass from left:0 over the full width */
+aside{background-origin:border-box;background-clip:border-box;transition:width .22s ease,box-shadow .22s ease,background-color .22s ease}aside:hover,aside:has(a:focus-visible){background:rgba(12,13,18,.96)!important}
 aside a .lb2{display:flex;flex-direction:column;gap:2px;line-height:1.15}aside a .lb2 small{font-size:11px;color:var(--muted);font-weight:400;letter-spacing:.01em}
 aside a[data-k=studio]{height:54px}
 body.fullmode main{padding:0;max-width:none}
@@ -1218,6 +1226,14 @@ body[data-active-view=faq] .faq{margin-inline:auto;max-width:820px}
  body[data-active-view^="chat"] :is(.chatgrid .cmain .cwrap,.ustage .cwrap,.uhead,.ucomposer,.ucomp,.dochint){max-width:min(1260px,calc(100vw - 110px))}
  body[data-active-view^="chat"] .ucomposer{width:min(1260px,calc(100vw - 110px))}
 }
+/* chat thread uses the full column of the composer; thin translucent glass scrollbars in the thread and the composer textarea */
+body[data-active-view^="chat"] .cwrap .msg.ai,body[data-active-view^="chat"] .cwrap .msg:not(.user){max-width:100%}
+body[data-active-view^="chat"] .cwrap .msg.user{max-width:80%}
+.cmain,.ucomp textarea{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+.cmain::-webkit-scrollbar,.ucomp textarea::-webkit-scrollbar{width:6px;height:6px}
+.cmain::-webkit-scrollbar-track,.ucomp textarea::-webkit-scrollbar-track{background:transparent}
+.cmain::-webkit-scrollbar-thumb,.ucomp textarea::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:999px;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.cmain::-webkit-scrollbar-thumb:hover,.ucomp textarea::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.28)}
 /* collapsed Studio card: clickable glass «Свернуть», floating reopen pill, interactive scrollable background gallery */
 .ugenwrap{box-sizing:border-box;padding-bottom:120px}
 .uhide{border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--text);padding:6px 14px;font-weight:600;transition:background .2s,border-color .2s,transform .2s}
@@ -1625,9 +1641,9 @@ body.collapsed aside .lb{max-width:0}
  aside:not(:hover):not(:has(a:focus-visible)) .gplayer .gp-cover{width:40px;height:40px}
  aside:not(:hover):not(:has(a:focus-visible)) .gplayer :is(.gp-meta,.gp-seek,.gp-ctl,.gp-x){display:none}
 }
-.aud{max-width:1000px}.aud .pl{padding:8px;border-radius:16px;background:rgba(12,13,18,.86);border:1px solid rgba(255,255,255,.08)}.aud .pl:empty{display:none}
+.aud{max-width:1300px;margin-inline:auto}.aud .pl{padding:8px;border-radius:16px;background:rgba(12,13,18,.86);border:1px solid rgba(255,255,255,.08)}.aud .pl:empty{display:none}
 .aud .plrow{background:transparent;border-color:transparent}.aud .plrow:hover,.aud .plrow.now{background:rgba(255,255,255,.08);border-color:rgba(var(--ac),.4)}
-.gm-mode{min-height:392px;width:100%}.gm-mode .vic .gm-i{width:28px;height:28px}
+.gm-mode{height:var(--gm-h,456px);box-sizing:border-box;width:100%}.gm-mode .vic .gm-i{width:28px;height:28px}
 .ucomp{padding-bottom:8px}.ucomp>.ucomp-bar{margin-top:6px;min-height:34px}
 @media (max-width:899px){.ucomp{padding:10px 10px 6px!important}.ucomp>.ucomp-bar{margin-top:4px;min-height:32px}}
 </style>
@@ -2304,15 +2320,15 @@ const SCEN_DESC={erase:'Убрать лишний объект с фото',rmbg
 function showcase(k,d,comp){
  if(k!=='images'&&k!=='editor')return null;
  const items=k==='images'?STYLES.filter(s=>s[0]).map(([id,t,mod])=>({id,title:t,desc:mod.split(',').slice(0,2).join(',').trim(),sel:(d.styleId||'')===id,pick:()=>{d.style=mod;d.styleId=id;d.styleName=t}}))
-  :state.presets.filter(p=>p.key!=='custom'&&PRESET_ICONS[p.key]).sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)).map(p=>({id:p.key,title:p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim(),desc:SCEN_DESC[p.key]||'',sel:d.preset===p.key,pick:()=>{d.preset=p.key}}));
+  :state.presets.filter(p=>p.key!=='custom'&&PRESET_ICONS[p.key]).sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)).map(p=>({id:p.key,title:p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim(),desc:SCEN_DESC[p.key]||'',sel:d.preset===p.key,pick:()=>{d.preset=d.preset===p.key?'':p.key}}));
  if(!items.length)return null;
- let open=d.showOpen===undefined?(!d.prompt&&!(d.files||[]).length):d.showOpen;
+ let open=d.showOpen===undefined?(k==='images'&&!d.prompt&&!(d.files||[]).length):d.showOpen;
  const track=el('div',{className:'ushow-track',role:'list'}),strip=el('section',{className:'ushow'+(open?'':' off'),'aria-label':k==='images'?'Стили':'Сценарии'},track);
  items.forEach(it=>{const t=el('span',{className:'ushow-i','aria-hidden':'true'});
   if(k==='images'){const im=el('img',{src:'/static/styles/'+it.id+'.webp',alt:'',loading:'lazy',decoding:'async',width:64,height:64});im.onerror=()=>im.remove();t.append(im)}else t.innerHTML='<svg '+SVG_ATTR+'>'+PRESET_ICONS[it.id]+'</svg>';
   const b=el('button',{type:'button',role:'listitem',className:'ushow-c'+(it.sel?' sel':''),'aria-pressed':String(it.sel)},t,el('span',{className:'ushow-t'},el('b',{textContent:it.title}),el('small',{textContent:it.desc})));
   b.onclick=()=>{it.pick();d.showOpen=true;route()};track.append(b)});
- const pill=el('button',{type:'button',className:'ibtn showpill','aria-expanded':String(open),textContent:k==='images'?'Стили':'Сценарии'});
+ const pill=el('button',{type:'button',className:'ibtn showpill','aria-expanded':String(open),textContent:k==='images'?'Галерея стилей':'Сценарий'+(d.preset&&(items.find(x=>x.id===d.preset)||{}).title?': '+items.find(x=>x.id===d.preset).title:'')});
  const set=v=>{open=v;d.showOpen=v;strip.classList.toggle('off',!v);pill.setAttribute('aria-expanded',String(v))};
  pill.onclick=()=>set(!open);
  comp.addEventListener('gs-accepted',()=>set(false));   // a generation started: the background library stays open and unobstructed
@@ -2372,12 +2388,8 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
   plusB.onclick=()=>{up.hidden=!up.hidden;plusB.setAttribute('aria-expanded',String(!up.hidden))};
   comp.ondragover=e=>{e.preventDefault()};comp.ondrop=e=>{e.preventDefault();up.hidden=false;add(e.dataTransfer.files)};
   const scen=state.presets.filter(p=>p.key!=='custom').sort((a,b)=>SCEN_ORDER.indexOf(a.key)-SCEN_ORDER.indexOf(b.key)),scenName=p=>p.label.replace(/^[^\p{L}\p{N}]+/u,'').trim();
-  const sp=popPill((panel,close)=>optList(panel,close,[...scen.map(p=>[p.key,scenName(p),'',false]),['','Без сценария (свой запрос)','',false]],d.preset,v=>{d.preset=v;slab()}));
   if(d.preset&&!scen.some(p=>p.key===d.preset))d.preset='';  // by default NO scenario is chosen: a free-form request
-  const slab=()=>{const p=scen.find(x=>x.key===d.preset);sp.setLabel(ico('palette'),(p?scenName(p):'Сценарий')+' ▾');sp.classList.toggle('picked',!!p)};slab();sp.classList.add('presetpill','scenpp');sp.sync=slab;sp.title='Сценарий';sp.heading='Быстрые сценарии';
-  const qp=popPill((panel,close)=>optList(panel,close,models.map((m,i)=>[m.key,i===0?'Скорость':'Качество',tagline(m),false]),d.model,v=>{d.model=v;upd();qlab()}));
-  const qlab=()=>{const i=Math.max(0,models.findIndex(m=>m.key===d.model));qp.setLabel(ico('spark'),i===0?'Скорость':'Качество')};qlab();qp.title='Скорость / Качество';
-  const cp=countPill(d,upd,()=>unitPrice(k,d,currentModel(k)));pills.append(cp,sp,qp);
+  const cp=countPill(d,upd,()=>unitPrice(k,d,currentModel(k)));pills.append(cp);   // one «Сценарий» pill (the strip toggle, added by showcase()) and the speed/quality choice lives in the model picker: no duplicates
  }else{
   if(k==='images'){resP=resolutionPill(d,()=>upd());pills.append(countPill(d,upd,()=>unitPrice(k,d,currentModel(k))),ratioPill(d,'image'),resP,stylePill(d));
    const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',multiple:true,hidden:true,'aria-label':'Фото-референс'});
@@ -2615,10 +2627,24 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const CONT='Продолжи ответ ровно с того места, где он оборвался. Не повторяй уже написанное.';
  // the capsule stays hidden (but keeps its space, so nothing jumps) until «Начать общение» or a suggestion is picked
  const intro=on=>{comp.classList.toggle('introhide',!!on);document.body.dataset.activeView=on?'chat-welcome':'chat-active'};
- const start=()=>{intro(false);setTimeout(()=>ta.focus({preventScroll:true}),60)};
- const welcome=reveal=>{wrapF.textContent='';intro(!reveal);const cards=el('div',{className:'cards'});SUG.forEach(([e,t,p])=>{const b=el('button',{type:'button',className:'card sug'},el('b',{textContent:e+' '+t}),el('span',{textContent:p}));b.onclick=()=>{ta.value=p;d.prompt=p;grow();start()};cards.append(b)});
+ const start=()=>{if(wrapF.querySelector('.welcome'))wrapF.textContent='';intro(false);setTimeout(()=>ta.focus({preventScroll:true}),60)};
+ const welcome=reveal=>{wrapF.textContent='';intro(!reveal);if(reveal)return;const cards=el('div',{className:'cards'});SUG.forEach(([e,t,p])=>{const b=el('button',{type:'button',className:'card sug'},el('b',{textContent:e+' '+t}),el('span',{textContent:p}));b.onclick=()=>{ta.value=p;d.prompt=p;grow();start()};cards.append(b)});
   const go2=el('button',{type:'button',className:'btn main wstart',textContent:'Начать общение'});go2.onclick=start;
   wrapF.append(el('div',{className:'welcome'},el('div',{className:'wglow','aria-hidden':'true'}),greeting(),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards,go2))};
+ const STARTERS=[['💻 Код и отладка','Помоги найти ошибку в моём коде и объясни, как её исправить. Вот код:\n'],['✍️ Тексты и правки','Отредактируй мой текст: сделай его яснее и живее, сохранив смысл. Вот текст:\n'],['💡 Идеи','Предложи 10 свежих идей для моего проекта и кратко опиши плюсы каждой. Тема: '],['🌐 Перевод и краткий пересказ','Переведи на русский и кратко перескажи главное в 5 пунктах:\n'],['🎓 Объясни по шагам','Объясни пошагово и простым языком, с примерами. Тема: ']];
+ let si=0,typeTok=0;const reduceMo=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+ // smooth typewriter: writes `text` into set(str) char by char (instantly under reduced motion); a newer call cancels the older one
+ const typeOut=(text,set,done)=>{const tok=++typeTok;if(reduceMo()||!text){set(text);done&&done();return}let i=0;const step=()=>{if(tok!==typeTok)return;i=Math.min(text.length,i+Math.max(1,Math.ceil(text.length/60)));set(text.slice(0,i));if(i<text.length)setTimeout(step,18);else done&&done()};step()};
+ const rotModel=el('span',{className:'st rotmodel'}),rotLbl=el('span',{className:'rotlbl'}),cyc=el('button',{type:'button',className:'cbtn rotcyc','aria-label':'Показать другую подсказку',textContent:'↻'}),rot=el('button',{type:'button',className:'st rotpill','aria-label':'Вставить подсказку в поле ввода'},rotLbl),rotrow=el('div',{className:'rotrow'},cyc,rot),rotgreet=el('div',{className:'rotgreet'}),rotbar=el('div',{className:'rotbar'},rotModel,rotgreet,rotrow);
+ const drawModel=()=>{const m=currentModel('chat');rotModel.textContent='';if(m)rotModel.append(logoBadge(m.key),el('span',{textContent:m.name}));rotModel.hidden=!m};
+ const greetText='Привет, '+(((state.user&&state.user.name)||'').trim().split(/\s+/)[0]?((state.user.name).trim().split(/\s+/)[0]+', '):'')+'чем могу помочь сегодня?';
+ const drawRot=()=>typeOut(STARTERS[si][0],t=>{rotLbl.textContent=t});
+ typeOut(greetText,t=>{rotgreet.textContent=t},drawRot);
+ cyc.onclick=()=>{si=(si+1)%STARTERS.length;drawRot()};
+ rot.onclick=()=>{const p=STARTERS[si][1];start();typeOut(p,t=>{ta.value=t;d.prompt=t;grow()},()=>{ta.focus({preventScroll:true});ta.setSelectionRange(ta.value.length,ta.value.length)})};
+ drawModel();comp.prepend(rotbar);
+ // only inside the EMPTY chat workspace (the welcome overlay with its own prompt cards is gone and the composer is revealed); the first message hides it
+ const syncRot=()=>{rotbar.hidden=comp.classList.contains('introhide')||!!wrapF.querySelector('.welcome,.msg')};const mo=new MutationObserver(syncRot);mo.observe(wrapF,{childList:true});mo.observe(comp,{attributes:true,attributeFilter:['class']});syncRot();
  const divider=mk=>el('div',{className:'mdiv',role:'separator'},el('span',{textContent:'Переключено на нейросеть: '+(modelName(mk)||mk)}));
  const show=items=>{wrapF.textContent='';lastModel='';if(!items.length)welcome(false);else{intro(false);items.forEach(m=>{if(m.model&&lastModel&&m.model!==lastModel)wrapF.append(divider(m.model));if(m.model)lastModel=m.model;wrapF.append(bubble(m.role,m.content,false,m.model,{at:m.created_at,mid:m.id,reasoning:m.reasoning,canCont:m===items[items.length-1]&&m.role==='assistant'&&!!m.model,onContinue:()=>submit(CONT,m.model)}))})}down()};
  ctx.onModel=()=>{};
@@ -2654,17 +2680,26 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const hb=el('button',{type:'button',className:'btn sm hbchats',textContent:'🗂 Мои чаты'});hb.onclick=()=>{document.body.classList.add('drawer');$('side-toggle').setAttribute('aria-expanded','true')};
  main.append(el('div',{className:'uhead'},el('span',{className:'csp'}),hb),wrapF);stage.append(main);
  openList();
- const waitJob=async(id,t,mk)=>{const until=Date.now()+300000;let delay=900,preview=null;
+ const waitJob=async(id,t,mk)=>{const until=Date.now()+300000;let delay=900,preview=null,ptt=null,live=null,liveText='';
   while(run===chatRun&&Date.now()<until){await new Promise(r=>setTimeout(r,delay));if(run!==chatRun)return;if(document.hidden){delay=4000;continue}delay=2000;let r;try{r=await api('/api/miniapp/history/'+id)}catch(e){continue}const j=r.item;if(!j||run!==chatRun)continue;
-   if(j.status==='running'&&typeof j.reasoning_preview==='string'&&j.reasoning_preview){
-    delay=900;
-    if(!preview){
-     const panel=thinkPlate('');panel.classList.add('open');panel.querySelector('.thead').setAttribute('aria-expanded','true');
-     preview=panel.querySelector('.tin');preview.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:28dvh;overflow:auto';
-     t.querySelector('.mbody').prepend(panel);down()
+   if(j.status==='running'){
+    const tp=typeof j.text_preview==='string'?j.text_preview:'',rp=typeof j.reasoning_preview==='string'?j.reasoning_preview:'';
+    if(rp){
+     if(!preview){
+      const panel=thinkPlate('');panel.classList.add('open');panel.querySelector('.thead').setAttribute('aria-expanded','true');
+      preview=panel.querySelector('.tin');preview.classList.add('live');ptt=panel.querySelector('.tt');
+      t.querySelector('.mbody').prepend(panel);down()
+     }
+     const follow=preview.scrollHeight-preview.scrollTop-preview.clientHeight<40;
+     preview.textContent=rp;if(follow)preview.scrollTop=preview.scrollHeight;
+     if(ptt)ptt.textContent=tp?'💭 Ход мыслей':'💭 Думает…'
     }
-    const follow=preview.scrollHeight-preview.scrollTop-preview.clientHeight<40;
-    preview.textContent=j.reasoning_preview;if(follow)preview.scrollTop=preview.scrollHeight
+    if(tp){
+     delay=500;const body=t.querySelector('.mbody');
+     if(!live){const dots=body.querySelector('.typing');if(dots)dots.remove();live=el('div',{className:'mlive'});body.append(live)}
+     if(tp!==liveText){liveText=tp;live.textContent='';mdParts(closeMd(tp)).forEach(p=>{if(p.code!==undefined)live.append(el('div',{className:'code'},el('pre',{},el('code',{textContent:p.code}))));else if(p.t.trim())live.append(...mdBlocks(p.t.trim()))});down()}
+    }else if(live){live.remove();live=null;liveText='';const body=t.querySelector('.mbody');body.append(el('span',{className:'typing','aria-label':'Печатает'},el('i'),el('i'),el('i')))}   // the provider fell back before its first token: the stream starts over
+    else if(rp)delay=900
    }
    if(j.status==='succeeded'&&j.text){t.remove();wrapF.append(bubble('ai',j.text,false,mk,{at:j.finished_at||j.created_at,mid:id,reasoning:j.reasoning,stop:j.stop_reason||(j.truncated?'budget_cap':'completed'),canCont:true,onContinue:()=>submit(CONT,mk)}));down();refresh();return}
    if(j.status==='failed'){t.remove();wrapF.append(bubble('ai',(typeof j.error==='string'&&j.error.trim()?j.error.trim():'Не удалось выполнить запрос.'+(j.refunded?' Монетки возвращены.':'')),true));down();refresh();return}}
@@ -2691,7 +2726,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   edit:(t,req)=>submit('Перепиши этот фрагмент ответа по просьбе: «'+req+'».\n\nФрагмент:\n«'+String(t).slice(0,3000)+'»',null,false),
   newChat:async t=>{if(await newChat()){d.quote=String(t).slice(0,1500);if(ctx.drawAtt)ctx.drawAtt();intro(false);ta.focus()}},
   cont:()=>submit(CONT,lastModel||null),report:reportMsg};
- chatSendFn=()=>submit();ctx.onModel=()=>{ctx.thinkRefresh&&ctx.thinkRefresh();ctx.syncPrice&&ctx.syncPrice()};
+ chatSendFn=()=>submit();ctx.onModel=()=>{drawModel();ctx.thinkRefresh&&ctx.thinkRefresh();ctx.syncPrice&&ctx.syncPrice()};
  (async()=>{if(!state.user){welcome(false);return}const r=await api('/api/web/dialogs');if(run!==chatRun)return;
   if(r.ok&&r.current&&(r.items||[]).some(x=>x.id===r.current))await loadMsgs(r.current);else welcome(false)})()}
 // ---- «Библиотека | Корзина»: visual gallery of the user's works (hidden_at IS NULL / NOT NULL; restore = UPDATE, never DELETE)

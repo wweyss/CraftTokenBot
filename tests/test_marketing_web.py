@@ -3,6 +3,7 @@ import unittest
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock
 from uuid import uuid4
+from datetime import datetime, timedelta, timezone
 
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
@@ -52,7 +53,8 @@ class MarketingWebTests(unittest.IsolatedAsyncioTestCase):
     async def test_admin_routes_hidden_and_csrf_preserved(self):
         for path in ("/api/admin/marketing/campaigns", "/api/admin/marketing/placements",
                      f"/api/admin/marketing/placements/{self.pid}/clicks",
-                     "/api/admin/marketing/report", "/api/admin/marketing/report.csv"):
+                     "/api/admin/marketing/report", "/api/admin/marketing/report.csv",
+                     "/api/admin/marketing/performance", "/api/admin/marketing/performance.csv"):
             with self.subTest(path=path):
                 self.assertEqual((await self.client.get(path)).status, 404)
         for path in ("/api/admin/marketing/campaigns", "/api/admin/marketing/placements"):
@@ -113,3 +115,31 @@ class MarketingWebTests(unittest.IsolatedAsyncioTestCase):
         res = await self.client.get("/api/admin/marketing/report", headers={"X-Test-Admin": "yes"})
         self.assertEqual(res.status, 503)
         self.assertFalse((await res.json())["ok"])
+
+    async def test_performance_unavailable_until_full_collection(self):
+        res = await self.client.get("/api/admin/marketing/performance", headers={"X-Test-Admin": "yes"})
+        self.assertEqual(res.status, 503)
+
+    async def test_performance_filters_csv_and_no_partial_period(self):
+        now = datetime.now(timezone.utc)
+        report = AsyncMock()
+        report.placement_snapshot.return_value = (now, [{"campaign_name":"=1+1","eligible_clicks":0}])
+        async def gate(request, write):
+            return 7, None
+        app=web.Application()
+        MarketingRoutes(Engine(),gate,"https://gptstudioai.ru","GPTStudioBot",report=report,
+                        coverage_from=now-timedelta(days=1)).install(app)
+        client=TestClient(TestServer(app))
+        await client.start_server()
+        self.addAsyncCleanup(client.close)
+        res=await client.get("/api/admin/marketing/performance?source=max")
+        self.assertEqual(res.status,200)
+        body=await res.json()
+        self.assertFalse(body["financial_metrics_available"])
+        self.assertEqual(body["placements"][0]["eligible_clicks"],0)
+        self.assertEqual(report.placement_snapshot.await_args.kwargs["source"],"max")
+        res=await client.get("/api/admin/marketing/performance.csv")
+        self.assertEqual(res.status,200)
+        self.assertIn("'=1+1",await res.text())
+        res=await client.get("/api/admin/marketing/performance?from=2026-12-01")
+        self.assertEqual(res.status,400)

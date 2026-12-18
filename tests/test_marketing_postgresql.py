@@ -154,3 +154,41 @@ class MarketingPostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         unknown = by_placement[None]
         # Payment before first generation is still a valid payment.
         self.assertEqual((unknown["new_registrations"], unknown["activated_users"], unknown["new_paying_users"]), (1, 0, 1))
+
+
+    async def test_lifetime_performance_zero_coverage_filters_existing_and_conversion(self):
+        pid = self.placement["id"]
+        unused = await self.store.create_placement(self.conn, 7, dict(self.data, utm_source="max"))
+        old = await self.store.create_placement(self.conn, 7, self.data)
+        now = (await self.conn.execute(text("SELECT now()"))).scalar_one()
+        await self.conn.execute(text("UPDATE marketing_placements SET created_at=now()-interval '2 days' WHERE id=:id"), {"id": old["id"]})
+        await self.conn.execute(text("UPDATE users SET created_at=now()-interval '1 hour' WHERE user_id=8"))
+        # Registration is after the first click and the other user was already registered.
+        first = await self.store.record_click(self.conn, pid, "bot", uuid4())
+        await self.conn.execute(text("UPDATE marketing_clicks SET occurred_at=now()-interval '5 minutes' WHERE id=:id"), {"id": first["id"]})
+        recent = await self.store.record_click(self.conn, pid, "web", None)
+        await self.store.record_click(self.conn, pid, "web", None, True)
+        self.assertTrue(await self.attribution.claim_click(self.conn, user_id=7, click_id=first["id"], platform="bot"))
+        # A separate verified Telegram touch after registration.
+        returning = await self.store.record_click(self.conn, pid, "bot", uuid4())
+        self.assertTrue(await self.attribution.claim_click(self.conn, user_id=8, click_id=returning["id"], platform="bot"))
+        for key in ("ledger:1","ledger:2"):
+            await self.store.record_event(self.conn, event_type="topup_completed", operation_key=key,
+                                          platform="web", occurred_at=now, user_id=7)
+        _, rows = await MarketingReport().placement_snapshot(self.conn, coverage_from=now-timedelta(days=1))
+        by_id = {r["placement_id"]:r for r in rows}
+        self.assertEqual(set(by_id), {pid, unused["id"], old["id"]})
+        self.assertEqual(by_id[pid]["eligible_clicks"], 3)
+        self.assertEqual(by_id[pid]["suspicious_clicks"], 1)
+        self.assertEqual(by_id[pid]["new_registrations"], 1)
+        self.assertEqual(by_id[pid]["existing_reengaged_users"], 1)
+        self.assertEqual(by_id[pid]["new_paying_users"], 1)
+        self.assertEqual(by_id[pid]["repeat_topups"], 1)
+        self.assertEqual(by_id[pid]["cac_rub"], 1500)
+        self.assertIsNone(by_id[pid]["observed_browsers"])
+        self.assertEqual(by_id[unused["id"]]["new_registrations"], 0)
+        self.assertIsNone(by_id[old["id"]]["new_registrations"])
+        self.assertFalse(by_id[old["id"]]["complete_coverage"])
+        _, filtered = await MarketingReport().placement_snapshot(
+            self.conn, coverage_from=now-timedelta(days=1), source="max")
+        self.assertEqual([r["placement_id"] for r in filtered], [unused["id"]])

@@ -120,6 +120,7 @@ class WebJobs:
         self.queue = asyncio.Queue()        # wake-up hints for fast jobs (ids); unbounded on purpose
         self.heavy_queue = asyncio.Queue()  # hints for video / music / batches
         self.tasks = []
+        self.live_texts = {}  # in-flight visible answer text (same lifetime and keys as live_explanations)
         self.live_explanations = {}  # In-flight only, keyed by owner and job. Other workers see final results.
         self._degrade_ids = set()  # jobs whose unfinished video must be delivered as the finished part
         self._api_slots = asyncio.Semaphore(MAX_PROVIDER_CALLS)  # real paid image calls in flight, across all jobs and workers
@@ -787,11 +788,18 @@ class WebJobs:
             def preview(value):
                 self.live_explanations[key] = value[:20000]
             extra["on_explanation"] = preview
+        if "on_text" in parameters and key is None and job.get("id"):
+            key = (job["user_id"], str(job["id"]))
+        if "on_text" in parameters and key is not None:
+            def visible(value):
+                self.live_texts[key] = value[:60000]
+            extra["on_text"] = visible
         try:
             text, usd, estimated, final, *rest = await self.backend.text(job["user_id"], spec, q, job["prompt"], **extra)
         finally:
             if key is not None:
                 self.live_explanations.pop(key, None)
+                self.live_texts.pop(key, None)
         meta = rest[0] if rest and isinstance(rest[0], dict) else {}
         ceiling = int((params.get("quote") or {}).get("ceiling") or 0)
         if ceiling:

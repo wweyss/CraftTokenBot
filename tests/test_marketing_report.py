@@ -1,9 +1,10 @@
 import csv
 import io
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from marketing.report import CoverageUnavailable, cohort_csv, report_period, safe_text_cell
+from marketing.report import (COUNT_FIELDS, CoverageUnavailable, cohort_csv,
+                              performance_csv, performance_row, report_period, safe_text_cell)
 
 
 class ReportTests(unittest.TestCase):
@@ -30,3 +31,37 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(rows[1][:6], ["", "'  =HYPERLINK(1)", "Канал", "'@test", "0", "0"])
         self.assertEqual(safe_text_cell("\nhello"), "'\nhello")
         self.assertEqual(safe_text_cell(None), "")
+
+    def test_performance_known_zero_and_incomplete_coverage(self):
+        cutoff = datetime(2026, 12, 18, tzinfo=timezone.utc)
+        common = dict.fromkeys(COUNT_FIELDS, 0)
+        common.update(created_at=cutoff-timedelta(days=1), complete_coverage=True,
+                      spend_kopecks=120000, actual_views=1000, campaign_name="=1+1")
+        current = performance_row(common, cutoff)
+        self.assertEqual(current["eligible_clicks"], 0)
+        self.assertEqual(current["repeat_topups"], 0)
+        self.assertEqual(current["cpm_rub"], 1200)
+        self.assertEqual(current["ctr_pct"], 0)
+        self.assertIsNone(current["cac_rub"])
+        self.assertIsNone(current["roas_pct"])
+        old = performance_row(dict(common, complete_coverage=False), cutoff)
+        self.assertTrue(all(old[k] is None for k in COUNT_FIELDS))
+        self.assertEqual(old["cpm_rub"], 1200)
+        self.assertIsNone(old["ctr_pct"])
+        self.assertIn("'=1+1", performance_csv([current]))
+
+    def test_performance_denominators_and_browser_expiry(self):
+        cutoff = datetime(2026, 12, 18, tzinfo=timezone.utc)
+        data = dict.fromkeys(COUNT_FIELDS, 0)
+        data.update(created_at=cutoff-timedelta(days=31), complete_coverage=True,
+                    spend_kopecks=150000, actual_views=1000, eligible_clicks=100,
+                    observed_browsers=80, new_registrations=20, activated_users=10,
+                    new_paying_users=5, completed_topups=9)
+        row = performance_row(data, cutoff)
+        self.assertEqual(row["repeat_topups"], 4)
+        self.assertEqual(row["cac_rub"], 300)
+        self.assertEqual(row["cpl_rub"], 75)
+        self.assertEqual(row["ctr_pct"], 10)
+        self.assertIsNone(row["observed_browsers"])
+        self.assertIsNone(row["cr_registration_pct"])
+        self.assertIsNone(row["romi_pct"])

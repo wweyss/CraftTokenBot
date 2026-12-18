@@ -36,9 +36,14 @@ def main():
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.goto(f"{url}/app#{route}", wait_until="domcontentloaded")
-                page.wait_for_selector(".ushow", timeout=15000)
+                page.wait_for_selector(".ushow", state="attached", timeout=15000)
                 page.wait_for_timeout(300)
                 tag = f"{route}@{w}x{h}"
+                if route == "editor":   # closed by default so the upload dropzone stays unobstructed; the single pill opens it
+                    if "off" not in (page.get_attribute(".ushow", "class") or ""):
+                        failures.append(f"{tag}: the scenario strip must be closed by default")
+                    page.locator(".showpill").click()
+                    page.wait_for_timeout(350)
                 box = page.evaluate("() => { const s = document.querySelector('.ushow').getBoundingClientRect(), c = document.querySelector('.ucomp').getBoundingClientRect(); return {h: s.height, bottom: s.bottom, top: c.top, scroll: document.documentElement.scrollWidth > innerWidth}; }")
                 if box["h"] > 140 or box["h"] < 40:
                     failures.append(f"{tag}: strip height {box['h']}")
@@ -50,6 +55,10 @@ def main():
                     failures.append(f"{tag}: only {page.locator('.ushow-c').count()} cards")
                 if page.locator(".ushow [style]").count():
                     failures.append(f"{tag}: inline style inside the strip")
+                labels = page.evaluate("() => [...document.querySelectorAll('.ucomp-bar .upills > *')].filter(e => e.offsetParent).map(e => e.textContent.replace(/[▾▼]/g, '').trim().toLowerCase())")
+                dupes = sorted({x for x in labels if x and labels.count(x) > 1})
+                if dupes:
+                    failures.append(f"{tag}: duplicate pills in .ucomp-bar: {dupes}")
                 pill = page.locator(".showpill")
                 pill.click()
                 page.wait_for_timeout(350)

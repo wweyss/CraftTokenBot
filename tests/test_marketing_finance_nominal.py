@@ -31,7 +31,8 @@ class FinanceNominalTests(unittest.IsolatedAsyncioTestCase):
         rows = list(csv.reader(io.StringIO(res.body.decode("utf-8-sig")), delimiter=";"))
         self.assertEqual(rows[1][1], f"{10000 * pricing.NET_RUB_PER_CREDIT:.2f}")
         self.assertEqual(rows[1][8], "900.00")
-        self.assertIn("Не денежная выручка", rows[-1][0])
+        self.assertIn("10 монеток = 1 ₽", rows[-1][0])
+        self.assertIn("оценочная", rows[-1][0])
 
     @patch("web_admin.get_usd_rub", new_callable=AsyncMock, return_value=100)
     async def test_chart_uses_same_rate_as_csv(self, _rate):

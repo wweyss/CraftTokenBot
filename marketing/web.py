@@ -5,14 +5,15 @@ engine. There is deliberately no public API for user or financial events.
 """
 import asyncio
 import json
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from aiohttp import web
 
-from .domain import (VISITOR_TTL, advertising_links, redirect_target,
+from .domain import (VISITOR_TTL, advertising_links, aware_datetime, redirect_target,
                      suspected_automation, uuid_value)
 from .store import Conflict, MarketingStore
-from .report import CoverageUnavailable, MarketingReport, cohort_csv
+from .report import CoverageUnavailable, MarketingReport, cohort_csv, performance_csv
 
 HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
            "X-Content-Type-Options": "nosniff"}
@@ -46,6 +47,8 @@ class MarketingRoutes:
         add("GET", "/api/admin/marketing/placements/{placement_id}/clicks", self.clicks)
         add("GET", "/api/admin/marketing/report", self.cohort_report)
         add("GET", "/api/admin/marketing/report.csv", self.cohort_report)
+        add("GET", "/api/admin/marketing/performance", self.performance)
+        add("GET", "/api/admin/marketing/performance.csv", self.performance)
         add("GET", "/r/{placement_id}/{platform}", self.redirect)
 
     async def _body(self, request):
@@ -146,6 +149,8 @@ class MarketingRoutes:
         if self.coverage_from is None:
             return reply({"ok": False, "error": "Сбор полной статистики ещё не подключён"}, 503)
         try:
+            if aware_datetime(request.query.get("observed_to")) > datetime.now(timezone.utc):
+                raise ValueError("Окончание наблюдения не может быть в будущем")
             async with self.engine.connect() as conn:
                 rows = await self.report.cohorts(
                     conn, cohort_from=request.query.get("from"), cohort_to=request.query.get("to"),
@@ -159,6 +164,31 @@ class MarketingRoutes:
                 **HEADERS, "Content-Type": "text/csv; charset=utf-8",
                 "Content-Disposition": 'attachment; filename="gptstudio_marketing_cohorts.csv"'})
         return reply({"ok": True, "cohorts": rows, "financial_metrics_available": False})
+
+    async def performance(self, request):
+        _, denied = await self.admin_gate(request, False)
+        if denied is not None:
+            return denied
+        if self.coverage_from is None:
+            return reply({"ok": False, "error": "Сбор полной статистики ещё не подключён"}, 503)
+        try:
+            if set(request.query) - {"campaign_id", "placement_id", "source", "creative"}:
+                raise ValueError("Отчёт за всё время размещения; допустимы только фильтры размещений")
+            async with self.engine.connect() as conn:
+                cutoff, rows = await self.report.placement_snapshot(
+                    conn, coverage_from=self.coverage_from,
+                    **{key: request.query.get(key) for key in
+                       ("campaign_id", "placement_id", "source", "creative")})
+        except CoverageUnavailable as exc:
+            return reply({"ok": False, "error": str(exc)}, 409)
+        except ValueError as exc:
+            return reply({"ok": False, "error": str(exc)}, 400)
+        if request.path.endswith(".csv"):
+            return web.Response(body=performance_csv(rows).encode("utf-8"), headers={
+                **HEADERS, "Content-Type": "text/csv; charset=utf-8",
+                "Content-Disposition": 'attachment; filename="gptstudio_marketing_placements.csv"'})
+        return reply({"ok": True, "as_of": cutoff.isoformat(), "placements": rows,
+                      "financial_metrics_available": False})
 
     async def redirect(self, request):
         try:

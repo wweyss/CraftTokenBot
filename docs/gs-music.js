@@ -126,11 +126,11 @@
     var main = h('div', 'gm-main', {}, cv, h('div', 'gm-meta', {}, title, sub), tp.el);
     var list = h('ul', 'gm-list', { role: 'list' });
     var back = button('q', 'Вернуться к плееру', 'queue', function () { toggleList(); });
-    var lst = h('div', 'gm-lview', { hidden: true }, h('div', 'gm-lhead', {}, h('b', '', { text: o.listTitle || 'Очередь' }), back), list);
+    var lst = h('div', 'gm-lview', {}, h('div', 'gm-lhead', {}, h('b', '', { text: o.listTitle || 'Очередь' }), back), list);
     root.append(main, lst, empty);
     function toggleList(force) {
-      var open = force === undefined ? lst.hidden : !!force;
-      lst.hidden = !open; main.hidden = open; root.classList.toggle('is-list', open);
+      var open = force === undefined ? !root.classList.contains('is-list') : !!force;
+      root.classList.toggle('is-list', open); main.inert = open; lst.inert = !open;
       if (tp.queueBtn) tp.queueBtn.setAttribute('aria-pressed', String(open));
       (open ? back : tp.queueBtn).focus({ preventScroll: true });
     }
@@ -138,7 +138,7 @@
     var rows = '', shown = '';
     function render() {
       var tr = eng.tracks, t = tr[eng.index], has = !!t;
-      empty.hidden = has; if (!has) { main.hidden = true; lst.hidden = true; root.classList.remove('is-list'); } else if (!root.classList.contains('is-list')) main.hidden = false;
+      empty.hidden = has; root.classList.toggle('is-empty', !has); if (!has) { root.classList.remove('is-list'); main.inert = lst.inert = true; } else { var lo = root.classList.contains('is-list'); main.inert = lo; lst.inert = !lo; }
       if (!has) return;
       if (shown !== t.id) { shown = t.id; cv.textContent = ''; cv.append(cover(t, 'big')); title.textContent = t.title; sub.textContent = t.sub || ''; }
       tp.render();
@@ -199,7 +199,7 @@
     window.addEventListener('resize', function () { if (root.isConnected && act >= 0) focus(slots[act].key, false); });
     root.append(track);
     var first = o.start || (slots[0] && slots[0].key);
-    function mount() { requestAnimationFrame(function () { if (root.isConnected) focus(first, false); }); }
+    function mount() { if (root.isConnected) focus(first, false); requestAnimationFrame(function () { if (root.isConnected) focus(first, false); }); }
     return { el: root, focus: focus, mount: mount, active: function () { return act >= 0 ? slots[act].key : null; } };
   }
 
