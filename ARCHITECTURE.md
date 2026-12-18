@@ -94,3 +94,10 @@ See `docs/tasks/MARKETING_ANALYTICS_P0.md` for scope, verification and gaps.
 
 ### Хранение результатов
 `GENERATION_RETENTION_DAYS` (по умолчанию 90) — срок файлов (`ResultStorage.sweep`) и потолок истории (`history_retention`: 1h/24h/7d/30d/90d, миграция `0043_retention_90d`). Работы, опубликованные в Трендах (`trend_status='approved'`), исключены из очистки: файл результата, обложка и копия «До» (`result.before`) остаются (`Database.approved_trend_keys` передаётся в `sweep(keep=…)`; при сбое запроса очистка пропускается), а TTL-скрытие истории их не трогает. Админские карточки (`<root>/site`) постоянные.
+
+### Актуальный каталог моделей (проверено по `models_catalog.py`)
+- Текст: Grok 4.3 / 4.7 (`grok43`, `grok47`), GPT-5.3 Codex (`codex`). Картинки: Seedream 5.5, Qwen Image 3, GPT Image 2.5 Sunburst, Ideogram V3. Видео: Kling 4.5 Preview (480p/1080p, звук), PixVerse V7, Wan 3.0. Точные ключи, id и цены — в `models_catalog.py` и `docs/MODEL_STACK_2026-12.md`; не дублировать здесь.
+- Фоторедактор — многошаговые сценарии (несколько действий за одно задание, один резерв) и апскейл через `kie/image-upscale` (только одно фото).
+- Библиотека: срок хранения 90 дней; файлы `before`/`after` опубликованных (`approved`) трендов защищены постоянно (`approved_trend_keys` → `sweep(keep=…)`).
+- Водяной знак снимается бесплатно, если у пользователя `has_paid` или `total_coins > 0`.
+- `landing.html` берёт живые минимальные цены из публичного `/api/miniapp/catalog` (серверные цены, без хардкода).
