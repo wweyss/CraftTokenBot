@@ -19,6 +19,7 @@ from aiogram.fsm.storage.memory import SimpleEventIsolation
 
 from database import BONUS_TTL_DAYS, CLAIM_RETENTION_HOURS, REFERRAL_BONUS, WELCOME_BONUS, Database, BudgetExceeded, PaymentMismatch
 import admin_tools
+import brand_assets
 import chat_context as cc
 import models_catalog as mc
 import moderation
@@ -263,8 +264,11 @@ router.message.outer_middleware(profile_middleware)
 router.callback_query.outer_middleware(profile_middleware)
 
 
-async def register(user, referrer_id=None):
-    await db.ensure_user(user.id, user.username, referrer_id)
+async def register(user, referrer_id=None, *, marketing_payload=None):
+    if marketing_payload:
+        await db.ensure_user(user.id, user.username, referrer_id, marketing_payload=marketing_payload)
+    else:
+        await db.ensure_user(user.id, user.username, referrer_id)
     row = await db.balances(user.id)
     current_uid.set(user.id)
     await remember_profile(user, row)
@@ -301,10 +305,10 @@ async def navigate(uid, section):
         store.pop(uid, None)
 
 
-async def welcome(message, referrer_id=None):
+async def welcome(message, referrer_id=None, *, marketing_payload=None):
     for store in (image_drafts, preview_drafts, edit_drafts, video_choice, music_choice):
         store.pop(message.from_user.id, None)
-    balance = await register(message.from_user, referrer_id)
+    balance = await register(message.from_user, referrer_id, **({"marketing_payload": marketing_payload} if marketing_payload else {}))
     await navigate(message.from_user.id, "home")
     if not await db.welcome_bonus_claimed(message.from_user.id):
         await message.answer(
@@ -613,6 +617,11 @@ async def start(message: types.Message, command: CommandObject | None = None):
             await register(message.from_user)
             await send_package_invoice(message, message.from_user.id, package)
             return
+    if command and message.text and message.text.startswith("/start"):
+        from marketing.runtime import enabled
+        from marketing.domain import parse_click_payload
+        if enabled() and parse_click_payload(command.args):
+            return await welcome(message, marketing_payload=command.args)
     await welcome(message, referrer_from_args(command.args) if command else None)
 
 
@@ -2289,6 +2298,14 @@ async def history_cleanup_loop(database, interval=3600):
             raise
         except Exception:
             log.warning("History retention sweep failed", exc_info=True)
+        try:
+            if hasattr(database, "engine"):
+                from marketing.runtime import anonymize
+                await anonymize(database.engine)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.warning("Marketing visitor retention sweep failed", exc_info=True)
         await asyncio.sleep(interval)
 
 
@@ -2344,6 +2361,9 @@ async def main():
                     web_config.bot_username = (await bot.get_me()).username or ""
                 except Exception:
                     logging.getLogger(__name__).warning("Could not resolve bot username for web Telegram login")
+            from marketing.runtime import prepare_coverage
+            await prepare_coverage(db, web_config)
+
             async def notify_user(telegram_id, text):
                 await bot.send_message(telegram_id, text)
 
@@ -2371,12 +2391,14 @@ async def main():
                                                     int(os.getenv("WEB_PORT", "8080")))
             except OSError:
                 logging.getLogger(__name__).exception("Mini App web server did not start; the bot keeps polling")
+            avatar_sync = asyncio.create_task(brand_assets.sync_bot_avatar(bot, db))
             try:
                 # The outer Bot context owns the session; keep it open until HTTP jobs finish cleanup.
                 await dispatcher.start_polling(bot, close_bot_session=False)
             finally:
                 if support_routing is not None:
                     await support_routing.close()
+                avatar_sync.cancel()
                 cleanup.cancel()
                 price_sync.cancel()
                 if provider_sync:
@@ -2386,7 +2408,7 @@ async def main():
                 if monitor:
                     monitor.cancel()
                 await shutdown_web_service(web_runner, jobs)
-                await asyncio.gather(cleanup, price_sync, *([monitor] if monitor else []), return_exceptions=True)
+                await asyncio.gather(avatar_sync, cleanup, price_sync, *([monitor] if monitor else []), return_exceptions=True)
     finally:
         await db.close()
 

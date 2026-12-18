@@ -200,7 +200,7 @@ body:has(#view-home>gs-mobile){background:var(--bg,#10090d)!important;--accent:v
 .shell:has(gs-mobile) .brand .mark{display:flex;background:none;border:0;color:var(--ac-hi,#ff7097);box-shadow:none;width:29px;height:29px}
 .shell:has(gs-mobile) .brand .mark::before{display:none!important}
 main>gs-mobile[data-live]~#trends:not(:target){display:none!important}
-.shell:has(gs-mobile) .mark svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.75}
+.shell:has(gs-mobile) .mark .lgsvg{width:28px;height:28px}
 .shell:has(gs-mobile) .brand strong{font-size:20px}
 .shell:has(gs-mobile) .pagehead .ny-snow-btn{width:44px;height:44px;margin-top:8px}
 main:has(>gs-mobile)>gs-mobile{margin-top:0}
@@ -426,10 +426,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     const snow = document.getElementById('ny-snow-btn'),
       header = document.querySelector('.header')
     const profile = document.querySelector('#view-profile .pagehead')
-    const mark = header.querySelector('.mark')
-    const oldMark = mark?.innerHTML
     function moveSnow() {
-      if (mark) mark.innerHTML = mobile.matches ? ic(16) : oldMark
       if (!snow || !profile) return
       if (mobile.matches) profile.append(snow)
       else header.insertBefore(snow, header.querySelector('.balancechip'))

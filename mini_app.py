@@ -293,7 +293,7 @@ COVER_SECONDS = (3.0, 120.0)
 MIN_VOICE_SAMPLE = 16 * 1024         # anything smaller cannot hold a few seconds of speech
 WAV_SAMPLE_SECONDS = (5.0, 60.0)     # accepted length of a WAV sample (checked from the header; MP3 is limited by size)
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
-STATIC_FILES = {"/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/gs-music.js": "docs/gs-music.js", "/gs-music.css": "docs/gs-music.css", "/hero.webp": "hero.webp", "/social-preview-v2.png": "social-preview-v2.png", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
+STATIC_FILES = {"/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/gs-music.js": "docs/gs-music.js", "/gs-music.css": "docs/gs-music.css", "/hero.webp": "hero.webp", "/social-preview-v2.png": "social-preview-v2.png", "/social-preview-v3.jpg": "social-preview-v3.jpg", "/gptstudio-logo.svg": "brand/gptstudio-logo.svg", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
 PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
 PREVIEW_NAME = re.compile(r"[a-z0-9_]{1,40}\.webp")
 VOICE_NAME = re.compile(r"[A-Za-z]{1,20}\.mp3")
@@ -630,6 +630,10 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
     async def index(request):
         # Telegram launches carry ?data/sig/tok (or a fragment the landing page redirects on): they always get the Mini App.
         if web_on and request.path != "/index.html" and not any(k in request.query for k in ("data", "sig", "tok")):
+            if getattr(platform, "marketing", None) is not None:
+                redirect = await platform.marketing.direct_web(request)
+                if redirect is not None:
+                    return redirect
             return page("landing.html", own_csp)
         return page("index.html")
 
@@ -711,6 +715,11 @@ def build_web_app(bot_token, submit, *, root=None, catalog=None, platform=None, 
         if profile is None:
             return reply(503, {"ok": False, "error": "Профиль временно недоступен."})
         who = init_data_user(body["initData"]) if body.get("initData") else {"name": "", "username": ""}
+        if body.get("initData") and getattr(platform, "marketing", None) is not None:
+            # authenticate_form already checked HMAC and freshness of these exact bytes.
+            from urllib.parse import parse_qsl
+            start_param = dict(parse_qsl(body["initData"], keep_blank_values=True)).get("start_param")
+            await platform.marketing_miniapp(uid, who, start_param)
         try:
             data = await profile(uid, who)
         except Exception:

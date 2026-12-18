@@ -192,3 +192,54 @@ class MarketingPostgreSQLTests(unittest.IsolatedAsyncioTestCase):
         _, filtered = await MarketingReport().placement_snapshot(
             self.conn, coverage_from=now-timedelta(days=1), source="max")
         self.assertEqual([r["placement_id"] for r in filtered], [unused["id"]])
+
+    async def test_confirmed_ledger_and_free_job_facts(self):
+        # Isolated minimal schema matches the authoritative columns in 0040.
+        await self.conn.execute(text("""
+            CREATE TABLE ledger(user_id BIGINT, created_at TIMESTAMPTZ DEFAULT now(),
+                settle_state TEXT, amount BIGINT, reason TEXT, settled_at TIMESTAMPTZ,
+                settled_paid_credits BIGINT, api_usd NUMERIC, api_usd_estimated BOOLEAN,
+                stars INTEGER, charge_id TEXT)
+        """))
+        await self.conn.execute(text("""
+            CREATE TABLE generation_jobs(user_id BIGINT, updated_at TIMESTAMPTZ DEFAULT now(),
+                status TEXT, refunded BOOLEAN, reservation_ledger_id BIGINT,
+                charged_credits BIGINT, api_usd NUMERIC, api_usd_estimated BOOLEAN)
+        """))
+        await self.conn.execute(text("""
+            CREATE TABLE payment_intents(user_id BIGINT, currency TEXT, amount_minor BIGINT,
+                paid_at TIMESTAMPTZ, refunded_at TIMESTAMPTZ)
+        """))
+        pid = self.placement["id"]
+        click = await self.store.record_click(self.conn, pid, "bot", uuid4())
+        await self.conn.execute(text("UPDATE marketing_clicks SET occurred_at=now()-interval '1 minute' WHERE id=:id"), {"id":click["id"]})
+        await self.attribution.claim_click(self.conn, user_id=7, click_id=click["id"], platform="bot")
+        await self.conn.execute(text("""
+            INSERT INTO ledger(user_id, settle_state, amount, reason, settled_at, settled_paid_credits, api_usd, api_usd_estimated, stars, charge_id)
+            VALUES (7,'captured',-100,'generation',now(),80,.02,FALSE,NULL,NULL),
+                   (7,'captured',-10,'Улучшение промпта',now(),0,.01,TRUE,NULL,NULL),
+                   (7,'refunded',-999,'failed',NULL,NULL,NULL,FALSE,NULL,NULL),
+                   (7,NULL,1000,'topup',NULL,NULL,NULL,FALSE,25,'unique1'),
+                   (7,NULL,1000,'topup',NULL,NULL,NULL,FALSE,0,'unique2')
+        """))
+        await self.conn.execute(text("""
+            INSERT INTO generation_jobs(user_id,status,refunded,reservation_ledger_id,charged_credits,api_usd,api_usd_estimated)
+            VALUES (7,'succeeded',FALSE,NULL,0,.01,FALSE),
+                   (7,'succeeded',FALSE,1,100,.02,FALSE)
+        """))
+        await self.conn.execute(text("INSERT INTO payment_intents VALUES (7,'RUB',10000,now(),NULL)"))
+        now = (await self.conn.execute(text("SELECT now()"))).scalar_one()
+        _, rows = await MarketingReport(confirmed=True, usd_rub=lambda: 100).placement_snapshot(
+            self.conn, coverage_from=now-timedelta(days=1))
+        row = rows[0]
+        self.assertEqual(row["new_registrations"], 1)
+        self.assertEqual(row["activated_users"], 1)
+        self.assertEqual(row["completed_topups"], 2)
+        self.assertEqual(row["new_paying_users"], 1)
+        self.assertEqual(row["paid_credits"], 80)
+        self.assertEqual(float(row["nominal_paid_rub"]), 8)
+        self.assertEqual(float(row["api_cost_rub"]), 4)
+        self.assertEqual(float(row["nominal_margin_rub"]), 3)
+        self.assertEqual(row["received_rub_kopecks"], 10000)
+        self.assertEqual(row["received_stars"], 25)
+        self.assertIsNone(row["romi_pct"])

@@ -20,8 +20,15 @@
     ['cpc_rub', 'CPC, ₽', 'number'], ['cpl_rub', 'CPL, ₽', 'number'],
     ['cpa_rub', 'CPA, ₽', 'number'], ['cac_rub', 'CAC, ₽', 'number'],
     ['cr_activation_pct', 'CR активации, %', 'number'], ['cr_payment_pct', 'CR оплаты, %', 'number'],
-    ['arppu_rub', 'ARPPU, ₽', 'number'], ['roas_pct', 'ROAS, %', 'number'],
-    ['romi_pct', 'ROMI, %', 'number']
+    ['received_rub_kopecks','Поступления RUB, ₽','kopecks'], ['received_stars','Поступления Stars, ⭐','number'],
+    ['refunded_rub_kopecks','Возвраты RUB по счетам, ₽','kopecks'], ['refunded_stars','Возвраты Stars по счетам, ⭐','number'],
+    ['nominal_paid_rub','Потребление paid (номинал), ₽','number'],
+    ['api_actual_usd','API факт, $','number'], ['api_estimated_usd','API оценка, $','number'],
+    ['unknown_cost','Нет стоимости API','number'], ['bonus_free_api_usd','Только бонус/бесплатно, $','number'],
+    ['api_cost_rub','API по текущему курсу, ₽','number'], ['valuation_usd_rub','Курс ₽/$','number'],
+    ['nominal_margin_rub','Оценочная маржа, ₽','number'], ['nominal_result_rub','Оценочный результат, ₽','number'],
+    ['nominal_roas_pct','ROAS номинал, %','number'], ['nominal_romi_pct','ROMI сценарий, %','number'],
+    ['arppu_rub','ARPPU факт, ₽','number'], ['roas_pct','ROAS факт, %','number'], ['romi_pct','ROMI факт, %','number']
   ];
   const nf = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2});
   const df = new Intl.DateTimeFormat('ru-RU', {
@@ -283,7 +290,9 @@
       for(const [key,text,scale] of [
         ['spend_kopecks','Расходы, ₽',100],['actual_views','Просмотры',1],
         ['eligible_clicks','Переходы',1],['new_registrations','Регистрации',1],
-        ['activated_users','Активации',1],['new_paying_users','Платящие',1],['repeat_topups','Повторные пополнения',1]
+        ['activated_users','Активации',1],['new_paying_users','Платящие',1],['repeat_topups','Повторные пополнения',1], ['received_rub_kopecks','Поступления RUB, ₽',100],
+        ['received_stars','Поступления Stars, ⭐',1], ['nominal_paid_rub','Потребление paid (номинал), ₽',1],
+        ['api_actual_usd','API факт, $',1], ['api_estimated_usd','API оценка, $',1], ['nominal_result_rub','Оценочный результат, ₽',1]
       ]) totals.append(el('div',{class:'card'},el('div',{class:'muted',text}),el('b',{text:num(knownSum(reportRows,key),scale)})));
       const table=el('table'),head=el('tr');
       for(const [key,text,kind] of labels){
@@ -302,7 +311,7 @@
       }
       table.append(body);
       reportBody.append(totals,el('div',{class:'admtt',tabindex:'0','aria-label':'Таблица эффективности'},table),
-        el('p',{class:'muted',text:'Переходы исключают подозрительный трафик. Браузеры не равны людям. Старые размещения без полного покрытия не показывают конверсии; CPM может быть известен по ручным расходам и просмотрам. Оплата возможна до первой генерации. Финансовая проекция ещё не подключена.'}));
+        el('p',{class:'muted',text:'Переходы исключают подозрительный трафик. Браузеры не равны людям. Старые размещения без полного покрытия не показывают конверсии; CPM может быть известен по ручным расходам и просмотрам. Оплата возможна до первой генерации. RUB и Stars показаны отдельно. Номинальный сценарий: 10 монеток paid = 1 ₽, коэффициент поступлений 0,875, текущий USD/RUB. Это не фактическая прибыль: историческая цена монет, комиссии, отмены потреблённой выручки не подтверждены. Стоимость API при ошибках может отсутствовать; стоимость только бонусных/бесплатных операций уже включена в API. Зачисления администратором в paid также попадают в номинал.'}));
     }
     async function loadReport() {
       const seq=++reportSeq;
@@ -316,7 +325,7 @@
       if(seq!==reportSeq)return;
       if(!d.ok){reportMsg.textContent=d.error||'Не удалось загрузить отчёт.';return;}
       reportRows=d.placements||[];reportQuery=query;
-      reportMsg.textContent='На '+dateText(d.as_of)+' (МСК). Финансовые показатели пока недоступны.';
+      reportMsg.textContent='На '+dateText(d.as_of)+' (МСК). Финансовые оценки не равны фактической прибыли.';
       exportBtn.disabled=false;drawReport();
     }
     reportFilter.onsubmit=e=>{e.preventDefault();loadReport();};

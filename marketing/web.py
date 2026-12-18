@@ -5,19 +5,24 @@ engine. There is deliberately no public API for user or financial events.
 """
 import asyncio
 import json
+import logging
+import re
 from datetime import datetime, timezone
 from uuid import uuid4
+from urllib.parse import urlencode
 
 from aiohttp import web
 
 from .domain import (VISITOR_TTL, advertising_links, aware_datetime, redirect_target,
                      suspected_automation, uuid_value)
 from .store import Conflict, MarketingStore
+from .attribution import AttributionStore
+from .runtime import VISITOR_COOKIE, visitor_id
 from .report import CoverageUnavailable, MarketingReport, cohort_csv, performance_csv
 
 HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
            "X-Content-Type-Options": "nosniff"}
-VISITOR_COOKIE = "gs_mkt_v"
+log = logging.getLogger(__name__)
 
 
 def reply(body, status=200):
@@ -26,15 +31,18 @@ def reply(body, status=200):
 
 
 class MarketingRoutes:
-    def __init__(self, engine, admin_gate, base_url, bot_username, *, store=None, report=None, coverage_from=None):
+    def __init__(self, engine, admin_gate, base_url, bot_username, *, store=None, report=None, coverage_from=None, rate_limit=None, session_account=None):
         self.engine = engine
         self.admin_gate = admin_gate
         self.base_url = base_url
         self.bot_username = bot_username
         self.store = store or MarketingStore()
-        self.report = report or MarketingReport()
+        import cbr_rate
+        self.report = report or MarketingReport(confirmed=True, usd_rub=cbr_rate.last_known)
         # Supplied by trusted config only when every P0 collector is live.
         self.coverage_from = coverage_from
+        self.rate_limit = rate_limit
+        self.session_account = session_account
 
     def install(self, app):
         # Must be installed BEFORE existing catch-all /api/admin/{tail:.*}.
@@ -190,17 +198,46 @@ class MarketingRoutes:
         return reply({"ok": True, "as_of": cutoff.isoformat(), "placements": rows,
                       "financial_metrics_available": False})
 
+    @staticmethod
+    def referral_query(request):
+        raw = request.query.get("ref", "")
+        return {"ref": raw} if re.fullmatch(r"(?:WEB-)?[0-9]{1,15}", raw, re.I) else {}
+
+    async def direct_web(self, request):
+        """Known direct ?placement_id= links use the same measured redirect.
+        Already redirected URLs carry click_id and must not count twice."""
+        if "click_id" in request.query or "placement_id" not in request.query:
+            return None
+        try:
+            placement_id = uuid_value(request.query.get("placement_id"))
+            async with self.engine.connect() as conn:
+                if await self.store.placement(conn, placement_id) is None:
+                    return None
+            query = self.referral_query(request)
+            return web.Response(status=302, headers={**HEADERS, "Location":
+                f"/r/{placement_id.hex}/web" + ("?" + urlencode(query) if query else "")})
+        except ValueError:
+            return None
+        except Exception:
+            log.warning("Marketing direct landing unavailable", exc_info=True)
+            return None
+
     async def redirect(self, request):
+        if self.rate_limit is not None and not self.rate_limit(request):
+            return reply({"ok": False, "error": "Слишком много переходов. Повторите позже."}, 429)
         try:
             placement_id = uuid_value(request.match_info["placement_id"])
             platform = request.match_info["platform"]
             suspect = suspected_automation(request.headers)
             browser_id = None
             if not suspect:
+                browser_id = visitor_id(request) or uuid4()
+            uid = None
+            if platform == "web" and browser_id is not None and self.session_account is not None:
                 try:
-                    browser_id = uuid_value(request.cookies.get(VISITOR_COOKIE))
-                except ValueError:
-                    browser_id = uuid4()
+                    uid, _ = await self.session_account(request)
+                except Exception:
+                    log.warning("Could not read marketing session", exc_info=True)
             async with self.engine.begin() as conn:
                 placement = await self.store.placement(conn, placement_id)
                 if placement is None:
@@ -209,6 +246,16 @@ class MarketingRoutes:
                 redirect_target(self.base_url, self.bot_username, platform, placement, uuid4())
                 click = await self.store.record_click(conn, placement_id, platform, browser_id, suspect)
                 target = redirect_target(self.base_url, self.bot_username, platform, placement, click["id"])
+                if uid is not None:
+                    # Verified existing session: immediately retain the last touch.
+                    try:
+                        async with conn.begin_nested():
+                            await AttributionStore().claim_click(conn, user_id=uid, click_id=click["id"],
+                                                                  platform="web", browser_id=browser_id)
+                    except Exception:
+                        log.warning("Marketing signed-in click claim failed", exc_info=True)
+                if platform == "web" and self.referral_query(request):
+                    target += "&" + urlencode(self.referral_query(request))
             response = web.Response(status=302, headers={**HEADERS, "Location": target})
             if browser_id is not None and request.cookies.get(VISITOR_COOKIE) != str(browser_id):
                 response.set_cookie(VISITOR_COOKIE, str(browser_id), max_age=int(VISITOR_TTL.total_seconds()),

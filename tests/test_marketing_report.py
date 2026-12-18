@@ -65,3 +65,15 @@ class ReportTests(unittest.TestCase):
         self.assertIsNone(row["observed_browsers"])
         self.assertIsNone(row["cr_registration_pct"])
         self.assertIsNone(row["romi_pct"])
+
+    def test_nominal_projection_excludes_bonus_and_blocks_missing_cost(self):
+        from marketing.facts import nominal
+        row = dict(complete_coverage=True, unknown_paid=0, paid_credits=100,
+                   unknown_cost=0, api_actual_usd="0.02", api_estimated_usd="0.01", spend_kopecks=100)
+        valued = nominal(row, 100)
+        self.assertEqual(float(valued["nominal_paid_rub"]), 10)
+        self.assertEqual(float(valued["api_cost_rub"]), 3)
+        self.assertEqual(float(valued["nominal_result_rub"]), 4.75)
+        self.assertIsNone(nominal(dict(row, unknown_cost=1),100)["nominal_romi_pct"])
+        self.assertIsNone(nominal(dict(row, unknown_paid=1),100)["nominal_paid_rub"])
+        self.assertEqual(nominal(dict(row, complete_coverage=False),100),{})

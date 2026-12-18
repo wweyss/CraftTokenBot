@@ -103,6 +103,19 @@ class AttributionStore:
         """), dict(uid=uid, browser=browser))
         return len(result.scalars().all())
 
+    async def claim_existing_browser_history(self, conn, *, user_id, browser_id):
+        """Post-registration clicks only: a later login cannot rewrite acquisition."""
+        uid, browser = _account_id(user_id), uuid_value(browser_id)
+        result = await conn.execute(text("""
+            INSERT INTO marketing_account_touches(click_id, user_id)
+            SELECT c.id, u.user_id FROM users u JOIN marketing_clicks c ON c.browser_id=:browser
+             WHERE u.user_id=:uid AND u.merged_into IS NULL AND c.platform='web'
+               AND NOT c.suspected_automation AND c.occurred_at>u.created_at
+               AND c.occurred_at BETWEEN now()-interval '30 days' AND now()
+            ON CONFLICT(click_id) DO NOTHING RETURNING click_id
+        """), dict(uid=uid, browser=browser))
+        return len(result.scalars().all())
+
     async def account_attribution(self, conn, user_id):
         """First and last placement/click, including original IDs after account merge.
 

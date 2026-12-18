@@ -9,7 +9,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0039_provider_used"
+SCHEMA_REVISION = "0040_marketing_p0"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -110,7 +110,7 @@ class Database:
     async def close(self):
         await self.engine.dispose()
 
-    async def ensure_user(self, user_id, username, referrer_id=None):
+    async def ensure_user(self, user_id, username, referrer_id=None, *, marketing_payload=None, marketing_platform="bot"):
         """Register on first sight (0 credits) and return the live balance.
         referrer_id is stored only for a brand-new user and never overwritten or self-referencing."""
         async with self.engine.begin() as conn:
@@ -132,6 +132,13 @@ class Database:
                 INSERT INTO preferences(user_id) VALUES (:uid) ON CONFLICT (user_id) DO NOTHING
             """, uid=user_id)
             await self._expire_bonus(conn, user_id)
+            if marketing_payload:
+                from marketing.runtime import claim_telegram
+                # Linked identities belong to the canonical account, not a raw
+                # Telegram-id stub that the legacy bot registration may create.
+                account = (await query(conn, "SELECT user_id FROM auth_identities WHERE provider='telegram' AND provider_subject=:s",
+                                       s=str(user_id))).scalar_one_or_none()
+                await claim_telegram(conn, account or user_id, marketing_payload, marketing_platform)
             return (await query(conn, "SELECT balance FROM wallets WHERE user_id=:uid", uid=user_id)).scalar_one()
 
     async def _expire_bonus(self, conn, user_id):
@@ -474,23 +481,30 @@ class Database:
         if opened is None:
             return 0
         charged = final
+        settled_paid = reservation.paid
         if final < reservation.total:
             back = reservation.total - final
             # The charge consumed the buckets in spend order (expiring bonus, permanent bonus, paid), so the unused tail
             # goes back paid first, then permanent bonus, then the expiring bonus with its original expiry.
             back_paid = min(reservation.paid, back)
+            settled_paid -= back_paid
             back_bonus = back - back_paid
             back_perm = min(reservation.bonus - reservation.bonus_exp, back_bonus)
             await self._restore(conn, user_id, back_paid, back_bonus, back_bonus - back_perm, reservation.bonus_exp_at)
         elif final > reservation.total:
             extra = final - reservation.total
-            while extra and await self._spend(conn, user_id, extra, paid_only) is None:
+            while extra:
+                split = await self._spend(conn, user_id, extra, paid_only)
+                if split is not None:
+                    settled_paid += split[0]
+                    break
                 extra -= 1  # never fail a delivered answer: charge what is available
             charged = reservation.total + extra
         await query(conn, """
-            UPDATE ledger SET amount=:amount, reason=:reason, api_usd=:api, model=:model, api_usd_estimated=:est, provider_used=COALESCE(:pu, provider_used)
+            UPDATE ledger SET amount=:amount, reason=:reason, api_usd=:api, model=:model, api_usd_estimated=:est, provider_used=COALESCE(:pu, provider_used),
+                settled_paid_credits=:paid, settled_at=now()
             WHERE id=:id AND user_id=:uid
-        """, amount=-charged, reason=reason, api=api_usd, model=model, est=bool(api_estimated), pu=provider_used, id=reservation.ledger_id, uid=user_id)
+        """, amount=-charged, reason=reason, api=api_usd, model=model, est=bool(api_estimated), pu=provider_used, paid=settled_paid, id=reservation.ledger_id, uid=user_id)
         return charged
 
     async def refund_credits(self, user_id, reservation, reason):
@@ -1050,7 +1064,7 @@ class Database:
         await query(conn, "INSERT INTO preferences(user_id) VALUES (:uid)", uid=uid)
         return uid
 
-    async def login_identity(self, provider, subject, display_name=None, referrer_id=None):
+    async def login_identity(self, provider, subject, display_name=None, referrer_id=None, *, marketing_browser=None):
         """Account id for a verified (provider, subject); creates account + identity atomically on first sight.
         Never merges by e-mail: a different provider means a different account until an explicit, two-sided link."""
         if provider not in ("email", "yandex", "google") or not subject:
@@ -1059,19 +1073,28 @@ class Database:
             found = (await query(conn, "SELECT user_id FROM auth_identities WHERE provider=:p AND provider_subject=:s",
                                  p=provider, s=subject)).scalar_one_or_none()
             if found is not None:
+                if marketing_browser is not None:
+                    from marketing.runtime import claim_web
+                    await claim_web(conn, found, marketing_browser)
                 return found
             await query(conn, "SELECT pg_advisory_xact_lock(CAST(:ns AS INTEGER), hashtext(:key))",
                         ns=AI_USER_LOCK_NS + 1, key=f"{provider}:{subject}")
             found = (await query(conn, "SELECT user_id FROM auth_identities WHERE provider=:p AND provider_subject=:s",
                                  p=provider, s=subject)).scalar_one_or_none()
             if found is not None:
+                if marketing_browser is not None:
+                    from marketing.runtime import claim_web
+                    await claim_web(conn, found, marketing_browser)
                 return found
             uid = await self._new_web_account(conn, display_name, referrer_id)
             await query(conn, "INSERT INTO auth_identities(user_id, provider, provider_subject) VALUES (:uid, :p, :s)",
                         uid=uid, p=provider, s=subject)
+            if marketing_browser is not None:
+                from marketing.runtime import claim_web
+                await claim_web(conn, uid, marketing_browser, new=True)
             return uid
 
-    async def login_google(self, subject, email=None, display_name=None, referrer_id=None):
+    async def login_google(self, subject, email=None, display_name=None, referrer_id=None, *, marketing_browser=None):
         """Google sign-in. Known Google id -> its account. Otherwise, with a *verified* Google e-mail (caller checks email_verified)
         that already belongs to an e-mail identity, the Google identity joins that account (merge by confirmed e-mail);
         else a new account is created. Never merges on an unverified address."""
@@ -1083,6 +1106,9 @@ class Database:
                         ns=AI_USER_LOCK_NS + 1, key=f"google:{subject}")
             found = (await query(conn, "SELECT user_id FROM auth_identities WHERE provider='google' AND provider_subject=:s", s=subject)).scalar_one_or_none()
             if found is not None:
+                if marketing_browser is not None:
+                    from marketing.runtime import claim_web
+                    await claim_web(conn, found, marketing_browser)
                 return found
             owner = None
             if email:
@@ -1091,9 +1117,15 @@ class Database:
                 has = (await query(conn, "SELECT COUNT(*) FROM auth_identities WHERE user_id=:u AND provider='google'", u=owner)).scalar_one()
                 if not has:
                     await query(conn, "INSERT INTO auth_identities(user_id, provider, provider_subject) VALUES (:u, 'google', :s)", u=owner, s=subject)
+                    if marketing_browser is not None:
+                        from marketing.runtime import claim_web
+                        await claim_web(conn, owner, marketing_browser)
                     return owner
             uid = await self._new_web_account(conn, display_name, referrer_id)
             await query(conn, "INSERT INTO auth_identities(user_id, provider, provider_subject) VALUES (:uid, 'google', :s)", uid=uid, s=subject)
+            if marketing_browser is not None:
+                from marketing.runtime import claim_web
+                await claim_web(conn, uid, marketing_browser, new=True)
             return uid
 
     async def link_identity(self, user_id, provider, subject):
@@ -1831,6 +1863,22 @@ class Database:
                 return "pending"
             await query(conn, "UPDATE auth_challenges SET consumed_at=now() WHERE id=:id", id=challenge_id)
             return row["telegram_id"]
+
+    async def marketing_telegram_login(self, challenge_id, uid, browser):
+        """Only after the signed browser consumed its own confirmed challenge.
+        Its account is new only if created during that very login window."""
+        from marketing.runtime import claim_web
+        async with self.engine.begin() as conn:
+            row = (await query(conn, """
+                SELECT u.created_at>=c.created_at AND u.created_at<=c.consumed_at AS new
+                FROM auth_challenges c JOIN auth_identities i ON i.provider='telegram'
+                  AND i.provider_subject=CAST(c.telegram_id AS TEXT)
+                JOIN users u ON u.user_id=i.user_id
+                WHERE c.id=:id AND c.kind='telegram_login' AND c.consumed_at IS NOT NULL
+                  AND c.consumed_at>now()-interval '10 minutes' AND u.user_id=:uid
+            """, id=challenge_id, uid=uid)).one_or_none()
+            if row:
+                await claim_web(conn, uid, browser, new=bool(row[0]))
 
     async def telegram_account(self, telegram_id):
         async with self.engine.connect() as conn:
@@ -2606,6 +2654,64 @@ class Database:
                                         "WHERE api_usd IS NOT NULL AND created_at>=:a AND created_at<:b GROUP BY 1", a=start, b=end)).all()
         return {"topup_credits": int(top[0]), "topup_stars": int(top[1]), "spent_credits": int(spent),
                 "models": [(m, float(u), float(e)) for m, u, e in models]}
+
+    async def margin_audit(self, start, end, usd_rub, *, only_anomalies=False):
+        """Read-only snapshot: successful settled web jobs + standalone captures.
+        Jobs use completion/last-update time; standalone entries have only the
+        reservation timestamp. The ledger row already contains the final charge.
+        Free trials have no ledger entry; their provider costs stay on the job.
+        Do not join by user_id: an account merge moves jobs, not their ledger.
+        """
+        from margin_watchdog import MarginAudit
+
+        audit = MarginAudit(usd_rub, only_anomalies=only_anomalies)
+        stmt = text("""
+            WITH job_captures AS (
+                SELECT DISTINCT ON (l.id)
+                       j.id AS job_id, l.id AS ledger_id, j.user_id, j.source,
+                       COALESCE(l.model, j.actual_model, j.model_slot) AS model,
+                       COALESCE(l.provider_used, j.provider_used) AS provider_used,
+                       -l.amount AS credits_charged,
+                       COALESCE(l.api_usd, j.api_usd) AS api_usd,
+                       CASE WHEN l.api_usd IS NOT NULL THEN l.api_usd_estimated
+                            ELSE j.api_usd_estimated END AS api_usd_estimated,
+                       j.created_at, j.updated_at AS observed_at,
+                       (j.charged_credits IS DISTINCT FROM -l.amount) AS settlement_mismatch
+                FROM generation_jobs j JOIN ledger l ON l.id=j.reservation_ledger_id
+                WHERE j.status='succeeded' AND NOT j.refunded AND j.charged_credits IS NOT NULL
+                  AND l.settle_state='captured' AND l.amount<0
+                  AND j.updated_at>=:start AND j.updated_at<:end
+                ORDER BY l.id, j.updated_at DESC, j.id DESC
+            ), settled AS (
+                SELECT * FROM job_captures
+                UNION ALL
+                SELECT j.id, NULL::bigint, j.user_id, j.source,
+                       COALESCE(j.actual_model, j.model_slot), j.provider_used,
+                       j.charged_credits, j.api_usd, j.api_usd_estimated,
+                       j.created_at, j.updated_at, FALSE
+                FROM generation_jobs j
+                WHERE j.status='succeeded' AND NOT j.refunded
+                  AND j.reservation_ledger_id IS NULL AND j.charged_credits=0
+                  AND j.updated_at>=:start AND j.updated_at<:end
+                UNION ALL
+                SELECT NULL::uuid, l.id, l.user_id, 'ledger',
+                       l.model, l.provider_used, -l.amount, l.api_usd, l.api_usd_estimated,
+                       l.created_at, l.created_at, FALSE
+                FROM ledger l
+                WHERE l.settle_state='captured' AND l.amount<0
+                  AND l.created_at>=:start AND l.created_at<:end
+                  AND NOT EXISTS (
+                      SELECT 1 FROM generation_jobs j WHERE j.reservation_ledger_id=l.id
+                  )
+            )
+            SELECT * FROM settled
+            ORDER BY observed_at DESC, job_id DESC NULLS LAST, ledger_id DESC NULLS LAST
+        """)
+        async with self.engine.connect() as conn:
+            async with conn.stream(stmt, {"start": start, "end": end}) as result:
+                async for row in result.mappings():
+                    audit.add(row)
+        return audit.payload()
 
     async def finance_rows(self, start, end):
         """Per Moscow day and provider model: provider USD (real + estimated) and coins spent, for the admin charts."""

@@ -11,6 +11,8 @@
 - **Страницы** (`mini_app.py`): `landing.html` — публичная; `app.html` — веб-студия (SPA, `admin_panel.js` — админка внутри неё); `index.html` — Telegram Mini App.
 - **Зеркало**: `index.html` ≡ `docs/index.html` (GitHub Pages, запасной вариант через `sendData`) — проверять `cmp`. `app.html` и `landing.html` не зеркалятся. Статика: `themes.css`, `docs/gs-*.js`, `docs/gs-music.css`, `static/`, `assets/` (явный allowlist `STATIC_FILES` в `mini_app.py`).
 
+- **Бренд**: исходный прозрачный SVG — `brand/gptstudio-logo.svg` (публичный `/gptstudio-logo.svg`). `python scripts/sync_gptstudio_logo.py` синхронизирует встроенные SVG с отдельными ID для шапки и сайдбара, favicon и зеркала Mini App (`docs/index.html`, `docs/themes.css`, `docs/favicon.svg`). Три цветовых стопа используют существующие `--ac-hi/mid/lo`. `social-preview-v3.jpg` — утверждённое статичное изображение для OG/Twitter и аватарки Telegram; прежний URL v2 оставлен доступным. `brand_assets.sync_bot_avatar` при запуске в фоновой задаче меняет фотографию именно подключённого бота один раз на SHA-256 изображения (ключ `brand_avatar_sha256:<bot_id>` в существующей `app_settings`); при ошибке не блокирует polling, повторяет при следующем запуске. Настройки тем отдельных пользователей не меняют общую аватарку Telegram.
+
 ## 2. БД и биллинг
 БД — **PostgreSQL** (`postgresql+asyncpg://`), не SQLite. Основные таблицы:
 - `users`, `auth_identities`, `auth_challenges`, `web_sessions` — аккаунты и вход;
@@ -25,6 +27,13 @@
 2. Job `queued → running`, один вызов backend → провайдер (fallback внутри него, повторного списания нет).
 3. Результат сохраняется приватно → **capture** итоговой суммы (идемпотентно; при сбое capture повторяется без нового запроса провайдеру); неиспользованный остаток резерва возвращается. Текстовый ответ коммитится в чат (`Database.save_assistant_message`, идемпотентно по заданию, 3 попытки) **до** capture: при сбое задание уходит в reconciliation и сохраняется заново. Вопрос коммитится сразу при приёме (`save_user_message`) — обновление страницы или таймаут его не теряют; незавершённые вопросы в контекст не попадают (`Backend.text` отбрасывает хвостовые `user`).
 4. Ошибка → `failed` + **refund**; пустой видимый ответ (в т.ч. только рассуждения) — тоже ошибка. `UnknownOutcome` (платная задача могла идти) — только reconciliation, без слепого refund и повторной отправки.
+
+### Контроль маржи (оперативный, только чтение)
+- Админка → «Расходы и маржа» → карточка «Контроль маржи (1ч / 24ч)»: `GET /api/admin/margin-audit?window=1h|24h&only_anomalies=0|1`. По умолчанию 1h и только аномалии. `WebPlatform.install` регистрирует маршрут до admin catch-all; `AdminMixin.admin_margin_audit` проверяет существующий admin gate (404 не-админам), применяет `AbuseGuard.ip_allowed` с отдельным ключом администратора, отвечает no-store. UI обновляется раз в минуту пока вкладка открыта и документ виден.
+- `Database.margin_audit` читает одним snapshot/stream без записи в базу. Успешные jobs с захваченным резервом связываются по `generation_jobs.reservation_ledger_id = ledger.id` (не по user_id: merge может менять владельца job), один раз на ledger.id. Итоговое списание = `-ledger.amount` при `settle_state='captured'`, не первоначальный резерв и не сумма всех движений пользователя. У job берётся время завершения `updated_at`; бесплатные успешные jobs с 0 charged_credits без ledger учитываются отдельно по их API-cost. Standalone captures (бот/улучшение промпта без job) включаются однократно по времени резерва `ledger.created_at` — время capture у них не хранится. Открытые/возвращённые резервы, топапы, бонусные проводки и неуспешные jobs исключены. Фактический `provider_used` из ledger/job; неизвестный не подменяется предполагаемым провайдером.
+- `margin_watchdog.py`: номинал = итоговые CT × `pricing.NET_RUB_PER_CREDIT` (0.10 ₽); API ₽ = сохранённый api_usd × активный курс `cbr_rate.get_usd_rub` (кеш/last-good/fallback). Gross = (номинал − API) / номинал; Net = (номинал × 0.875 − API) / (номинал × 0.875); Net-результат = номинал × 0.875 − API. Коэффициент 0.875 — модель ~12.5% комиссии пополнения из TOKENOMICS_V2, а не GATEWAY_FEE 1.055 из формулы тарификации. 50% — общий порог watchdog, не индивидуальные цели pricing.MARGINS. Процент при нулевом номинале недоступен, но бесплатный запрос с известной ненулевой себестоимостью считается убытком.
+- Флаги `loss` (номинал < API), `low_margin` (gross < 50%), `missing_cost` (платное списание без положительной известной себестоимости), `settlement_mismatch` (charged_credits расходится с фактическим ledger). Флаги могут пересекаться. Summary по **всем** операциям окна, rows — максимум 50 свежих (с фильтром аномалий до ограничения); фактические/оценочные API-cost раздельно, если хотя бы одна цена неизвестна — полный расход и агрегат маржи не определены, известная часть возвращается отдельно. Не хранится история запросов watchdog и не отправляются автоматические уведомления.
+- Ограничение без миграций: это сигнал номинальной unit-экономики, не фактическая денежная выручка/чистая прибыль. Списанные CT могут включать бонусы и старую шкалу 0033; нет точных исторических курсов покупки/персональных комиссий и времени capture standalone, неизвестные затраты неуспешных вызовов не включены. Контроль не меняет цены, резервы, кошельки, оплаты/возвраты, маршруты провайдеров или схему.
 
 ## 3. Роутинг провайдеров и цены
 - Для каждого ключа каталога `provider_routing.order()` сортирует доступные провайдеры (есть ключ и реальный маршрут): pinned админом → дешевле по `PROVIDER_COSTS_JSON` → провайдер по умолчанию; «упавшие» (429/5xx) уходят в конец на `COOLDOWN` 120 с. `run_chain` перебирает их при `TransientError/AIError`.
@@ -49,7 +58,7 @@
 - **Плеер**: один `<audio>` на сайт (`GP` в `app.html`); хаб и Track Overlay работают через `gpEngine` (адаптер к `GP`), на лендинге — `GSMusic.engine`. ≡ в карточке переключает её внутренность в компактный список. Track Overlay (`openTrack` → `GSMusic.trackDialog`, `dialog.mdlg.glassdlg`): обложка, управление, текст, «Поделиться / Скачать / Повторить стиль». Текст — `result.tracks[].lyrics` (`music_provider`: поле `prompt` ответа Suno, т.е. свой или сгенерированный текст, плюс загруженный пользователем).
 - **Мини-плеер сайдбара**: состояние `{state, dismissed}` в `localStorage` `gs.gp.ui`; на десктопе сайдбар — рейка 64 px (развёртывается по hover), свёрнутый плеер — обложка 40 px; × скрывает плеер (пауза), новый запуск трека снова показывает.
 - **Чарт на лендинге**: `GET /api/public/trends` для музыки отдаёт `track_title`, `lyrics` (≤ 300 симв.), `cover_url` (`/api/public/trends/{id}/media?part=cover`); «Создать в этом стиле» → `sessionStorage gs.trend {act:'style', mode:'music', prompt}` → `/app#audio` (гость сначала входит).
-- **Публичная страница `/s/{token}`** (`web_platform.share_page`, `SHARE_PAGE`): `og:image` — обложка `/s/{token}/cover` (только музыка с обложкой; токен-ограниченный маршрут, пробный водяной знак — как у `/media`), иначе `social-preview-v2.png` (видео/текст/музыка без обложки); для музыки показывается текст. Новые коды — 8 символов base62 (`Database.ensure_private_share`, повтор при коллизии); поиск принимает длины 7–8 и 16–64, поэтому старые 32-символьные ссылки работают без миграции. Неизвестные коды ограничены по IP (`share_blocked`, 20 промахов за 10 минут → 429). `hero.webp` остаётся только в Mini App и `glossary.html`.
+- **Публичная страница `/s/{token}`** (`web_platform.share_page`, `SHARE_PAGE`): `og:image` — обложка `/s/{token}/cover` (только музыка с обложкой; токен-ограниченный маршрут, пробный водяной знак — как у `/media`), иначе `social-preview-v3.jpg` (видео/текст/музыка без обложки); для музыки показывается текст. Новые коды — 8 символов base62 (`Database.ensure_private_share`, повтор при коллизии); поиск принимает длины 7–8 и 16–64, поэтому старые 32-символьные ссылки работают без миграции. Неизвестные коды ограничены по IP (`share_blocked`, 20 промахов за 10 минут → 429). `hero.webp` остаётся только в Mini App.
 
 ## 3c. Студия: витрина стилей и сценариев
 `app.html` → `showcase(k,d,comp)` (режимы `images` и `editor`): горизонтальная стеклянная лента `.ushow` над композером. Стили — миниатюры `/static/styles/<id>.webp`, сценарии фоторедактора — существующие `PRESET_ICONS` и однострочные описания `SCEN_DESC`. Открыта, пока нет запроса/фото; пилюля «Стили» / «Сценарии» в `.ucomp-bar` открывает/сворачивает; событие `gs-accepted` (генерация принята) сворачивает ленту. Только `app.html` (Mini App `index.html` не затронут). Проверка: `tests/ui_showcase_check.py`.
@@ -66,3 +75,19 @@
 - `docs/PROVIDER_COSTS.md` — сверка себестоимости Kie / OpenRouter / fal.
 - `docs/MODEL_STACK_2026-12.md` — актуальные модели, ID API и цены.
 - `docs/tasks/` — ТЗ; читать только нужное. Правила процесса — `AGENTS.md`.
+
+
+### Marketing attribution (P0)
+
+`marketing/` is mounted by WebPlatform before the admin catch-all. Admin-gated
+`/api/admin/marketing/{campaigns,placements,report,performance}` and CSV reports
+use existing admin authorization; public `/r/{placement_id}/{platform}`
+redirects use a bounded per-IP limiter. `gs_mkt_v` is a first-party secure
+HttpOnly 30-day pseudonym; verified account creation/login and verified Telegram
+payloads claim immutable touches. Referral rewards are unchanged. Account
+aliases follow `users.merged_into`. Marketing reports aggregate authoritative
+captured ledger operations and free succeeded jobs; payment counts use unique
+charge IDs, not client events. Migration `0040_marketing_p0` adds nullable
+settlement paid split/time and separate marketing tables. `MARKETING_ENABLED=0`
+disables collection; the startup coverage marker prevents historical zeroes.
+See `docs/tasks/MARKETING_ANALYTICS_P0.md` for scope, verification and gaps.

@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import text
 
 from .attribution import ACCOUNT_CTES
+from .facts import CONFIRMED_FACTS, STORED_FACTS, FINANCE_USER, FINANCE_KEYS, NOMINAL_KEYS, nominal
 from .domain import aware_datetime, placement_metrics, uuid_value, required_text
 
 FIELDS = (
@@ -27,15 +28,15 @@ METRIC_FIELDS = ("cpm_rub", "ctr_pct", "cpc_rub", "cpl_rub", "cpa_rub", "cac_rub
 PERFORMANCE_FIELDS = (
     "placement_id", "campaign_id", "campaign_name", "platform_name",
     "utm_source", "creative_name", "published_at", "spend_kopecks",
-    "actual_views", "complete_coverage", *COUNT_FIELDS, *METRIC_FIELDS,
+    "actual_views", "complete_coverage", *COUNT_FIELDS, *METRIC_FIELDS, *FINANCE_KEYS, *NOMINAL_KEYS,
 )
 
 
-def performance_row(row, cutoff):
+def performance_row(row, cutoff, usd_rub=None):
     """Prepare a placement snapshot, never present incomplete coverage as zero."""
     row = dict(row)
     if not row["complete_coverage"]:
-        for key in COUNT_FIELDS:
+        for key in (*COUNT_FIELDS, *FINANCE_KEYS):
             row[key] = None
     elif (row["created_at"] < cutoff - timedelta(days=30)
           or row["unidentified_clicks"] != 0):
@@ -50,6 +51,8 @@ def performance_row(row, cutoff):
     ))
     # A browser is not a canonical user; registration CR across destinations
     # cannot use observed browsers as its denominator.
+    if row.get("unknown_paid") is not None:
+        row.update(nominal(row, usd_rub))
     return {key: row.get(key) for key in PERFORMANCE_FIELDS}
 
 
@@ -77,12 +80,17 @@ class CoverageUnavailable(ValueError):
 
 
 class MarketingReport:
+    def __init__(self, *, confirmed=False, usd_rub=None):
+        self.confirmed = confirmed
+        self.facts = CONFIRMED_FACTS if confirmed else STORED_FACTS
+        self.usd_rub = usd_rub
+
     async def cohorts(self, conn, *, cohort_from, cohort_to, observed_to, coverage_from):
         args = report_period(cohort_from, cohort_to, observed_to, coverage_from)
         # Preaggregate per canonical user before joining campaign data: avoids
         # N*M multiplication between payment rows, jobs and account aliases.
         result = await conn.execute(text(f"""
-            WITH RECURSIVE {ACCOUNT_CTES},
+            WITH RECURSIVE {ACCOUNT_CTES}, {self.facts},
             acquired AS (
                 SELECT a.canonical_id, a.registered_at, f.placement_id
                   FROM accounts a LEFT JOIN first_touches f USING (canonical_id)
@@ -93,7 +101,7 @@ class MarketingReport:
                        count(*) FILTER (WHERE e.event_type='generation_completed') AS successful_generations,
                        count(*) FILTER (WHERE e.event_type='topup_completed') AS successful_topups
                   FROM acquired c JOIN account_map m USING (canonical_id)
-                  JOIN marketing_events e ON e.user_id=m.original_id
+                  JOIN operation_facts e ON e.user_id=m.original_id
                  WHERE e.occurred_at>=c.registered_at AND e.occurred_at<:cutoff
                    AND e.event_type IN ('generation_completed','topup_completed')
                  GROUP BY c.canonical_id
@@ -138,8 +146,25 @@ class MarketingReport:
                 args[field] = validator(value)
                 conditions.append(f"p.{field}=:{field}")
         where = " AND ".join(["p.created_at<:cutoff", *conditions])
+        user_finance = ", " + FINANCE_USER if self.confirmed else ""
+        grouped_finance = "".join(f", COALESCE(sum(l.{k}),0) AS {k}" for k in FINANCE_KEYS[:7]) if self.confirmed else ""
+        output_finance = "".join(f", COALESCE(v.{k},0) AS {k}" for k in FINANCE_KEYS[:7]) if self.confirmed else ""
+        cash_cte = """,
+            cash AS (
+                SELECT c.placement_id,
+                    COALESCE(sum(p.amount_minor) FILTER (WHERE p.currency='RUB' AND p.paid_at>=c.registered_at AND p.paid_at<:cutoff),0) AS received_rub_kopecks,
+                    COALESCE(sum(p.amount_minor) FILTER (WHERE p.currency='RUB' AND p.refunded_at>=c.registered_at AND p.refunded_at<:cutoff),0) AS refunded_rub_kopecks,
+                    COALESCE(sum(p.amount_minor) FILTER (WHERE p.currency='XTR' AND p.refunded_at>=c.registered_at AND p.refunded_at<:cutoff),0) AS refunded_stars
+                FROM acquired c JOIN account_map m USING (canonical_id)
+                JOIN payment_intents p ON p.user_id=m.original_id
+                WHERE p.paid_at>=c.registered_at AND p.paid_at<:cutoff
+                GROUP BY c.placement_id
+            )""" if self.confirmed else ""
+        cash_join = "LEFT JOIN cash h ON h.placement_id=s.id" if self.confirmed else ""
+        if self.confirmed:
+            output_finance += "".join(f", COALESCE(h.{k},0) AS {k}" for k in FINANCE_KEYS[7:])
         result = await conn.execute(text(f"""
-            WITH RECURSIVE {ACCOUNT_CTES},
+            WITH RECURSIVE {ACCOUNT_CTES}, {self.facts},
             selected AS (
                 SELECT p.*, mc.name AS campaign_name
                   FROM marketing_placements p JOIN marketing_campaigns mc ON mc.id=p.campaign_id
@@ -164,11 +189,11 @@ class MarketingReport:
             lifecycle AS (
                 SELECT c.canonical_id,
                        count(*) FILTER (WHERE e.event_type='generation_completed') AS successful_generations,
-                       count(*) FILTER (WHERE e.event_type='topup_completed') AS successful_topups
+                       count(*) FILTER (WHERE e.event_type='topup_completed') AS successful_topups {user_finance}
                   FROM acquired c JOIN account_map m USING (canonical_id)
-                  JOIN marketing_events e ON e.user_id=m.original_id
+                  JOIN operation_facts e ON e.user_id=m.original_id
                  WHERE e.occurred_at>=c.registered_at AND e.occurred_at<:cutoff
-                   AND e.event_type IN ('generation_completed','topup_completed')
+                   AND e.event_type IN ('generation_completed','topup_completed','enhancement')
                  GROUP BY c.canonical_id
             ),
             conversion_counts AS (
@@ -176,7 +201,7 @@ class MarketingReport:
                        count(*) FILTER (WHERE l.successful_generations>0) AS activated_users,
                        count(*) FILTER (WHERE l.successful_topups>0) AS new_paying_users,
                        count(*) FILTER (WHERE l.successful_topups>1) AS repeat_paying_users,
-                       COALESCE(sum(l.successful_topups),0)::bigint AS completed_topups
+                       COALESCE(sum(l.successful_topups),0)::bigint AS completed_topups {grouped_finance}
                   FROM acquired c LEFT JOIN lifecycle l USING (canonical_id)
                  GROUP BY c.placement_id
             ),
@@ -189,7 +214,7 @@ class MarketingReport:
                    AND t.occurred_at<:cutoff
                    AND f.placement_id IS DISTINCT FROM t.placement_id
                  GROUP BY t.placement_id
-            )
+            ){cash_cte}
             SELECT s.id AS placement_id, s.campaign_id, s.campaign_name, s.platform_name,
                    s.utm_source, s.creative_name, s.published_at, s.spend_kopecks,
                    s.actual_views, s.created_at,
@@ -205,13 +230,14 @@ class MarketingReport:
                    COALESCE(v.new_paying_users,0) AS new_paying_users,
                    COALESCE(v.repeat_paying_users,0) AS repeat_paying_users,
                    COALESCE(v.completed_topups,0) AS completed_topups,
-                   COALESCE(x.existing_reengaged_users,0) AS existing_reengaged_users
+                   COALESCE(x.existing_reengaged_users,0) AS existing_reengaged_users {output_finance}
               FROM selected s LEFT JOIN click_counts c ON c.placement_id=s.id
               LEFT JOIN conversion_counts v ON v.placement_id=s.id
               LEFT JOIN existing x ON x.placement_id=s.id
+              {cash_join}
              ORDER BY s.created_at DESC, s.id DESC
         """), args)
-        return cutoff, [performance_row(row, cutoff) for row in result.mappings()]
+        return cutoff, [performance_row(row, cutoff, self.usd_rub() if self.usd_rub else None) for row in result.mappings()]
 
 
 def safe_text_cell(value):
