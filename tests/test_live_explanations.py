@@ -41,6 +41,12 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(UnknownOutcome):
                 await _read_chat_stream(events(part(content="partial"), chunk), lambda _: None)
 
+    async def test_visible_text_is_published_incrementally_without_reasoning_callback(self):
+        texts = []
+        data = await _read_chat_stream(events(part(content="При"), part(content="вет"), part("stop"), b"[DONE]"), None, texts.append)
+        self.assertEqual(texts, ["При", "Привет"])
+        self.assertEqual(data["choices"][0]["message"]["content"], "Привет")
+
     async def test_cap(self):
         seen = []
         await _read_chat_stream(events(part(reasoning="x" * 25000), part("stop", content="ok"), b"[DONE]"), seen.append)

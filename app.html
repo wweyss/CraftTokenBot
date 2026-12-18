@@ -623,6 +623,12 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
 .welcome .sug{border-radius:16px;border:1px solid rgba(255,255,255,.09);background:rgba(20,17,14,.6);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);padding:14px 16px;transition:transform .2s,border-color .2s,background .2s}
 .welcome .sug:hover,.welcome .sug:focus-visible{transform:translateY(-2px);border-color:rgba(var(--ac),.5);background:rgba(var(--ac),.07)}
 .welcome .wstart{display:flex;margin:26px auto 0;padding:14px 38px;font-size:16px;font-weight:700;border-radius:999px;background:linear-gradient(135deg,var(--ga),var(--gc));color:var(--on-ac);box-shadow:0 12px 30px rgba(var(--cu),.4);transition:transform .15s,box-shadow .2s,filter .2s}
+.rotbar{display:flex;justify-content:center;align-items:center;gap:8px;margin:0 0 8px}.rotbar[hidden]{display:none}
+.rotpill{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 14px;font-size:13px;color:var(--text);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);cursor:pointer}
+.rotic{display:inline-block;color:var(--copper2);transition:transform var(--motion-normal) var(--ease-premium)}
+@media (hover:hover){.rotpill:hover{border-color:rgba(var(--ac),.5)}.rotpill:hover .rotic{transform:rotate(180deg)}}
+@media (prefers-reduced-motion:reduce){.rotic{transition:none}}
+.think .tin.live{white-space:pre-wrap;overflow-wrap:anywhere;max-height:28dvh;overflow:auto}
 .welcome .wstart:hover,.welcome .wstart:focus-visible{transform:translateY(-1px);filter:brightness(1.07);box-shadow:0 16px 36px rgba(var(--cu),.5)}
 .ucomposer .umodes,.ucomposer .ucomp,.ucomposer .uprow{transition:opacity .28s ease,transform .28s ease,visibility 0s}
 .ucomposer.introhide .umodes,.ucomposer.introhide .ucomp,.ucomposer.introhide .uprow{opacity:0;visibility:hidden;pointer-events:none;transform:translateY(10px)}
@@ -2586,7 +2592,7 @@ let chatHooks=null;
 function modelItem(k){return state.catalog.find(i=>i.key===k)}
 function logoBadge(k){const i=modelItem(k);return el('span',{className:'mlogo',title:i?'Нейросеть: '+(i.actual||i.name):'',innerHTML:i?(PROVIDER_ICONS[providerKey(i)]||PROVIDER_ICONS.default):PROVIDER_ICONS.default})}
 function greeting(){const n=((state.user&&state.user.name)||'').trim().split(/\s+/)[0],m=currentModel('chat');
- return el('div',{className:'greet'},el('span',{className:'gplate'},logoBadge(m&&m.key),el('h2',{textContent:'Привет, '+(n?n+', ':'')+'чем я могу помочь сегодня?'})))}
+ return el('div',{className:'greet'},el('span',{className:'gplate'},logoBadge(m&&m.key),el('h2',{textContent:'Привет, '+(n?n+', ':'')+'чем могу помочь сегодня?'})))}
 async function reportMsg(mid){if(!state.user){openAuth();return}if(!mid){toast('Не удалось определить сообщение');return}
  const r=await api('/api/web/support',{method:'POST',body:JSON.stringify({kind:'report',message_id:String(mid)})});toast(r.ok?'Жалоба отправлена. Спасибо!':(r.error||'Не удалось отправить жалобу.'))}
 function closeMd(t){return (String(t).match(/^[ \t]*```/gm)||[]).length%2?t+'\n```':t}
@@ -2619,6 +2625,13 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const welcome=reveal=>{wrapF.textContent='';intro(!reveal);const cards=el('div',{className:'cards'});SUG.forEach(([e,t,p])=>{const b=el('button',{type:'button',className:'card sug'},el('b',{textContent:e+' '+t}),el('span',{textContent:p}));b.onclick=()=>{ta.value=p;d.prompt=p;grow();start()};cards.append(b)});
   const go2=el('button',{type:'button',className:'btn main wstart',textContent:'Начать общение'});go2.onclick=start;
   wrapF.append(el('div',{className:'welcome'},el('div',{className:'wglow','aria-hidden':'true'}),greeting(),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards,go2))};
+ const STARTERS=[['💻 Код и отладка','Помоги найти ошибку в моём коде и объясни, как её исправить. Вот код:\n'],['✍️ Тексты и правки','Отредактируй мой текст: сделай его яснее и живее, сохранив смысл. Вот текст:\n'],['💡 Идеи','Предложи 10 свежих идей для моего проекта и кратко опиши плюсы каждой. Тема: '],['🌐 Перевод и краткий пересказ','Переведи на русский и кратко перескажи главное в 5 пунктах:\n'],['🎓 Объясни по шагам','Объясни пошагово и простым языком, с примерами. Тема: ']];
+ let si=0;const rot=el('button',{type:'button',className:'st rotpill','aria-label':'Показать другую подсказку'}),ins=el('button',{type:'button',className:'btn sm rotins',textContent:'Вставить'}),rotbar=el('div',{className:'rotbar'},rot,ins);
+ const drawRot=()=>{rot.textContent='';rot.append(el('span',{className:'rotic','aria-hidden':'true',textContent:'↻'}),el('span',{textContent:STARTERS[si][0]}))};
+ rot.onclick=()=>{si=(si+1)%STARTERS.length;drawRot()};ins.onclick=()=>{const p=STARTERS[si][1];ta.value=p;d.prompt=p;grow();start()};
+ drawRot();comp.prepend(rotbar);
+ // visible only while the thread is empty (the welcome block is on screen); the first message removes the block
+ const syncRot=()=>{rotbar.hidden=!wrapF.querySelector('.welcome')};new MutationObserver(syncRot).observe(wrapF,{childList:true});syncRot();
  const divider=mk=>el('div',{className:'mdiv',role:'separator'},el('span',{textContent:'Переключено на нейросеть: '+(modelName(mk)||mk)}));
  const show=items=>{wrapF.textContent='';lastModel='';if(!items.length)welcome(false);else{intro(false);items.forEach(m=>{if(m.model&&lastModel&&m.model!==lastModel)wrapF.append(divider(m.model));if(m.model)lastModel=m.model;wrapF.append(bubble(m.role,m.content,false,m.model,{at:m.created_at,mid:m.id,reasoning:m.reasoning,canCont:m===items[items.length-1]&&m.role==='assistant'&&!!m.model,onContinue:()=>submit(CONT,m.model)}))})}down()};
  ctx.onModel=()=>{};
@@ -2654,17 +2667,26 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const hb=el('button',{type:'button',className:'btn sm hbchats',textContent:'🗂 Мои чаты'});hb.onclick=()=>{document.body.classList.add('drawer');$('side-toggle').setAttribute('aria-expanded','true')};
  main.append(el('div',{className:'uhead'},el('span',{className:'csp'}),hb),wrapF);stage.append(main);
  openList();
- const waitJob=async(id,t,mk)=>{const until=Date.now()+300000;let delay=900,preview=null;
+ const waitJob=async(id,t,mk)=>{const until=Date.now()+300000;let delay=900,preview=null,ptt=null,live=null,liveText='';
   while(run===chatRun&&Date.now()<until){await new Promise(r=>setTimeout(r,delay));if(run!==chatRun)return;if(document.hidden){delay=4000;continue}delay=2000;let r;try{r=await api('/api/miniapp/history/'+id)}catch(e){continue}const j=r.item;if(!j||run!==chatRun)continue;
-   if(j.status==='running'&&typeof j.reasoning_preview==='string'&&j.reasoning_preview){
-    delay=900;
-    if(!preview){
-     const panel=thinkPlate('');panel.classList.add('open');panel.querySelector('.thead').setAttribute('aria-expanded','true');
-     preview=panel.querySelector('.tin');preview.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:28dvh;overflow:auto';
-     t.querySelector('.mbody').prepend(panel);down()
+   if(j.status==='running'){
+    const tp=typeof j.text_preview==='string'?j.text_preview:'',rp=typeof j.reasoning_preview==='string'?j.reasoning_preview:'';
+    if(rp){
+     if(!preview){
+      const panel=thinkPlate('');panel.classList.add('open');panel.querySelector('.thead').setAttribute('aria-expanded','true');
+      preview=panel.querySelector('.tin');preview.classList.add('live');ptt=panel.querySelector('.tt');
+      t.querySelector('.mbody').prepend(panel);down()
+     }
+     const follow=preview.scrollHeight-preview.scrollTop-preview.clientHeight<40;
+     preview.textContent=rp;if(follow)preview.scrollTop=preview.scrollHeight;
+     if(ptt)ptt.textContent=tp?'💭 Ход мыслей':'💭 Думает…'
     }
-    const follow=preview.scrollHeight-preview.scrollTop-preview.clientHeight<40;
-    preview.textContent=j.reasoning_preview;if(follow)preview.scrollTop=preview.scrollHeight
+    if(tp){
+     delay=500;const body=t.querySelector('.mbody');
+     if(!live){const dots=body.querySelector('.typing');if(dots)dots.remove();live=el('div',{className:'mlive'});body.append(live)}
+     if(tp!==liveText){liveText=tp;live.textContent='';mdParts(closeMd(tp)).forEach(p=>{if(p.code!==undefined)live.append(el('div',{className:'code'},el('pre',{},el('code',{textContent:p.code}))));else if(p.t.trim())live.append(...mdBlocks(p.t.trim()))});down()}
+    }else if(live){live.remove();live=null;liveText='';const body=t.querySelector('.mbody');body.append(el('span',{className:'typing','aria-label':'Печатает'},el('i'),el('i'),el('i')))}   // the provider fell back before its first token: the stream starts over
+    else if(rp)delay=900
    }
    if(j.status==='succeeded'&&j.text){t.remove();wrapF.append(bubble('ai',j.text,false,mk,{at:j.finished_at||j.created_at,mid:id,reasoning:j.reasoning,stop:j.stop_reason||(j.truncated?'budget_cap':'completed'),canCont:true,onContinue:()=>submit(CONT,mk)}));down();refresh();return}
    if(j.status==='failed'){t.remove();wrapF.append(bubble('ai',(typeof j.error==='string'&&j.error.trim()?j.error.trim():'Не удалось выполнить запрос.'+(j.refunded?' Монетки возвращены.':'')),true));down();refresh();return}}

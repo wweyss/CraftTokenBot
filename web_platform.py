@@ -1067,6 +1067,9 @@ class WebPlatform(AdminMixin):
             preview = getattr(self.jobs, "live_explanations", {}).get((uid, str(row["id"])))
             if isinstance(preview, str) and preview:
                 item["reasoning_preview"] = preview
+            live = getattr(self.jobs, "live_texts", {}).get((uid, str(row["id"])))
+            if isinstance(live, str) and live:
+                item["text_preview"] = live
         return reply(200, {"ok": True, "item": item})
 
     # ----------------------------------------------------------------- web chat dialogs (owner only; same tables as the bot)
