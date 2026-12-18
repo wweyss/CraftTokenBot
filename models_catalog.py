@@ -8,12 +8,20 @@ from decimal import Decimal
 import openrouter_pricing
 import price_experiments
 import provider_prices
+import provider_registry
 import reasoning_caps
 from cbr_rate import get_usd_rub
 from pricing import LENGTH_MIN, PAID_ONLY_CATEGORIES, credit_coefficient, fixed_price, price_at_margin, ref_surcharge_usd, start_cost_usd, text_price, tokens_cost_usd, voice_cost_usd, voice_price
 
 TEXT_CEILING_PROMPT_TOKENS = 8000      # context assumed for the price ceiling shown / enforced for one browser text answer
 TEXT_CEILING_COMPLETION_TOKENS = 10000  # = anti_abuse.TEXT_MAX_TOKENS (explicit completion cap)
+
+
+@dataclass(frozen=True)
+class Route:
+    """One link of a model's provider chain: `provider` (provider_registry name) and, for a direct provider, its own verified model id."""
+    provider: str
+    model: str = ""
 
 
 @dataclass(frozen=True)
@@ -55,6 +63,7 @@ class ModelSpec:
     web_search: bool = False      # text: the answer is grounded in a live internet search (Perplexity Sonar)
     res_usd: tuple = ()           # image: ((tier, USD per output image), ...) verified provider tariffs; empty = no resolution choice
     res_route: str = ""           # image: "kie" = a chosen tier is served ONLY by the Kie.ai twin (never by the native provider, whose tier cost is unverified)
+    routes: tuple = ()            # Route(provider, model id) chain, primary first; empty = the default chain of the vendor (provider_registry.default_text_chain)
     prompt_cache: str = ""        # text: "explicit" = cache_control breakpoints (Anthropic / Gemini) | "auto" = provider prefix cache, nothing to send | "" = derive from the model id (cache_mode)
     reasoning: str = "none"       # text: none = no chain of thought | toggleable = hybrid, can be switched off (off by default) | always_on = cannot be disabled
 
@@ -490,6 +499,16 @@ MAX_EDIT_IMAGES = 2
 
 CATALOG = (*TEXT, *IMAGE, *IMAGE_WEB, *VIDEO, *VIDEO_WEB, *VIDEO_LONG, *MUSIC, *MUSIC_WEB, *VOICE_WEB, *EDIT)
 ALL = {spec.key: spec for spec in CATALOG}
+for _spec in CATALOG:   # explicit direct-provider model ids of a spec become known to the registry
+    for _route in _spec.routes:
+        if _route.model:
+            provider_registry.KNOWN_MODEL_IDS.setdefault(_route.provider, {})[_spec.model] = _route.model
+
+
+def text_chain(spec) -> list:
+    """Usable provider links of a text model, primary first: the admin chain (Admin -> provider_chains) > the spec's routes > the vendor default."""
+    configured = provider_prices.provider_chain(spec.key) or provider_prices.provider_chain(spec.model) or [r.provider for r in spec.routes] or None
+    return provider_registry.text_chain(spec.model, configured)
 TEXT_BY_KEY = {spec.key: spec for spec in TEXT}
 TEXT_BY_MODEL = {spec.model: spec for spec in TEXT}
 LEGACY_SLOTS = {"gpt": "primary", "claude": "sonnet55"}  # slots stored before the Sprint 3 catalog / removed Sonnet 4.6 -> the current Sonnet

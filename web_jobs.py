@@ -26,7 +26,7 @@ import chat_context as cc
 import fal_client
 import models_catalog as mc
 import music_provider
-from pricing import LENGTH_MIN, fixed_price, length_price
+from pricing import LENGTH_MIN, NET_RUB_PER_CREDIT, fixed_price, length_price
 import moderation
 import signed_input
 from ai_provider import PROVIDER_USED, AIError, TransientError, UnknownOutcome
@@ -596,10 +596,16 @@ class WebJobs:
             keep = self._resumable(job) or await self._has_subjobs(job)
             if not keep and (not q.available or (pinned.get("model") and q.model != pinned["model"])):
                 raise AIError("model changed since the quote")  # never a silent substitution: the reservation goes back
+            held = int(job.get("reserved_paid") or 0) + int(job.get("reserved_bonus") or 0)
             holder = {}
+            try:
+                if held:   # a fallback link may not cost more than the reserved coins are worth
+                    holder["max_usd"] = Decimal(held) * NET_RUB_PER_CREDIT / Decimal(str(await mc.get_usd_rub()))
+            except Exception:
+                log.warning("fallback ceiling unavailable: only operator-verified link costs are enforced")
             PROVIDER_USED.set(holder)   # the provider layers record the link that really served the job (a fallback included)
             result = await asyncio.wait_for(self._provide(job, spec, q, params), self._timeout(job, spec))
-            result["provider"] = holder.get("provider")
+            result["provider"], result["fallback"] = holder.get("provider"), bool(holder.get("fallback"))
         except (UnknownOutcome, StitchPending, asyncio.TimeoutError) as caught:
             # the provider may have accepted (and may still finish) the request: never re-send, never refund blindly
             log.warning("web job outcome unknown (%s): needs review", type(caught).__name__)
@@ -1053,7 +1059,7 @@ class WebJobs:
             stored["final"] = max(1, min(stored["final"], held))   # every kind of job: never settle above what the user was shown and reserved
         try:
             if api is not None:
-                await self.db.save_job_result(job["id"], stored, api_usd=api["usd"], estimated=api["estimated"], actual_model=api["model"], provider_used=api.get("provider"))
+                await self.db.save_job_result(job["id"], stored, api_usd=api["usd"], estimated=api["estimated"], actual_model=api["model"], provider_used=api.get("provider"), provider_fallback=api.get("fallback"))
             if job["action"] == "text_request" and stored.get("text"):
                 await self._save_answer(job, stored)   # BEFORE the capture: a failure leaves the job in reconciliation, which settles it again (idempotent)
             charged = await self.db.finalize_job_success(job, stored["final"], label, paid_only=paid_only)

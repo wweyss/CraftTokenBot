@@ -49,11 +49,18 @@ def model_id(value: str) -> str:
 PROVIDER_USED = contextvars.ContextVar("provider_used", default=None)   # a {} holder installed per job: tasks copy the context, the dict is shared
 
 
-def note_provider(name) -> None:
-    """Record which provider really served the current job (primary or a fallback link); no-op outside a job."""
+def note_provider(name, fallback=False) -> None:
+    """Record which provider really served the current job and whether it was a fallback link; no-op outside a job."""
     holder = PROVIDER_USED.get()
     if holder is not None and name:
         holder["provider"] = str(name)
+        holder["fallback"] = bool(fallback)
+
+
+def job_limit_usd():
+    """The most a fallback link may cost for the current job (USD value of the reserved coins), or None outside a job."""
+    holder = PROVIDER_USED.get()
+    return holder.get("max_usd") if holder is not None else None
 
 
 class AIError(Exception):
@@ -150,7 +157,7 @@ def reasoning_param(model: str, max_tokens: int, level: str = "low") -> dict:
     return {"effort": level}
 
 
-def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None, reasoning_mode: str | None = None, length: str | None = None, reasoning_effort: str | None = None, temperature: float | None = None, reasoning_off: bool = True, prompt_cache: str = ""):
+def request_body(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, *, system: str | None = None, max_tokens: int = 1000, model_name: str | None = None, reasoning: bool = False, images=None, reasoning_mode: str | None = None, length: str | None = None, reasoning_effort: str | None = None, temperature: float | None = None, reasoning_off: bool = True, prompt_cache: str = "", vendor: str = "openrouter"):
     own = (f"Сейчас ты отвечаешь как модель «{model_name}». Если спросят, какая ты модель, назови это название. " if model_name else "")
     # Stable prefix first (prefix caching at DeepSeek / OpenAI matches the longest identical start); the parts that vary between
     # requests (the model name, the answer-length hint) go last so they never break the cached prefix.
@@ -170,7 +177,10 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
     style = LENGTH_STYLE.get(length or "")
     if style:
         instruction += " " + style  # soft length hint; «Средний» does not touch the model's own style
-    model = model_id(model)
+    direct = vendor != "openrouter"   # a direct OpenAI-compatible provider: its own model id, no OpenRouter-only fields
+    if direct:
+        reasoning, reasoning_mode, prompt_cache = False, None, ""
+    model = model if direct else model_id(model)
     body = {
         "model": model,
         "messages": [{"role": "system", "content": (system or instruction) + (" " + style if system and style else "")}, *context, {"role": "user", "content": user_content(prompt, images)}],
@@ -195,6 +205,9 @@ def request_body(config: AIConfig, model: str, mode: str, context: list[dict], p
         body["provider"] = {"only": list(config.providers), "allow_fallbacks": False}
     if prompt_cache == "explicit":
         add_cache_breakpoints(body["messages"])
+    if direct:
+        for field in ("usage", "reasoning", "provider"):
+            body.pop(field, None)
     return body
 
 
@@ -266,27 +279,57 @@ def extract_reasoning(message) -> str:
 
 
 async def generate_with_usage(config: AIConfig, model: str, mode: str, context: list[dict], prompt: str, **options) -> TextResult:
-    try:
-        result = await with_retry(lambda: _generate_once(config, model, mode, context, prompt, **options))
-        note_provider("openrouter")
-        return result
-    except TransientError as first:
-        # Reserve chat route through Kie.ai (KIE_API_KEY + KIE_CHAT_ROUTES): only after OpenRouter was overloaded / unreachable (never
-        # after UnknownOutcome, so one request is never paid twice). One answer -> one Capture by the caller.
-        import kie_client
-        kie_model = kie_client.chat_route(model)
-        if not kie_model:
-            raise
-        logging.getLogger(__name__).warning("chat fallback to the reserve provider")
-        kie_config = replace(config, api_key=kie_client.api_key(), providers=())
+    """One answer through the model's provider chain (provider_registry.text_chain: e.g. DeepSeek direct -> OpenRouter; closed flagships
+    OpenRouter -> Requesty -> ProxyAPI), then the optional Kie reserve route. One answer -> one Capture by the caller: a fallback never
+    charges twice, never follows an UnknownOutcome (the paid request may still be running) and skips a link whose verified cost is above the
+    reserved ceiling."""
+    import provider_registry as registry
+    import provider_routing
+    chain = options.pop("chain", None)
+    links = registry.text_chain(model, chain) or ["openrouter"]
+    links = [p for p in links if not provider_routing.is_down(p)] + [p for p in links if provider_routing.is_down(p)]
+    limit, first = job_limit_usd(), None
+    for index, name in enumerate(links):
+        if index and not provider_routing.cost_ok("text:" + model, name, limit):
+            logging.getLogger(__name__).warning("text fallback link %s skipped: its cost is above the reserved ceiling", name)
+            continue
+        last = index == len(links) - 1
+        if name == "openrouter":
+            link_config, link_model, url, link_options = config, model, URL, options
+        else:
+            link_config = replace(config, api_key=registry.api_key(name), providers=())
+            link_model, url = registry.link_model(name, model), registry.chat_url(name)
+            link_options = {**options, "vendor": name, "use_proxy": registry.use_proxy(name)}
         try:
-            result = await _generate_once(kie_config, model, mode, context, prompt, url=f"{kie_client.base_url()}/{kie_model}/v1/chat/completions", **{**options, "prompt_cache": ""})
-            note_provider("kie")
+            result = await with_retry(lambda: _generate_once(link_config, link_model, mode, context, prompt, url=url, **link_options), attempts=3 if last else 2)
+            note_provider(name, fallback=index > 0)
             return result
         except UnknownOutcome:
             raise
-        except AIError:
-            raise first from None  # the user sees the original (already user-safe) message, never the reserve provider's
+        except TransientError as error:
+            provider_routing.mark_down(name)
+            first = first or error
+        except AIError as error:
+            if getattr(error, "status", None) not in (401, 402, 403, 404) or last:
+                raise first or error   # a content / request problem is the same at every provider: no blind re-send
+            first = first or error
+    if first is None:
+        raise AIError("Сервис временно недоступен. Попробуйте позже.")
+    # Reserve chat route through Kie.ai (KIE_API_KEY + KIE_CHAT_ROUTES): only after every provider was overloaded / unreachable.
+    import kie_client
+    kie_model = kie_client.chat_route(model)
+    if not kie_model:
+        raise first
+    logging.getLogger(__name__).warning("chat fallback to the reserve provider")
+    kie_config = replace(config, api_key=kie_client.api_key(), providers=())
+    try:
+        result = await _generate_once(kie_config, model, mode, context, prompt, url=f"{kie_client.base_url()}/{kie_model}/v1/chat/completions", **{**options, "prompt_cache": ""})
+        note_provider("kie", fallback=True)
+        return result
+    except UnknownOutcome:
+        raise
+    except AIError:
+        raise first from None  # the user sees the original (already user-safe) message, never the reserve provider's
 
 
 async def _read_chat_stream(lines, publish):
@@ -357,13 +400,14 @@ async def _post_once(config: AIConfig, model: str, mode: str, context: list[dict
     try:
         options.pop("_reasoning_retry", None)
         publish = options.pop("on_explanation", None)
+        proxied = options.pop("use_proxy", True)   # ProxyAPI is reached directly, every international provider through Xray
         body = request_body(config, model, mode, context, prompt, **options)
         if publish and url == URL:
             body.update(stream=True, stream_options={"include_usage": True})
         async with client_session(60) as session:
             async with session.post(
                 url,
-                proxy=proxy_url(),
+                proxy=proxy_url() if proxied else None,
                 headers=headers(config),
                 json=body,
                 allow_redirects=False,

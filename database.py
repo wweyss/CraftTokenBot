@@ -1735,15 +1735,15 @@ class Database:
             row = (await query(conn, f"SELECT {self.JOB_COLUMNS} FROM generation_jobs WHERE id=CAST(:id AS UUID)", id=str(job_id))).mappings().one_or_none()
             return dict(row) if row else None
 
-    async def save_job_result(self, job_id, result, *, api_usd=None, estimated=False, actual_model=None, provider_used=None):
+    async def save_job_result(self, job_id, result, *, api_usd=None, estimated=False, actual_model=None, provider_used=None, provider_fallback=None):
         """Persist the provider outcome (files already stored privately) BEFORE the capture, so a failed capture is retried
         without calling the provider again."""
         import json
         async with self.engine.begin() as conn:
             await query(conn, """
-                UPDATE generation_jobs SET result=CAST(:r AS JSONB), api_usd=:usd, api_usd_estimated=:est, actual_model=COALESCE(:m, actual_model), provider_used=COALESCE(:pu, provider_used), updated_at=now()
+                UPDATE generation_jobs SET result=CAST(:r AS JSONB), api_usd=:usd, api_usd_estimated=:est, actual_model=COALESCE(:m, actual_model), provider_used=COALESCE(:pu, provider_used), provider_fallback=COALESCE(:pf, provider_fallback), updated_at=now()
                 WHERE id=CAST(:id AS UUID) AND status IN ('running','reconciliation') AND charged_credits IS NULL
-            """, id=str(job_id), r=json.dumps(result), usd=api_usd, est=bool(estimated), m=actual_model, pu=provider_used)
+            """, id=str(job_id), r=json.dumps(result), usd=api_usd, est=bool(estimated), m=actual_model, pu=provider_used, pf=provider_fallback)
 
     async def finalize_job_success(self, job, final, label, *, paid_only):
         """Capture + status 'succeeded' in ONE transaction; settles at most once. Returns charged credits or None if already settled."""
@@ -2588,6 +2588,14 @@ class Database:
         return threshold_rub > 0 and await self.user_topup_rub(user_id, star_rub) >= threshold_rub
 
     # ------------------------------------------------------------------ provider cost / daily report / alert latches
+    async def fallback_stats(self, hours=24):
+        """Jobs served by a fallback link in the last `hours`: {total, by_provider: {provider: n}}."""
+        async with self.engine.begin() as conn:
+            rows = (await query(conn, "SELECT COALESCE(provider_used, '?') AS p, COUNT(*) AS n FROM generation_jobs "
+                                      "WHERE provider_fallback AND updated_at > now() - make_interval(hours => :h) GROUP BY 1", h=int(hours))).all()
+        by = {r[0]: int(r[1]) for r in rows}
+        return {"total": sum(by.values()), "by_provider": by}
+
     async def day_totals(self, start, end):
         """Between two timestamps: top-ups (credits, stars), coins spent, provider USD (real and estimated) split by model."""
         async with self.engine.connect() as conn:

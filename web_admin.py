@@ -23,6 +23,7 @@ import openrouter_pricing
 import price_experiments
 import pricing
 import provider_prices
+import provider_registry
 import web_auth as wa
 from web_storage import ResultStorage
 from cbr_rate import get_usd_rub
@@ -693,6 +694,7 @@ class AdminMixin:
                    "tier_hidden": bool(spec.res_usd) and not mc.tier_route_ready(spec), "price_pinned": provider_prices.price_pin(spec.key),
                    "provider_id": provider, "provider_default": provider_prices.default_provider(spec),
                    "provider_pinned": provider_prices.provider_override(spec.key) == provider, "category": spec.category,
+                   "chain": self.chain_of(spec), "chain_label": " → ".join(provider_registry.PROVIDERS[p].label for p in self.chain_of(spec)),
                    "provider": label, "db_usd": float(cur.api_usd), "db_credits": cur.credits,
                    "live_usd": None, "live_credits": None, "drift_pct": None, "drift": False,
                    "source": "live" if matched else "fallback", "source_label": f"🟢 API Live ({label})" if matched else fallback_label,
@@ -708,6 +710,39 @@ class AdminMixin:
             row.update(self.compare_fields(spec, snap, provider, live_usd if live_usd is not None else cur.api_usd))
             rows.append(row)
         return rows
+
+    @staticmethod
+    def chain_of(spec):
+        """Provider links of a model, primary first: text = the usable text chain; media = the admin chain, else the active provider + the other available ones."""
+        if spec.kind == "text":
+            return mc.text_chain(spec)
+        active = provider_prices.primary_provider(spec)
+        wanted = provider_prices.provider_chain(spec.key) or []
+        links = [p for p in wanted if p in provider_prices.available_providers(spec)]
+        return links or [active] + [p for p in provider_prices.available_providers(spec) if p != active]
+
+    async def admin_model_chain(self, request):
+        """POST /api/admin/models/{model_key}/chain {chain: [provider, ...]}: the explicit primary -> fallback order of one model (empty = default).
+        Only providers that are configured (key present) and valid for the model are accepted; `provider_overrides` keeps working without a chain."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        key = request.match_info.get("model_key", "")
+        spec = mc.ALL.get(key)
+        try:
+            body = await request.json()
+            chain = body.get("chain", []) if isinstance(body, dict) else None
+            if spec is None or spec.kind not in ("text", "image", "video") or not isinstance(chain, list) or len(chain) > 6 \
+                    or any(p not in provider_registry.PROVIDERS for p in chain) or len(set(chain)) != len(chain):
+                raise ValueError
+            allowed = set(provider_registry.ORDER) if spec.kind == "text" else set(provider_prices.available_providers(spec))
+            if any(not provider_registry.enabled(p) or p not in allowed for p in chain):
+                return web.json_response({"ok": False, "error": "Провайдер не настроен (нет ключа) или не подходит для этой модели."}, status=409)
+        except (ValueError, TypeError):
+            return web.json_response({"ok": False, "error": "Некорректный запрос."}, status=400)
+        await provider_prices.save_chain(self.db, key, chain)
+        await self.db.audit(uid, "model_chain", key, {"chain": chain})
+        return web.json_response(await self.pricing_payload(await provider_prices.fetch_live_provider_prices()), headers={"Cache-Control": "no-store"})
 
     @staticmethod
     def compare_fields(spec, snap, provider, active_fallback):
@@ -737,9 +772,18 @@ class AdminMixin:
             return pricing.text_price(pricing.start_cost_usd(rates) + cur.extra_usd * ratio, cbr, spec.category) if rates else cur.credits
         return pricing.fixed_price(cur.api_usd * ratio, cbr, spec.category)
 
+    async def fallback_counter(self):
+        """Jobs served by a fallback link in 24 h; a statistics failure never breaks the price screen."""
+        try:
+            return await self.db.fallback_stats(24)
+        except Exception:
+            log.warning("fallback counter unavailable", exc_info=True)
+            return {"total": 0, "by_provider": {}}
+
     async def pricing_payload(self, snap):
         return {"ok": True, "cbr_usd": float(snap.get("cbr_usd") or 0), "synced_at": snap.get("synced_at"), "errors": snap.get("errors") or [],
                 "credit_rub": float(pricing.NET_RUB_PER_CREDIT), "rows": await self.pricing_table(snap),
+                "providers": provider_registry.status(), "fallbacks": await self.fallback_counter(),
                 "auto_promo": (await self.db.get_settings("auto_promo")).get("auto_promo") == "1"}
 
     async def price_experiment_payload(self):

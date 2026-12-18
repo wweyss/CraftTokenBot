@@ -53,7 +53,7 @@ class PromptCacheTests(unittest.TestCase):
             ap.note_provider("kie")
         finally:
             ap.PROVIDER_USED.reset(token)
-        self.assertEqual(holder, {"provider": "kie"})
+        self.assertEqual(holder, {"provider": "kie", "fallback": False})
         ap.note_provider("x")   # outside a job: no-op, no error
 
 
