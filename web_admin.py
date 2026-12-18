@@ -1012,7 +1012,7 @@ class AdminMixin:
         for i in range(n):
             day = (start + dt.timedelta(days=i)).date()
             d = days.get(day, {"or": 0.0, "fal": 0.0, "kie": 0.0, "credits": 0})
-            revenue = d["credits"] * 0.5
+            revenue = pricing.credits_to_rub(d["credits"])
             cost_usd = d["or"] + d["fal"] + d["kie"]
             w.writerow([day.isoformat(), f"{revenue:.2f}", d["credits"], f"{d['or']:.4f}", f"{d['fal']:.4f}", f"{d['kie']:.4f}", f"{cost_usd:.4f}", f"{cost_usd * rate:.2f}",
                         f"{revenue - cost_usd * rate:.2f}", f"{rate:.4f}"])
@@ -1021,7 +1021,7 @@ class AdminMixin:
         for model, v in sorted(models.items(), key=lambda x: -x[1]["usd"]):
             w.writerow([cell(names.get(model) or model), {"fal": "fal.ai", "kie": "Kie.ai"}.get(self.provider_of(model), "OpenRouter"), v["credits"], f"{v['usd']:.4f}", f"{v['usd'] * rate:.2f}"])
         w.writerow([])
-        w.writerow(["Выручка оценочная: монетка = 0,50 ₽ нетто; расходы по ledger (часть — оценки, не счета провайдеров)."])
+        w.writerow(["Выручка оценочная: 10 монеток = 1 ₽ нетто; расходы по ledger (часть — оценки, не счета провайдеров)."])
         body = "\ufeff" + out.getvalue()
         await self.db.audit(uid, "finance_report_csv", "finance", {"from": start.date().isoformat(), "to": end.date().isoformat()})
         return web.Response(body=body.encode("utf-8"), headers={"Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store",
@@ -1031,7 +1031,7 @@ class AdminMixin:
 
     async def finance_charts(self):
         """Chart data for the admin panel: provider USD (OpenRouter / fal.ai) and the estimated margin per day, and the top models by spend.
-        Margin = coins spent x 0.50 RUB / CBR rate - provider USD (an estimate: estimated provider costs are not exact invoices)."""
+        Margin = coins spent x 0.10 RUB / CBR rate - provider USD (an estimate: estimated provider costs are not exact invoices)."""
         now = dt.datetime.now(MSK)
         today = now.replace(hour=0, minute=0, second=0, microsecond=0)
         rate = float(await get_usd_rub())
@@ -1052,7 +1052,7 @@ class AdminMixin:
         for day, v in days.items():
             total = v["openrouter_usd"] + v["fal_usd"] + v["kie_usd"]
             series.append({"day": day.isoformat(), "openrouter_usd": round(v["openrouter_usd"], 4), "fal_usd": round(v["fal_usd"], 4), "kie_usd": round(v["kie_usd"], 4), "total_usd": round(total, 4),
-                           "spent_credits": v["spent_credits"], "margin_usd": round(v["spent_credits"] * 0.5 / rate - total, 4)})
+                           "spent_credits": v["spent_credits"], "margin_usd": round(pricing.credits_to_rub(v["spent_credits"]) / rate - total, 4)})
         ranked = sorted(((m, v) for m, v in by_model.items() if m != "—" and (v["usd"] > 0 or v["credits"] > 0)), key=lambda x: (-x[1]["usd"], -x[1]["credits"]))[:self.RANK_TOP]
         models = [{"model": m, "name": names.get(m) or str(m).split("/")[-1], "usd": round(v["usd"], 4), "credits": v["credits"],
                    "provider": self.provider_of(m)} for m, v in ranked]
