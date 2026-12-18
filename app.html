@@ -1226,6 +1226,14 @@ body[data-active-view=faq] .faq{margin-inline:auto;max-width:820px}
  body[data-active-view^="chat"] :is(.chatgrid .cmain .cwrap,.ustage .cwrap,.uhead,.ucomposer,.ucomp,.dochint){max-width:min(1260px,calc(100vw - 110px))}
  body[data-active-view^="chat"] .ucomposer{width:min(1260px,calc(100vw - 110px))}
 }
+/* chat thread uses the full column of the composer; thin translucent glass scrollbars in the thread and the composer textarea */
+body[data-active-view^="chat"] .cwrap .msg.ai,body[data-active-view^="chat"] .cwrap .msg:not(.user){max-width:100%}
+body[data-active-view^="chat"] .cwrap .msg.user{max-width:80%}
+.cmain,.ucomp textarea{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+.cmain::-webkit-scrollbar,.ucomp textarea::-webkit-scrollbar{width:6px;height:6px}
+.cmain::-webkit-scrollbar-track,.ucomp textarea::-webkit-scrollbar-track{background:transparent}
+.cmain::-webkit-scrollbar-thumb,.ucomp textarea::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:999px;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.cmain::-webkit-scrollbar-thumb:hover,.ucomp textarea::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.28)}
 /* collapsed Studio card: clickable glass «Свернуть», floating reopen pill, interactive scrollable background gallery */
 .ugenwrap{box-sizing:border-box;padding-bottom:120px}
 .uhide{border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--text);padding:6px 14px;font-weight:600;transition:background .2s,border-color .2s,transform .2s}
