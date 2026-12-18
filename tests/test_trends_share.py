@@ -247,7 +247,7 @@ class PrivateShareTests(TrendCase):
         self.music_work(with_cover=False)
         await self.post(f"/api/history/{GID}/share")
         html = await (await self.client.get("/s/" + "T" * 32)).text()
-        self.assertIn(f"{BASE}/social-preview-v2.png", html)
+        self.assertIn(f"{BASE}/social-preview-v3.jpg", html)
         self.assertEqual((await self.client.get("/s/" + "T" * 32 + "/cover")).status, 404)
 
     async def test_cover_is_404_for_images_and_unknown_tokens(self):
