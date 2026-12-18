@@ -122,6 +122,8 @@ class SupportRouting:
                 ctx = await self.db.support_routing_context(rid)
                 if ctx is None or ctx["status"] in CLOSED:
                     return "closed"
+                if ctx["status"] == "answered":
+                    return "answered"
                 financial = bool(FINANCIAL.search(ctx["text"])) or ctx.get("ai_category") == "billing"
                 job_issue = bool(JOB_ISSUE.search(ctx["text"])) or bool(ctx.get("job_id")) or ctx["kind"] in ("report", "job_review", "job_error")
                 human = (force or updated or financial or job_issue or ctx.get("ai_needs_human") or ctx.get("has_attachment")
@@ -146,11 +148,11 @@ class SupportRouting:
                         return "closed"
                     if ctx["status"] == "auto" and not ctx.get("ai_needs_human"):
                         return "auto"
-                    if ctx["status"] == "answered" and not ctx.get("ai_needs_human"):
+                    if ctx["status"] == "answered":
                         return "answered"
                 elif not human and ctx["status"] == "auto":
                     return "auto"
-                if not await self.db.request_support_operator(rid, reopen=bool(force)):
+                if not await self.db.request_support_operator(rid):
                     return "closed"
                 ctx = await self.db.support_routing_context(rid, financial=financial or ctx.get("ai_category") == "billing",
                                                            job_context=job_issue or ctx.get("ai_category") == "bug")
