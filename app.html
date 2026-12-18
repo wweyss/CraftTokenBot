@@ -15,7 +15,7 @@ if (/tgWebApp(Data|Platform|Version)/.test(location.hash)) { location.replace('/
 <script>/* theme before first paint: ?theme= > localStorage gs_theme > default (shared with landing.html) */(function(){var d=document.documentElement,t='default';try{var T=['default','burgundy','emerald','sapphire','ruby','orchid','indigo','platinum','titanium','crimson','aqua','amethyst'],q=new URLSearchParams(location.search).get('theme'),s=null;try{var g=localStorage.getItem('gs_glow');if(g==='classic')d.setAttribute('data-glow','classic');s=localStorage.getItem('gs_theme');if(s==='luxury'){s='burgundy';localStorage.setItem('gs_theme',s)}}catch(e){}if(q==='luxury')q='burgundy';if(q&&T.indexOf(q)>-1){t=q;try{localStorage.setItem('gs_theme',q)}catch(e){}}else if(s&&T.indexOf(s)>-1)t=s;else t=null}catch(e){}if(t)d.setAttribute('data-theme',t)})();</script>
 <script>try{var f=localStorage.getItem('gs.font');if(localStorage.getItem('gs.dys')==='1')f='dys';if(f==='montserrat'||f==='dys')document.documentElement.setAttribute('data-font',f)}catch(e){}</script>
 <style>
-:root{--bg:#0b0d10;--panel:#151518;--line:#26262a;--text:#f4efe9;--muted:#a39a90;--copper:#ff923f;--copper2:#ffb87f;--side:256px;--side-c:68px;--motion-fast:150ms;--motion-normal:240ms;--ease-premium:cubic-bezier(.22,1,.36,1)}
+:root{--ok:#2fd47a;--ok-rgb:47,212,122;--bg:#0b0d10;--panel:#151518;--line:#26262a;--text:#f4efe9;--muted:#a39a90;--copper:#ff923f;--copper2:#ffb87f;--side:256px;--side-c:68px;--motion-fast:150ms;--motion-normal:240ms;--ease-premium:cubic-bezier(.22,1,.36,1)}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
 button{font:inherit;color:inherit;cursor:pointer}.coin{width:1.15em;height:1.15em;vertical-align:-.2em}
 .top{position:fixed;inset:0 0 auto 0;height:72px;z-index:30;display:flex;align-items:center;gap:12px;padding:0 14px;background:rgba(13,13,15,.85);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
@@ -749,6 +749,16 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 .enhmenu button:hover,.enhmenu button:focus-visible{background:rgba(255,255,255,.09)}.enhmenu button.sel{background:rgba(var(--ac),.2);color:var(--ac-hi)}.enhmenu .coin{width:14px;height:14px}
 .uenh{color:var(--muted);font-size:12px}
 .cbtn.pinfo{margin-left:6px;min-width:28px;min-height:28px;border-radius:50%;padding:0;font-size:14px;line-height:1}
+.pinfo-dlg .pi-model{margin:6px 0 12px;color:var(--muted);font-size:14px}.pinfo-dlg .pi-model b{color:var(--text)}
+.pinfo-dlg .pi-box{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.05);font-size:14px}
+.pinfo-dlg .pi-row{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted)}.pinfo-dlg .pi-row b{color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pinfo-dlg .pi-sum{color:var(--text)}.pinfo-dlg .pi-head{display:flex;justify-content:space-between;gap:8px;font-size:14px}.pinfo-dlg .pi-head span{color:var(--muted);font-size:13px}
+.pinfo-dlg .pi-bar{display:flex;gap:2px;height:8px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.08)}.pinfo-dlg .pi-seg{display:block;flex:0 0 var(--w,0%);min-width:2px}
+.pinfo-dlg .s1{background:var(--ac-lo)}.pinfo-dlg .s2{background:var(--ac-mid)}.pinfo-dlg .s3{background:var(--ac-hi)}.pinfo-dlg .pi-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px}
+.pinfo-dlg .pi-note{margin:0 0 12px;color:var(--muted);font-size:13px;line-height:1.5}
+.pinfo-dlg .pi-tip{margin:0 0 14px;padding:10px 14px;border-radius:14px;font-size:13px;line-height:1.5;color:var(--text);background:rgba(var(--ok-rgb),.12);border:1px solid rgba(var(--ok-rgb),.35);backdrop-filter:blur(12px)}.pinfo-dlg .pi-tip b{color:var(--ok)}
+.pinfo-dlg .pi-ok{width:100%;border-radius:14px;font-size:16px;font-weight:700}
+.gs-lite .pinfo-dlg .pi-tip{backdrop-filter:none}
 .pinfo-l{margin:12px 0 0;padding-left:18px;color:var(--muted);font-size:14px;line-height:1.5}.pinfo-l li{margin-bottom:8px}.pinfo-l b{color:var(--text)}
 .enhres{margin:6px 10px 0;padding:8px 12px;border-radius:14px;background:rgba(var(--ac),.08);border:1px solid rgba(var(--ac),.25);font-size:13px}.enhres summary{cursor:pointer;font-weight:600;color:var(--ac-hi)}.enhres .enhtxt{margin-top:6px;white-space:pre-wrap;word-break:break-word;line-height:1.45}.enhres .enhorig{margin-top:6px;font-size:12px}
 @media (min-width:641px){.ucomp .upills{flex-wrap:wrap}}
@@ -1281,13 +1291,13 @@ body[data-active-view=trends] .tmas.twall{touch-action:none;overscroll-behavior:
 body[data-active-view=trends] .twall:has(.tcol:only-child) .tcol{flex:0 1 min(100%,340px);margin-inline:auto}body[data-active-view=trends] .twall .tmc{max-height:min(70vh,560px)}
 body[data-active-view=trends] .twall .tmc{flex:none;margin:0;border-radius:14px;height:auto;break-inside:auto}
 body[data-active-view=trends] .twall .tmc:hover{transform:translateZ(0)}
-@media (prefers-reduced-motion:reduce){body[data-active-view=trends] .tmas.twall{overflow-y:auto;touch-action:pan-y}.twall .tcol{overflow:visible}}
+@media (prefers-reduced-motion:reduce){body[data-active-view=trends] .tmas.twall{overflow-y:auto;touch-action:pan-y}.twall .tcol{overflow:visible}.twall .ttwin{display:none}}
 /* Trends toolbar: one glass row, «Сортировка» mega-popover, accent «+ Предложить свой тренд» */
 body[data-active-view=trends] .gbar{border-radius:16px;margin:8px clamp(12px,2vw,24px) 0;border:1px solid rgba(255,255,255,.08);flex-wrap:nowrap;gap:12px}
 body[data-active-view=trends] .gbar .tbar{display:flex;flex:1 1 auto;align-items:center;gap:10px;flex-wrap:nowrap;position:relative;margin:0}
 .tsortbtn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--text);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .tsortbtn[aria-expanded=true]{border-color:rgba(var(--ac),.7)}.tsortbtn i{font-style:normal;font-size:11px;opacity:.7}
-.tsug{margin-left:auto;padding:10px 20px;font-size:14px;font-weight:600;border:none;border-radius:12px;background:linear-gradient(135deg,var(--grad-1,var(--ga)),var(--grad-2,var(--gc)));color:#fff;box-shadow:0 8px 24px color-mix(in srgb,var(--accent,rgb(var(--ac))) 40%,transparent);cursor:pointer;white-space:nowrap}
+.tsug{margin-left:auto;padding:10px 20px;font-size:14px;font-weight:600;border:none;border-radius:12px;background:linear-gradient(135deg,var(--ga),var(--gb) 55%,var(--gc));color:var(--on-ac);box-shadow:0 8px 24px color-mix(in srgb,var(--accent,rgb(var(--ac))) 40%,transparent);cursor:pointer;white-space:nowrap}
 .tsug:hover,.tsug:focus-visible{filter:brightness(1.08);transform:translateY(-1px)}
 .tpop{position:absolute;left:0;top:calc(100% + 12px);z-index:30;width:min(640px,calc(100vw - 32px));max-height:min(70vh,520px);overflow:auto;padding:16px;border-radius:18px;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);background:rgba(16,18,26,.9);border:1px solid var(--border,var(--line));box-shadow:0 24px 64px rgba(0,0,0,.55)}
 .tpop[hidden]{display:none}
@@ -2375,13 +2385,27 @@ function lenCeilLive(m,len,tin,think){const top=Math.max(m.ceil||0,m.price),lm=l
 function lenEstimate(m,len,tin,think){const y=lenCeilLive(m,len,tin,think),o=LEN_OUT[len]||LEN_OUT.medium,p=priceOf(m,tin,Math.ceil((o[0]+(think?o[1]*(THINK_F[think]||1):0))/2));const lo=priceOf(m,tin,Math.ceil((o[0]+(think?o[1]*(THINK_F[think]||1):0))/5)),est=p===null?y:Math.min(y,Math.max(m.price,lenMin(m,len),p));return{est,low:lo===null?est:Math.min(est,Math.max(m.price,lenMin(m,len),lo)),ceil:y}}
 function lenCeil(m,len,tin,think){return lenCeilLive(m,len,tin==null?SYS_TOK+60:tin,think)}
 function textBudget(m,len,tin,think){const u=state.user,r=lenEstimate(m,len||'medium',tin==null?SYS_TOK+60:tin,think);if(!u)return{from:m.price,est:r.est,low:r.low,std:r.ceil,max:r.ceil,byBal:false};const bal=m.paid_only?(u.paid||0):((u.paid||0)+(u.bonus||0));return{from:m.price,est:r.est,low:r.low,std:r.ceil,max:Math.min(r.ceil,bal),byBal:bal<r.ceil}}
-// «Как считается цена»: display-only explainer; the server prices, reserves and settles by actual tokens
-function openPriceInfo(m,b){const dlg=modalShell('Как считается цена','glassdlg'),ul=el('ul',{className:'pinfo-l'});
- [['Платите за факт. ','Списываем по реальным токенам: ввод + ответ'+(m&&m.reasoning&&m.reasoning!=='none'?' (+ размышления, если включены)':'')+'.'],
-  ['Резерв. ','Перед запросом замораживаем до '+b.std+' 🪙 — это потолок выбранной длины. Неиспользованное возвращается сразу.'],
-  ['Ориентир. ',(m&&m.rate500?'≈ '+m.rate500+' 🪙 за 500 токенов (300 ввода + 200 ответа). ':'')+'Токены ответа стоят дороже токенов ввода.'],
-  ['Что удорожает. ','Длинная история чата, вложения и размышления увеличивают цену.']].forEach(([t,s])=>ul.append(el('li',{},el('b',{textContent:t}),s)));
- dlg.append(ul);dlg.showModal()}
+// «Как считается стоимость»: display-only live breakdown; the server prices, reserves and settles by actual tokens
+function tokenParts(d,ta){let files=0;(d.files||[]).forEach(f=>{files+=/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name)?PHOTO_TOK:Math.min(f.size,LEN_MAX.long)/2});
+ return{sys:SYS_TOK,hist:histTokens()+Math.ceil(files),req:tokOf(new Blob([ta?ta.value:(d.prompt||'')]).size)}}
+function openPriceInfo(m,b,d,ta){const dlg=modalShell('Как считается стоимость','glassdlg pinfo-dlg'),k=m&&m.k,fmt=x=>x<1?x.toFixed(2):x<10?x.toFixed(1).replace(/\.0$/,''):String(Math.round(x));
+ const row=(l,v,cls)=>el('div',{className:'pi-row'+(cls?' '+cls:'')},el('span',{},l),el('b',{},v));
+ const cv=x=>{const f=document.createDocumentFragment();f.append(x+' ',coin());return f},tk=n=>n.toLocaleString('ru-RU')+' ток.';
+ dlg.append(el('p',{className:'pi-model'},el('b',{textContent:m?m.name:''}),m&&m.window?' · Контекст: '+m.window.toLocaleString('ru-RU')+' токенов':''));
+ if(k){const r=el('div',{className:'pi-box'});r.append(row('Запрос (input) / 1K',cv(fmt(k[0]*1000))),row('Ответ (output) / 1K',cv(fmt(k[1]*1000))));dlg.append(r)}
+ if(k&&d){const t=tokenParts(d,ta),tot=t.sys+t.hist+t.req,win=(m.window||0)||Math.max(tot,1),w=x=>Math.max(1.5,Math.min(100,x/win*100)).toFixed(1),inC=k[0]*tot;
+  const bar=el('div',{className:'pi-bar',role:'img','aria-label':'В контексте '+tot+' токенов'});
+  [['s1',t.sys],['s2',t.hist],['s3',t.req]].forEach(([c,n])=>{const sg=el('i',{className:'pi-seg '+c});sg.style.setProperty('--w',w(n)+'%');bar.append(sg)});
+  const box=el('div',{className:'pi-box'});
+  box.append(el('div',{className:'pi-head'},el('b',{textContent:'В контексте '+tot.toLocaleString('ru-RU')+' токенов'}),el('span',{textContent:m.window?'из '+m.window.toLocaleString('ru-RU'):''})),bar,
+   row(el('span',{},el('i',{className:'pi-dot s1'}),'Системный промпт · '+tk(t.sys)),cv('≈ '+fmt(k[0]*t.sys))),
+   row(el('span',{},el('i',{className:'pi-dot s2'}),'История и вложения · '+tk(t.hist)),cv('≈ '+fmt(k[0]*t.hist))),
+   row(el('span',{},el('i',{className:'pi-dot s3'}),'Ваш текст · '+tk(t.req)),cv('≈ '+fmt(k[0]*t.req))),
+   row('Запрос',cv('≈ '+fmt(inC)),'pi-sum'),row('Ответ',cv('~'+b.est),'pi-sum'),row('Заморожено до',cv(String(b.std)),'pi-sum'));
+  dlg.append(box)}
+ dlg.append(el('p',{className:'pi-note',textContent:'Списываем по реальным токенам: запрос + ответ'+(m&&m.reasoning&&m.reasoning!=='none'?' (+ размышления, если включены)':'')+'. Токены ответа стоят дороже токенов запроса. Неиспользованная часть резерва возвращается сразу.'}),
+  el('div',{className:'pi-tip',role:'note'},el('b',{textContent:'Совет: '}),'длинная история чата входит в каждый запрос. Начните новый чат при смене темы — так вы сэкономите монетки.'));
+ dlg.append(el('button',{type:'button',className:'btn main pi-ok',textContent:'Понятно',onclick:()=>dlg.close()}));dlg.showModal()}
 function lenPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),tin=tokensIn(d,document.querySelector('.ucomposer textarea'),m),th=thinkOn(m,d);optList(panel,close,LENS.map(([v,t,ds])=>[v,t,m?'резерв до '+lenCeil(m,v,tin,th)+' 🪙':'',false,ds]),lenOf(d),v=>p.pick(v))});
  p.refresh=()=>p.setLabel(ico('spark'),'Длина ответа: '+lenName(lenOf(d)));p.pick=v=>{if(!LEN_MAX[v])return;d.len=v;d.rid=null;p.refresh();onPick()};p.refresh();p.title='Длина ответа';p.heading='Длина ответа';p.classList.add('plen');return p}
 // «🧠 Размышления»: none -> hidden; toggleable -> off by default, a pill the user can switch on; always_on -> an info badge
@@ -2446,7 +2470,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
   warn.hidden=false};
  let resP=null;
  const upd=()=>{const m=currentModel(k);pv.textContent='';lenSync();if(resP)resP.refresh();
-  if(k==='chat'){const b=textBudget(m,lenOf(d),tokensIn(d,ta,m),thinkOn(m,d));if(b.byBal){pl.textContent='Максимум на этот ответ: ';pv.append(b.max+' ',coin(),' (по остатку баланса)')}else{pl.textContent='Стоимость ответа: ';pv.append('~'+(b.low<b.est?b.low+'–'+b.est:b.est)+' ',coin(),el('small',{className:'uenh'},' · спишем по факту, заморожено до '+b.std+' ',coin()),el('button',{type:'button',className:'cbtn pinfo',textContent:'ⓘ','aria-label':'Как считается цена',title:'Как считается цена',onclick:()=>openPriceInfo(m,b)}),m.old&&m.disc?el('span',{className:'fb disc',textContent:'-'+m.disc+'%',title:'Скидка провайдера, цена «от» '+m.price+' вместо '+m.old}):null)}return}
+  if(k==='chat'){const b=textBudget(m,lenOf(d),tokensIn(d,ta,m),thinkOn(m,d));if(b.byBal){pl.textContent='Максимум на этот ответ: ';pv.append(b.max+' ',coin(),' (по остатку баланса)')}else{pl.textContent='Стоимость ответа: ';pv.append('~'+(b.low<b.est?b.low+'–'+b.est:b.est)+' ',coin(),el('small',{className:'uenh'},' · спишем по факту, заморожено до '+b.std+' ',coin()),el('button',{type:'button',className:'cbtn pinfo',textContent:'ⓘ','aria-label':'Как считается цена',title:'Как считается цена',onclick:()=>openPriceInfo(m,b,d,ta)}),m.old&&m.disc?el('span',{className:'fb disc',textContent:'-'+m.disc+'%',title:'Скидка провайдера, цена «от» '+m.price+' вместо '+m.old}):null)}return}
   if(k==='voice'){const n=ta.value.trim().length;pl.textContent='Стоимость: ';
   if(!n){pv.append('— ',el('small',{className:'uenh',textContent:'введите текст · до '+(m.max_chars||0)+' симв.'}));return}
   pv.append('… ');const my=++vqSeq;clearTimeout(vqT);vqT=setTimeout(async()=>{let r=null;try{r=await fetch('/api/voice/quote?model='+encodeURIComponent(m.key)+'&chars='+n).then(x=>x.json())}catch(e){}
@@ -3433,11 +3457,11 @@ async function suggestTrend(){if(!state.user){openAuth();return}
 // Trends wall: each column drifts up on the GPU (rAF + translate3d) at its own depth speed; the mouse wheel / a touch swipe scrubs forward and
 // back through ALL cards with the same per-column ratios (parallax). Auto-drift eases to a stop while the pointer is over the wall or a finger is down.
 function trendsDrift(grid){const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches,phone=matchMedia('(max-width:899px)'),slowAt=()=>phone.matches?.55:1;let C=[],pend=0,auto=1,over=false,touch=false,last=0,raf=0,tm=0,drag=0,tid=null,ty=0,tv=0,tt=0;
- const measure=()=>{C.forEach((c,i)=>{c.half=Math.max(0,c.tr.scrollHeight-grid.clientHeight);if(c.pos==null||!Number.isFinite(c.pos))c.pos=0;c.pos=Math.max(0,Math.min(c.half,c.pos));c.tr.style.transform='translate3d(0,'+(-c.pos).toFixed(2)+'px,0)';c.spd=Math.min(12,c.half/c.dur);c.dir=c.dir||1});const m=C.reduce((a,c)=>a+c.spd,0)/(C.length||1)||1;C.forEach(c=>c.k=c.spd/m)};
+ const measure=()=>{C.forEach((c,i)=>{c.half=Math.max(0,c.tr.scrollHeight/2);if(c.pos==null||!Number.isFinite(c.pos))c.pos=0;c.pos=c.half?((c.pos%c.half)+c.half)%c.half:0;c.tr.style.transform='translate3d(0,'+(-c.pos).toFixed(2)+'px,0)';c.spd=Math.min(40,c.half/c.dur);c.dir=1});const m=C.reduce((a,c)=>a+c.spd,0)/(C.length||1)||1;C.forEach(c=>c.k=c.spd/m)};
  const frame=now=>{raf=0;if(!grid.isConnected){C=[];return}const dt=Math.min(.064,(now-(last||now))/1000),slow=slowAt();last=now;
   auto+=((over||touch?0:1)-auto)*Math.min(1,dt*6);
   const damping=1-Math.pow(1-.12,dt*60);let d=pend*damping;if(Math.abs(pend)<.05)d=pend;pend-=d;
-  C.forEach(c=>{if(!c.half||!Number.isFinite(c.spd))return;const next=c.pos+c.spd*dt*auto*slow*c.dir+d*c.k;c.pos=Math.max(0,Math.min(c.half,next));if(next>=c.half)c.dir=-1;else if(next<=0)c.dir=1;c.tr.style.transform='translate3d(0,'+(-c.pos).toFixed(2)+'px,0)'});
+  C.forEach(c=>{if(!c.half||!Number.isFinite(c.spd))return;const next=c.pos+c.spd*dt*auto*slow+d*c.k;c.pos=((next%c.half)+c.half)%c.half;c.tr.style.transform='translate3d(0,'+(-c.pos).toFixed(2)+'px,0)'});
   raf=requestAnimationFrame(frame)};
  const kick=()=>{if(!raf&&C.length&&!reduce){last=0;raf=requestAnimationFrame(frame)}};
  grid.addEventListener('wheel',e=>{if(reduce||!C.some(c=>c.half>0)||e.ctrlKey)return;e.preventDefault();pend=Math.max(-1200,Math.min(1200,pend+(e.deltaY||e.deltaX)*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1)));kick()},{passive:false});
@@ -3470,8 +3494,11 @@ async function trendsView(v){const grid=el('div',{className:'tmas twall fadein',
  const drift=trendsDrift(grid),draw=()=>{if(_tvo)_tvo.disconnect();grid.textContent='';drift.set([]);const list0=ordered();if(!list0.length)return;
   const w=grid.clientWidth||innerWidth,n=Math.min(list0.length,w>1100?6:w>640?3:2),list=list0,ci=Array.from({length:n},()=>[]);list.forEach((t,i)=>ci[i%n].push(t));
   const cols=ci.map((arr,c)=>{const col=el('div',{className:'tcol'}),tr=el('div',{className:'ttrack'}),ar=COLAR[c%COLAR.length];
-   const fill=arr;
-   fill.forEach((t,i)=>tr.append(trendCard(t,i*n+c,openTrend,false,ar[i%ar.length])));
+   // one half covers the wall height, the second half is an inert twin: the wrap at -50% is seamless (like the landing wall)
+   const cw=w/n,need=Math.max(arr.length,6,Math.ceil((grid.clientHeight||innerHeight)/(cw/Math.max(...ar.map(a=>a.split('/').reduce((x,y)=>x/y)))+8))+1),seq=[];
+   for(let i=0;i<need;i++)seq.push([arr[i%arr.length],ar[i%ar.length]]);
+   seq.forEach(([t,a],i)=>tr.append(trendCard(t,i*n+c,openTrend,false,a)));
+   seq.forEach(([t,a],i)=>{const k=trendCard(t,i*n+c,openTrend,false,a);k.setAttribute('aria-hidden','true');k.classList.add('ttwin');k.tabIndex=-1;k.querySelectorAll('button,a,video,[tabindex]').forEach(x=>x.tabIndex=-1);tr.append(k)});
    col.append(tr);grid.append(col);return{tr,dur:COLDUR[c%COLDUR.length]}});
   drift.set(cols)};
  let rt=0,lw=innerWidth;const onResize=()=>{clearTimeout(rt);rt=setTimeout(()=>{if(!grid.isConnected){removeEventListener('resize',onResize);return}if(Math.abs(innerWidth-lw)>60){lw=innerWidth;draw()}},200)};addEventListener('resize',onResize);

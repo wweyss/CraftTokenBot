@@ -885,6 +885,8 @@ async def storefront() -> list[dict]:
             item["ceil"] = q.ceiling
         if spec.kind == "text":
             supported, off = reasoning_caps.caps(spec)
+            if q.window:
+                item["window"] = int(q.window)   # context window (tokens) for the «Как считается стоимость» breakdown
             item["reasoning"] = reasoning_caps.mode(spec, q.model)
             item["reasoning_supported"] = supported
             item["reasoning_off"] = off
