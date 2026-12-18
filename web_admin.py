@@ -302,7 +302,8 @@ class AdminMixin:
                                                text[:300], "#support", ref=f"sr{rid}:{int(time.time() * 1000)}")
             except Exception:
                 log.warning("support reply notification was not saved")
-            await self.telegram_note(owner, ("💬 Ответ поддержки GPT Studio" if author == "admin" else "🤖 Ответ ИИ-ассистента GPT Studio") + "\n\n" + text)
+            await self.telegram_note(owner, ("💬 Ответ поддержки GPT Studio" if author == "admin" else "🤖 Ответ ИИ-ассистента GPT Studio")
+                                     + f" №{rid}\n\n" + text + "\n\nМои обращения — /support")
         return True
 
     async def telegram_note(self, user_id, text):
