@@ -9,7 +9,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0044_chat_roles_style_ref"
+SCHEMA_REVISION = "0045_projects"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -2016,6 +2016,7 @@ class Database:
             await query(conn, "UPDATE auth_identities SET user_id=:t WHERE user_id=:w AND provider<>'telegram'", t=target, w=web_uid)
             await query(conn, "UPDATE generation_jobs SET user_id=:t WHERE user_id=:w", t=target, w=web_uid)
             await query(conn, "UPDATE saved_prompts SET user_id=:t WHERE user_id=:w", t=target, w=web_uid)
+            await query(conn, "UPDATE projects SET user_id=:t WHERE user_id=:w", t=target, w=web_uid)   # works keep their project_id
             await query(conn, "UPDATE payment_intents SET user_id=:t WHERE user_id=:w", t=target, w=web_uid)
             await query(conn, "UPDATE users SET referrer_id=:t WHERE referrer_id=:w AND user_id<>:t", t=target, w=web_uid)
             await query(conn, "UPDATE users SET merged_into=:t WHERE user_id=:w", t=target, w=web_uid)
