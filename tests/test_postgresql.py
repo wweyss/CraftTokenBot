@@ -29,7 +29,7 @@ class PostgreSQLTests(unittest.IsolatedAsyncioTestCase):
                 TRUNCATE marketing_events, marketing_account_touches, marketing_clicks, marketing_changes, marketing_placements, marketing_campaigns, messages, preferences, dialogs, image_retry, image_trial,
                 ai_attempts, generation_jobs, auth_identities, web_sessions,
                 auth_challenges, generation_subjobs, payment_intents, enhance_requests, admin_audit_log,
-                ledger, wallets, request_claims, saved_prompts, openrouter_price_cache, price_exposures, users RESTART IDENTITY
+                ledger, wallets, request_claims, saved_prompts, openrouter_price_cache, price_exposures, chat_roles, users RESTART IDENTITY
             """)
             await query(conn, "ALTER SEQUENCE web_account_seq RESTART WITH 5000000000000000")
 

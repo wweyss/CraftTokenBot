@@ -102,7 +102,7 @@ def fingerprint(form, image_hashes=(), doc_hashes=()):
         body["resolution"] = form["resolution"]
     if form.get("voice"):
         body["voice"] = form["voice"]
-    for extra in ("count", "duration", "continue", "length", "reasoning", "role"):
+    for extra in ("count", "duration", "continue", "length", "reasoning", "role", "audio"):
         if form.get(extra):
             body[extra] = form[extra]
     body["images"] = list(image_hashes)
@@ -808,10 +808,12 @@ class WebJobs:
     async def _provide_video(self, job, spec, q, params):
         frames = self._read_inputs(params, "Стартовый кадр недоступен.", 1)
         extra = {"first_frame": frames[0]} if frames else {}
+        if params.get("ratio") in ("16:9", "9:16", "1:1") and not frames:   # «По кадру» (a start frame) never sends a ratio; the saved prompt is never changed
+            extra["ratio"] = params["ratio"]
         units = mc.video_units(spec, params.get("duration")) or 1
         if units > 1:
             return await self._long_video(job, spec, q, job["prompt"], extra, units)
-        sound = {"audio": True} if spec.audio else {}  # priced with audio, so audio is requested (never an unpriced extra)
+        sound = {"audio": params.get("audio") is not False} if spec.audio else {}  # priced with audio, so audio is requested (never an unpriced extra); only a free-sound model may be muted
         out = await self._call(self.backend.video, q.model, job["prompt"], spec.duration, spec.resolution,
                                on_request=self._remember(job), resume=job.get("provider_task_id") or None, **sound, **extra)
         reported = getattr(out, "api_usd", None)

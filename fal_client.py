@@ -386,7 +386,7 @@ def _ref_data_uri(data, mime):
     return f"data:{mime};base64,{base64.b64encode(data).decode()}"
 
 
-def kling_request(prompt: str, duration: int, first_frame=None):
+def kling_request(prompt: str, duration: int, first_frame=None, ratio: str = "16:9"):
     """-> (endpoint, body). With a start frame: image-to-video (image_url as a data URI); otherwise text-to-video."""
     import base64
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
@@ -400,12 +400,12 @@ def kling_request(prompt: str, duration: int, first_frame=None):
             raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
         body["image_url"] = _ref_data_uri(data, mime)
         return f"{KLING_BASE}/image-to-video", body
-    body["aspect_ratio"] = "16:9"
+    body["aspect_ratio"] = ratio if ratio in ("16:9", "9:16", "1:1") else "16:9"
     return f"{KLING_BASE}/text-to-video", body
 
 
-async def generate_kling(prompt: str, duration: int = 5, first_frame=None, **kw) -> FalVideo:
-    endpoint, body = kling_request(prompt, duration, first_frame)
+async def generate_kling(prompt: str, duration: int = 5, first_frame=None, ratio: str = "16:9", **kw) -> FalVideo:
+    endpoint, body = kling_request(prompt, duration, first_frame, ratio)
     data, _ = await run(endpoint, body, "video", "видео", **kw)
     return FalVideo(data)
 
@@ -420,7 +420,7 @@ def is_kling4(model) -> bool:
     return isinstance(model, str) and model.startswith("kling/v4/")
 
 
-def kling4_request(prompt: str, duration: int, resolution: str = "720p", first_frame=None):
+def kling4_request(prompt: str, duration: int, resolution: str = "720p", first_frame=None, ratio: str = "16:9"):
     """-> (endpoint, body) per the fal OpenAPI schema: text-to-video {prompt, duration (int 3-30), resolution, aspect_ratio};
     image-to-video {start_image_url, prompt, duration, resolution} (the output follows the frame; no aspect_ratio / audio fields)."""
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
@@ -436,12 +436,12 @@ def kling4_request(prompt: str, duration: int, resolution: str = "720p", first_f
             raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
         body["start_image_url"] = _ref_data_uri(data, mime)
         return KLING4_I2V, body
-    body["aspect_ratio"] = "16:9"
+    body["aspect_ratio"] = ratio if ratio in ("16:9", "9:16", "1:1") else "16:9"
     return KLING4_T2V, body
 
 
-async def generate_kling4(prompt: str, duration: int = 5, resolution: str = "720p", first_frame=None, **kw) -> FalVideo:
-    endpoint, body = kling4_request(prompt, duration, resolution, first_frame)
+async def generate_kling4(prompt: str, duration: int = 5, resolution: str = "720p", first_frame=None, ratio: str = "16:9", **kw) -> FalVideo:
+    endpoint, body = kling4_request(prompt, duration, resolution, first_frame, ratio)
     data, _ = await run(endpoint, body, "video", "видео", **kw)
     return FalVideo(data)
 
