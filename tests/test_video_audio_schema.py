@@ -42,5 +42,60 @@ class VideoAudioSchema(unittest.TestCase):
             self.assertTrue(spec.audio and spec.audio_toggle, key)
 
 
+class _Resp:
+    def __init__(self, status, payload):
+        self.status, self._p = status, payload
+        self.content = self
+    async def read(self, n=-1):
+        import json
+        return json.dumps(self._p).encode()
+    async def json(self):
+        return self._p
+    async def __aenter__(self):
+        return self
+    async def __aexit__(self, *a):
+        return False
+
+
+class _Session:
+    def __init__(self, replies):
+        self.replies, self.bodies = list(replies), []
+    def post(self, url, **kw):
+        self.bodies.append(kw["json"].copy())
+        return self.replies.pop(0)
+    async def __aenter__(self):
+        return self
+    async def __aexit__(self, *a):
+        return False
+
+
+class RatioRetry(unittest.IsolatedAsyncioTestCase):
+    async def _run(self, replies, model="bytedance/seedance-2.5"):
+        import unittest.mock as um
+        session = _Session(replies)
+        frame = (b"\x89PNG" + b"0" * 50, "image/png")
+        with um.patch.object(ai_provider, "client_session", lambda total: session), um.patch.object(ai_provider, "compress_reference", lambda d, m: (d, m)):
+            with self.assertRaises(ai_provider.AIError):   # stops right after the POST: the reply has no polling url
+                await ai_provider.generate_video(ai_provider.AIConfig(api_key="k"), "cat", model, 5, "480p", frame, ratio="9:16")
+        return session.bodies
+
+    async def test_retries_once_without_aspect_ratio_and_keeps_hint(self):
+        bad = _Resp(422, {"error": {"message": "Invalid parameter: aspect_ratio is not supported"}})
+        bodies = await self._run([bad, _Resp(200, {"id": "x"})])
+        self.assertEqual(len(bodies), 2)
+        self.assertEqual(bodies[0]["aspect_ratio"], "9:16")
+        self.assertNotIn("aspect_ratio", bodies[1])
+        self.assertIn("vertical 9:16 framing", bodies[1]["prompt"])
+
+    async def test_unrelated_validation_error_is_not_retried(self):
+        bodies = await self._run([_Resp(400, {"error": {"message": "duration out of range"}})])
+        self.assertEqual(len(bodies), 1)
+
+    async def test_second_ratio_error_is_not_retried_again(self):
+        bad = {"error": {"message": "aspect_ratio invalid"}}
+        bodies = await self._run([_Resp(400, bad), _Resp(400, bad)])
+        self.assertEqual(len(bodies), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

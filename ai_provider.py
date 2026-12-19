@@ -842,14 +842,29 @@ VIDEO_NATIVE_RATIOS = {"bytedance/seedance-2.5": _WIDE, "bytedance/seedance-2.5-
                        "google/veo-3.1-fast": {"16:9", "9:16"}, "google/veo-3.1-lite": {"16:9", "9:16"}}
 
 
+_RATIO_ERROR = re.compile(r"aspect[_ ]?ratio|\bratio\b", re.I)
+
+
+def drop_rejected_ratio(body: dict, raw, ratio) -> bool:
+    """A 400/422 validation error that names `aspect_ratio` / `ratio`: remove the field once and put the framing hint into the prompt
+    instead (older models keep working). False when nothing to drop (no field sent, or already dropped) or the error is about something else."""
+    if "aspect_ratio" not in body or not _RATIO_ERROR.search(str(raw or "")):
+        return False
+    body.pop("aspect_ratio")
+    hint = RATIO_HINTS.get(ratio or "", "")
+    if hint and hint not in body["prompt"] and len(body["prompt"]) + len(hint) <= 4000:
+        body["prompt"] += hint
+    return True
+
+
 def video_request_body(model: str, prompt: str, duration: int = 5, resolution: str = "", first_frame=None, audio: bool = False, ratio: str | None = None):
     """OpenRouter POST /api/v1/videos: prompt, duration, resolution, generate_audio (economy default: silent, exactly what was priced),
     frame_images[] for image-to-video and provider.options.<slug> passthrough where the model lists it."""
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
         raise AIError("Описание должно содержать от 1 до 4000 символов.")
     text = prompt.strip()
-    native = bool(ratio) and not first_frame and ratio in VIDEO_NATIVE_RATIOS.get(model_id(model), ())   # listed ratio -> native `aspect_ratio`, no prompt hint
-    hint = RATIO_HINTS.get(ratio or "") if not first_frame and not native else None   # otherwise a short framing hint goes into the OUTBOUND prompt only
+    native = bool(ratio) and ratio in VIDEO_NATIVE_RATIOS.get(model_id(model), ())   # listed ratio -> native `aspect_ratio`, no prompt hint
+    hint = RATIO_HINTS.get(ratio or "") if not native else None   # otherwise a short framing hint goes into the OUTBOUND prompt only
     if hint and len(text) + len(hint) <= 4000:
         text += hint
     body = {"model": model_id(model), "prompt": text, "duration": int(duration), "generate_audio": bool(audio)}
@@ -910,29 +925,34 @@ async def generate_video(config: AIConfig, prompt: str, model: str, duration: in
                     raise AIError("GPTStudio не смог создать видео. Попробуй позже.")
                 job = {"id": str(resume)}
             else:
-                try:
-                    async with session.post(VIDEO_URL, proxy=proxy_url(), headers=headers(config), json=body,
-                                            allow_redirects=False) as response:
-                        if response.status in (400, 404, 405, 410, 422, 501):
-                            log.warning("video request refused: HTTP %s", response.status)
-                            refused = await _status_error(response, "Видео-генерация сейчас недоступна у провайдера.")
-                            if response.status in (400, 422) and re.search(r"moderat|safety|policy|flagged|sensitive|person|face|minor|public figure|image|reference|frame|url",
-                                                                          refused.raw, re.I):
-                                raise refused  # the request itself was refused (moderation / a rejected photo): a refund with the real reason
-                            unsupported = VideoUnsupported("Видео-генерация сейчас недоступна у провайдера.")
-                            unsupported.raw = refused.raw
-                            raise unsupported
-                        if response.status in (429, 503):
-                            raise TransientError("GPTStudio временно перегружен. Попробуй позже.")  # refused: safe to retry
-                        if response.status in RETRY_STATUSES:
-                            raise UnknownOutcome("GPTStudio не подтвердил запуск видео.")
-                        if response.status not in (200, 201, 202):
-                            raise await _status_error(response, "GPTStudio не смог создать видео. Попробуй позже.")
-                        job = await response.json()
-                except aiohttp.ClientConnectorError:
-                    raise TransientError("Не удалось создать видео. Попробуй позже.") from None  # never connected: nothing was sent
-                except (aiohttp.ClientError, TimeoutError):
-                    raise UnknownOutcome("GPTStudio не подтвердил запуск видео.") from None
+                while True:   # at most two passes: the second only after drop_rejected_ratio
+                    try:
+                        async with session.post(VIDEO_URL, proxy=proxy_url(), headers=headers(config), json=body,
+                                                allow_redirects=False) as response:
+                            if response.status in (400, 404, 405, 410, 422, 501):
+                                log.warning("video request refused: HTTP %s", response.status)
+                                refused = await _status_error(response, "Видео-генерация сейчас недоступна у провайдера.")
+                                if response.status in (400, 422) and drop_rejected_ratio(body, refused.raw, ratio):
+                                    log.warning("video model rejected aspect_ratio: retrying once without it")
+                                    continue   # refused with a validation error = nothing was accepted, so one re-send is safe
+                                if response.status in (400, 422) and re.search(r"moderat|safety|policy|flagged|sensitive|person|face|minor|public figure|image|reference|frame|url",
+                                                                              refused.raw, re.I):
+                                    raise refused  # the request itself was refused (moderation / a rejected photo): a refund with the real reason
+                                unsupported = VideoUnsupported("Видео-генерация сейчас недоступна у провайдера.")
+                                unsupported.raw = refused.raw
+                                raise unsupported
+                            if response.status in (429, 503):
+                                raise TransientError("GPTStudio временно перегружен. Попробуй позже.")  # refused: safe to retry
+                            if response.status in RETRY_STATUSES:
+                                raise UnknownOutcome("GPTStudio не подтвердил запуск видео.")
+                            if response.status not in (200, 201, 202):
+                                raise await _status_error(response, "GPTStudio не смог создать видео. Попробуй позже.")
+                            job = await response.json()
+                            break
+                    except aiohttp.ClientConnectorError:
+                        raise TransientError("Не удалось создать видео. Попробуй позже.") from None  # never connected: nothing was sent
+                    except (aiohttp.ClientError, TimeoutError):
+                        raise UnknownOutcome("GPTStudio не подтвердил запуск видео.") from None
             job_id = job.get("id") if isinstance(job, dict) else None
             poll_url = job.get("polling_url") if isinstance(job, dict) else None
             if not isinstance(poll_url, str) and isinstance(job_id, str) and re.fullmatch(r"[A-Za-z0-9_.:-]+", job_id):

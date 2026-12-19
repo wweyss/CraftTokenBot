@@ -68,13 +68,14 @@ class StorefrontTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RatioTests(unittest.TestCase):
-    def test_video_ratio_is_validated_and_dropped_with_a_start_frame(self):
+    def test_video_ratio_is_validated_and_kept_with_a_start_frame(self):
         self.assertEqual(mini_app.validate_form({**FORM, "ratio": "9:16"}, [], browser=True)["ratio"], "9:16")
         for bad in ("4:5", "auto", "9:16 "):
             with self.assertRaises(mini_app.FormError):
                 mini_app.validate_form({**FORM, "ratio": bad}, [], browser=True)
         framed = mini_app.validate_form({**FORM, "model": "kling4_5", "ratio": "9:16"}, [PNG], browser=True)
-        self.assertNotIn("ratio", framed)
+        self.assertEqual(framed["ratio"], "9:16")   # a 4:3 photo may still be asked for 9:16
+        self.assertNotIn("ratio", mini_app.validate_form({**FORM, "model": "kling4_5"}, [PNG], browser=True))
 
     def test_payloads_carry_the_ratio_where_the_schema_has_it(self):
         self.assertEqual(kie_client.video_payload("pixverse-v7/text-to-video", "x", 5, "2K", True, "9:16")["aspect_ratio"], "9:16")

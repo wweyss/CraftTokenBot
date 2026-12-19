@@ -594,11 +594,10 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
                 raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
             out["images"] = list(zip(images, mimes))
         browser_video = browser and fields.get("model") in {s.key for s in (*VIDEO, *VIDEO_WEB, *VIDEO_LONG)}
-        if "ratio" in fields and browser_video:   # video aspect ratio (never changes the price); a start frame defines the shape itself, so «По кадру» sends nothing
+        if "ratio" in fields and browser_video:   # video aspect ratio (never changes the price); a start frame does not override it (4:3 photo + 9:16 for Reels)
             if fields["ratio"] not in VIDEO_RATIOS:
                 raise FormError("Неподдерживаемый формат видео.")
-            if not video_frame:
-                out["ratio"] = fields["ratio"]
+            out["ratio"] = fields["ratio"]   # also with a start frame: the user may pick 9:16 for a 4:3 photo
         elif "ratio" in fields:  # image aspect ratio
             if fields["ratio"] not in IMAGE_RATIOS or fields["model"] not in {s.key for s in IMAGE_ALL}:
                 raise FormError("Неподдерживаемый формат изображения.")
