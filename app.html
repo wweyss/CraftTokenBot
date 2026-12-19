@@ -1824,8 +1824,8 @@ body .ustage>.ustop.ustop{position:sticky;top:0;z-index:6;margin-top:-18px;margi
 .gqt{min-width:0;display:grid;gap:1px}.gqt b{font-size:14px}.gqt small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gqst{font-variant-numeric:tabular-nums}.gqa{display:grid;gap:4px}
 .gs-lite .gqpanel{-webkit-backdrop-filter:none;backdrop-filter:none}@media (max-width:640px){.gqlbl{display:none}.gqpanel{top:64px;right:8px;left:8px;width:auto}.gqrow{grid-template-columns:48px minmax(0,1fr)}.gqa{grid-column:1/-1;grid-auto-flow:column}}
 /* ui-polish: right-docked chat panel, transparent .ustop, pill selbar, single role pill, centred lightbox arrows, top-up task picker */
-.ustage.chatgrid.hasp>.chatpanel{width:100%;max-width:100%;min-width:0;box-sizing:border-box;justify-self:stretch;overflow:hidden}.ustage.chatgrid.hasp>.chatpanel .cpin{width:100%;max-width:100%}
-.ustage.chatgrid.hasp.chatp-off>.chatpanel{width:0;max-width:0;padding:0;border:0;overflow:hidden}
+@media (min-width:769px){.ustage.chatgrid.hasp>.chatpanel{width:280px;max-width:280px;flex:0 0 280px;min-width:0;box-sizing:border-box;justify-self:end;overflow:hidden}.ustage.chatgrid.hasp>.chatpanel .cpin{width:100%;max-width:100%}.ustage.chatgrid.hasp.chatp-off>.chatpanel{width:0;max-width:0;flex-basis:0;padding:0;border:0;overflow:hidden}}
+
 body .ustage>.ustop.ustop,.gs-lite .ustage>.ustop.ustop{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0;box-shadow:none}
 .ushow-c{width:232px}.ushow-t small{-webkit-line-clamp:4;line-clamp:4}@media (max-width:640px){.ushow-c{width:196px}}
 body .selbar{border-radius:999px;padding:4px 6px;background:rgba(14,16,22,.82);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);border:1px solid rgba(255,255,255,.14)}
