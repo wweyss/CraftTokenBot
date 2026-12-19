@@ -80,7 +80,7 @@
     const slots = ['home', 'trends', 'studio', 'history', 'profile']
     const labels = [
       'Главная',
-      'Тренды',
+      'Идеи',
       'Создать',
       mini ? 'Черновики' : 'История',
       'Профиль',
@@ -417,8 +417,8 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
  <div class="box"><strong>Что вы хотите создать?</strong><div class="tools">${names.map((n, i) => '<button type="button" data-k="' + keys[i] + '">' + ic(5 + i) + n + '</button>').join('')}</div>
  <textarea rows="2" aria-label="Запрос"></textarea><button type="button" class="go">Создать</button>
  <div class="note" role="status"></div></div>
- <div class="feed" hidden><div class="row"><strong>Тренды</strong><select aria-label="Сортировка трендов"><option>Подборка</option><option>По названию</option><option>По нейросети</option></select><button class="flow" type="button"></button></div>
- <div class="ribbon"><div class="belt"></div></div>${mini ? '' : '<a style="display:inline-flex;align-items:center;min-height:44px;color:var(--ac-hi,#ff91b3);text-decoration:none" href="/app#trends">Все тренды →</a>'}</div></div>`
+ <div class="feed" hidden><div class="row"><strong>Идеи</strong><select aria-label="Сортировка идей"><option>Подборка</option><option>По названию</option><option>По нейросети</option></select><button class="flow" type="button"></button></div>
+ <div class="ribbon"><div class="belt"></div></div>${mini ? '' : '<a style="display:inline-flex;align-items:center;min-height:44px;color:var(--ac-hi,#ff91b3);text-decoration:none" href="/app#trends">Все идеи →</a>'}</div></div>`
   if (mini) {
     const snow = document.getElementById('ny-snow-btn'),
       header = document.querySelector('.header')
@@ -517,7 +517,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       return
     }
     if (input && prompt.length > input.maxLength) {
-      fail('Промпт длиннее лимита Mini App. Выберите другой тренд.')
+      fail('Промпт длиннее лимита Mini App. Выберите другую идею.')
       return
     }
     if (
@@ -545,7 +545,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       return
     }
     const dialog = document.createElement('dialog')
-    dialog.setAttribute('aria-label', 'Тренд')
+    dialog.setAttribute('aria-label', 'Идея')
     dialog.innerHTML =
       '<button class="close" aria-label="Закрыть">×</button><img alt=""><h2></h2><b></b><textarea readonly aria-label="Промпт"></textarea><p></p><button class="copy">Копировать промпт</button><button class="go">В студию</button>'
     const get = (sel) => dialog.querySelector(sel)
@@ -598,8 +598,8 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
       .row button{color:var(--ac-hi,#ff9aba)}
       .row select{max-width:100%}
       .tiles .card span{font-size:clamp(13px,3.8cqw,16px)}
-    </style><div class="row"><h2>Тренды</h2><button type="button">Нейросети →</button></div>
-    <div class="row"><select aria-label="Сортировка трендов"><option>Подборка</option><option>По названию</option><option>По нейросети</option></select><span role="status">Загрузка…</span></div>
+    </style><div class="row"><h2>Идеи</h2><button type="button">Нейросети →</button></div>
+    <div class="row"><select aria-label="Сортировка идей"><option>Подборка</option><option>По названию</option><option>По нейросети</option></select><span role="status">Загрузка…</span></div>
     <div class="tiles"></div><button hidden class="go" type="button">Повторить загрузку</button>`
     gallery.append(panel)
     panel.querySelector('button').onclick = () => showView('models')
@@ -621,8 +621,8 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
   function fillGallery() {
     if (!gallery) return
     gallery.querySelector('[role=status]').textContent = items.length
-      ? 'Тренды · ' + items.length
-      : 'Нет доступных трендов'
+      ? 'Идеи · ' + items.length
+      : 'Нет доступных идей'
     gallery.querySelector('.go').hidden = !!items.length
     const grid = gallery.querySelector('.tiles')
     grid.replaceChildren()
