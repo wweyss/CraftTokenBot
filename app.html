@@ -1781,6 +1781,11 @@ dialog.lib-dlg .pact .btn{min-height:40px}.lib-pills2{padding-top:10px;border-to
 /* PR 2: visual fixes + Projects workspaces */
 .lglass,body.libmode .lglass,body.libmode .lib>.lglass{background:color-mix(in srgb,var(--bg,#0b0d10) 94%,rgba(14,16,22,.96));-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%)}
 .gs-lite .lglass,.gs-lite body.libmode .lglass,body.gs-lite.libmode .lib>.lglass{-webkit-backdrop-filter:none;backdrop-filter:none}
+/* Library header: no solid bar, the starry background shows through; cards dissolve under the filters via an edgeless fade mask */
+.lglass,body.libmode .lglass,body.libmode .lib>.lglass{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border:0!important;box-shadow:none}
+body.libmode .lib-history{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 28px);mask-image:linear-gradient(to bottom,transparent 0,#000 28px)}
+/* Brand title: clearance so the G is never clipped by the collapsed rail */
+.logo{padding-left:6px}.sbrand .lb{padding-left:4px}
 body[data-active-view=trends] .gbar{margin:0;border-radius:0;border-top:0;border-left:0;border-right:0}
 .litebar{bottom:var(--lite-b,16px)}
 html::after{content:"";position:fixed;inset:0;z-index:9999;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 50%,rgba(var(--ac),.5) 0,rgba(var(--cu),.16) 30%,var(--bg) 70%);animation:gswarpin .7s var(--ease-premium) both;will-change:transform,opacity}
@@ -1819,8 +1824,8 @@ body .ustage>.ustop.ustop{position:sticky;top:0;z-index:6;margin-top:-18px;margi
 .gqt{min-width:0;display:grid;gap:1px}.gqt b{font-size:14px}.gqt small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gqst{font-variant-numeric:tabular-nums}.gqa{display:grid;gap:4px}
 .gs-lite .gqpanel{-webkit-backdrop-filter:none;backdrop-filter:none}@media (max-width:640px){.gqlbl{display:none}.gqpanel{top:64px;right:8px;left:8px;width:auto}.gqrow{grid-template-columns:48px minmax(0,1fr)}.gqa{grid-column:1/-1;grid-auto-flow:column}}
 /* ui-polish: right-docked chat panel, transparent .ustop, pill selbar, single role pill, centred lightbox arrows, top-up task picker */
-.ustage.chatgrid.hasp>.chatpanel{width:100%;max-width:100%;min-width:0;box-sizing:border-box;justify-self:stretch;overflow:hidden}.ustage.chatgrid.hasp>.chatpanel .cpin{width:100%;max-width:100%}
-.ustage.chatgrid.hasp.chatp-off>.chatpanel{width:0;max-width:0;padding:0;border:0;overflow:hidden}
+@media (min-width:769px){.ustage.chatgrid.hasp>.chatpanel{width:280px;max-width:280px;flex:0 0 280px;min-width:0;box-sizing:border-box;justify-self:end;overflow:hidden}.ustage.chatgrid.hasp>.chatpanel .cpin{width:100%;max-width:100%}.ustage.chatgrid.hasp.chatp-off>.chatpanel{width:0;max-width:0;flex-basis:0;padding:0;border:0;overflow:hidden}}
+
 body .ustage>.ustop.ustop,.gs-lite .ustage>.ustop.ustop{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0;box-shadow:none}
 .ushow-c{width:232px}.ushow-t small{-webkit-line-clamp:4;line-clamp:4}@media (max-width:640px){.ushow-c{width:196px}}
 body .selbar{border-radius:999px;padding:4px 6px;background:rgba(14,16,22,.82);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);border:1px solid rgba(255,255,255,.14)}

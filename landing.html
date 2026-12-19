@@ -957,14 +957,15 @@ fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{a
   location.href=go}})();
 // ---- «Вселенная идей»: click-triggered warp transition
 function warpTo(to){const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;if(!document.querySelector('.uniwarp')){const w=document.createElement('div');w.className='uniwarp';w.setAttribute('aria-hidden','true');document.body.append(w)}
- document.body.classList.add('warping');clearTimeout(window._warpT);window._warpT=setTimeout(()=>{location.href=to},rm?150:1000)}
-// Back / bfcache restore: the page comes back exactly as it was left (warp class + white overlay), so reset it at once
-function warpReset(){clearTimeout(window._warpT);const b=document.body;b.classList.remove('warping','lv-out');b.style.removeProperty('overflow');document.documentElement.style.removeProperty('overflow');
- document.querySelectorAll('.uniwarp').forEach(w=>{w.style.animation='none';w.style.opacity='0';w.style.transform='none';w.style.filter='none';w.remove()})}
-window.addEventListener('pageshow',e=>{if(e.persisted||document.body.classList.contains('warping')||document.querySelector('.uniwarp'))warpReset()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(document.body.classList.contains('warping')||document.querySelector('.uniwarp')))warpReset()});
+ window._warpOn=true;cancelAnimationFrame(window._warpRaf||0);window._warpRaf=requestAnimationFrame(()=>{if(window._warpOn)document.body.classList.add('warping')});clearTimeout(window._warpT);window._warpT=setTimeout(()=>{location.href=to},rm?150:1000)}
+// Back / bfcache restore (and pagehide/visibilitychange): cancel the pending frame, drop the warp state and overlays so no frozen white haze remains
+function warpReset(){cancelAnimationFrame(window._warpRaf||0);window._warpRaf=0;window._warpOn=false;clearTimeout(window._warpT);const b=document.body;b.classList.remove('warping','lv-out');b.style.removeProperty('overflow');document.documentElement.style.removeProperty('overflow');
+ document.querySelectorAll('.uniwarp').forEach(w=>{w.style.animation='none';w.style.opacity='0';w.style.display='none';w.remove()})}
+window.addEventListener('pagehide',warpReset);
+window.addEventListener('pageshow',warpReset);
+document.addEventListener('visibilitychange',warpReset);
 (function(){const jump=document.getElementById('uni-jump');if(!jump)return;
- const to='/app#trends';jump.onclick=e=>{e.preventDefault();if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(to);return}warpTo(to)}})();
+ const to='/app#trends';jump.onclick=e=>{e.preventDefault();warpTo(to)}})();
 // ---- trend lightbox (shared by landing.html and app.html): t = {title,badge,prompt,kind,media_url,before_url,g,mode}; onAct(act,t) with act = apply | repeat
 (function(){let cur=null;
  const h=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
