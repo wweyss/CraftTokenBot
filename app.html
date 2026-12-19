@@ -717,15 +717,15 @@ dialog,dialog.pdlg,.mdlg,.ppop,.bpop,.mppanel,.famsub,.lmenu,.toast,.selbar,.apo
 /* dedicated chat panel inside #chat: docked on desktop, slide-over glass drawer <=768px */
 .ustage.chatgrid.hasp{grid-template-columns:minmax(0,1fr) 280px!important}.ustage.chatgrid.hasp.chatp-off{grid-template-columns:minmax(0,1fr) 0!important}
 .chatpanel{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;padding:12px;overflow:hidden;border-left:1px solid var(--line);background:rgba(18,19,22,.6);transition:opacity var(--motion-normal) var(--ease-premium)}
-.chatp-off .chatpanel{visibility:hidden;opacity:0;padding:0;border-left-width:0}
+.chatp-off .chatpanel{width:0;min-width:0;overflow:hidden;visibility:hidden;opacity:0;pointer-events:none;padding:0;border-left-width:0}
 .chatpanel .sc-h{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.chatpanel .cdsw,.chatpanel .cdsearch{width:100%;box-sizing:border-box}.chatpanel .cdl{flex:1;overflow-y:auto;min-height:120px}
 .chatpanel .cdrolesb,.chatpanel .cdnewb{width:100%;justify-content:center}
 .chatpanel .ditem{width:100%;min-width:0;text-align:left;display:flex;flex-direction:column;gap:2px;border:1px solid transparent;background:transparent;padding:8px 12px;border-radius:12px;color:var(--text)}.chatpanel .ditem:hover{background:rgba(255,255,255,.05)}.chatpanel .ditem.cur{background:rgba(var(--ac),.12);border-color:rgba(var(--ac),.35)}
 .chatpanel .ditem b,.chatpanel .ditem span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chatpanel .ditem b{font-size:13.5px;font-weight:500}.chatpanel .ditem span{font-size:12px;color:var(--muted)}
-.chatpanel .cpx{display:none}
+.chatpanel .cpx{display:inline-flex;align-self:flex-end;flex:none}
 @media (max-width:768px){.ustage.chatgrid.hasp,.ustage.chatgrid.hasp.chatp-off{grid-template-columns:minmax(0,1fr)!important}
  .chatpanel,.chatp-off .chatpanel{position:fixed;top:0;right:0;bottom:0;width:min(320px,88vw);z-index:60;visibility:visible;opacity:1;padding:14px;background:rgba(14,16,22,.88);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);border-left:1px solid rgba(255,255,255,.12);transform:translateX(105%);transition:transform var(--motion-normal) var(--ease-premium)}
- .chatp-open .chatpanel{transform:none}.chatpanel .cpx{display:inline-flex;align-self:flex-end}}
+ .chatp-off .chatpanel{pointer-events:none}.chatp-open .chatpanel{transform:none;pointer-events:auto}}
 .gs-lite .chatpanel{-webkit-backdrop-filter:none;backdrop-filter:none}
 @media (prefers-reduced-motion:reduce){.chatpanel{transition:none}}
 @media (min-width:900px){.edge{display:none!important}}
@@ -2116,7 +2116,8 @@ function modelCards(kinds){const box=el('div',{}),grid=el('div',{});let tab='all
    const title=el('h3'),desc=el('p',{className:'mdesc'}),price=el('span',{className:'mp'}),open=el('button',{type:'button',className:'btn sm mopen',textContent:'Открыть в студии'}),pills=el('div',{className:'vpills',role:'group','aria-label':'Версии'});
    const paint=()=>{title.textContent=cur.name;desc.textContent=modelBlurb(cur);
     price.textContent='';price.append(cur.soon?'Скоро':cur.price+' ',...(cur.soon?[]:[coin()]));pills.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===cur.key)))};
-   f.items.forEach(x=>{const b=el('button',{type:'button',className:'fpill',textContent:x.name.replace(f.name,'').trim()||x.name});b.dataset.k=x.key;b.onclick=()=>{cur=x;paint()};pills.append(b)});
+   const seenP=new Map();f.items.forEach(x=>{const lb=x.name.replace(f.name,'').trim()||x.name,p=seenP.get(lb);if(!p||(x.price>0&&x.price<p.price))seenP.set(lb,x)});   // one pill per visible name
+   seenP.forEach((x,lb)=>{const b=el('button',{type:'button',className:'fpill',textContent:lb});b.dataset.k=x.key;b.onclick=()=>{cur=x;paint()};pills.append(b)});
    open.onclick=()=>{const k=KIND_STUDIO[cur.kind];if(!k)return;draftOf(k).model=cur.key;location.hash='#'+k};
    g.append(el('div',{className:'card mcard fcard'},el('div',{className:'mhead'},el('span',{className:'pv',innerHTML:PROVIDER_ICONS[providerKey(f.items[0])]||PROVIDER_ICONS.default}),el('div',{className:'mtxt'},title,desc),el('span',{className:'mmeta'},el('span',{className:'cat',textContent:CAT_LABEL[f.kind]||''}),badgeEls({...(f.items.find(x=>newKeys.has(x.key))||f.items[0]),is_new:f.items.some(x=>newKeys.has(x.key))}))),f.items.length>1?pills:null,el('div',{className:'mfoot'},price,open)));paint()});
   if(!g.children.length)g.append(el('div',{className:'note',textContent:'Подходящих нейросетей пока нет.'}));grid.append(g)};
@@ -2888,7 +2889,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
 
  const mq768=matchMedia('(max-width:768px)');stage.classList.add('hasp');
  const hb=el('button',{type:'button',className:'btn sm hbchats',textContent:'🗂 Мои чаты','aria-expanded':String(!mq768.matches),'aria-controls':'side-chats'});
- hb.onclick=()=>{if(mq768.matches){const o=stage.classList.toggle('chatp-open');hb.setAttribute('aria-expanded',String(o))}else{const off=stage.classList.toggle('chatp-off');hb.setAttribute('aria-expanded',String(!off))}};cpx.onclick=closeDr;
+ hb.onclick=()=>{if(mq768.matches){const o=stage.classList.toggle('chatp-open');hb.setAttribute('aria-expanded',String(o))}else{const off=stage.classList.toggle('chatp-off');hb.setAttribute('aria-expanded',String(!off))}};cpx.onclick=()=>{if(mq768.matches)closeDr();else{stage.classList.add('chatp-off');hb.setAttribute('aria-expanded','false')}};
  main.append(el('div',{className:'uhead'},el('span',{className:'csp'}),hb),wrapF);stage.append(main,side);
  intro(true);
  const waitJob=async(id,t,mk)=>{const until=Date.now()+300000;let delay=900,preview=null,ptt=null,live=null,liveText='';

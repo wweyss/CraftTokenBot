@@ -2750,6 +2750,7 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/admin/limits", self.admin_limits_set)
         add("GET", "/api/admin/finance", self.admin_finance)
         add("GET", "/api/admin/margin-audit", self.admin_margin_audit)
+        add("GET", "/api/admin/provider-balances", self.admin_provider_balances)
         add("GET", "/api/admin/pricing", self.admin_pricing)
         add("POST", "/api/admin/pricing/sync", self.admin_pricing_sync)
         add("POST", "/api/admin/pricing/promo", self.admin_promo_toggle)

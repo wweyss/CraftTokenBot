@@ -32,6 +32,8 @@ import provider_routing
 import openrouter_pricing
 import daily_reports
 import openrouter_monitor
+import provider_balances
+import provider_registry
 import request_store
 import attachments
 from ai_provider import _image_from_bytes, job_limit_usd, note_provider
@@ -2305,14 +2307,18 @@ class WebBackend:
 
 
 def start_balance_monitor(bot):
-    """Hourly OpenRouter balance check with throttled alerts to ADMIN_IDS; None when nothing to watch."""
-    admins = admin_ids()
-    if not ai_config or not admins:
+    """Hourly balance check of every configured provider; low-balance alerts (6 h cooldown each) go to ADMIN_IDS. None when nothing to watch."""
+    if not admin_ids() or not any(provider_registry.enabled(p) for p in provider_registry.ORDER):
         return None
 
-    async def notify(text):  # Telegram to the admins carries only top-ups, the 21:00 summary and budget alerts: this one goes to the log
-        logging.getLogger(__name__).warning("OpenRouter balance: %s", " ".join(str(text).split())[:300])
-    return asyncio.create_task(openrouter_monitor.monitor_loop(ai_config.api_key, notify))
+    async def notify(text):
+        logging.getLogger(__name__).warning("Provider balance: %s", " ".join(str(text).split())[:300])
+        for admin in admin_ids():
+            try:
+                await bot.send_message(admin, text)
+            except Exception:
+                logging.getLogger(__name__).warning("balance alert was not delivered to one admin")
+    return asyncio.create_task(provider_balances.monitor_loop(notify))
 
 
 async def history_cleanup_loop(database, interval=3600):

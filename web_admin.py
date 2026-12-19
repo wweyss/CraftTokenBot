@@ -22,6 +22,7 @@ import models_catalog as mc
 import openrouter_pricing
 import price_experiments
 import pricing
+import provider_balances
 import provider_prices
 import provider_registry
 import web_auth as wa
@@ -1023,6 +1024,23 @@ class AdminMixin:
                                      status=503, headers=headers)
         return web.json_response({"ok": True, "window": window, "only_anomalies": only == "1",
                                   "from": start.isoformat(), "to": end.isoformat(), **data}, headers=headers)
+
+    async def admin_provider_balances(self, request):
+        """Live provider balances (cached; ?refresh=1 forces a re-read, rate-limited). Read-only."""
+        uid, denied = await self.admin_gate(request, False)
+        if denied:
+            return denied
+        headers = {"Cache-Control": "private, no-store"}
+        guard = getattr(self, "guard", None)
+        if guard is not None and not guard.ip_allowed(f"admin-balances:{uid}"):
+            return web.json_response({"ok": False, "error": "Слишком много запросов. Повторите позже."},
+                                     status=429, headers={**headers, "Retry-After": "60"})
+        try:
+            rows = await provider_balances.snapshot(force=request.query.get("refresh") == "1")
+        except Exception:
+            log.warning("provider balances unavailable", exc_info=True)
+            return web.json_response({"ok": False, "error": "Балансы временно недоступны."}, status=503, headers=headers)
+        return web.json_response({"ok": True, "providers": rows}, headers=headers)
 
     async def admin_finance_csv(self, request):
         """GET /api/admin/finance-report.csv?from=YYYY-MM-DD&to=YYYY-MM-DD (default: last 30 Moscow days, at most 366): per day revenue (RUB),

@@ -211,7 +211,7 @@ class Backend:
             raise self.error
         return SimpleNamespace(data=self.data, filename="x.bin", api_usd=None)
 
-    async def image(self, *a):
+    async def image(self, *a, audio=None):
         self.image_args = a
         return await self._out()
 

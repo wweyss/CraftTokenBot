@@ -7,7 +7,7 @@ async function adminCall(path,method,body){const h={};if(typeof body==='string')
  let d={};try{d=await r.json()}catch(e){}return{status:r.status,...d}}
 function adminView(v){
  const tabs=el('div',{className:'vseg',role:'tablist','aria-label':'Блоки админки'}),body=el('div',{className:'admbody'});
- const blocks=[['catalog','Каталог идей и Hero',adminCatalog],['subs','Заявки пользователей',adminSubmissions],['pubs','Пользовательские публикации',adminPubs],['asks','Поддержка',adminAsks],['review','Задачи на проверке (needs_review)',adminReview],['reports','⚑ Жалобы на ошибки',adminReports],['limits','Лимиты и бюджет',adminLimits],['fin','Расходы и маржа',adminFinance],['prices','Цены и курс ЦБ',adminPricing],['pedit','Фоторедактор: модели',adminPhotoEdit],['themes','Статистика тем оформления',adminThemes]];
+ const blocks=[['catalog','Каталог идей и Hero',adminCatalog],['subs','Заявки пользователей',adminSubmissions],['pubs','Пользовательские публикации',adminPubs],['asks','Поддержка',adminAsks],['review','Задачи на проверке (needs_review)',adminReview],['reports','⚑ Жалобы на ошибки',adminReports],['limits','Лимиты и бюджет',adminLimits],['fin','Расходы и маржа',adminFinance],['bal','Балансы провайдеров',adminBalances],['prices','Цены и курс ЦБ',adminPricing],['pedit','Фоторедактор: модели',adminPhotoEdit],['themes','Статистика тем оформления',adminThemes]];
  if(window.GPTStudioMarketing)blocks.push(['marketing','Маркетинг',box=>window.GPTStudioMarketing.mount(box,{adminCall})]);
  blocks.forEach(([id,t,fn],i)=>{const b=el('button',{type:'button',role:'tab',className:'vseg-b'+(i?'':' on'),textContent:t});b.dataset.id=id;b.onclick=()=>{tabs.querySelectorAll('.vseg-b').forEach(x=>x.classList.toggle('on',x===b));body.textContent='';fn(body)};tabs.append(b)});
  v.append(tabs,body);adminCatalog(body);adminCall('/api/admin/error-reports','GET').then(d=>{if(d&&d.ok)repBadge(d.unresolved)});
@@ -244,6 +244,14 @@ async function adminPriceTest(box){const form=el('div',{className:'admform card'
     el('div',{className:'muted',textContent:'Оплаченных генераций: '+(r.paid_jobs||0)+' · выручка '+(r.coins||0)+' 🪙 · ARPU '+(seen?((r.coins||0)/seen).toFixed(1):'—')+' 🪙 · расход провайдера $'+(r.api_usd||0).toFixed(2)}))))})};
  const d=await adminCall('/api/admin/price-experiment','GET');if(!d.ok){msg.textContent=d.error||'Не удалось загрузить тест цен.';return}draw(d)}
 // Rolling read-only settlement watchdog. The 60s poll stops when its tab is removed.
+async function adminBalances(box){const card=el('section',{className:'card admch'}),msg=el('div',{className:'muted',role:'status'}),host=el('div',{}),btn=el('button',{className:'btn sm',type:'button',textContent:'Обновить сейчас'});
+ const ST={ok:'OK',low:'Низкий',na:'N/A',nokey:'нет ключа',error:'ошибка'};
+ function draw(d){host.replaceChildren();const head=el('tr',{},...['Провайдер','Баланс','Порог','Статус'].map(t=>el('th',{textContent:t}))),body=el('tbody',{});
+  (d.providers||[]).forEach(r=>body.append(el('tr',{},el('td',{textContent:r.label}),el('td',{textContent:r.balance_usd==null?'—':'$'+r.balance_usd.toFixed(2)}),el('td',{textContent:r.status==='na'||r.status==='nokey'?'—':'$'+r.threshold_usd.toFixed(2)}),el('td',{},el('span',{className:'tag',textContent:(r.status==='ok'?'● ':r.status==='low'?'▼ ':'○ ')+(ST[r.status]||r.status)})))));
+  host.append(el('table',{},el('thead',{},head),body))}
+ async function load(force){btn.disabled=true;msg.textContent='Загрузка…';const d=await adminCall('/api/admin/provider-balances'+(force?'?refresh=1':''),'GET');btn.disabled=false;
+  if(d.ok){draw(d);msg.textContent='N/A — у провайдера нет публичного API баланса. Алерт в Telegram — раз в 6 часов на провайдера.'}else msg.textContent=d.error||'Не удалось загрузить балансы.'}
+ btn.onclick=()=>load(true);card.append(el('div',{className:'admtools'},el('b',{textContent:'Балансы провайдеров'}),btn),host,msg);box.append(card);load(false)}
 function adminMarginWatchdog(box){
  const card=el('section',{className:'card admaudit'}),tools=el('div',{className:'admtools'}),
   periods=el('div',{className:'vseg',role:'group','aria-label':'Период контроля маржи'}),
