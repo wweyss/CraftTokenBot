@@ -2147,7 +2147,7 @@ function openPromptPicker(category){const dlg=el('dialog',{className:'mdlg glass
  dlg.addEventListener('close',()=>dlg.remove());document.body.append(dlg);dlg.showModal()}
 function promptTools(get,category){return el('div',{className:'pltools'},saveBtn(get,category),el('button',{type:'button',className:'cbtn bm',textContent:'Мои шаблоны',title:'Открыть сохранённые промпты',onclick:()=>openPromptPicker(category)}))}
 // «от N»: the lowest coin price of a model's quality tiers (images: 1K/2K/4K, no reference photos); the live submit price still follows the chosen pills
-function lowPrice(m){const rp=m&&m.resprices,t=m&&m.resolutions;if(!rp||!t||!t.length)return m.price;const v=t.map(x=>(rp[x]||[])[0]).filter(x=>x>0);return v.length?Math.min(m.price,...v):m.price}
+function lowPrice(m){const rp=m&&m.resprices,t=m&&m.resolutions;if(!rp||!t||!t.length)return m.price;const v=t.map(x=>(rp[x]||[])[0]).filter(x=>x>0);return v.length?Math.min(...v):m.price}   // only selectable tiers: m.price is a base quote that no tier may equal
 function hasFrom(m){return !!(m.from||m.group||(m.resolutions&&m.resolutions.length>1&&m.resprices))}
 // models that differ only by duration (ACE-Step 30/60 s, Kling 5/10 s, ...) are one catalog card with the lowest price
 function collapseGroups(list){const first={},out=[];list.forEach(i=>{if(!i.group){out.push(i);return}const f=first[i.group];if(!f){first[i.group]={...i,from:true};out.push(first[i.group]);return}
