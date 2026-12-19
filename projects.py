@@ -3,7 +3,7 @@
 import base64
 import re
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from database import query
 
@@ -75,6 +75,11 @@ def decode_cursor(raw):
         return stamp, key
     except (ValueError, UnicodeError):
         return None
+
+
+def _cursor_ts(stamp):
+    dt = datetime.fromisoformat(stamp)
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 def public(row):
@@ -169,7 +174,7 @@ class ProjectStore:
                 where, params = "", {"u": user_id, "p": project_id, "lim": limit + 1, "secs": secs}
                 if cursor:
                     where = "AND (t.ts, ('chat:' || CAST(t.id AS TEXT)) COLLATE \"C\") < (CAST(:c AS TIMESTAMPTZ), CAST(:k AS TEXT) COLLATE \"C\")"
-                    params.update(c=cursor[0], k=cursor[1])
+                    params.update(c=_cursor_ts(cursor[0]), k=cursor[1])
                 rows = (await query(conn, f"""
                     SELECT * FROM (
                       SELECT d.id, d.created_at,
@@ -192,7 +197,7 @@ class ProjectStore:
                     where, params["slots"] = " AND (action='photo_edit' OR (action='generate' AND model_slot = ANY(CAST(:slots AS TEXT[]))))", self._slots("image", "video", "music", "voice")
                 if cursor:
                     where += " AND (created_at, ('job:' || CAST(id AS TEXT)) COLLATE \"C\") < (CAST(:c AS TIMESTAMPTZ), CAST(:k AS TEXT) COLLATE \"C\")"
-                    params.update(c=cursor[0], k=cursor[1])
+                    params.update(c=_cursor_ts(cursor[0]), k=cursor[1])
                 rows = (await query(conn, f"SELECT {self.db.HISTORY_COLUMNS} FROM generation_jobs WHERE user_id=:u AND project_id=:p AND hidden_at IS NULL "
                                           f"AND status='succeeded' AND created_at > now() - make_interval(secs => :secs){where} "
                                           "ORDER BY created_at DESC, ('job:' || CAST(id AS TEXT)) COLLATE \"C\" DESC LIMIT :lim", **params)).mappings().all()
