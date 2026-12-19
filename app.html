@@ -598,7 +598,7 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
  .chatgrid .cdrawer[hidden]{display:flex}
  .chatgrid .cdin{width:100%;min-width:0;box-sizing:border-box;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
  .chatgrid .cdrawer.collapsed{width:0;overflow:visible;border-left-width:0}.chatgrid .cdrawer.collapsed .cdin{visibility:hidden}
- .chatgrid .cdin .cbtn,.hbchats{display:none}
+ .chatgrid .cdin .cbtn{display:none}
  .chatgrid .chandle{display:flex}
 }
 .chandle{display:none;position:absolute;left:-18px;top:50%;transform:translateY(-50%);width:18px;height:48px;padding:0;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.14);border-right:0;border-radius:10px 0 0 10px;background:rgba(18,19,22,.82);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:var(--muted);font-size:14px;line-height:1;cursor:pointer;z-index:3;transition:color .2s,background-color .2s}
@@ -714,12 +714,26 @@ dialog,dialog.pdlg,.mdlg,.ppop,.bpop,.mppanel,.famsub,.lmenu,.toast,.selbar,.apo
 .gplate .mlogo{width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}.gplate h2{margin:0;font-size:clamp(16px,2.4vw,22px);font-weight:600}
 /* left sidebar «Мои чаты»; no right column, no vertical handle */
 .ustage.chatgrid{grid-template-columns:minmax(0,1fr)!important}
+/* dedicated chat panel inside #chat: docked on desktop, slide-over glass drawer <=768px */
+.ustage.chatgrid.hasp{grid-template-columns:minmax(0,1fr) 280px!important}.ustage.chatgrid.hasp.chatp-off{grid-template-columns:minmax(0,1fr) 0!important}
+.chatpanel{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;padding:12px;overflow:hidden;border-left:1px solid var(--line);background:rgba(18,19,22,.6);transition:opacity var(--motion-normal) var(--ease-premium)}
+.chatp-off .chatpanel{visibility:hidden;opacity:0;padding:0;border-left-width:0}
+.chatpanel .sc-h{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.chatpanel .cdsw,.chatpanel .cdsearch{width:100%;box-sizing:border-box}.chatpanel .cdl{flex:1;overflow-y:auto;min-height:120px}
+.chatpanel .cdrolesb,.chatpanel .cdnewb{width:100%;justify-content:center}
+.chatpanel .ditem{width:100%;min-width:0;text-align:left;display:flex;flex-direction:column;gap:2px;border:1px solid transparent;background:transparent;padding:8px 12px;border-radius:12px;color:var(--text)}.chatpanel .ditem:hover{background:rgba(255,255,255,.05)}.chatpanel .ditem.cur{background:rgba(var(--ac),.12);border-color:rgba(var(--ac),.35)}
+.chatpanel .ditem b,.chatpanel .ditem span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chatpanel .ditem b{font-size:13.5px;font-weight:500}.chatpanel .ditem span{font-size:12px;color:var(--muted)}
+.chatpanel .cpx{display:none}
+@media (max-width:768px){.ustage.chatgrid.hasp,.ustage.chatgrid.hasp.chatp-off{grid-template-columns:minmax(0,1fr)!important}
+ .chatpanel,.chatp-off .chatpanel{position:fixed;top:0;right:0;bottom:0;width:min(320px,88vw);z-index:60;visibility:visible;opacity:1;padding:14px;background:rgba(14,16,22,.88);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);border-left:1px solid rgba(255,255,255,.12);transform:translateX(105%);transition:transform var(--motion-normal) var(--ease-premium)}
+ .chatp-open .chatpanel{transform:none}.chatpanel .cpx{display:inline-flex;align-self:flex-end}}
+.gs-lite .chatpanel{-webkit-backdrop-filter:none;backdrop-filter:none}
+@media (prefers-reduced-motion:reduce){.chatpanel{transition:none}}
 @media (min-width:900px){.edge{display:none!important}}
 .sidechats{display:none}body.inchat .sidechats{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;padding:10px 6px 0;border-top:1px solid var(--line);margin-top:8px}
 body.inchat aside .gap{flex:0}.sc-h{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:0 8px}
 .sidechats .cdl{flex:1;overflow-y:auto;padding:0;}.sidechats .cdsearch{width:100%}
 .sidechats .ditem{width:100%;text-align:left;display:flex;flex-direction:column;gap:2px;border:0;background:transparent;padding:8px 12px;border-radius:14px;color:var(--text)}.sidechats .ditem:hover,.sidechats .ditem.cur{background:rgba(255,255,255,.07)}.sidechats .ditem b{font-size:13.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sidechats .ditem span{font-size:11.5px;color:var(--muted)}
-.hbchats{display:none}@media (max-width:899px){.hbchats{display:inline-flex}}
+.hbchats{display:inline-flex}
 /* model families */
 .fam-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.fam-tabs button{border:1px solid var(--line);background:transparent;color:var(--muted);padding:6px 14px;font-size:14px}.fam-tabs button[aria-selected=true]{color:var(--on-ac);background:linear-gradient(135deg,var(--copper),var(--copper2));border-color:transparent;font-weight:600}
 .vpills{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.fpill{border:1px solid var(--line);background:transparent;color:var(--muted);padding:4px 11px;font-size:12.5px}.fpill[aria-pressed=true]{color:var(--copper2);border-color:rgba(var(--ac),.55);background:rgba(var(--ac),.1)}
@@ -2853,9 +2867,10 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const nb=el('button',{type:'button',className:'btn main sm cdnewb',textContent:'+ Новый чат'});
  const rb=el('button',{type:'button',className:'btn sm cdrolesb',textContent:'Роли'});rb.onclick=()=>openRoles(d);
  const sq=el('input',{type:'search',className:'cdsearch',placeholder:'Поиск по чатам','aria-label':'Поиск по чатам',maxLength:60,autocomplete:'off'});
- const side=el('section',{className:'sidechats',id:'side-chats','aria-label':'Мои чаты'},el('div',{className:'sc-h',textContent:'Мои чаты'}),nb,rb,el('div',{className:'cdsw'},sq),dl);
+ const cpx=el('button',{type:'button',className:'cbtn cpx',textContent:'✕','aria-label':'Закрыть'});
+ const side=el('aside',{className:'chatpanel',id:'side-chats','aria-label':'Мои чаты'},cpx,el('div',{className:'sc-h',textContent:'Мои чаты'}),nb,rb,el('div',{className:'cdsw'},sq),dl);
  stage.classList.add('chatgrid');
- const closeDr=()=>{if(mq.matches)closeDrawer()};
+ const closeDr=()=>{stage.classList.remove('chatp-open');if(typeof hb!=='undefined')hb.setAttribute('aria-expanded','false')};
  let dItems=[],dCur=null,dNote='',dialogSwitching=false;
  const drawList=()=>{dl.textContent='';if(dNote){dl.append(el('div',{className:'note',textContent:dNote}));return}
   const ql=sq.value.trim().toLowerCase(),vis=dItems.filter(x=>!ql||String(x.title).toLowerCase().includes(ql));
@@ -2870,13 +2885,11 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   if(!r.ok){dItems=[];dNote=r.error||'Войдите, чтобы увидеть чаты.'}else{dNote='';dItems=r.items||[];dCur=r.current}drawList();return r};
  const newChat=async()=>{if(busy||dialogSwitching){say('Дождитесь ответа, затем начинайте новый чат.');return false}say('');const r=await api('/api/web/dialogs',{method:'POST',body:'{}'});if(!r.ok){say(r.error||'Не удалось создать чат.');return false}closeDr();wrapF.textContent='';lastModel='';welcome(true);openList();return true};
  nb.onclick=async()=>{if(await newChat())ta.focus()};
- const railAction=(label,symbol,action)=>el('button',{type:'button',title:label,'aria-label':label,onclick:action},el('span',{className:'sc-icon','aria-hidden':'true',textContent:symbol}),el('span',{className:'sc-label','aria-hidden':'true',textContent:label}));
- const mini=el('div',{className:'sc-mini'},railAction('Новый чат','+',()=>nb.click()),railAction('Роли','◎',()=>rb.click()),railAction('История чатов','↶',()=>{mini.querySelector('button:last-child').focus();sq.focus()}));
- side.prepend(mini);
 
- {const old=$('side-chats');if(old)old.remove();const sd=$('side');sd.insertBefore(side,sd.querySelector('.gap'));document.body.classList.add('inchat')}
- const hb=el('button',{type:'button',className:'btn sm hbchats',textContent:'🗂 Мои чаты'});hb.onclick=()=>{document.body.classList.add('drawer');$('side-toggle').setAttribute('aria-expanded','true')};
- main.append(el('div',{className:'uhead'},el('span',{className:'csp'}),hb),wrapF);stage.append(main);
+ const mq768=matchMedia('(max-width:768px)');stage.classList.add('hasp');
+ const hb=el('button',{type:'button',className:'btn sm hbchats',textContent:'🗂 Мои чаты','aria-expanded':String(!mq768.matches),'aria-controls':'side-chats'});
+ hb.onclick=()=>{if(mq768.matches){const o=stage.classList.toggle('chatp-open');hb.setAttribute('aria-expanded',String(o))}else{const off=stage.classList.toggle('chatp-off');hb.setAttribute('aria-expanded',String(!off))}};cpx.onclick=closeDr;
+ main.append(el('div',{className:'uhead'},el('span',{className:'csp'}),hb),wrapF);stage.append(main,side);
  intro(true);
  const waitJob=async(id,t,mk)=>{const until=Date.now()+300000;let delay=900,preview=null,ptt=null,live=null,liveText='';
   while(run===chatRun&&Date.now()<until){await new Promise(r=>setTimeout(r,delay));if(run!==chatRun)return;if(document.hidden){delay=4000;continue}delay=2000;let r;try{r=await api('/api/miniapp/history/'+id)}catch(e){continue}const j=r.item;if(!j||run!==chatRun)continue;
