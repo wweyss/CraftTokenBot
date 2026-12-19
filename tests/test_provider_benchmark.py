@@ -75,14 +75,11 @@ class VideoTierAndSwitchTests(unittest.TestCase):
 
     def test_openrouter_video_uses_own_resolution_tier(self):
         row = {"skus": self.SKUS}
-        wan, wan3 = SPEC["wan"], SPEC["wan3"]
+        wan = SPEC["wan"]
         self.assertEqual(wan.res_label, "480p")
         self.assertEqual(pp.openrouter_video_tier_usd(row, wan), Decimal("0.25"))   # 480p x 5 s, never the 1080p $1.00
         self.assertEqual(pp.openrouter_video_tier_usd(row, SPEC["veo"]), Decimal("0.40"))   # 720p x 4 s
         self.assertEqual(SPEC["kling_5"].res_label, "720p")
-        snap = {"openrouter": {"alibaba/wan-3.0": row}}
-        self.assertEqual(pp.benchmark(wan3, snap)["openrouter_usd"], Decimal("0.25"))
-        self.assertEqual(pp.live_match(wan3, snap)["usd"], Decimal("0.25"))
 
     def test_parse_openrouter_videos_keeps_tiers(self):
         out = pp.parse_openrouter_videos({"data": [{"id": "a/b", "pricing_skus": self.SKUS}]})

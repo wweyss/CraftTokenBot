@@ -30,7 +30,30 @@ class TierSlotTests(unittest.TestCase):
             self.assertEqual(len({(s.model, s.title, s.provider) for s in slots}), 1, group)
 
     def test_only_pixverse_may_be_muted(self):
-        self.assertEqual({s.group for s in mc.ALL.values() if s.audio_toggle}, {"pixverse7"})
+        self.assertEqual({s.group for s in mc.ALL.values() if s.audio_toggle}, {"pixverse7", "wan3"})   # free sound only
+
+
+class WanVeoSlotTests(unittest.TestCase):
+    def test_wan3_kie_tiers_price_is_rate_times_five_seconds(self):
+        slots = {s.resolution: s for s in mc.ALL.values() if s.group == "wan3"}
+        self.assertEqual({r: s.fallback_usd for r, s in slots.items()}, {"480p": Decimal("0.20"), "720p": Decimal("0.40"), "1080p": Decimal("0.80")})
+        self.assertTrue(all(s.provider == "kie" and s.audio_toggle and s.model == "wan/3-0-video" for s in slots.values()))
+        self.assertTrue(all(kie_client.KNOWN_KIE_ROUTES[s.key] == "wan/3-0-video" for s in slots.values()))
+
+    def test_veo_every_tier_has_a_sound_twin_priced_by_its_own_rate(self):
+        rates = {"veo31": {("1080p", True): "0.40", ("1080p", False): "0.20", ("4K", True): "0.60", ("4K", False): "0.40"},
+                 "veo31fast": {("720p", True): "0.10", ("720p", False): "0.08", ("1080p", True): "0.12", ("1080p", False): "0.10", ("4K", True): "0.30", ("4K", False): "0.25"},
+                 "veolite": {("720p", True): "0.05", ("720p", False): "0.03", ("1080p", True): "0.08", ("1080p", False): "0.05"}}
+        for group, want in rates.items():
+            got = {(s.resolution, s.audio): s.fallback_usd / s.duration for s in mc.ALL.values() if s.group == group}
+            self.assertEqual(got, {k: Decimal(v) for k, v in want.items()}, group)
+            self.assertFalse(any(s.audio_toggle for s in mc.ALL.values() if s.group == group))
+
+    def test_veo_body_asks_for_the_priced_sound_only(self):
+        for key, audio in (("veo31_4k_m", False), ("veo31_4k_a", True)):
+            s = mc.ALL[key]
+            body = ai_provider.video_request_body(s.model, "x", s.duration, s.resolution, None, s.audio)
+            self.assertEqual((body["generate_audio"], body["resolution"]), (audio, "4K"))
 
 
 class StorefrontTests(unittest.IsolatedAsyncioTestCase):

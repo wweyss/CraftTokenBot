@@ -114,6 +114,7 @@ KNOWN_KIE_ROUTES = {
     **{f"pixverse7_{sec}_{tier}": "pixverse-v7/text-to-video" for sec in (5, 10) for tier in ("480", "1080", "2k")},
     "kling45p_480_10": "kling-4.5-preview/text-to-video",
     "qwen_image3": "qwen3/text-to-image",     # kie.ai/qwen-image-3: ~$0.024 per output image (1K and 2K)
+    "wan3_720": "wan/3-0-video", "wan3_1080": "wan/3-0-video",
     "wan3": "wan/3-0-video",                  # live /api/v1/models 2026-12-18: 480P $0.04/s · 720P $0.08/s · 1080P $0.16/s (OpenRouter slot: $0.25 for 5 s)
     "gpt_image25": "gpt-image-2-5-sunburst-text-to-image",   # live /api/v1/models 2026-12-18: 1K $0.03 · 2K $0.05 · 4K $0.08 (we request 1K)
     "ideogram3": "ideogram/v3-text-to-image",   # live /api/v1/models 2026-12-18: TURBO $0.0175 · BALANCED $0.035 · QUALITY $0.05 (we request BALANCED)

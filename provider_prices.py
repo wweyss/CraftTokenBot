@@ -592,7 +592,7 @@ def kie_tier_ok(name, spec) -> bool:
     """False when a Kie price-row NAME states a tier (resolution / duration / audio) other than the catalog slot's own."""
     text = str(name)
     res = _KIE_RES.search(text)
-    if res and spec.kind == "video" and res.group(1).lower() != spec.res_label:
+    if res and spec.kind == "video" and res.group(1).lower() != spec.res_label.lower():
         return False
     secs = _KIE_SECS.search(text)
     if secs and spec.kind == "video" and int(secs.group(1)) != spec.duration and "/" not in text[secs.end():secs.end() + 2]:

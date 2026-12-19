@@ -833,6 +833,7 @@ input,textarea,[contenteditable],.msg .mbody,.msg .mbody *,.mdesc,.gterm,.gterm 
 /* === v5: glass capsule + glass «Что за бонусы?», answer length pill, roomy prompt box === */
 .ucomp,.ucomp-bar{border-radius:24px!important}
 .ubody textarea,.cbox textarea{max-height:220px;overflow-y:auto;}
+.ucomp .ubody textarea{max-height:180px;overflow-y:auto;scroll-behavior:smooth}
 dialog.mdlg.glassdlg{border-radius:24px;background:rgba(14,16,22,.88);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.12)}
 dialog.mdlg.glassdlg::backdrop{background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 dialog.mdlg .cbtn{outline:none}dialog.mdlg .cbtn:focus-visible{box-shadow:0 0 0 2px rgba(255,255,255,.3)}
@@ -1454,7 +1455,7 @@ dialog.mdlg.pdlg .pfull-bar .btn.main{padding:10px 18px;font-size:15px}
  .ucomposer>.umodes button[aria-selected=true]{background:rgba(var(--ac),.20)!important;color:var(--ac-hi)}
  .ucomp{padding:10px!important;border-radius:20px!important}
  .ubody{flex-wrap:nowrap;gap:4px}
- .ubody textarea{min-width:0;padding-block:6px;max-height:min(160px,24dvh)}
+ .ubody textarea{min-width:0;padding-block:6px}
  .ucomp>.ucomp-bar,.ucomp .ucomp-bar{margin-top:4px;min-height:40px;gap:4px;justify-content:flex-start!important}
  .ucomp .upills{flex:1 1 0;gap:4px}
  .ucomp .uright{gap:4px;max-width:100%;min-width:0}
@@ -2231,9 +2232,10 @@ function studioModels(k){return state.catalog.filter(i=>i.kind===KIND[k]&&!i.una
 // models that differ only by duration (Kling 5/10 s, ACE-Step 30/60 s) share a group: one entry in the picker, a duration pill switches the slot
 function groupSibs(m){return m&&m.group?state.catalog.filter(i=>i.group===m.group&&i.kind===m.kind&&!i.unavailable&&!i.soon):[]}
 // slots of one group differ by duration AND (video) by quality tier: the duration pill walks the slots of the current tier, the quality pill the tiers of the current duration
-function siblings(m){return groupSibs(m).filter(i=>(i.res||'')===(m.res||'')).sort((a,b)=>a.seconds-b.seconds)}
+const sameSnd=m=>x=>!m.audio_pair||!!x.audio===!!m.audio;   // Veo: sound changes the price, so with / without sound are separate slots
+function siblings(m){return groupSibs(m).filter(i=>(i.res||'')===(m.res||'')&&sameSnd(m)(i)).sort((a,b)=>a.seconds-b.seconds)}
 const RES_ORDER=['480p','720p','1080p','2K','4K'],resKey=r=>RES_ORDER.indexOf(String(r).replace(/k$/,'K')),resLabel=r=>String(r||'').replace(/k$/,'K');
-function tierSlot(m,res,want){const all=groupSibs(m).filter(x=>x.res===res);return all.find(x=>x.seconds===want)||all.sort((a,b)=>Math.abs(a.seconds-want)-Math.abs(b.seconds-want))[0]||null}
+function tierSlot(m,res,want){const all=groupSibs(m).filter(x=>x.res===res&&sameSnd(m)(x));return all.find(x=>x.seconds===want)||all.sort((a,b)=>Math.abs(a.seconds-want)-Math.abs(b.seconds-want))[0]||null}
 function pickList(k){const seen=new Set();return studioModels(k).filter(i=>{if(!i.group)return true;if(seen.has(i.group))return false;seen.add(i.group);return true})}
 function currentModel(k){const d=state.drafts[k],ms=studioModels(k);return ms.find(i=>i.key===d.model)||(k==='editor'&&ms.find(i=>i.edit_default))||ms[0]}
 const PRESET_ICONS={rmbg:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="10" r="2.2"/><path d="M7.5 17c.8-2.2 2.5-3.2 4.5-3.2s3.7 1 4.5 3.2"/>',
@@ -2298,15 +2300,16 @@ function ratioPill(d,mode){if(mode==='video')return videoRatioPill(d);const rt=v
 function resolutionPill(d,onPick){const cm=()=>currentModel('images');
  const p=popPill((panel,close)=>{const m=cm(),t=(m&&m.resolutions)||[],n=(d.files||[]).length;optList(panel,close,t.map(x=>{const a=(m.resprices||{})[x]||[0];return[x,x,a[Math.min(n,a.length-1)],false]}),activeRes('images',d,m),v=>{d.res=v;d.rid=null;p.refresh();onPick()})});
  p.refresh=()=>{const m=cm(),r=activeRes('images',d,m);p.hidden=!r;if(r)p.setLabel(ico('res'),r)};p.refresh();p.title='Разрешение';p.heading='Разрешение';p.classList.add('pres');return p}
-function videoResPill(d,onPick){const p=popPill((panel,close)=>{const m=currentModel('video'),all=groupSibs(m),want=d.long?10:m.seconds,k=d.long?d.long/10:1;
+function videoResPill(d,onPick){const p=popPill((panel,close)=>{const m=currentModel('video'),all=groupSibs(m).filter(sameSnd(m)),want=d.long?10:m.seconds,k=d.long?d.long/10:1;
   const tiers=[...new Set(all.map(x=>x.res))].sort((a,b)=>resKey(a)-resKey(b));
   optList(panel,close,tiers.map(r=>{const t=tierSlot(m,r,want);return[r,resLabel(r),t.price*(t.seconds===10?k:1),false]}),m.res,v=>{const t=tierSlot(m,v,want);d.model=t.key;if(d.long&&t.seconds!==10)d.long=0;d.rid=null;p.refresh();onPick()},'res')});
- p.refresh=()=>{const m=currentModel('video'),n=m?new Set(groupSibs(m).map(x=>x.res)).size:0;p.hidden=n<2;if(n>=2)p.setLabel(ico('res'),resLabel(m.res))};p.refresh();p.title='Качество';p.heading='Качество видео';p.classList.add('pres');return p}
+ p.refresh=()=>{const m=currentModel('video'),n=m?new Set(groupSibs(m).filter(sameSnd(m)).map(x=>x.res)).size:0;p.hidden=n<2;if(n>=2)p.setLabel(ico('res'),resLabel(m.res))};p.refresh();p.title='Качество';p.heading='Качество видео';p.classList.add('pres');return p}
 // sound: a toggle only where both prices are verified (PixVerse V7: free); otherwise a status pill (always included / not supported). The price never changes with it
 function audioPill(d,onPick){const b=el('button',{type:'button',className:'ibtn'});
- const paint=()=>{const m=currentModel('video'),tog=!!(m&&m.audio_toggle),on=!!(m&&m.audio)&&!(tog&&d.mute);b.hidden=!m;b.classList.toggle('astat',!tog);b.tabIndex=tog?0:-1;b.setAttribute('aria-disabled',String(!tog));
-  b.textContent=on?'🔊 Со звуком':'🔇 Без звука';b.title=tog?'Нажмите, чтобы '+(on?'отключить':'включить')+' звук (цена не меняется)':on?'Звук входит в цену модели':'Эта модель создаёт видео без звука';b.setAttribute('aria-label','Звук: '+(on?'со звуком':'без звука')+(tog?'':' (не переключается)'))};
- b.onclick=()=>{const m=currentModel('video');if(!m||!m.audio_toggle)return;d.mute=!d.mute;d.rid=null;paint();onPick()};b.refresh=paint;paint();return b}
+ const twin=m=>m&&m.audio_pair?groupSibs(m).find(x=>x.res===m.res&&x.seconds===m.seconds&&!!x.audio!==!!m.audio):null;
+ const paint=()=>{const m=currentModel('video'),pr=twin(m),tog=!!(m&&m.audio_toggle)||!!pr,on=!!(m&&m.audio)&&!(m&&m.audio_toggle&&d.mute);b.hidden=!m;b.classList.toggle('astat',!tog);b.tabIndex=tog?0:-1;b.setAttribute('aria-disabled',String(!tog));
+  b.textContent=on?'🔊 Со звуком':'🔇 Без звука';b.title=tog?'Нажмите, чтобы '+(on?'отключить':'включить')+' звук'+(pr?' (цена изменится)':' (цена не меняется)'):on?'Звук входит в цену модели':'Эта модель создаёт видео без звука';b.setAttribute('aria-label','Звук: '+(on?'со звуком':'без звука')+(tog?'':' (не переключается)'))};
+ b.onclick=()=>{const m=currentModel('video'),pr=twin(m);if(pr){d.model=pr.key;d.rid=null;paint();onPick();return}if(!m||!m.audio_toggle)return;d.mute=!d.mute;d.rid=null;paint();onPick()};b.refresh=paint;paint();return b}
 function durationPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),sib=siblings(m);
   if(k==='video'&&!sib.length){optList(panel,close,[['5','5 сек','',false],...[10,20,30,60].map(n=>[String(n),n+' сек','Kling, Seedance, HappyWan',true])],'5',()=>{});return}
   if(k==='video'){const ten=sib.find(x=>x.seconds===10),cur=d.long||(m&&m.seconds)||5;
@@ -2487,6 +2490,7 @@ function thinkPill(d,k,onPick){const root=el('span',{className:'thinkw'}),
  root.refresh=()=>{const m=currentModel(k),mode=(m&&m.reasoning)||'none',lv=THINKS.find(x=>x[0]===(d.think||''));root.hidden=false;pp.hidden=mode!=='toggleable';bd.hidden=mode!=='always_on';na.hidden=mode!=='none';
   pp.setLabel('🧠 Размышления'+(d.think&&lv?': '+lv[1]:'')+' ▾');pp.classList.toggle('on',!!d.think&&mode==='toggleable')};
  root.append(pp,bd,na);root.refresh();return root}
+const PROMPT_MAX_H=180;   // composer prompt: ~8 lines, then it scrolls (CSS max-height matches)
 function draftOf(k){return state.drafts[k]||(state.drafts[k]={prompt:'',model:'',preset:'',files:[]})}
 let libEmbed=false;
 // small UI switches kept per device (localStorage may be unavailable: default = off)
@@ -2528,7 +2532,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  if(k==='images'&&trialOn()&&!d.trialSet){d.trialSet=1;const tm=models.find(x=>x.key===state.user.trial.model);if(tm)d.model=tm.key}
  d.model=(currentModel(k)||models[0]).key;
  const ta=el('textarea',{id:'st-prompt',rows:1,maxLength:k==='chat'?LEN_MAX.long:(k==='music'?500:k==='voice'?((currentModel(k)||{}).max_chars||2000):MEDIA_MAX),placeholder:(k==='voice'&&(currentModel(k)||{}).key==='voice_clone')?'Текст для озвучки вашим голосом (до '+((currentModel(k)||{}).max_chars||300)+' символов)…':MODE_PH[mode],value:d.prompt,'aria-label':'Запрос'});
- const grow=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,220)+'px'};
+ const grow=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,PROMPT_MAX_H)+'px'};
  const note=el('div',{className:'err unote',id:'st-note',role:'status'});const say=t=>{note.textContent=t};
  const pv=el('span',{className:'uprice',id:'st-price'}),pl=el('span',{id:'st-price-l',textContent:'Стоимость: '});
  const cnt=el('span',{className:'ulen',id:'st-len'});
@@ -2583,7 +2587,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    fb.onclick=()=>{if(fb.classList.contains('locked')){fb.classList.add('tip');clearTimeout(fb._t);fb._t=setTimeout(()=>fb.classList.remove('tip'),2200);return}up.hidden=!up.hidden;fb.setAttribute('aria-expanded',String(!up.hidden))};
    // a model without reference photos: a delicate white lock instead of «+» (plain cursor, glass hint on hover / tap), never struck through
    const sync=()=>{const ok=!!(currentModel(k)||{}).ref;fb.classList.toggle('locked',!ok);fb.setAttribute('aria-disabled',String(!ok));fb.dataset.tip=ok?'':'Недоступно для выбранной модели';fb.title='';fb.setAttribute('aria-label',ok?'Фото-референс':'Недоступно для выбранной модели');const pl=fb.querySelector('.pl');pl.textContent='';if(ok)pl.textContent='+';else pl.innerHTML=LOCK_SVG;if(!ok){up.hidden=true;fb.setAttribute('aria-expanded','false')}else if(d.files.length)up.hidden=false};
-   up.append(el('div',{className:'urow'},th,addB,cnt),el('div',{className:'uhint',textContent:'Необязательно: до '+REF_MAX+' фото. Нейросеть возьмёт их за основу (JPG, PNG, WEBP до 10 МБ).'}),fi);head.push(up);ctx.onModel=()=>{sync();ctx.warn()};draw();sync()}
+   up.append(el('div',{className:'urow'},th,addB,cnt),el('div',{className:'uhint',textContent:'Необязательно: до '+REF_MAX+' фото. Нейросеть возьмёт их за основу (JPG, PNG, WEBP до 10 МБ).'}),fi);head.push(up);ctx.onModel=()=>{sync();ctx.warn()};draw();sync();if(d.openUp){d.openUp=0;if(!fb.classList.contains('locked')){up.hidden=false;fb.setAttribute('aria-expanded','true')}}}
   if(k==='video'){
    const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',hidden:true,'aria-label':'Стартовый кадр'});
    const up=el('div',{className:'uup uframe',hidden:true});const th=el('div',{className:'uthumbs'});
@@ -2676,7 +2680,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const tr0=k==='images'&&trialOn()&&models.some(x=>x.key===state.user.trial.model)?el('div',{className:'trialhint',role:'status'},'🎁 1 бесплатная пробная генерация · '+(state.user.trial.model_name||(models.find(x=>x.key===state.user.trial.model)||{}).name||'')+' · с водяным знаком'):null;
  comp.append(tabs,...(tr0?[tr0]:[]),...(docHint?[docHint]:[]),warn,...(sc?[sc.strip]:[]),ucomp,price,memo);
  smoothCapsule(ucomp);
- ctx.syncPrice=upd;if(k==='images')comp.addEventListener('gs-price-refresh',upd);upd();ctx.warn();const syncSend=()=>{memo.hidden=!(d.files&&d.files.some(f=>/^image\//.test(f.type)));ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote));if(k==='chat')upd()};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend();if(chk)chk();if(k==='chat')upd();else lenSync()};grow();syncSend();if(chk)chk();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
+ ctx.syncPrice=upd;if(k==='images')comp.addEventListener('gs-price-refresh',upd);upd();ctx.warn();const syncSend=()=>{memo.hidden=!(d.files&&d.files.some(f=>/^image\//.test(f.type)));ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote));if(k==='chat')upd()};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend();if(chk)chk();if(k==='chat')upd();else lenSync()};grow();requestAnimationFrame(grow);syncSend();if(chk)chk();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
  ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();comp.requestSubmit()}};
  comp.addEventListener('paste',e=>{const fl=[...((e.clipboardData&&e.clipboardData.files)||[])].filter(f=>/^image\/(png|jpeg|webp)$/.test(f.type));if(!fl.length)return;const inp=comp.querySelector('input[type=file][accept*="image"]');if(!inp||typeof inp.onchange!=='function')return;e.preventDefault();const dt=new DataTransfer();fl.forEach(f=>dt.items.add(f));inp.files=dt.files;inp.onchange();toast('Фото вставлено из буфера обмена')});
  comp.onsubmit=e=>{e.preventDefault();if(tstart){const tx=(ta.value||'').trim();if(tx)draftOf('chat').prompt=tx;state.textStart=false;history.replaceState(null,'','#chat');route();return}if(!lib&&k!=='voice'&&!uiFlag('gs.st.chat')){setUiFlag('gs.st.chat',true);stage.classList.remove('nochat')}if(state.user)setUiFlag('gs.st.gen',true);send(k,false)};
@@ -3437,11 +3441,12 @@ function trendModelName(t){return String(t.label||t.badge||(t.model&&modelName(t
 function trendNorm(t){return{id:t.id,title:t.title||'',badge:trendModelName(t),prompt:t.prompt||'',kind:t.before_url?'before_after':t.kind||'image',media_url:t.media_url||'',before_url:t.before_url||'',g:t.g||'',mode:t.mode||'image',model:t.model||'',refs:t.refs||0,description:t.description||'',style_ref_url:t.style_ref_url||''}}
 // «Повторить / Применить»: only fills the Studio (model, prompt, no photos) — nothing is launched and no coins are charged until the user presses the send button
 async function trendToStudio(t,apply){const k=t.mode==='video'?'video':t.mode==='music'?'music':'images';const d=draftOf(k);d.prompt=t.prompt||'';d.files=[];d.rid=null;
- const m=t.model&&studioModels(k).find(x=>x.key===t.model&&!x.unavailable&&!x.soon);if(m)d.model=m.key;
+ let m=t.model&&studioModels(k).find(x=>x.key===t.model&&!x.unavailable&&!x.soon);if(apply&&k==='images'&&!(m&&m.ref))m=studioModels(k).find(x=>x.ref)||m;if(m)d.model=m.key;   // «со своим фото» needs a model that takes reference photos
  let styled=false;if(t.style_ref_url&&k==='images'){try{const r=await fetch(t.style_ref_url,{credentials:'same-origin'});if(r.ok){const b=await r.blob();d.files=[new File([b],'style.webp',{type:'image/webp'})];styled=true}}catch(e){}}
  if(styled)toast('«Референс стиля» и запрос уже подставлены — загрузите своё фото или опишите свою внешность в запросе.');
  else if(k!=='music'){const n=Math.max(t.refs||0,apply?1:0);if(n)toast('Добавьте '+(n>1?n+' своих фото':'своё фото')+' — модель и запрос уже подставлены. Цена показана под строкой запроса.');else toast('Запрос и модель подставлены. Проверьте цену и нажмите «Запустить».')}
- if(typeof closeTrendLightbox==='function')closeTrendLightbox(true);location.hash='#'+k}
+ if(apply&&k==='images')d.openUp=1;   // the composer opens the photo slot so the user sees where to attach the photo
+ if(typeof closeTrendLightbox==='function')closeTrendLightbox(true);if(location.hash==='#'+k)await route();else location.hash='#'+k}   // same hash: no hashchange, so the composer is rebuilt from the draft explicitly
 function openTrend(t,src){const n=trendNorm(t),cm=t.model&&state.catalog&&state.catalog.find(x=>x.key===t.model&&x.price>0),card=src&&src.classList&&src.classList.contains('tmc')?src:null,extra=[];if(cm)n.cost=cm.price;
  if(t.source==='user'&&t.mine)extra.push(['Снять с публикации',async()=>{if(!await askConfirm('Снять вашу работу с публикации в Трендах?'))return;const r=await api('/api/history/'+(t.gid||String(t.id).replace(/^u:/,''))+'/unpublish',{method:'POST',body:'{}'});if(r.ok){if(card)card.remove();closeTrendLightbox(true);toast('Работа снята с публикации')}else toast(r.error||'Не удалось снять с публикации.')}]);
  if(PNL.lbActs&&state.user&&state.user.panel)extra.push(...PNL.lbActs(t,card));

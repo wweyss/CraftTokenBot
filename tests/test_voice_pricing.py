@@ -111,13 +111,12 @@ class ModelStackTests(unittest.TestCase):
              "pricing_skus": {"duration_seconds_480p": "0.05", "duration_seconds_720p": "0.1", "duration_seconds_1080p": "0.2"}}]}
         media = orp.parse_media({}, videos)
         flash, wan = mc.ALL["seedance_flash"], mc.ALL["wan3"]
-        self.assertEqual((flash.model, wan.model), ("bytedance/seedance-2.5-flash", "alibaba/wan-3.0"))
-        self.assertEqual((flash.provider, wan.provider, flash.web_only, wan.web_only), ("", "", True, True))
-        for spec in (flash, wan):
+        self.assertEqual((flash.model, wan.model), ("bytedance/seedance-2.5-flash", "wan/3-0-video"))
+        self.assertEqual((flash.provider, wan.provider, flash.web_only, wan.web_only), ("", "kie", True, True))   # Wan 3.0 is a Kie slot
+        for spec in (flash,):
             sellable, usd = mc.media_state(spec, media)
             self.assertTrue(sellable)
             self.assertGreater(usd, 0)
-        self.assertEqual(mc.media_state(wan, media)[1], Decimal("0.25"))             # $0.05/s x 5 s
         self.assertAlmostEqual(float(mc.media_state(flash, media)[1]), 0.336, places=2)  # token formula, 480p x 5 s
         self.assertGreaterEqual(flash.fallback_usd, mc.media_state(flash, media)[1])   # the fallback never undercuts the live price
         self.assertFalse(mc.media_state(flash, {"x/y": {"kind": "video"}})[0])        # absent from the live list -> not sellable

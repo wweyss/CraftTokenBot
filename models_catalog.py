@@ -61,6 +61,7 @@ class ModelSpec:
     supports_portrait_refs: bool = True   # False: the provider is known to reject / block reference photos with people's faces
     audio: bool = False           # video: native audio is requested from the provider and priced (generate_audio=true)
     audio_toggle: bool = False    # video: the user may switch the audio off; ONLY where both prices are verified equal (PixVerse V7: audio is free) - the price never changes
+    audio_pair: bool = False      # video: sound changes the price, so "with / without sound" are TWO slots (same group, resolution and duration, `audio` True / False); the sound pill switches between them
     web_search: bool = False      # text: the answer is grounded in a live internet search (Perplexity Sonar)
     res_usd: tuple = ()           # image: ((tier, USD per output image), ...) verified provider tariffs; empty = no resolution choice
     res_route: str = ""           # image: "kie" = a chosen tier is served ONLY by the Kie.ai twin (never by the native provider, whose tier cost is unverified)
@@ -264,7 +265,7 @@ VIDEO = (
               fallback_usd=Decimal("0.25"), legacy_media=True, resolution="480p"),
     ModelSpec("veo", "video", "google/veo-3.1-lite", "Veo 3.1 Lite", "video",
               "Veo 3.1 Lite — Кинокачество", "V", brand="google", hint="кинокачество 4 сек",
-              fallback_usd=Decimal("0.12"), legacy_media=True, duration=4, resolution="720p", recommended=True,
+              fallback_usd=Decimal("0.12"), legacy_media=True, duration=4, resolution="720p", recommended=True, audio_pair=True, group="veolite",
               supports_portrait_refs=False),  # Google Veo blocks / refuses start frames with realistic people (personGeneration policy)
 )
 
@@ -306,9 +307,9 @@ VIDEO_WEB = (*VIDEO_WEB,
     ModelSpec("seedance_flash", "video", "bytedance/seedance-2.5-flash", "Seedance 2.5 Flash", "video",
               "Seedance 2.5 Flash — Базовый Seedance: быстрые ролики по тексту или кадру", "Sd", brand="bytedance", hint="быстрый Seedance 5 сек",
               fallback_usd=Decimal("0.34"), resolution="480p", web_only=True, is_new=True),
-    ModelSpec("wan3", "video", "alibaba/wan-3.0", "Wan 3.0", "video",
+    ModelSpec("wan3", "video", "wan/3-0-video", "Wan 3.0", "video",
               "Wan 3.0 — Alibaba: динамичное видео по тексту или кадру", "W", brand="qwen", hint="динамика и камера 5 сек",
-              fallback_usd=Decimal("0.25"), resolution="480p", web_only=True, is_new=True),
+              fallback_usd=Decimal("0.20"), resolution="480p", provider="kie", audio=True, audio_toggle=True, group="wan3", web_only=True, is_new=True),
 )
 # Added 2026-12-15, OpenRouter /api/v1/videos/models (USD per second): google/veo-3.1-fast with audio 720p $0.10, google/veo-3.1 with
 # audio $0.40 (4 s clips), runway/gen-4.5 720p $0.12 (5 s). Priced from the live SKU (audio included for Veo); the fallback is the same figure.
@@ -316,11 +317,11 @@ VIDEO_WEB = (*VIDEO_WEB,
 VIDEO_WEB = (*VIDEO_WEB,
     ModelSpec("veo31_fast", "video", "google/veo-3.1-fast", "Veo 3.1 Fast", "video",
               "Veo 3.1 Fast — Google: кинокачество и звук (речь, шумы, музыка) в одном ролике", "V", brand="google", hint="видео со звуком 4 сек",
-              fallback_usd=Decimal("0.40"), duration=4, resolution="720p", audio=True, web_only=True, is_new=True,
+              fallback_usd=Decimal("0.40"), duration=4, resolution="720p", audio=True, audio_pair=True, group="veo31fast", web_only=True, is_new=True,
               supports_portrait_refs=False),
     ModelSpec("veo31", "video", "google/veo-3.1", "Veo 3.1", "video",
               "Veo 3.1 — Флагман Google: максимальное качество картинки и звук", "V", brand="google", hint="флагман со звуком 4 сек",
-              fallback_usd=Decimal("1.60"), duration=4, resolution="720p", audio=True, web_only=True, is_new=True,
+              fallback_usd=Decimal("1.60"), duration=4, resolution="1080p", audio=True, audio_pair=True, group="veo31", web_only=True, is_new=True,
               supports_portrait_refs=False),
     ModelSpec("runway45", "video", "runway/gen-4.5", "Runway Gen-4.5", "video",
               "Runway Gen-4.5 — Реалистичное движение и управляемая камера по тексту или кадру", "R", brand="runway", hint="движение и камера 5 сек",
@@ -396,6 +397,27 @@ VIDEO_WEB = (*VIDEO_WEB,
       for key, res, sec, usd in (("pixverse7_5_480", "480p", 5, "0.18"), ("pixverse7_10_480", "480p", 10, "0.36"),
                                  ("pixverse7_5_1080", "1080p", 5, "0.71"), ("pixverse7_10_1080", "1080p", 10, "1.42"),
                                  ("pixverse7_5_2k", "2K", 5, "1.335"), ("pixverse7_10_2k", "2K", 10, "2.67"))),
+)
+# Added 2026-12-19: Veo sound CHANGES the price, so each (resolution, sound) tier is its own slot and the composer's sound pill switches between the twins (the quote,
+# reserve and provider call always use the tier that was shown). OpenRouter USD per second (no audio / with audio), x 4 s:
+# Veo 3.1 1080p 0.20 / 0.40 · 4K 0.40 / 0.60; Veo 3.1 Fast 720p 0.08 / 0.10 · 1080p 0.10 / 0.12 · 4K 0.25 / 0.30; Veo 3.1 Lite 720p 0.03 / 0.05 · 1080p 0.05 / 0.08.
+# The live SKU of each tier still replaces these fallbacks (provider_prices); the existing veo / veo31_fast / veo31 keys stay the audio / no-audio base slots.
+_VEO = {"veo31": ("google/veo-3.1", "Veo 3.1", "Veo 3.1 — Флагман Google: максимальное качество картинки", "флагман"),
+        "veo31fast": ("google/veo-3.1-fast", "Veo 3.1 Fast", "Veo 3.1 Fast — Google: кинокачество в одном ролике", "видео"),
+        "veolite": ("google/veo-3.1-lite", "Veo 3.1 Lite", "Veo 3.1 Lite — Кинокачество", "кинокачество")}
+VIDEO_WEB = (*VIDEO_WEB,
+    *(ModelSpec(key, "video", _VEO[grp][0], _VEO[grp][1], "video", _VEO[grp][2], "V", brand="google",
+                hint=f"{_VEO[grp][3]} {res.upper()} {'со звуком' if snd else 'без звука'} 4 сек", fallback_usd=Decimal(rate) * 4, duration=4, resolution=res,
+                audio=snd, audio_pair=True, group=grp, web_only=True, is_new=True, supports_portrait_refs=False)
+      for key, grp, res, snd, rate in (
+          ("veo31_1080_m", "veo31", "1080p", False, "0.20"), ("veo31_4k_a", "veo31", "4K", True, "0.60"), ("veo31_4k_m", "veo31", "4K", False, "0.40"),
+          ("veo31_fast_720_m", "veo31fast", "720p", False, "0.08"), ("veo31_fast_1080_a", "veo31fast", "1080p", True, "0.12"), ("veo31_fast_1080_m", "veo31fast", "1080p", False, "0.10"),
+          ("veo31_fast_4k_a", "veo31fast", "4K", True, "0.30"), ("veo31_fast_4k_m", "veo31fast", "4K", False, "0.25"),
+          ("veo_720_a", "veolite", "720p", True, "0.05"), ("veo_1080_a", "veolite", "1080p", True, "0.08"), ("veo_1080_m", "veolite", "1080p", False, "0.05"))),
+    ModelSpec("wan3_720", "video", "wan/3-0-video", "Wan 3.0", "video", "Wan 3.0 — Alibaba: динамичное видео по тексту или кадру", "W", brand="qwen", hint="динамика и камера 720p",
+              fallback_usd=Decimal("0.40"), resolution="720p", provider="kie", audio=True, audio_toggle=True, group="wan3", web_only=True, is_new=True),
+    ModelSpec("wan3_1080", "video", "wan/3-0-video", "Wan 3.0", "video", "Wan 3.0 — Alibaba: динамичное видео по тексту или кадру", "W", brand="qwen", hint="динамика и камера 1080p",
+              fallback_usd=Decimal("0.80"), resolution="1080p", provider="kie", audio=True, audio_toggle=True, group="wan3", web_only=True, is_new=True),
 )
 # Qwen Image 3 on Kie.ai (qwen3/text-to-image, kie.ai/qwen-image-3, 2026-12-18): ~$0.024 per output image at 1K and 2K (the $0.0025 on the price list is the
 # fee of ONE INPUT image of image-to-image, not the generation price). Pro text-to-image has no published price and is not sold. Text-to-image only.
@@ -952,6 +974,8 @@ async def storefront() -> list[dict]:
             item["audio"] = bool(spec.audio)                  # native sound is part of the price (status pill); `audio_toggle` = the user may switch it off at the same price
             if spec.audio_toggle:
                 item["audio_toggle"] = True
+            if spec.audio_pair:
+                item["audio_pair"] = True   # the sound pill switches to the twin slot of the other sound setting (the price differs)
         if spec.bot_only:
             item["bot_only"] = True
         if spec.kind == "voice":

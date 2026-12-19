@@ -182,6 +182,7 @@ def video_quote(row, seconds, resolution, audio=False):
     never the most expensive one. Per-token SKUs (Seedance) are priced from the token formula at 24 fps.
     Returns (usd, estimated) or None when no safe figure exists."""
     skus = row.get("skus") if isinstance(row.get("skus"), dict) else {}
+    resolution = str(resolution or "").lower()   # `4K` of the catalog vs `_4k` in the SKU name
     picked = {}
     for key, raw in skus.items():
         if not isinstance(key, str) or any(mark in key for mark in _NOT_OUTPUT):
