@@ -145,7 +145,7 @@ body.chatmode main{padding:0;max-width:none;height:calc(100vh - 72px);height:cal
 @keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
 .sref-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin:14px 0}.sref{position:relative;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:0;overflow:hidden;aspect-ratio:1;color:var(--text);cursor:pointer;font:inherit}.sref img{width:100%;height:100%;object-fit:cover;display:block}.sref[aria-pressed=true]{border-color:var(--copper);box-shadow:0 0 0 2px rgba(var(--ac),.35)}.sref.none{display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;font-size:13px;color:var(--muted)}
 .tlb-sref{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:13px;color:var(--muted)}.tlb-sref img{width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
-.rolegrid{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:18px 0 0}.rolegrid .ibtn{font-size:13px}.rolegrid .ibtn.on,.rolepill.on{background:rgba(var(--cu),.16);color:var(--copper2)}.rolepill[hidden]{display:none}.rolepill{padding:0;gap:0}.rolepill .ibtn{background:transparent;padding:6px 8px}.sidechats>.cdrolesb{width:100%;box-sizing:border-box;justify-content:center;border-radius:12px;margin:6px 0 0}
+.rolegrid{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:18px 0 0}.rolegrid .ibtn{font-size:13px}.rolegrid .ibtn.on,.rolepill.on{background:rgba(var(--cu),.16);color:var(--copper2)}.rolepill[hidden],.rolepill [hidden]{display:none}.roleico{display:flex;flex-wrap:wrap;gap:6px}.roleico .ibtn{min-width:36px;min-height:36px;justify-content:center;padding:4px 8px}.rolepill{padding:0;gap:0}.rolepill .ibtn{background:transparent;padding:6px 8px}.sidechats>.cdrolesb{width:100%;box-sizing:border-box;justify-content:center;border-radius:12px;margin:6px 0 0}
 .rolelist{display:grid;gap:8px;margin:12px 0;max-height:52vh;overflow:auto}.roleitem{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:14px;padding:10px 12px;font:inherit;text-align:left;cursor:pointer;min-height:44px;width:100%}.roleitem.on{border-color:var(--copper)}.roleitem .ri{font-size:20px;flex:none}.roleitem span.rt{flex:1;min-width:0}.roleitem b{display:block;font-size:14px}.roleitem small{display:block;color:var(--muted);font-size:12px}.rolehead{margin:14px 0 4px;color:var(--muted);font-size:12px}.rolerow{display:flex;gap:6px;align-items:stretch}.rolerow .roleitem{flex:1}.roleform{display:grid;gap:10px;margin-top:12px}.roleform input,.roleform textarea{width:100%;box-sizing:border-box;border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:var(--text)}.roleform textarea{min-height:140px;resize:vertical}
 .welcome{max-width:900px;margin:6vh auto 0;text-align:center}.welcome h2{font-size:clamp(24px,3vw,34px);margin:0 0 6px}.welcome .cards{margin-top:26px;grid-template-columns:repeat(2,1fr);text-align:left}
 .sug{cursor:pointer;text-align:left;font:inherit;color:inherit}.sug b{display:block;margin-bottom:4px}.sug span{color:var(--muted);font-size:14px}
@@ -2437,7 +2437,9 @@ function roleForm(role,done){const dlg=modalShell(role?'Изменить рол�
  const msg=el('div',{className:'muted',role:'status'}),save=el('button',{type:'button',className:'btn main',textContent:'Сохранить'});
  save.onclick=async()=>{save.disabled=true;msg.textContent='';const body=JSON.stringify({name:name.value,icon:icon.value,desc:desc.value,prompt:prompt.value}),r=await api(role?'/api/web/roles/'+encodeURIComponent(role.id):'/api/web/roles',{method:role?'PUT':'POST',body});
   save.disabled=false;if(!r.ok){msg.textContent=r.error||'Не удалось сохранить роль.';return}await loadRoles(true);dlg.close();toast('Роль сохранена');if(done)done(r.role)};
- dlg.append(el('div',{className:'roleform'},name,icon,desc,prompt,msg,el('div',{className:'pact'},save)));dlg.showModal();name.focus()}
+ const ico=el('div',{className:'roleico',role:'group','aria-label':'Быстрый выбор иконки'});
+ ['🎭','🚀','✍️','💡','💻','📊','🎨','📚','⚖️','🎬'].forEach(e=>ico.append(el('button',{type:'button',className:'ibtn',textContent:e,'aria-label':'Иконка '+e,onclick:()=>{icon.value=e;icon.focus()}})));
+ dlg.append(el('div',{className:'roleform'},name,icon,ico,desc,prompt,msg,el('div',{className:'pact'},save)));dlg.showModal();name.focus()}
 async function openRoles(d){await loadRoles(true);const dlg=modalShell('Роли','glassdlg roledlg'),list=el('div',{className:'rolelist'});
  const choose=id=>{setRole(d,id);dlg.close()};
  const item=(r,own)=>{const b=el('button',{type:'button',className:'roleitem'+(d.role===r.id?' on':'')},el('span',{className:'ri','aria-hidden':'true',textContent:r.icon||'✦'}),el('span',{className:'rt'},el('b',{textContent:r.name}),el('small',{textContent:r.desc||''})));b.onclick=()=>choose(r.id);
@@ -2449,8 +2451,8 @@ async function openRoles(d){await loadRoles(true);const dlg=modalShell('Роли
  const add=el('button',{type:'button',className:'btn main',textContent:'+ Своя роль',onclick:()=>{if(ROLES.custom.length>=ROLES.limit){toast('Можно создать не больше '+ROLES.limit+' своих ролей.');return}dlg.close();roleForm(null,r=>{if(r)setRole(d,r.id)})}});
  dlg.append(el('p',{className:'muted',textContent:'Роль задаёт стиль и задачу ассистента. Её текст учитывается в цене запроса.'}),list,el('div',{className:'pact'},add));dlg.showModal()}
 // one dismissible pill in the composer bar: «Роль: Маркетолог ×» (tap = switch, × = clear)
-function rolePill(d,onChange){const root=el('span',{className:'ibtn rolepill on',hidden:true}),open=el('button',{type:'button',className:'ibtn',title:'Сменить роль'}),x=el('button',{type:'button',className:'ibtn',textContent:'×','aria-label':'Убрать роль'});
- const paint=()=>{const r=roleById(d.role);root.hidden=!r;if(r)open.textContent='Роль: '+r.name};
+function rolePill(d,onChange){const root=el('span',{className:'ibtn rolepill on',}),open=el('button',{type:'button',className:'ibtn',title:'Выбрать роль'}),x=el('button',{type:'button',className:'ibtn',textContent:'×','aria-label':'Убрать роль'});
+ const paint=()=>{const r=roleById(d.role);root.classList.toggle('on',!!r);x.hidden=!r;open.textContent=r?'🎭 '+r.name:'🎭 Роль'};
  open.onclick=()=>openRoles(d);x.onclick=()=>setRole(d,'');root.append(open,x);
  const h=()=>{if(!root.isConnected){document.removeEventListener('gs-role',h);return}paint();if(onChange)onChange()};document.addEventListener('gs-role',h);
  loadRoles().then(paint);paint();return root}
@@ -3226,7 +3228,7 @@ function audioView(v){let kind='audio',order='new',token=0;const root=el('div',{
  reload()}
 // «Изменить / Оживить»: the photo becomes the reference of the library's studio capsule (images mode, a model that accepts references)
 function emptyLib(){
- const go=el('button',{type:'button',className:'btn main',textContent:'Создать в Студии →'}),tr=el('button',{type:'button',className:'btn lempty-tr',textContent:'Подхватить идею из Идей →'});
+ const go=el('button',{type:'button',className:'btn main',textContent:'Создать в Студии →'}),tr=el('button',{type:'button',className:'btn lempty-tr',textContent:'Выбрать из Вселенной идей →'});
  go.onclick=()=>{location.hash='#images'};
  const root=el('div',{className:'lempty'});let diving=false;
   tr.onclick=()=>{if(diving)return;if(matchMedia('(prefers-reduced-motion:reduce)').matches){location.hash='#trends';return}diving=true;root.classList.remove('pull');root.classList.add('dive');setTimeout(()=>{location.hash='#trends'},550)};
