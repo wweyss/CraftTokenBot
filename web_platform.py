@@ -23,6 +23,7 @@ from aiohttp import web
 
 import anti_abuse as aa
 import chat_roles
+import projects as proj
 import trend_import as ti
 import models_catalog as mc
 import price_experiments
@@ -321,6 +322,7 @@ class WebPlatform(AdminMixin):
         self._support_log = {}
         self.guard = guard  # anti_abuse.AbuseGuard (hourly spend cap, circuit breaker, per-IP limit); optional
         self.db, self.config, self.jobs = db, config, jobs
+        self.projects = proj.ProjectStore(db)
         self._poster_lock = asyncio.Lock()
         self._poster_cache = {}
         self.enhance_prices = enhance_prices  # () -> {mode: credits}, the daily OpenRouter-derived price (main.py)
@@ -1703,6 +1705,100 @@ class WebPlatform(AdminMixin):
             return reply(404, {"ok": False, "error": "Роль не найдена."})
         return reply(200, {"ok": True})
 
+    # ----------------------------------------------------------------- «Проекты»: группировка чатов и работ (project_id — только метка)
+    async def _project_ctx(self, request, write=False):
+        """-> (uid, None) or (None, error response). Writes need same-origin + CSRF like the other account mutations."""
+        uid, token = await self.session(request)
+        if uid is None:
+            return None, reply(401, {"ok": False, "error": "Войдите."})
+        if write and (not self.writes_ok(request, token) or (request.content_length or 0) > 16384):
+            return None, reply(403, {"ok": False, "error": "Запрос отклонён."})
+        return uid, None
+
+    @staticmethod
+    def _project_id(request):
+        raw = request.match_info["pid"]
+        return int(raw) if proj.PROJECT_ID.fullmatch(raw) else None
+
+    async def projects_list(self, request):
+        uid, err = await self._project_ctx(request)
+        if err:
+            return err
+        return reply(200, {"ok": True, "items": [proj.public(r) for r in await self.projects.list(uid)], "limit": proj.LIMIT})
+
+    async def projects_save(self, request):
+        uid, err = await self._project_ctx(request, write=True)
+        if err:
+            return err
+        pid = None
+        if "pid" in request.match_info:
+            pid = self._project_id(request)
+            if pid is None:
+                return reply(404, {"ok": False, "error": "Проект не найден."})
+        try:
+            title, icon, desc = proj.clean(await request.json())
+        except proj.ProjectError as error:
+            return reply(400, {"ok": False, "error": str(error)})
+        except Exception:
+            return reply(400, {"ok": False, "error": "Некорректные данные проекта."})
+        if not await moderation.is_allowed(f"{title}\n{desc}"):
+            return reply(422, {"ok": False, "error": moderation.BLOCK_MESSAGE})
+        saved = await self.projects.save(uid, pid, title, icon, desc)
+        if saved == "limit":
+            return reply(409, {"ok": False, "error": f"Можно создать не больше {proj.LIMIT} проектов."})
+        if saved is None:
+            return reply(404, {"ok": False, "error": "Проект не найден."})
+        return reply(200, {"ok": True, "project": proj.public(saved)})
+
+    async def projects_delete(self, request):
+        uid, err = await self._project_ctx(request, write=True)
+        if err:
+            return err
+        pid = self._project_id(request)
+        if pid is None or not await self.projects.delete(uid, pid):
+            return reply(404, {"ok": False, "error": "Проект не найден."})
+        return reply(200, {"ok": True})
+
+    async def projects_assign(self, request):
+        uid, err = await self._project_ctx(request, write=True)
+        if err:
+            return err
+        try:
+            kind, ids, pid = proj.parse_assign(await request.json())
+        except proj.ProjectError as error:
+            return reply(400, {"ok": False, "error": str(error)})
+        except Exception:
+            return reply(400, {"ok": False, "error": "Некорректный запрос."})
+        moved = await self.projects.assign(uid, kind, ids, pid)
+        if moved is None:
+            return reply(404, {"ok": False, "error": "Проект не найден."})
+        return reply(200, {"ok": True, "moved": moved})
+
+    async def projects_feed(self, request):
+        uid, err = await self._project_ctx(request)
+        if err:
+            return err
+        pid = self._project_id(request)
+        cursor = None
+        if request.query.get("cursor"):
+            cursor = proj.decode_cursor(request.query["cursor"])
+            if cursor is None:
+                return reply(400, {"ok": False, "error": "Некорректный курсор."})
+        try:
+            limit = int(request.query.get("limit", "20"))
+        except ValueError:
+            return reply(400, {"ok": False, "error": "Некорректный лимит."})
+        kind = request.query.get("kind") or None
+        if kind is not None and kind not in proj.KINDS:
+            return reply(400, {"ok": False, "error": "Некорректный раздел."})
+        got = await self.projects.feed(uid, pid, limit, cursor, kind) if pid is not None else None
+        if got is None:
+            return reply(404, {"ok": False, "error": "Проект не найден."})
+        rows, more = got
+        mark = await self.watermark_job_id(uid)
+        items = [{"kind": r["kind"], **(public_job(r["row"], mark) if "row" in r else {"id": r["id"], "title": r["title"], "total": r["total"], "at": r["ts"].isoformat()})} for r in rows]
+        return reply(200, {"ok": True, "items": items, "next": proj.encode_cursor(rows[-1]["ts"], rows[-1]["key"]) if more and rows else None})
+
     async def trend_publish(self, request):
         uid, token = await self.session(request)
         if uid is None:
@@ -2698,6 +2794,12 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/prompts/enhance", self.prompt_enhance)
         add("POST", "/api/history/{gid}/trend", self.trend_publish)
         add("GET", "/api/history/{gid}/input/{n}", self.history_input_ref)
+        add("GET", "/api/projects", self.projects_list)
+        add("POST", "/api/projects", self.projects_save)
+        add("POST", "/api/projects/assign", self.projects_assign)
+        add("PUT", "/api/projects/{pid}", self.projects_save)
+        add("DELETE", "/api/projects/{pid}", self.projects_delete)
+        add("GET", "/api/projects/{pid}/feed", self.projects_feed)
         add("GET", "/api/web/roles", self.roles_list)
         add("POST", "/api/web/roles", self.roles_save)
         add("PUT", "/api/web/roles/{rid}", self.roles_save)
