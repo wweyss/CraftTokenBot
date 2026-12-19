@@ -54,13 +54,39 @@ START_PROMPT_TOKENS = 400
 START_COMPLETION_TOKENS = 400
 
 
-def calc_credits(api_usd, cbr_usd, margin) -> int:
-    """ROUNDUP((API_USD * (CBR_USD * 1.035) * 1.055 * 1.15) / ((1 - margin) * 0.10))."""
+# Graduated margin for expensive per-generation operations: {category: (threshold USD, softer margin above it)}. Only the part of the
+# provider cost ABOVE the threshold uses the softer margin, so the price is continuous and strictly increasing in the cost (no cliff: more
+# reference photos or a higher tier never cost less). 0.38 keeps the gross margin above margin_watchdog.LOW_MARGIN_PCT (50 %).
+TIERS = {
+    "video": (Decimal("0.45"), Decimal("0.38")),
+    "image": (Decimal("0.10"), Decimal("0.48")),
+    "image_pro": (Decimal("0.10"), Decimal("0.48")),
+}
+
+
+def _raw_credits(api_usd, cbr_usd, margin) -> Decimal:
     margin = Decimal(str(margin))
     if not 0 <= margin < 1:
         raise ValueError("margin must be in [0, 1)")
     cost_rub = Decimal(str(api_usd)) * (Decimal(str(cbr_usd)) * SPREAD) * GATEWAY_FEE * VOLATILITY_BUFFER
-    return math.ceil(cost_rub / ((1 - margin) * NET_RUB_PER_CREDIT))
+    return cost_rub / ((1 - margin) * NET_RUB_PER_CREDIT)
+
+
+def calc_credits(api_usd, cbr_usd, margin) -> int:
+    """ROUNDUP((API_USD * (CBR_USD * 1.035) * 1.055 * 1.15) / ((1 - margin) * 0.10)) at ONE flat margin."""
+    return math.ceil(_raw_credits(api_usd, cbr_usd, margin))
+
+
+def graduated_credits(api_usd, cbr_usd, category, margin=None) -> int:
+    """calc_credits with the graduated margin of TIERS: the first `threshold` USD at `margin` (default MARGINS[category]), the rest at
+    min(margin, softer margin). Rounded up once at the end. Categories without a tier are a plain calc_credits."""
+    margin = MARGINS[category] if margin is None else Decimal(str(margin))
+    usd = Decimal(str(api_usd))
+    tier = TIERS.get(category)
+    if tier is None or usd <= tier[0]:
+        return calc_credits(usd, cbr_usd, margin)
+    threshold, soft = tier
+    return math.ceil(_raw_credits(threshold, cbr_usd, margin) + _raw_credits(usd - threshold, cbr_usd, min(margin, soft)))
 
 
 def text_price(api_usd, cbr_usd, category, length=None) -> int:
@@ -71,12 +97,12 @@ def text_price(api_usd, cbr_usd, category, length=None) -> int:
 
 def fixed_price(api_usd, cbr_usd, category) -> int:
     """Exact credits for a per-generation operation (photo, edit, video, music)."""
-    return max(MIN_CHARGE, CATEGORY_MIN.get(category, 0), calc_credits(api_usd, cbr_usd, MARGINS[category]))
+    return max(MIN_CHARGE, CATEGORY_MIN.get(category, 0), graduated_credits(api_usd, cbr_usd, category))
 
 
 def price_at_margin(api_usd, cbr_usd, category, margin) -> int:
-    """fixed_price with an explicit target margin (price experiments): the same formula, floors and rounding, only the margin differs."""
-    return max(MIN_CHARGE, CATEGORY_MIN.get(category, 0), calc_credits(api_usd, cbr_usd, margin))
+    """fixed_price with an explicit target margin (price experiments): the same graduated shape, floors and rounding, only the base margin differs."""
+    return max(MIN_CHARGE, CATEGORY_MIN.get(category, 0), graduated_credits(api_usd, cbr_usd, category, margin))
 
 
 def ref_surcharge_usd(per_ref_usd, refs) -> Decimal:

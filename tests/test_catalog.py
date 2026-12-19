@@ -9,7 +9,7 @@ import models_catalog as mc
 import music_provider
 import openrouter_pricing as orp
 from ai_provider import AIConfig, AIError, VideoResult, VideoUnsupported
-from pricing import calc_credits
+from pricing import calc_credits, fixed_price
 
 API = {"data": [
     {"id": "deepseek/deepseek-chat", "pricing": {"prompt": "0.0000003", "completion": "0.0000012"}},
@@ -153,7 +153,8 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
                  "minimax/hailuo-3-max": {"kind": "video", "usd5": "0.5", "ok5": False}}
         wan = await mc.quote(mc.ALL["wan"], None, Decimal(90), media)
         self.assertEqual(wan.api_usd, Decimal("1.0"))                    # catalog floor beats the cheaper fallback
-        self.assertEqual(wan.credits, calc_credits("1.0", 90, "0.48"))
+        self.assertEqual(wan.credits, fixed_price("1.0", 90, "video"))   # graduated margin above $0.45
+        self.assertLess(wan.credits, calc_credits("1.0", 90, "0.48"))
         self.assertFalse((await mc.quote(mc.ALL["seedance"], None, Decimal(90), media)).available)  # token-priced: no safe bound
         self.assertFalse((await mc.quote(mc.ALL["hailuo"], None, Decimal(90), media)).available)    # 5 s not supported
         wrong_kind = {"alibaba/happywan": {"kind": "image"}}
