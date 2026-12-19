@@ -290,7 +290,7 @@ class MiniAppCatalogSyncTests(unittest.IsolatedAsyncioTestCase):
         packages = [["p1000", 100, 75], ["p2600", 300, 199], ["p5300", 650, 399], ["p11000", 1400, 799], ["p28500", 2800, 1499]]
         profile = {"v": 2, "id": 7_000_000_000, "name": "Я" * 32, "username": "u" * 32, "paid_credits": 123456,
                    "bonus_credits": 654321, "pk": packages, "c": mc.compact_catalog(items)}
-        url = build_profile_url("https://wweyss.github.io/CraftTokenBot/index.html", profile, "1234567890:" + "A" * 35)
+        url = build_profile_url("https://example.github.io/GPTStudio/index.html", profile, "1234567890:" + "A" * 35)
         q = parse_qs(urlsplit(url).query)
         body = verify_profile_payload(q["data"][0], q["sig"][0], "1234567890:" + "A" * 35)
         self.assertEqual(body["c"], json.loads(json.dumps(profile["c"])))

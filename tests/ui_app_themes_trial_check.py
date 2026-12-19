@@ -52,7 +52,7 @@ def me():
     if STATE["trial"]:
         user["trial"] = {"available": True, "model": "flux", "model_name": "FLUX"}
     return {"ok": True, "csrf": "x", "enhance_prices": {}, "user": user,
-            "links": {"bot": "https://t.me/CraftToken_bot", "miniapp": "https://t.me/CraftToken_bot/app", "ref": "https://gptstudioai.ru/?ref="},
+            "links": {"bot": "https://t.me/GPTStudio_bot", "miniapp": "https://t.me/GPTStudio_bot/app", "ref": "https://gptstudioai.ru/?ref="},
             "bonus": {"tg_link": STATE["bonus_tg"]}}
 
 
@@ -94,14 +94,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if bare.startswith("/api/auth/methods"):
             return self.send(200, {"ok": True, "methods": {"email": True, "telegram": True, "yandex": False, "google": False}})
         if bare.startswith("/api/web/topup"):
-            return self.send(200, {"ok": True, "bot": "CraftToken_bot", "channel": "", "methods": {"stars": True}, "packages": []})
+            return self.send(200, {"ok": True, "bot": "GPTStudio_bot", "channel": "", "methods": {"stars": True}, "packages": []})
         if bare.startswith("/api/miniapp/history"):
             return self.send(200, {"ok": True, "items": history(), "next": None})
         if bare.startswith("/api/public/site-trends"):
             items = [{"id": i, "title": "t", "kind": "image", "mode": "image", "model": "flux", "prompt": "p", "media_url": f"/api/public/site-trends/{i}/media"} for i in range(1, 9)]
             return self.send(200, {"ok": True, "items": items})
         if bare.startswith("/api/profile/overview"):
-            return self.send(200, {"ok": True, "id": "x", "ref_link": "https://t.me/CraftToken_bot?start=ref_1", "sessions": [], "stats": {}})
+            return self.send(200, {"ok": True, "id": "x", "ref_link": "https://t.me/GPTStudio_bot?start=ref_1", "sessions": [], "stats": {}})
         return self.send(200, {"ok": True, "items": []})
 
     def do_POST(self):
@@ -191,7 +191,7 @@ def run(args):
             if "впервые пополнит" not in page.locator(".refcard").inner_text():
                 fail("referral explanation")
             card = page.locator(".tgcard").first
-            if card.get_attribute("href") != "https://t.me/CraftToken_bot/app" or card.get_attribute("target") != "_blank" or "noopener" not in (card.get_attribute("rel") or ""):
+            if card.get_attribute("href") != "https://t.me/GPTStudio_bot/app" or card.get_attribute("target") != "_blank" or "noopener" not in (card.get_attribute("rel") or ""):
                 fail("Telegram card link")
             if "+50" not in page.locator(".lrow .tgb").first.inner_text():
                 fail("Telegram badge on the profile")

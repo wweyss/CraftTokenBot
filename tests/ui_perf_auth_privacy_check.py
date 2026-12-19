@@ -80,7 +80,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path.startswith("/api/auth/methods"):
             return self.send(200, {"ok": True, "methods": {"email": True, "telegram": True, "yandex": False, "google": False}})
         if path.startswith("/api/web/topup"):
-            return self.send(200, {"ok": True, "bot": "CraftToken_bot", "channel": "", "methods": {"stars": True}, "packages": []})
+            return self.send(200, {"ok": True, "bot": "GPTStudio_bot", "channel": "", "methods": {"stars": True}, "packages": []})
         if path.startswith("/api/miniapp/history"):
             return self.send(200, {"ok": True, "items": [], "next": None})
         if path.startswith("/api/auth/telegram-bot-login/status"):
@@ -90,8 +90,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if self.path.startswith("/api/auth/telegram-bot-login/start"):
-            return self.send(200, {"ok": True, "mode": "login", "code": "123456", "expires_in": 300, "bot": "CraftToken_bot",
-                                   "link": "https://t.me/CraftToken_bot?start=weblogin_123456"})
+            return self.send(200, {"ok": True, "mode": "login", "code": "123456", "expires_in": 300, "bot": "GPTStudio_bot",
+                                   "link": "https://t.me/GPTStudio_bot?start=weblogin_123456"})
         return self.send(200, {"ok": True})
 
     def log_message(self, *a):

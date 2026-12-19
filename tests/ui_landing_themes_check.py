@@ -27,7 +27,7 @@ class Handler(base_check.Handler):
         if path == "/api/auth/me":
             user = {"id": "1", "name": "Тест", "paid": 500, "bonus": 20, "telegram_linked": True, "web_label": "#WEB-4"} if STATE["user"] else None
             return self.send(200, {"ok": True, "csrf": "x", "user": user,
-                                   "links": {"bot": "https://t.me/CraftToken_bot", "miniapp": "https://t.me/CraftToken_bot?startapp", "ref": ""}})
+                                   "links": {"bot": "https://t.me/GPTStudio_bot", "miniapp": "https://t.me/GPTStudio_bot?startapp", "ref": ""}})
         if path.startswith("/api/public/theme-config"):
             return self.send(200, {"ok": True, "auto_split": STATE["auto_split"]})
         if path.startswith(BROKEN):
@@ -103,7 +103,7 @@ def run(args):
                     fail(tag, "the supported-models chip grid should be gone (models live in the header mega menu)")
                 if page.locator("#mtiles .mtile").count() != 5:
                     fail(tag, "expected 5 flagship model cards")
-                if page.get_attribute("#tg-card", "href") != "https://t.me/CraftToken_bot?startapp":
+                if page.get_attribute("#tg-card", "href") != "https://t.me/GPTStudio_bot?startapp":
                     fail(tag, f"Telegram card href {page.get_attribute('#tg-card', 'href')}")
                 if "Открыть в Telegram" not in page.inner_text("footer"):
                     fail(tag, "footer Telegram card missing")

@@ -293,7 +293,7 @@ class InputScrubTests(unittest.IsolatedAsyncioTestCase):
 class BotLoginTests(PanelCase):
     async def test_start_returns_a_six_digit_code_with_a_five_minute_ttl(self):
         platform = self.platform
-        platform.config.bot_username = "CraftToken_bot"
+        platform.config.bot_username = "GPTStudio_bot"
         issued = {}
 
         async def issue(kind, code_hmac, ip_hash, user_id=None, *, ttl=600, per_hour=10):
@@ -306,7 +306,7 @@ class BotLoginTests(PanelCase):
         self.assertEqual(r.status, 200, d)
         self.assertRegex(d["code"], r"^\d{6}$")
         self.assertEqual((d["expires_in"], issued["ttl"], issued["kind"]), (300, 300, "telegram_link"))  # signed in -> linking
-        self.assertEqual(d["link"], f"https://t.me/CraftToken_bot?start=weblogin_{d['code']}")
+        self.assertEqual(d["link"], f"https://t.me/GPTStudio_bot?start=weblogin_{d['code']}")
 
     def test_bot_code_attempts_are_limited_per_telegram_account(self):
         import main
@@ -321,7 +321,7 @@ class BotLoginTests(PanelCase):
 class QrTests(unittest.TestCase):
     def test_local_qr_matrix_is_well_formed(self):
         script = (open(os.path.join(ROOT, "qr_local.js"), encoding="utf-8").read() +
-                  "\nconst M=qrMatrix('https://t.me/CraftToken_bot?start=weblogin_123456');const n=M.length;"
+                  "\nconst M=qrMatrix('https://t.me/GPTStudio_bot?start=weblogin_123456');const n=M.length;"
                   "const f=(x,y)=>[0,1,2,3,4,5,6].every(i=>M[y][x+i]&&M[y+6][x+i]&&M[y+i][x]&&M[y+i][x+6]);"
                   "console.log(JSON.stringify({n,finders:[f(0,0),f(n-7,0),f(0,n-7)],timing:M[6][8]===true&&M[6][9]===false,svg:qrSvg('abc').startsWith('<svg'),big:qrMatrix('x'.repeat(200))}));")
         out = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, check=True).stdout

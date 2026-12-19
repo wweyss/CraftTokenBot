@@ -190,7 +190,7 @@ class CatalogAndFormTests(unittest.TestCase):
 class SupportUrlTests(unittest.TestCase):
     def test_support_url_is_a_telegram_link_only(self):
         import web_auth
-        for value, expected in (("https://t.me/CraftToken_bot", "https://t.me/CraftToken_bot"), ("javascript:alert(1)", ""),
+        for value, expected in (("https://t.me/GPTStudio_bot", "https://t.me/GPTStudio_bot"), ("javascript:alert(1)", ""),
                                 ("https://evil.example/x", ""), ("", "")):
             with mock.patch.dict("os.environ", {"SUPPORT_URL": value}):
                 self.assertEqual(web_auth.WebConfig().support_url, expected, value)
