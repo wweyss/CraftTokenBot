@@ -70,7 +70,8 @@ with sync_playwright() as pw:
    panels=set()
    for theme in ['emerald','sapphire','burgundy']:
     t.evaluate("""k=>{showView('profile');document.querySelector('.swatches [data-theme='+k+']').click()}""",theme)
-    assert t.evaluate("""()=>['.profilecard",'.mini-theme','#view-models .tabs','#view-studio .box'].every(s=>{
+    panels.add(t.locator('.profilecard').evaluate('n=>getComputedStyle(n).backgroundColor'))
+    assert t.evaluate("""()=>['.mini-theme','#view-models .tabs','#view-studio .box'].every(s=>{
       const el=document.querySelector(s)
       return el && getComputedStyle(el).backgroundColor===getComputedStyle(document.querySelector('.profilecard')).backgroundColor
     })""")
