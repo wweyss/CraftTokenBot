@@ -12,7 +12,7 @@
   const style = document.createElement('style')
   style.textContent = `
 @media (max-width:899px){
- #view-studio{--line:#48303b;--panel:#201419;--panel2:#28171e;--accent:#fa6995}
+
  #view-studio .pagehead{margin:4px 0 12px;padding:0}
  #view-studio .pagehead h1{margin:0 0 4px;letter-spacing:-.7px}
  #view-studio .box{margin-bottom:10px}
@@ -21,19 +21,19 @@
  #gen-bar #gen-go{display:block;line-height:1.35;font-size:15px;padding:10px 12px;border-radius:16px}
  #view-studio .pagehead .eyebrow{display:none}
  #view-studio .pagehead h1{font-size:24px}
- #view-studio .box{border-radius:20px;background:#1f1319;border:1px solid #402935;padding:12px}
- #view-studio textarea,#view-studio select,#view-studio .mpbtn,#view-studio .filepick{border-radius:16px;background:#110c0f;color:#fff4f8;border:1px solid #4e313e;font-size:16px;min-height:48px}
+ #view-studio .box{border-radius:20px;background:var(--panel);border:1px solid var(--line);padding:12px}
+ #view-studio textarea,#view-studio select,#view-studio .mpbtn,#view-studio .filepick{border-radius:16px;background:var(--bg);color:var(--text);border:1px solid var(--line);font-size:16px;min-height:48px}
  #view-studio .mpbtn{display:flex;width:100%;justify-content:flex-start}
  #view-studio .mpbtn .mpc{margin-left:auto}
  #view-studio button,#gen-bar button{min-height:44px}
- #studio-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-radius:18px;background:#21141a;padding:5px;gap:3px}
- #studio-tabs button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;font:500 12px/1.2 system-ui;min-width:0;white-space:normal;padding:7px 0;border-radius:14px;color:#e5ccd6}
+ #studio-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-radius:18px;background:var(--panel);padding:5px;gap:3px}
+ #studio-tabs button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;font:500 12px/1.2 system-ui;min-width:0;white-space:normal;padding:7px 0;border-radius:14px;color:var(--muted)}
  #studio-tabs svg,.gs-options svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
- #studio-tabs button[aria-pressed=true],#gen-bar button:not(:disabled),#view-studio .cta:not(:disabled),.gs-sheet .optrow button[aria-pressed=true]{background:linear-gradient(125deg,#ec5181,#a91444);color:white;border-color:transparent;box-shadow:none}
- #gen-bar{background:linear-gradient(transparent,#130a10 15%);border:none}
+ #studio-tabs button[aria-pressed=true],#gen-bar button:not(:disabled),#view-studio .cta:not(:disabled),.gs-sheet .optrow button[aria-pressed=true]{background:linear-gradient(125deg,var(--ac-mid),var(--ac-lo));color:var(--on-ac);border-color:transparent;box-shadow:none}
+ #gen-bar{background:linear-gradient(transparent,var(--bg) 15%);border:none}
  #gen-bar button,#view-studio .cta{border-radius:16px;min-height:48px}
- .gs-options{display:flex;align-items:center;gap:10px;justify-content:flex-start;text-align:left;width:100%;min-height:48px;padding:12px 14px;margin:0 0 14px;background:#201319;color:#fff4fa;border-radius:16px;border:1px solid #50313e;cursor:pointer;font:600 15px/1.3 system-ui}
- .gs-options span{flex:1;min-width:0}.gs-options svg,.gs-options b{color:#ff81a4}.gs-options small{display:block;color:#ceafbd;font-size:13px;font-weight:400;margin-top:3px;overflow-wrap:anywhere}
+ .gs-options{display:flex;align-items:center;gap:10px;justify-content:flex-start;text-align:left;width:100%;min-height:48px;padding:12px 14px;margin:0 0 14px;background:var(--panel);color:var(--text);border-radius:16px;border:1px solid var(--line);cursor:pointer;font:600 15px/1.3 system-ui}
+ .gs-options span{flex:1;min-width:0}.gs-options svg,.gs-options b{color:var(--ac-hi)}.gs-options small{display:block;color:var(--muted);font-size:13px;font-weight:400;margin-top:3px;overflow-wrap:anywhere}
  .gs-options[hidden],.gs-stashed{display:none!important}
  .ucomposer:not(.libdock) .gs-options{background:var(--panel,#21151c);border-color:var(--line,#422736);color:var(--text,#fff);padding:9px 12px;margin:6px 0}
  .ucomposer .gs-options small{color:var(--muted,#d8bac7)}
@@ -43,29 +43,29 @@
  .ucomposer:not(.libdock) .umodes{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:20px;gap:3px;padding:4px;width:100%;box-sizing:border-box;height:auto!important;max-height:none!important}
  .ucomposer:not(.libdock) .umodes .uind{display:none}
  .ucomposer:not(.libdock) .umodes button{min-height:44px;min-width:0;padding:4px 2px;white-space:normal;font-size:13px;border-radius:15px;line-height:1.15;justify-content:center;text-align:center}
- .ucomposer:not(.libdock) .umodes button[aria-selected=true]{background:linear-gradient(125deg,#d43d6b,#981341)!important;color:white!important}
+ .ucomposer:not(.libdock) .umodes button[aria-selected=true]{background:linear-gradient(125deg,var(--ac-mid),var(--ac-lo))!important;color:var(--on-ac)!important}
  .ucomposer:not(.libdock){max-height:calc(100dvh - 82px - var(--dock-h,68px));overflow-y:auto;overscroll-behavior:contain}
  .ucomposer:not(.libdock):has(.enhtog.open){overflow:visible}
  body:has(.gs-sheet[open]){overflow:hidden}
- dialog.gs-sheet{box-sizing:border-box;position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,560px);max-width:100%;height:auto;max-height:88dvh;overflow:auto;overscroll-behavior:contain;background:#1d1218;color:#fff5fa;border:1px solid #673345;border-radius:26px 26px 0 0;padding:0 14px calc(14px + max(env(safe-area-inset-bottom,0px),var(--tg-content-safe-area-inset-bottom,0px)));box-shadow:0 -10px 40px #0006;--accent:#ff749f;--line:#50323e;--muted:#d0b6c1;--text:#fff4fa}
+ dialog.gs-sheet{box-sizing:border-box;position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,560px);max-width:100%;height:auto;max-height:88dvh;overflow:auto;overscroll-behavior:contain;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:26px 26px 0 0;padding:0 14px calc(14px + max(env(safe-area-inset-bottom,0px),var(--tg-content-safe-area-inset-bottom,0px)));box-shadow:0 -10px 40px #0006}
  .gs-sheet::backdrop{background:#070306a8}
- .gs-sheet .gs-top{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:5;background:#1d1218;padding:12px 0;gap:8px;font:700 20px/1.2 system-ui}
- .gs-sheet .gs-close,.gs-sheet .gs-done{min-height:44px;min-width:44px;border-radius:16px;background:#39202c;color:white;border:0;cursor:pointer;font:500 22px system-ui}
- .gs-sheet .gs-done{width:100%;margin-top:12px;background:linear-gradient(120deg,#e74778,#aa1343);font-size:16px;font-weight:600;min-height:48px}
- .gs-sheet .gs-group{font:500 14px/1.4 system-ui;color:#d4b8c5;margin:12px 0 7px}
+ .gs-sheet .gs-top{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:5;background:var(--panel);padding:12px 0;gap:8px;font:700 20px/1.2 system-ui}
+ .gs-sheet .gs-close,.gs-sheet .gs-done{min-height:44px;min-width:44px;border-radius:16px;background:var(--panel-hi,var(--panel));color:white;border:0;cursor:pointer;font:500 22px system-ui}
+ .gs-sheet .gs-done{width:100%;margin-top:12px;background:linear-gradient(120deg,var(--ac-mid),var(--ac-lo));color:var(--on-ac);font-size:16px;font-weight:600;min-height:48px}
+ .gs-sheet .gs-group{font:500 14px/1.4 system-ui;color:var(--muted);margin:12px 0 7px}
  .gs-sheet #gen-opts{border:none;background:none;box-shadow:none;padding:0}
  .gs-sheet button,.gs-sheet .filepick{min-height:44px}
  .gs-sheet .optrow,.gs-sheet .chips{display:flex;gap:6px;flex-wrap:wrap}
- .gs-sheet .optrow button,.gs-sheet .chips button,.gs-sheet .filepick{border-radius:14px;padding:8px 12px;background:#301c26;border:1px solid #593142;color:white}
+ .gs-sheet .optrow button,.gs-sheet .chips button,.gs-sheet .filepick{border-radius:14px;padding:8px 12px;background:var(--panel-hi,var(--panel));border:1px solid var(--line);color:white}
  .gs-sheet .optrow button{flex:auto}
  .gs-sheet .mpick,.gs-sheet .pp2{display:block;position:static;width:100%;max-width:none;white-space:normal}
  .gs-sheet .mpick>.mpbtn,.gs-sheet .pp2:not(.open)>.mppanel,.gs-sheet .pph{display:none!important}
- .gs-sheet .pp2>.ibtn{display:flex;width:100%;justify-content:flex-start;align-items:center;gap:10px;min-height:48px;border-radius:15px;background:#311e28;color:white;border:1px solid #573343;padding:10px 14px;white-space:normal;text-align:left;font-size:15px}
- .gs-sheet .pp2>.ibtn::after{content:'⌄';margin-left:auto;color:#ff88a9}
+ .gs-sheet .pp2>.ibtn{display:flex;width:100%;justify-content:flex-start;align-items:center;gap:10px;min-height:48px;border-radius:15px;background:var(--panel-hi,var(--panel));color:white;border:1px solid var(--line);padding:10px 14px;white-space:normal;text-align:left;font-size:15px}
+ .gs-sheet .pp2>.ibtn::after{content:'⌄';margin-left:auto;color:var(--ac-hi)}
  .gs-sheet .pp2>.ibtn svg{width:20px;height:20px}
- .gs-sheet .pp2.open>.mppanel,.gs-sheet .mpick.open>.mppanel{display:flex!important;flex-direction:column;position:static!important;inset:auto!important;margin:6px 0;width:100%!important;max-width:100%!important;height:auto!important;max-height:none!important;transform:none!important;opacity:1!important;visibility:visible!important;pointer-events:auto!important;overflow:visible;box-shadow:none;border:0;border-radius:16px;background:#120d11;color:white;box-sizing:border-box}
+ .gs-sheet .pp2.open>.mppanel,.gs-sheet .mpick.open>.mppanel{display:flex!important;flex-direction:column;position:static!important;inset:auto!important;margin:6px 0;width:100%!important;max-width:100%!important;height:auto!important;max-height:none!important;transform:none!important;opacity:1!important;visibility:visible!important;pointer-events:auto!important;overflow:visible;box-shadow:none;border:0;border-radius:16px;background:var(--bg);color:white;box-sizing:border-box}
  .gs-sheet .mpo,.gs-sheet .opt{border-radius:14px;min-height:48px}
- .gs-sheet :is(.mpo,.opt,.sty).sel{background:#4a1b2c;border-color:#ee5787}
+ .gs-sheet :is(.mpo,.opt,.sty).sel{background:rgba(var(--ac),.16);border-color:var(--ac-hi)}
  .gs-sheet .fsearch{font-size:16px;min-height:44px}
  .gs-sheet .famsub:not([hidden]){position:static!important;max-width:100%;width:100%;transform:none!important}
  .gs-sheet .mplist,.gs-sheet .fbody{max-height:52dvh;overflow:auto}

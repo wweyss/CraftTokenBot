@@ -395,6 +395,8 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
  strong{font-size:17px}.tools{display:grid;grid-template-columns:repeat(5,1fr);margin:12px -8px;gap:2px}
  .tools button{font-size:12px;display:grid;place-items:center;gap:4px;padding:8px 0;border-radius:14px}
  .tools svg{color:inherit}.go,[aria-pressed=true]{background:linear-gradient(125deg,var(--ac-mid,#ee547f),var(--ac-lo,#a91444));font-weight:600}
+ .upload{width:100%;min-height:44px;margin-bottom:10px;border-radius:14px;background:var(--panel-hi);color:var(--ac-hi);border:1px dashed var(--line);font-size:15px}
+ .upload[hidden]{display:none}
  .go,textarea{width:100%;border-radius:16px;padding:13px;font-size:16px}
  textarea{background:var(--bg,#100a0e);border:1px solid #ffffff17;resize:vertical;display:block;margin-bottom:12px;min-height:86px}
  .row{display:flex;align-items:center;justify-content:space-between;margin:13px 0 8px;gap:6px;flex-wrap:wrap}
@@ -415,6 +417,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
  dialog::backdrop{background:color-mix(in srgb,var(--bg,#10090d) 74%,transparent)}dialog img{width:100%;max-height:34dvh;object-fit:contain;border-radius:15px}dialog h2{margin:8px 0}dialog textarea{margin:10px 0 0}.close{position:absolute;right:13px;top:13px;border-radius:50%;width:44px;background:var(--panel,#1e1218);font-size:24px}.copy{color:var(--ac-hi,#ff94b3)}
  </style><div class="root"><h1>Все нейросети.<br><b>Одна платформа.</b></h1>
  <div class="box"><strong>Что вы хотите создать?</strong><div class="tools">${names.map((n, i) => '<button type="button" data-k="' + keys[i] + '">' + ic(5 + i) + n + '</button>').join('')}</div>
+ ${mini ? '<button type="button" class="upload">＋ Загрузить фото</button><input type="file" hidden multiple accept="image/jpeg,image/png,image/webp">' : ''}
  <textarea rows="2" aria-label="Запрос"></textarea><button type="button" class="go">Создать</button>
  <div class="note" role="status"></div></div>
  <div class="feed" hidden><div class="row"><strong>Идеи</strong><select aria-label="Сортировка идей"><option>Подборка</option><option>По названию</option><option>По нейросети</option></select><button class="flow" type="button"></button></div>
@@ -449,6 +452,7 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     notice = $('.note')
   function choose(k) {
     key = k
+    if (mini) $('.upload').hidden = !['image','edit'].includes(k)
     el.querySelectorAll('[data-k]').forEach((b) =>
       b.setAttribute('aria-pressed', String(b.dataset.k === k)),
     )
@@ -536,6 +540,31 @@ main:has(>gs-mobile)>gs-mobile{margin-top:0}
     if (input && prompt) {
       input.value = prompt
       input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+  }
+  if (mini) {
+    const picker = $('input[type=file]')
+    const edit = document.getElementById('edit-prompt')
+    $('.upload').onclick = () => {
+      if (ta.value.length > edit.maxLength) {
+        notice.textContent = 'Для правки фото сократите запрос до ' + edit.maxLength + ' символов.'
+        return
+      }
+      picker.click()
+    }
+    picker.onchange = () => {
+      const files = Array.from(picker.files)
+      picker.value = ''
+      if (!files.length) return
+      if (ta.value && edit.value && ta.value !== edit.value && !confirm('Заменить текущий текст в фоторедакторе?')) return
+      const before = editFiles.length
+      addFiles(files)
+      if (editFiles.length === before) return
+      if (ta.value) edit.value = ta.value
+      editPreset = 'custom'
+      setTool('edit')
+      showView('studio')
+      document.getElementById('edit-previews').scrollIntoView({block:'center'})
     }
   }
   $('.go').onclick = () => launch(null)
