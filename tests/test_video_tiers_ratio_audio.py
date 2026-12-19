@@ -87,11 +87,14 @@ class RatioTests(unittest.TestCase):
 
     def test_openrouter_gets_a_framing_hint_only_in_the_outbound_prompt(self):
         body = ai_provider.video_request_body("alibaba/happywan", "кот", 5, "480p", None, False, "9:16")
-        self.assertEqual(body["prompt"], "кот, vertical 9:16 framing")
+        self.assertEqual((body["prompt"], body["aspect_ratio"]), ("кот", "9:16"))   # listed ratio: native field, no hint
+        hint = ai_provider.video_request_body("google/veo-3.1-lite", "кот", 4, "720p", None, False, "1:1")   # not listed: hint only
+        self.assertEqual(hint["prompt"], "кот, square 1:1 framing")
+        self.assertNotIn("aspect_ratio", hint)
         self.assertEqual(ai_provider.video_request_body("alibaba/happywan", "кот", 5, "480p")["prompt"], "кот")
         self.assertEqual(ai_provider.video_request_body("alibaba/happywan", "кот", 5, "480p", (PNG, "image/png"), False, "9:16")["prompt"], "кот")
         long = "я" * 3995
-        self.assertEqual(ai_provider.video_request_body("alibaba/happywan", long, 5, "480p", None, False, "9:16")["prompt"], long)
+        self.assertEqual(ai_provider.video_request_body("google/veo-3.1-lite", long, 4, "720p", None, False, "1:1")["prompt"], long)
 
 
 class AudioTests(unittest.TestCase):
