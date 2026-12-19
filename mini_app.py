@@ -286,12 +286,13 @@ MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20}
+                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "audio": 1}
 MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
 MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (MP3 / WAV, up to 2 minutes)
 COVER_SECONDS = (3.0, 120.0)
 MIN_VOICE_SAMPLE = 16 * 1024         # anything smaller cannot hold a few seconds of speech
 WAV_SAMPLE_SECONDS = (5.0, 60.0)     # accepted length of a WAV sample (checked from the header; MP3 is limited by size)
+VIDEO_RATIOS = ("16:9", "9:16", "1:1")
 IMAGE_RATIOS = ("auto", "1:1", "4:5", "3:4", "4:3", "16:9", "9:16")
 STATIC_FILES = {"/gs-library.js": "docs/gs-library.js", "/gs-studio.js": "docs/gs-studio.js", "/gs-mobile.js": "docs/gs-mobile.js", "/gs-music.js": "docs/gs-music.js", "/gs-music.css": "docs/gs-music.css", "/hero.webp": "hero.webp", "/social-preview-v2.png": "social-preview-v2.png", "/social-preview-v3.jpg": "social-preview-v3.jpg", "/gptstudio-logo.svg": "brand/gptstudio-logo.svg", "/themes.css": "themes.css", "/favicon.svg": "favicon.svg"}  # explicit allowlist: nothing else is ever served from disk
 PREVIEW_DIR = os.path.join("static", "trends", "previews")  # optional example thumbnails: <model|style key>.webp
@@ -587,10 +588,22 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
             if not all(mimes):
                 raise FormError("Поддерживаются фото JPG, PNG и WEBP.")
             out["images"] = list(zip(images, mimes))
-        if "ratio" in fields:  # image aspect ratio; video has no aspect control, so it is refused rather than silently ignored
+        browser_video = browser and fields.get("model") in {s.key for s in (*VIDEO, *VIDEO_WEB, *VIDEO_LONG)}
+        if "ratio" in fields and browser_video:   # video aspect ratio (never changes the price); a start frame defines the shape itself, so «По кадру» sends nothing
+            if fields["ratio"] not in VIDEO_RATIOS:
+                raise FormError("Неподдерживаемый формат видео.")
+            if not video_frame:
+                out["ratio"] = fields["ratio"]
+        elif "ratio" in fields:  # image aspect ratio
             if fields["ratio"] not in IMAGE_RATIOS or fields["model"] not in {s.key for s in IMAGE_ALL}:
                 raise FormError("Неподдерживаемый формат изображения.")
             out["ratio"] = fields["ratio"]
+        if "audio" in fields:  # «Без звука» of a model whose sound is free (PixVerse V7); every other model is priced and sold with its own sound setting
+            toggle = {s.key for s in (*VIDEO_WEB, *VIDEO_LONG) if s.audio_toggle}
+            if not browser or fields["audio"] not in ("0", "1") or fields.get("model") not in toggle:
+                raise FormError("Неподдерживаемый параметр.")
+            if fields["audio"] == "0":
+                out["audio"] = False
         if "resolution" in fields:   # image resolution tier: only a model that sells it (the price is re-quoted on the server)
             tiers_of = {s.key: s.resolutions for s in IMAGE_ALL}
             if not browser or fields["resolution"] not in tiers_of.get(fields.get("model"), ()):

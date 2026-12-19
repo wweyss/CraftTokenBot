@@ -829,12 +829,19 @@ VIDEO_RESOLUTIONS = ("360p", "480p", "720p", "768p", "1080p", "2K", "4K")
 VEO_PERSON_OPTIONS = {"google-vertex": {"parameters": {"personGeneration": "allow_adult"}}}
 
 
-def video_request_body(model: str, prompt: str, duration: int = 5, resolution: str = "", first_frame=None, audio: bool = False):
+RATIO_HINTS = {"16:9": ", horizontal 16:9 framing", "9:16": ", vertical 9:16 framing", "1:1": ", square 1:1 framing"}
+
+
+def video_request_body(model: str, prompt: str, duration: int = 5, resolution: str = "", first_frame=None, audio: bool = False, ratio: str | None = None):
     """OpenRouter POST /api/v1/videos: prompt, duration, resolution, generate_audio (economy default: silent, exactly what was priced),
     frame_images[] for image-to-video and provider.options.<slug> passthrough where the model lists it."""
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 4000:
         raise AIError("Описание должно содержать от 1 до 4000 символов.")
-    body = {"model": model_id(model), "prompt": prompt.strip(), "duration": int(duration), "generate_audio": bool(audio)}
+    text = prompt.strip()
+    hint = RATIO_HINTS.get(ratio or "") if not first_frame else None   # OpenRouter video models take no aspect field here: a short framing hint goes into the OUTBOUND prompt only
+    if hint and len(text) + len(hint) <= 4000:
+        text += hint
+    body = {"model": model_id(model), "prompt": text, "duration": int(duration), "generate_audio": bool(audio)}
     if resolution in VIDEO_RESOLUTIONS:
         body["resolution"] = resolution
     if first_frame:  # image-to-video: (bytes, mime) of the start frame; without it the clip is text-to-video
@@ -877,11 +884,11 @@ def _usd(payload) -> Decimal | None:
 
 
 async def generate_video(config: AIConfig, prompt: str, model: str, duration: int = 5, resolution: str = "", first_frame=None, *,
-                         poll_interval: float = 5.0, max_wait: float = 1800.0, on_request=None, resume=None, audio: bool = False) -> VideoResult:
+                         poll_interval: float = 5.0, max_wait: float = 1800.0, on_request=None, resume=None, audio: bool = False, ratio: str | None = None) -> VideoResult:
     """POST /api/v1/videos, poll until completed, download the MP4.
     on_request(job_id) is awaited as soon as the provider accepted the job (persist it); resume=<job_id> skips the POST and keeps
     polling that job. After a POST whose outcome is unknown (network break, timeout, 502/504) the request is NEVER re-sent: UnknownOutcome."""
-    body = video_request_body(model, prompt, duration, resolution, first_frame, audio) if resume is None else None
+    body = video_request_body(model, prompt, duration, resolution, first_frame, audio, ratio) if resume is None else None
     log = logging.getLogger(__name__)
     try:
         async with client_session(max_wait + 120) as session:

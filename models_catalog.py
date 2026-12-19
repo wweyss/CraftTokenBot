@@ -60,6 +60,7 @@ class ModelSpec:
     max_refs: int = 0             # input photos the model takes in one request (0 = derive from the kind, see ref_limit); the product cap is MAX_IMAGE_COUNT
     supports_portrait_refs: bool = True   # False: the provider is known to reject / block reference photos with people's faces
     audio: bool = False           # video: native audio is requested from the provider and priced (generate_audio=true)
+    audio_toggle: bool = False    # video: the user may switch the audio off; ONLY where both prices are verified equal (PixVerse V7: audio is free) - the price never changes
     web_search: bool = False      # text: the answer is grounded in a live internet search (Perplexity Sonar)
     res_usd: tuple = ()           # image: ((tier, USD per output image), ...) verified provider tariffs; empty = no resolution choice
     res_route: str = ""           # image: "kie" = a chosen tier is served ONLY by the Kie.ai twin (never by the native provider, whose tier cost is unverified)
@@ -338,19 +339,19 @@ VIDEO_WEB = (*VIDEO_WEB,
               group="kling4", web_only=True, is_new=True, max_prompt=2500),
     ModelSpec("grok_video15", "video", "x-ai/grok-imagine-video-1.5", "Grok Imagine Video 1.5", "video",
               "Grok Imagine Video 1.5 — xAI: динамичное видео со звуком по тексту или кадру", "G", brand="grok", hint="динамика и звук 5 сек",
-              fallback_usd=Decimal("0.70"), duration=5, resolution="720p", audio=True, web_only=True, is_new=True),
+              fallback_usd=Decimal("0.70"), duration=5, resolution="720p", audio=True, group="grok15", web_only=True, is_new=True),
     ModelSpec("grok_video_lite", "video", "x-ai/grok-imagine-video-1.5-lite", "Grok Imagine Video Lite", "video",
               "Grok Imagine Video 1.5 Lite — xAI: быстрое и доступное видео со звуком", "G", brand="grok", hint="быстрое видео со звуком 5 сек",
-              fallback_usd=Decimal("0.15"), duration=5, resolution="720p", audio=True, web_only=True, is_new=True),
+              fallback_usd=Decimal("0.15"), duration=5, resolution="720p", audio=True, group="groklite", web_only=True, is_new=True),
 )
 # Added 2026-12-18, served ONLY by Kie.ai (provider="kie"; the id is the default Kie route and can be replaced in Admin -> Prices without a deploy).
 # Verified on kie.ai/kling-4-5 and kie.ai/pixverse-v7: Kling 4.5 Preview (kling-4.5-preview/text-to-video) 480p $0.044/s, 1080p $0.177/s, audio always on
 # (promotional rates); PixVerse V7 (pixverse-v7/text-to-video) 480p $0.036/s, 720p $0.071/s, 1080p $0.142/s, 2K $0.267/s, audio is free.
 # The start frame needs a public URL, so these slots are text-to-video only (ref_limit 0). Actual Kie credits of a finished task replace the price.
 VIDEO_WEB = (*VIDEO_WEB,
-    ModelSpec("kling45p_480", "video", "kling-4.5-preview/text-to-video", "Kling 4.5 Preview 480p", "video",
+    ModelSpec("kling45p_480", "video", "kling-4.5-preview/text-to-video", "Kling 4.5 Preview", "video",
               "Kling 4.5 Preview — Kling нового поколения со звуком: быстрое и недорогое видео 480p", "K", brand="kling", hint="со звуком, 480p 5 сек",
-              fallback_usd=Decimal("0.22"), duration=5, resolution="480p", provider="kie", audio=True, web_only=True, is_new=True),
+              fallback_usd=Decimal("0.22"), duration=5, resolution="480p", provider="kie", audio=True, group="kling45p", web_only=True, is_new=True),
     ModelSpec("kling45p_5", "video", "kling-4.5-preview/text-to-video", "Kling 4.5 Preview", "video",
               "Kling 4.5 Preview — Kling нового поколения: кинокартинка 1080p и звук по тексту", "K", brand="kling", hint="кино 1080p со звуком",
               fallback_usd=Decimal("0.885"), duration=5, resolution="1080p", provider="kie", audio=True, group="kling45p", web_only=True, is_new=True),
@@ -359,10 +360,42 @@ VIDEO_WEB = (*VIDEO_WEB,
               fallback_usd=Decimal("1.77"), duration=10, resolution="1080p", provider="kie", audio=True, group="kling45p", web_only=True, is_new=True),
     ModelSpec("pixverse7_5", "video", "pixverse-v7/text-to-video", "PixVerse V7", "video",
               "PixVerse V7 — Динамичное видео 720p со звуком по тексту", "P", brand="pixverse", hint="динамика 720p со звуком",
-              fallback_usd=Decimal("0.355"), duration=5, resolution="720p", provider="kie", audio=True, group="pixverse7", web_only=True, is_new=True),
+              fallback_usd=Decimal("0.355"), duration=5, resolution="720p", provider="kie", audio=True, audio_toggle=True, group="pixverse7", web_only=True, is_new=True),
     ModelSpec("pixverse7_10", "video", "pixverse-v7/text-to-video", "PixVerse V7", "video",
               "PixVerse V7 — Динамичное видео 720p со звуком по тексту", "P", brand="pixverse", hint="динамика 720p со звуком",
-              fallback_usd=Decimal("0.71"), duration=10, resolution="720p", provider="kie", audio=True, group="pixverse7", web_only=True, is_new=True),
+              fallback_usd=Decimal("0.71"), duration=10, resolution="720p", provider="kie", audio=True, audio_toggle=True, group="pixverse7", web_only=True, is_new=True),
+)
+# Added 2026-12-19: the other verified resolution tiers of the multi-resolution video models (USD per output second x duration; the rates are the ones quoted above:
+# Kling 4.0 on fal.ai 1080p $0.235 / 4k $0.549; Grok Imagine 1.5 480p 8c / 1080p 25c and Lite 480p 2c / 1080p 14c on OpenRouter; Kling 4.5 Preview 480p $0.044
+# on Kie; PixVerse V7 480p $0.036 / 1080p $0.142 / 2K $0.267 on Kie). One slot per tier: the composer's quality pill switches between slots of a group, so the
+# quote, the reserve and the provider call always use the tier that was shown. Audio and prices of every slot are unchanged by the aspect ratio.
+_K4 = dict(kind="video", brand="kling", provider="fal", group="kling4", web_only=True, is_new=True, max_prompt=2500)
+VIDEO_WEB = (*VIDEO_WEB,
+    *(ModelSpec(key, "video", "kling/v4/text-to-video", "Kling 4.0", "video", "Kling 4.0 — Новое поколение Kling: кинокартинка по тексту или кадру", "K",
+                hint=f"кино {res.upper()}", fallback_usd=Decimal(usd), duration=sec, resolution=res, **{k: v for k, v in _K4.items() if k != "kind"})
+      for key, res, sec, usd in (("kling4_5_1080", "1080p", 5, "1.175"), ("kling4_10_1080", "1080p", 10, "2.35"),
+                                 ("kling4_5_4k", "4k", 5, "2.745"), ("kling4_10_4k", "4k", 10, "5.49"))),
+    ModelSpec("grok_video15_480", "video", "x-ai/grok-imagine-video-1.5", "Grok Imagine Video 1.5", "video",
+              "Grok Imagine Video 1.5 — xAI: динамичное видео со звуком по тексту или кадру", "G", brand="grok", hint="динамика и звук 480p",
+              fallback_usd=Decimal("0.40"), duration=5, resolution="480p", audio=True, group="grok15", web_only=True, is_new=True),
+    ModelSpec("grok_video15_1080", "video", "x-ai/grok-imagine-video-1.5", "Grok Imagine Video 1.5", "video",
+              "Grok Imagine Video 1.5 — xAI: динамичное видео со звуком по тексту или кадру", "G", brand="grok", hint="динамика и звук 1080p",
+              fallback_usd=Decimal("1.25"), duration=5, resolution="1080p", audio=True, group="grok15", web_only=True, is_new=True),
+    ModelSpec("grok_video_lite_480", "video", "x-ai/grok-imagine-video-1.5-lite", "Grok Imagine Video Lite", "video",
+              "Grok Imagine Video 1.5 Lite — xAI: быстрое и доступное видео со звуком", "G", brand="grok", hint="быстрое видео со звуком 480p",
+              fallback_usd=Decimal("0.10"), duration=5, resolution="480p", audio=True, group="groklite", web_only=True, is_new=True),
+    ModelSpec("grok_video_lite_1080", "video", "x-ai/grok-imagine-video-1.5-lite", "Grok Imagine Video Lite", "video",
+              "Grok Imagine Video 1.5 Lite — xAI: быстрое и доступное видео со звуком", "G", brand="grok", hint="быстрое видео со звуком 1080p",
+              fallback_usd=Decimal("0.70"), duration=5, resolution="1080p", audio=True, group="groklite", web_only=True, is_new=True),
+    ModelSpec("kling45p_480_10", "video", "kling-4.5-preview/text-to-video", "Kling 4.5 Preview", "video",
+              "Kling 4.5 Preview — Kling нового поколения со звуком: быстрое и недорогое видео 480p", "K", brand="kling", hint="со звуком, 480p 10 сек",
+              fallback_usd=Decimal("0.44"), duration=10, resolution="480p", provider="kie", audio=True, group="kling45p", web_only=True, is_new=True),
+    *(ModelSpec(key, "video", "pixverse-v7/text-to-video", "PixVerse V7", "video",
+                "PixVerse V7 — Динамичное видео со звуком по тексту", "P", brand="pixverse", hint=f"динамика {res} со звуком",
+                fallback_usd=Decimal(usd), duration=sec, resolution=res, provider="kie", audio=True, audio_toggle=True, group="pixverse7", web_only=True, is_new=True)
+      for key, res, sec, usd in (("pixverse7_5_480", "480p", 5, "0.18"), ("pixverse7_10_480", "480p", 10, "0.36"),
+                                 ("pixverse7_5_1080", "1080p", 5, "0.71"), ("pixverse7_10_1080", "1080p", 10, "1.42"),
+                                 ("pixverse7_5_2k", "2K", 5, "1.335"), ("pixverse7_10_2k", "2K", 10, "2.67"))),
 )
 # Qwen Image 3 on Kie.ai (qwen3/text-to-image, kie.ai/qwen-image-3, 2026-12-18): ~$0.024 per output image at 1K and 2K (the $0.0025 on the price list is the
 # fee of ONE INPUT image of image-to-image, not the generation price). Pro text-to-image has no published price and is not sold. Text-to-image only.
@@ -914,6 +947,11 @@ async def storefront() -> list[dict]:
             item["style_cap_auto"] = music_provider.AUTO_STYLE_LIMIT.get(spec.key, item["style_cap"])   # description limit in auto-lyrics mode
         if spec.group:
             item["group"], item["seconds"] = spec.group, spec.duration
+        if spec.kind == "video":
+            item["res"] = spec.resolution or spec.res_label   # quality tier of the slot: the composer's quality pill switches between the slots of a group
+            item["audio"] = bool(spec.audio)                  # native sound is part of the price (status pill); `audio_toggle` = the user may switch it off at the same price
+            if spec.audio_toggle:
+                item["audio_toggle"] = True
         if spec.bot_only:
             item["bot_only"] = True
         if spec.kind == "voice":
