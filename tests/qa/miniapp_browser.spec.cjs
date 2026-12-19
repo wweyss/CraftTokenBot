@@ -200,6 +200,7 @@ test('QA-05 browser: wrong account or expired draft is visible and never auto-su
 
 test('Library selects whole batches, shows state and hides only selected jobs',async({page})=>{
   await page.setViewportSize({width:1280,height:800});
+  await page.addInitScript(()=>localStorage.setItem('gptstudio_onboarding_done','1'));
   const history=[2,1,4].map((n,i)=>({id:i+1,action:'image',status:'succeeded',model:'flux',
     prompt:'QA '+i,files:Array.from({length:n},()=>({mime:'image/png'}))}));
   const events=await studioBoot(page,'library',null,{history});
@@ -221,4 +222,20 @@ test('Library selects whole batches, shows state and hides only selected jobs',a
   await expect(cards).toHaveCount(1);
   expect(events.hidden.sort()).toEqual(['/api/history/1/hide','/api/history/3/hide']);
   expect(events.errors).toEqual([]);
+});
+
+test('Desktop composer pill sizes and expanded FAQ stay consistent',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await page.addInitScript(()=>localStorage.setItem('gptstudio_onboarding_done','1'));
+  await studioBoot(page,'images',{mode:'image',model:'flux',prompt:'QA',count:1,duration:0});
+  const controls=page.locator('.ucomp-bar :is(.ushow-tg,.upills>.pp2>.ibtn,.enhtog,.uright>.mpick>.mpbtn):visible');
+  await expect.poll(()=>controls.count()).toBeGreaterThan(1);
+  expect(await controls.evaluateAll(xs=>xs.map(x=>getComputedStyle(x).height).every(h=>h==='36px'))).toBe(true);
+  await page.evaluate(()=>location.hash='trends');
+  await page.waitForSelector('body[data-active-view=trends]');
+  await page.locator('#side').hover();
+  const faq=page.locator('#side a[data-k=faq] .lb');
+  await expect(faq).toBeVisible();
+  expect(await faq.evaluate(n=>Number(getComputedStyle(n.closest('aside')).zIndex)>Number(getComputedStyle(document.body,'::after').zIndex))).toBe(true);
+  expect(await faq.evaluate(n=>getComputedStyle(n).userSelect)).toBe('none');
 });
