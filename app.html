@@ -1786,6 +1786,12 @@ body[data-active-view=trends] .gbar{margin:0;border-radius:0;border-top:0;border
 html::after{content:"";position:fixed;inset:0;z-index:9999;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 50%,rgba(var(--ac),.5) 0,rgba(var(--cu),.16) 30%,var(--bg) 70%);animation:gswarpin .7s var(--ease-premium) both;will-change:transform,opacity}
 @keyframes gswarpin{0%{opacity:1;transform:scale(2.4)}100%{opacity:0;transform:scale(.9)}}
 @media (prefers-reduced-motion:reduce){html::after{animation:none;display:none}}
+.uhead{padding-inline:clamp(12px,2vw,24px);box-sizing:border-box;width:100%}.uhead .prjwrap,.uhead .prjpill{flex:none}.uhead .prjwrap{margin-left:max(0px,env(safe-area-inset-left))}
+.ustage.chatgrid.hasp>.cmain{grid-row:1;min-width:0;margin-inline:auto;width:100%}.ustage.chatgrid.hasp>.chatpanel{grid-row:1;grid-column:2;justify-self:end;right:0;left:auto}
+body .ustage>.ustop.ustop{position:sticky;top:0;z-index:6;margin-top:-18px;margin-bottom:6px;padding:10px 12px;border-radius:0 0 16px 16px;background:rgba(14,16,22,.78);-webkit-backdrop-filter:blur(14px) saturate(150%);backdrop-filter:blur(14px) saturate(150%)}
+.gs-lite .ustage>.ustop.ustop{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--panel)}
+.prjview.lib .lib-history{padding-inline:clamp(14px,2.2vw,28px)}
+.ucomp-bar .rolepill,.ucomp-bar .rolepill:hover{box-sizing:border-box;height:34px;min-height:34px;padding:0;gap:0;border:1px solid rgba(var(--ac),.35);align-items:stretch;transform:none}.ucomp-bar .rolepill>.ibtn,.ucomp-bar .rolepill>.ibtn:hover{box-sizing:border-box;height:32px;min-height:0;padding:0 10px;border:0;margin:0;font-size:13px;line-height:1;align-items:center;transform:none}
 .prjwrap{position:relative;display:inline-flex}.prjpill{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .prjpop{position:absolute;top:calc(100% + 6px);left:0;z-index:80;min-width:240px;max-width:min(320px,92vw);max-height:60vh;overflow:auto;display:grid;gap:4px;padding:8px;border-radius:18px;background:rgba(14,16,22,.88);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.12);box-shadow:0 14px 34px rgba(0,0,0,.5)}.prjpop[hidden]{display:none}
 .gs-lite .prjpop{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--panel)}
@@ -3190,7 +3196,11 @@ async function projectView(v,id){const root=el('div',{className:'prjview'});v.ap
   if(!r.ok){msg.textContent=r.error||'Не удалось загрузить проект.';return}next=r.next||null;if(!more_&&!(r.items||[]).length){empty();return}
   (r.items||[]).forEach(it=>grid.append(card(it)));more.textContent='';if(next)more.append(el('button',{type:'button',className:'btn',textContent:'Показать ещё',onclick:()=>load(true)}))};
  [['','Все'],['chat','Чаты'],['image','Фото'],['video','Видео'],['audio','Аудио']].forEach(([k,t])=>{const b=el('button',{type:'button',textContent:t,'aria-pressed':String(k===kind)});b.onclick=()=>{kind=k;[...filt.children].forEach(x=>x.setAttribute('aria-pressed',String(x===b)));load(false)};filt.append(b)});
- root.append(head,filt,grid,msg,more);load(false)}
+ const cap=el('div',{className:'libdockhost'}),toggle=el('button',{type:'button',className:'btn lib-toggle','aria-controls':'lib-generator'});
+ const setEditing=open=>{root.classList.toggle('editing',open);toggle.setAttribute('aria-expanded',String(open));toggle.textContent=open?'← К проекту':'+ Создать в проекте';cap.scrollTop=0};toggle.onclick=()=>setEditing(!root.classList.contains('editing'));
+ cap.addEventListener('gs-library-refresh',()=>{setEditing(false);load(false)});
+ root.className='lib prjview';root.append(el('div',{className:'lglass'},head,filt),el('div',{className:'lib-history'},grid,msg,more),cap);load(false);
+ cap.replaceChildren(toggle);setEditing(false);studioView(cap,KIND[state.lastKey]?state.lastKey:'images',true)}
 function libraryView(v){let tab='lib',q='',kind='visual',order='new',fold='';window._libKind='visual';const root=el('div',{className:'lib'});
  const grid=el('div',{className:'lgrid'+(viewMode('gs.view.lib')==='list'?' lview-list':'')}),more=el('div',{}),msg=el('div',{className:'muted',role:'status'});
  const vtog=viewToggle('gs.view.lib',m=>grid.classList.toggle('lview-list',m==='list'));
@@ -3999,7 +4009,7 @@ async function route(){libEmbed=false;chatHooks=null;hideSel();{const sc=$('side
  if(!KIND[k]&&k!=='project'&&![...SECTIONS,...BOTTOM,...EXTRA_SEC,...PNL.secs].some(x=>x[0]===k)&&!PNL.views[k]){if(state.user&&state.user.panel&&!PNL.mounted){v.append(el('div',{className:'muted',textContent:'Загрузка…'}));return}history.replaceState(null,'','#studio');k=state.lastKey||'images'}
  const sec=[...SECTIONS,...BOTTOM,...EXTRA_SEC,...PNL.secs].find(s=>s[0]===(k==='project'?'library':KIND[k]&&k!=='chat'?((k==='music'||k==='voice')?'audio':'studio'):k==='chat'?'chat':k))||SECTIONS[0];
  $('side').querySelectorAll('a').forEach(a=>{a.classList.toggle('active',a.dataset.k===sec[0]);a.setAttribute('aria-current',a.dataset.k===sec[0]?'page':'false')});
- document.body.classList.toggle('studiomode',!!KIND[k]);document.body.classList.remove('studiofloat');document.body.classList.toggle('libmode',k==='library');document.body.classList.toggle('fullmode',k==='library'||k==='models'||k==='trends');document.body.dataset.activeView=k==='chat'?'chat-welcome':KIND[k]?'studio':k;
+ document.body.classList.toggle('studiomode',!!KIND[k]);document.body.classList.remove('studiofloat');document.body.classList.toggle('libmode',k==='library'||k==='project');document.body.classList.toggle('fullmode',k==='library'||k==='project'||k==='models'||k==='trends');document.body.dataset.activeView=k==='chat'?'chat-welcome':KIND[k]?'studio':k==='project'?'library':k;
  if(KIND[k]){if(k==='editor'&&qs.get('preset'))draftOf(k).preset=qs.get('preset');studioView(v,k)}
  else{if(k!=='library'&&k!=='prompts'&&k!=='project')v.append(el('h1',{textContent:sec[2]}));
   if(k==='prompts')v.append(promptLibrary({}));
