@@ -145,7 +145,8 @@ body.chatmode main{padding:0;max-width:none;height:calc(100vh - 72px);height:cal
 @keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
 .sref-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin:14px 0}.sref{position:relative;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:0;overflow:hidden;aspect-ratio:1;color:var(--text);cursor:pointer;font:inherit}.sref img{width:100%;height:100%;object-fit:cover;display:block}.sref[aria-pressed=true]{border-color:var(--copper);box-shadow:0 0 0 2px rgba(var(--ac),.35)}.sref.none{display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;font-size:13px;color:var(--muted)}
 .tlb-sref{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:13px;color:var(--muted)}.tlb-sref img{width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
-.rolegrid{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:18px 0 0}.rolegrid .ibtn{font-size:13px}.rolegrid .ibtn.on,.rolepill.on{background:rgba(var(--cu),.16);color:var(--copper2)}.rolepill[hidden],.rolepill [hidden]{display:none}.roleico{display:flex;flex-wrap:wrap;gap:6px}.roleico .ibtn{min-width:36px;min-height:36px;justify-content:center;padding:4px 8px}.rolepill{padding:0;gap:0}.rolepill .ibtn{background:transparent;padding:6px 8px}.sidechats>.cdrolesb{width:100%;box-sizing:border-box;justify-content:center;border-radius:12px;margin:6px 0 0}
+.rolegrid{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:18px 0 0}.rolegrid .ibtn{font-size:13px}.rolegrid .ibtn.on,.rolepill.on{background:rgba(var(--cu),.16);color:var(--copper2)}.rolepill[hidden],.rolepill [hidden]{display:none}.roleico{display:flex;flex-wrap:wrap;gap:6px}.roleico .ibtn{min-width:36px;min-height:36px;justify-content:center;padding:4px 8px}.rolepill{display:inline-flex;align-items:center;background:transparent;border:0;box-shadow:none;padding:0;gap:0}   /* inactive: only the inner «🎭 Роль» pill is visible */
+.rolepill.on{border:1px solid rgba(var(--ac),.35);border-radius:999px;background:rgba(var(--cu),.16);color:var(--copper2)}   /* active: one unified capsule around trigger + × */.rolepill .ibtn{padding:6px 8px}.rolepill.on>.ibtn{border:0;background:transparent;box-shadow:none;color:inherit}.rolepill.on>.ibtn:first-child{border-radius:999px 0 0 999px;padding-right:4px}.rolepill.on>.ibtn:last-child{border-radius:0 999px 999px 0;padding-left:4px}.sidechats>.cdrolesb{width:100%;box-sizing:border-box;justify-content:center;border-radius:12px;margin:6px 0 0}
 .rolelist{display:grid;gap:8px;margin:12px 0;max-height:52vh;overflow:auto}.roleitem{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:14px;padding:10px 12px;font:inherit;text-align:left;cursor:pointer;min-height:44px;width:100%}.roleitem.on{border-color:var(--copper)}.roleitem .ri{font-size:20px;flex:none}.roleitem span.rt{flex:1;min-width:0}.roleitem b{display:block;font-size:14px}.roleitem small{display:block;color:var(--muted);font-size:12px}.rolehead{margin:14px 0 4px;color:var(--muted);font-size:12px}.rolerow{display:flex;gap:6px;align-items:stretch}.rolerow .roleitem{flex:1}.roleform{display:grid;gap:10px;margin-top:12px}.roleform input,.roleform textarea{width:100%;box-sizing:border-box;border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:var(--text)}.roleform textarea{min-height:140px;resize:vertical}
 .welcome{max-width:900px;margin:6vh auto 0;text-align:center}.welcome h2{font-size:clamp(24px,3vw,34px);margin:0 0 6px}.welcome .cards{margin-top:26px;grid-template-columns:repeat(2,1fr);text-align:left}
 .sug{cursor:pointer;text-align:left;font:inherit;color:inherit}.sug b{display:block;margin-bottom:4px}.sug span{color:var(--muted);font-size:14px}
@@ -498,7 +499,7 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
 .ewrap{position:relative;display:block;margin:6px 0 10px}.ewrap input{margin:0!important;padding-right:150px!important}
 .esend{position:absolute;right:5px;top:50%;transform:translateY(-50%);border:0;border-radius:8px;background:rgba(255,138,61,.16);color:#ffb87f;font-family:inherit;font-weight:600;font-size:13px;line-height:1;font-family:inherit;padding:8px 10px;cursor:pointer;white-space:nowrap}.esend:disabled{opacity:.7;cursor:default;color:#a9a9b3;background:rgba(255,255,255,.08)}
 #auth-err.ok{color:#10b981;background:rgba(16,185,129,.14);border-radius:8px;padding:6px 10px}
-#email-go{width:100%;padding:14px;font-size:16px;outline:0;box-shadow:none}#email-go:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#email-go{width:100%;padding:14px;font-size:16px;outline:0;box-shadow:none}#email-go:focus-visible{outline:0;box-shadow:0 0 0 2px rgba(var(--ac),.5)}
 
 /* composer popovers: glass heading, icon, coin price, radio mark */
 .pp2 .mppanel,.famp{background:rgba(20,17,14,.92)}.pp2 .mppanel{width:min(300px,92vw);padding:4px 0 6px}.pph{padding:12px 16px 4px;font-size:13px;color:var(--muted)}
@@ -715,19 +716,22 @@ dialog,dialog.pdlg,.mdlg,.ppop,.bpop,.mppanel,.famsub,.lmenu,.toast,.selbar,.apo
 /* left sidebar «Мои чаты»; no right column, no vertical handle */
 .ustage.chatgrid{grid-template-columns:minmax(0,1fr)!important}
 /* dedicated chat panel inside #chat: docked on desktop, slide-over glass drawer <=768px */
-.ustage.chatgrid.hasp{grid-template-columns:minmax(0,1fr) 280px!important}.ustage.chatgrid.hasp.chatp-off{grid-template-columns:minmax(0,1fr) 0!important}
-.chatpanel{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;padding:12px;overflow:hidden;border-left:1px solid var(--line);background:rgba(18,19,22,.6);transition:opacity var(--motion-normal) var(--ease-premium)}
-.chatp-off .chatpanel{width:0;min-width:0;overflow:hidden;visibility:hidden;opacity:0;pointer-events:none;padding:0;border-left-width:0}
+.ustage.chatgrid.hasp{grid-template-columns:minmax(0,1fr) 280px!important;transition:grid-template-columns var(--motion-slow) var(--ease-premium)}.ustage.chatgrid.hasp.chatp-off{grid-template-columns:minmax(0,1fr) 0!important}
+.chatpanel{min-width:0;min-height:0;padding:0;overflow:hidden;border-left:1px solid var(--line);background:rgba(18,19,22,.6);transition:border-color var(--motion-slow) var(--ease-premium),visibility 0s}
+.ustage.chatgrid.hasp>.cmain{order:1;grid-column:1}.ustage.chatgrid.hasp>.chatpanel{order:2;grid-column:2;justify-self:end}   /* docks on the right, under the «Мои чаты» toggle in .uhead */
+.chatpanel .cpin{display:flex;flex-direction:column;gap:8px;width:280px;height:100%;box-sizing:border-box;min-height:0;padding:12px;transform:translateX(0);opacity:1;transition:transform var(--motion-slow) var(--ease-premium),opacity var(--motion-normal) var(--ease-premium)}
+.chatp-off .chatpanel{min-width:0;width:0;padding-left:0;padding-right:0;border-width:0;visibility:hidden;pointer-events:none;transition:visibility 0s linear var(--motion-slow),border-color var(--motion-slow) var(--ease-premium)}.chatp-off .chatpanel .cpin{transform:translateX(16px);opacity:0}
 .chatpanel .sc-h{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.chatpanel .cdsw,.chatpanel .cdsearch{width:100%;box-sizing:border-box}.chatpanel .cdl{flex:1;overflow-y:auto;min-height:120px}
 .chatpanel .cdrolesb,.chatpanel .cdnewb{width:100%;justify-content:center}
 .chatpanel .ditem{width:100%;min-width:0;text-align:left;display:flex;flex-direction:column;gap:2px;border:1px solid transparent;background:transparent;padding:8px 12px;border-radius:12px;color:var(--text)}.chatpanel .ditem:hover{background:rgba(255,255,255,.05)}.chatpanel .ditem.cur{background:rgba(var(--ac),.12);border-color:rgba(var(--ac),.35)}
 .chatpanel .ditem b,.chatpanel .ditem span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chatpanel .ditem b{font-size:13.5px;font-weight:500}.chatpanel .ditem span{font-size:12px;color:var(--muted)}
 .chatpanel .cpx{display:inline-flex;align-self:flex-end;flex:none}
 @media (max-width:768px){.ustage.chatgrid.hasp,.ustage.chatgrid.hasp.chatp-off{grid-template-columns:minmax(0,1fr)!important}
- .chatpanel,.chatp-off .chatpanel{position:fixed;top:0;right:0;bottom:0;width:min(320px,88vw);z-index:60;visibility:visible;opacity:1;padding:14px;background:rgba(14,16,22,.88);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);border-left:1px solid rgba(255,255,255,.12);transform:translateX(105%);transition:transform var(--motion-normal) var(--ease-premium)}
+ .chatpanel,.chatp-off .chatpanel{position:fixed;top:0;right:0;bottom:0;width:min(320px,88vw);z-index:60;visibility:visible;opacity:1;padding:0;background:rgba(14,16,22,.88);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);border-left:1px solid rgba(255,255,255,.12);transform:translateX(105%);transition:transform var(--motion-normal) var(--ease-premium)}
+ .chatpanel .cpin,.chatp-off .chatpanel .cpin{width:100%;padding:14px;transform:none;opacity:1;transition:none}
  .chatp-off .chatpanel{pointer-events:none}.chatp-open .chatpanel{transform:none;pointer-events:auto}}
 .gs-lite .chatpanel{-webkit-backdrop-filter:none;backdrop-filter:none}
-@media (prefers-reduced-motion:reduce){.chatpanel{transition:none}}
+@media (prefers-reduced-motion:reduce){.chatpanel,.chatpanel .cpin,.ustage.chatgrid.hasp{transition:none}}
 @media (min-width:900px){.edge{display:none!important}}
 .sidechats{display:none}body.inchat .sidechats{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;padding:10px 6px 0;border-top:1px solid var(--line);margin-top:8px}
 body.inchat aside .gap{flex:0}.sc-h{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:0 8px}
@@ -1356,6 +1360,11 @@ dialog.mdlg.pdlg .pfull-bar .btn.main{padding:10px 18px;font-size:15px}
 /* library: no native text-range selection while picking cards (Shift-click range) */
 .lcell.lselmode,.lcell.lselmode *{-webkit-user-select:none;user-select:none}
 .pt.clip{cursor:pointer}.pfull{white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto;margin:12px 0;line-height:1.5;user-select:text}.pfull-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+/* focus ring (DESIGN.md §4): never the raw browser rectangle; soft ring for keyboard only */
+:focus{outline:none}
+:is(a,button,summary,input,select,textarea,[tabindex],[role=button],[role=tab]):focus:not(:focus-visible){outline:none;box-shadow:none}
+:is(a,button,summary,input,select,textarea,[tabindex],[role=button],[role=tab]):focus-visible{outline:none;box-shadow:0 0 0 2px rgba(var(--ac),.5)}
+summary{outline:none;-webkit-tap-highlight-color:transparent}
 </style>
 <link rel="stylesheet" href="/themes.css?v=20261218-2">
 <link rel="stylesheet" href="/gs-music.css?v=1">
@@ -2314,9 +2323,9 @@ let _vpa=null,_vpb=null;function voicePrev(id){const s=el('span',{className:'vpr
  const stop=()=>{if(_vpa){_vpa.pause();_vpa.currentTime=0}if(_vpb){_vpb.textContent='▶';_vpb.setAttribute('aria-label','Прослушать голос')}_vpb=null};
  const tog=e=>{e.preventDefault();e.stopPropagation();if(_vpb===s){stop();return}stop();if(!_vpa){_vpa=new Audio();_vpa.preload='none';_vpa.onended=stop;_vpa.onerror=stop}_vpa.src='/static/voices/'+encodeURIComponent(id)+'.mp3';_vpa.currentTime=0;_vpb=s;s.textContent='⏸';s.setAttribute('aria-label','Остановить');const r=_vpa.play();if(r&&r.catch)r.catch(stop)};
  s.onclick=tog;s.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')tog(e)};return s}
-function videoRatioPill(d){const framed=()=>(d.files||[]).length>0,VR=[['','Авто','Выбирает нейросеть'],['16:9','16:9 · Широкий','YouTube'],['9:16','9:16 · Вертикально','Reels'],['1:1','1:1 · Квадрат','']];
- const p=popPill((panel,close)=>optList(panel,close,framed()?[['','По кадру','Формат берётся из стартового кадра',false]]:VR.map(([v,t,sub])=>[v,t,sub,false]),framed()?'':(d.vratio||''),v=>{d.vratio=v;d.rid=null;lab()},'ratio'));
- const lab=()=>p.setLabel(ico('ratio'),framed()?'По кадру':(d.vratio||'Авто'));p.refresh=lab;lab();p.title='Формат';p.heading='Соотношение сторон';return p}
+function videoRatioPill(d){const VR=[['','Авто','Выбирает нейросеть или берётся из кадра'],['16:9','16:9 · Широкий','YouTube'],['9:16','9:16 · Вертикально','Reels'],['1:1','1:1 · Квадрат','']];
+ const p=popPill((panel,close)=>optList(panel,close,VR.map(([v,t,sub])=>[v,t,sub,false]),d.vratio||'',v=>{d.vratio=v;d.rid=null;lab()},'ratio'));
+ const lab=()=>p.setLabel(ico('ratio'),d.vratio||'Авто');p.refresh=lab;lab();p.title='Формат';p.heading='Соотношение сторон';return p}
 function ratioPill(d,mode){if(mode==='video')return videoRatioPill(d);const rt=v=>v==='auto'?'Авто':v;
  const p=popPill((panel,close)=>optList(panel,close,mode==='video'?[['','Авто','Определяет нейросеть',false],...RATIOS.filter(x=>x[0]!=='auto').map(([r,t])=>[r,r+(t?' ('+t+')':''),'скоро',true])]:RATIOS.map(([r,t])=>[r,t&&r!=='auto'?r+' ('+t+')':(r==='auto'?'Авто':r),r==='auto'?'Решает нейросеть':'',false]),mode==='video'?'':(d.ratio||'auto'),v=>{d.ratio=v;lab()},'ratio'));
  const lab=()=>p.setLabel(ico('ratio'),mode==='video'?'Авто':rt(d.ratio||'auto'));lab();p.title='Формат';p.heading='Соотношение сторон';return p}
@@ -2767,7 +2776,7 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if(k==='images'&&m.ref)d.files.forEach(f=>fd.append('images[]',f));
  if(k==='images'||k==='editor')fd.append('count',String(k==='editor'&&(presetList(d).length>1||d.preset==='upscale')?1:[1,2,4].includes(d.count)?d.count:1));
  if(k==='video'&&d.long&&m.seconds===10)fd.append('duration',String(d.long));
- if(k==='video'&&d.vratio&&!d.files.length)fd.append('ratio',d.vratio);
+ if(k==='video'&&d.vratio)fd.append('ratio',d.vratio);
  if(k==='video'&&m.audio_toggle&&d.mute)fd.append('audio','0');
  if(k==='video'&&d.files[0])fd.append('images[]',d.files[0]);
  if(k==='music'&&d.mmode==='lyrics'&&(d.lyrics||'').trim())fd.append('lyrics',d.lyrics.trim().slice(0,({minimax_music:600,ace_step:2000})[m.key]||3000));
@@ -2869,7 +2878,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const rb=el('button',{type:'button',className:'btn sm cdrolesb',textContent:'Роли'});rb.onclick=()=>openRoles(d);
  const sq=el('input',{type:'search',className:'cdsearch',placeholder:'Поиск по чатам','aria-label':'Поиск по чатам',maxLength:60,autocomplete:'off'});
  const cpx=el('button',{type:'button',className:'cbtn cpx',textContent:'✕','aria-label':'Закрыть'});
- const side=el('aside',{className:'chatpanel',id:'side-chats','aria-label':'Мои чаты'},cpx,el('div',{className:'sc-h',textContent:'Мои чаты'}),nb,rb,el('div',{className:'cdsw'},sq),dl);
+ const side=el('aside',{className:'chatpanel',id:'side-chats','aria-label':'Мои чаты'},el('div',{className:'cpin'},cpx,el('div',{className:'sc-h',textContent:'Мои чаты'}),nb,rb,el('div',{className:'cdsw'},sq),dl));
  stage.classList.add('chatgrid');
  const closeDr=()=>{stage.classList.remove('chatp-open');if(typeof hb!=='undefined')hb.setAttribute('aria-expanded','false')};
  let dItems=[],dCur=null,dNote='',dialogSwitching=false;

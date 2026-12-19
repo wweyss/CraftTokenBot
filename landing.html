@@ -269,7 +269,7 @@ body{overflow-x:clip}/* aurora borealis */
 .ewrap{position:relative;display:block;margin:6px 0 10px}.ewrap input{margin:0!important;padding-right:150px!important}
 .esend{position:absolute;right:5px;top:50%;transform:translateY(-50%);border:0;border-radius:8px;background:rgba(255,138,61,.16);color:#ffb87f;font-family:inherit;font-weight:600;font-size:13px;line-height:1;font-family:inherit;padding:8px 10px;cursor:pointer;white-space:nowrap}.esend:disabled{opacity:.7;cursor:default;color:#a9a9b3;background:rgba(255,255,255,.08)}
 #auth-err.ok{color:#10b981;background:rgba(16,185,129,.14);border-radius:8px;padding:6px 10px}
-#email-go{width:100%;padding:14px;font-size:16px;outline:0;box-shadow:none}#email-go:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#email-go{width:100%;padding:14px;font-size:16px;outline:0;box-shadow:none}#email-go:focus-visible{outline:0;box-shadow:0 0 0 2px rgba(var(--ac),.5)}
 .pkgs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:22px 0 18px}
 .pk{display:flex;flex-direction:column;gap:8px;padding:18px 16px;border:1px solid rgba(255,255,255,.1);border-radius:18px;background:rgba(11,17,29,.85);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
 .pk b{font-size:26px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-variant-numeric:tabular-nums}.pk small{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}.pk .pk-n{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}.pkcons{max-width:760px;margin:18px auto 0;padding:0 16px;text-align:center;font-size:13px;line-height:1.6;color:color-mix(in srgb,var(--text) 78%,transparent);text-wrap:balance}.pkcons a{color:var(--copper2,#ffb87f)}.flegal a{color:var(--text)}.fseller{margin:6px 0}.pk .bn{align-self:flex-start;font-size:12px;font-weight:700;color:#10b981;background:rgba(16,185,129,.14);border-radius:999px;padding:2px 9px}
@@ -563,7 +563,7 @@ details.fq.on summary::after{transform:rotate(135deg)}
 #faq details.fq:last-of-type,#faq details.fq:last-of-type:hover{margin-bottom:0;border-bottom:1px solid rgba(255,255,255,.08)}
 #faq details.fq summary{color:#f8fafc}
 #faq details.fq .fqb p,#faq details.fq .fqb li{color:rgba(226,232,240,.88);line-height:1.65}
-#faq details.fq summary:focus-visible{outline:2px solid var(--copper2);outline-offset:4px;border-radius:8px}
+#faq details.fq summary:focus-visible{outline:none;box-shadow:0 0 0 2px rgba(var(--ac),.5);border-radius:8px}
 
 /* Keep the landing header CTA intact at intermediate viewport widths. */
 @media (min-width:561px) and (max-width:900px){
@@ -622,6 +622,17 @@ details.fq.on summary::after{transform:rotate(135deg)}
 #ppop .pm-q{position:relative;display:grid;place-items:center;width:26px;height:26px;border:1px solid var(--line);border-radius:50%}
 #ppop .pm-q svg{width:16px;height:16px}
 #ppop .pm-linked-check{position:absolute;right:-3px;bottom:-3px;display:grid;place-items:center;width:13px;height:13px;border-radius:50%;background:#16834a;color:white;font-size:10px;line-height:1}
+/* hero / «Вселенная идей»: clearance below the hero, transparent heading above the wall, edgeless top fade (no box, no divider) */
+.hero{position:relative;z-index:2;min-height:clamp(420px,62vh,640px);padding-bottom:clamp(48px,6vw,96px)}
+#trends{position:relative;z-index:0;padding-top:clamp(32px,4vw,64px)}
+.unihead{position:relative;z-index:2;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;box-shadow:none;margin-bottom:clamp(20px,3vw,36px)}
+.uniscene{position:relative;z-index:1;background:transparent;border:0;box-shadow:none}
+#tstage .tmosaic{-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 14%,#000 94%,transparent 100%),linear-gradient(to right,transparent 0%,#000 7%,#000 93%,transparent 100%);mask-image:linear-gradient(180deg,transparent 0,#000 14%,#000 94%,transparent 100%),linear-gradient(to right,transparent 0%,#000 7%,#000 93%,transparent 100%)}
+/* focus ring (DESIGN.md §4): never the raw browser rectangle; soft ring for keyboard only */
+:focus{outline:none}
+:is(a,button,summary,input,select,textarea,[tabindex],[role=button],[role=tab]):focus:not(:focus-visible){outline:none;box-shadow:none}
+:is(a,button,summary,input,select,textarea,[tabindex],[role=button],[role=tab]):focus-visible{outline:none;box-shadow:0 0 0 2px rgba(var(--ac),.5)}
+summary{outline:none;-webkit-tap-highlight-color:transparent}
 </style>
 <link rel="stylesheet" href="/themes.css?v=20261218-2">
 <link rel="stylesheet" href="/gs-music.css?v=1">
@@ -906,7 +917,7 @@ function drawMega(){const box=document.getElementById('ddm2');if(!box)return;box
 // «Инструменты» menu: «от N» is the live minimum of the category; until the catalog answers the price stays hidden (never a stale number)
 function drawMenuPrices(){document.querySelectorAll('.ddp[data-k]').forEach(e=>{const v=allItems.filter(i=>i.kind===e.dataset.k&&!i.unavailable&&!i.soon&&i.price>0).map(i=>i.price);
  if(v.length){e.querySelector('.ddv').textContent=Math.min(...v);e.hidden=false}})}
-fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{allItems=(d.items||[]).filter(i=>!i.bot_only&&!(i.group&&i.seconds>(((d.items||[]).filter(z=>z.group===i.group).map(z=>z.seconds).sort((x,y)=>x-y))[0])));drawGrid();drawMega();drawMenuPrices()}).catch(()=>{const m=document.getElementById('ddm2');if(m)m.innerHTML='<a class="mgall" href="/app">Открыть кабинет →</a>'});
+fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{allItems=(d.items||[]).filter(i=>!i.bot_only&&!(i.group&&i.seconds>(((d.items||[]).filter(z=>z.group===i.group).map(z=>z.seconds).sort((x,y)=>x-y))[0])));const gs={};allItems=allItems.filter(i=>{if(!i.group)return true;const c=gs[i.group];if(!c){gs[i.group]=i;return true}return false});allItems.forEach(i=>{if(i.group)gs[i.group]===i&&(i.price=Math.min(...(d.items||[]).filter(z=>z.group===i.group&&z.seconds===i.seconds).map(z=>z.price)))});drawGrid();drawMega();drawMenuPrices()}).catch(()=>{const m=document.getElementById('ddm2');if(m)m.innerHTML='<a class="mgall" href="/app">Открыть кабинет →</a>'});
 // «Не нашли подходящую нейросеть?»: the wish is kept on the server through /api/web/support
 (()=>{const dlg=document.getElementById('wish'),f=document.getElementById('wish-form'),inp=document.getElementById('wish-in'),msg=document.getElementById('wish-msg'),go=document.getElementById('wish-go');if(!dlg||!f)return;
  document.getElementById('wish-x').onclick=()=>dlg.close();dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
@@ -946,7 +957,12 @@ fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{a
   location.href=go}})();
 // ---- «Вселенная идей»: click-triggered warp transition
 function warpTo(to){const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;if(!document.querySelector('.uniwarp')){const w=document.createElement('div');w.className='uniwarp';w.setAttribute('aria-hidden','true');document.body.append(w)}
- document.body.classList.add('warping');setTimeout(()=>{location.href=to},rm?150:1000)}
+ document.body.classList.add('warping');clearTimeout(window._warpT);window._warpT=setTimeout(()=>{location.href=to},rm?150:1000)}
+// Back / bfcache restore: the page comes back exactly as it was left (warp class + white overlay), so reset it at once
+function warpReset(){clearTimeout(window._warpT);const b=document.body;b.classList.remove('warping','lv-out');b.style.removeProperty('overflow');document.documentElement.style.removeProperty('overflow');
+ document.querySelectorAll('.uniwarp').forEach(w=>{w.style.animation='none';w.style.opacity='0';w.style.transform='none';w.style.filter='none';w.remove()})}
+window.addEventListener('pageshow',e=>{if(e.persisted||document.body.classList.contains('warping')||document.querySelector('.uniwarp'))warpReset()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(document.body.classList.contains('warping')||document.querySelector('.uniwarp')))warpReset()});
 (function(){const jump=document.getElementById('uni-jump');if(!jump)return;
  const to='/app#trends';jump.onclick=e=>{e.preventDefault();if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(to);return}warpTo(to)}})();
 // ---- trend lightbox (shared by landing.html and app.html): t = {title,badge,prompt,kind,media_url,before_url,g,mode}; onAct(act,t) with act = apply | repeat

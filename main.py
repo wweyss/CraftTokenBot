@@ -1096,10 +1096,10 @@ async def video_for(model, prompt, duration, resolution, first_frame=None, **pro
     to_disk = provider.pop("to_disk", False)  # only the fal client streams to disk; OpenRouter videos stay in memory
     if fal_client.is_kling4(model):  # Kling 4.0 (fal.ai, silent): its own endpoints, resolution and integer duration
         provider.pop("audio", None)
-        return await fal_client.generate_kling4(prompt, duration, resolution or "720p", first_frame, ratio=ratio or "16:9", to_disk=to_disk, **provider)
+        return await fal_client.generate_kling4(prompt, duration, resolution or "720p", first_frame, ratio=ratio or (None if first_frame else "16:9"), to_disk=to_disk, **provider)
     if mc.is_fal_model(model):
         provider.pop("audio", None)  # Kling on fal.ai is silent
-        return await fal_client.generate_kling(prompt, duration, first_frame, ratio=ratio or "16:9", to_disk=to_disk, **provider)
+        return await fal_client.generate_kling(prompt, duration, first_frame, ratio=ratio or (None if first_frame else "16:9"), to_disk=to_disk, **provider)
     return await generate_video(ai_config, prompt, model, duration, resolution, first_frame, ratio=ratio, **provider)
 
 

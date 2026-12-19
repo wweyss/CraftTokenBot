@@ -386,6 +386,10 @@ def _ref_data_uri(data, mime):
     return f"data:{mime};base64,{base64.b64encode(data).decode()}"
 
 
+def _ratio_hint(ratio) -> str:
+    return {"16:9": ", horizontal 16:9 framing", "9:16": ", vertical 9:16 framing", "1:1": ", square 1:1 framing"}.get(ratio or "", "")
+
+
 def kling_request(prompt: str, duration: int, first_frame=None, ratio: str = "16:9"):
     """-> (endpoint, body). With a start frame: image-to-video (image_url as a data URI); otherwise text-to-video."""
     import base64
@@ -399,6 +403,7 @@ def kling_request(prompt: str, duration: int, first_frame=None, ratio: str = "16
         if mime not in IMAGE_MIMES or not data:
             raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
         body["image_url"] = _ref_data_uri(data, mime)
+        body["prompt"] += _ratio_hint(ratio)   # the fal image-to-video schema has no aspect_ratio field: a short framing hint instead
         return f"{KLING_BASE}/image-to-video", body
     body["aspect_ratio"] = ratio if ratio in ("16:9", "9:16", "1:1") else "16:9"
     return f"{KLING_BASE}/text-to-video", body
@@ -435,6 +440,7 @@ def kling4_request(prompt: str, duration: int, resolution: str = "720p", first_f
         if mime not in IMAGE_MIMES or not data:
             raise AIError("Поддерживаются фото JPG, PNG и WEBP.")
         body["start_image_url"] = _ref_data_uri(data, mime)
+        body["prompt"] += _ratio_hint(ratio)   # no aspect_ratio in the image-to-video schema (fal OpenAPI, 2026-12-19): framing hint only
         return KLING4_I2V, body
     body["aspect_ratio"] = ratio if ratio in ("16:9", "9:16", "1:1") else "16:9"
     return KLING4_T2V, body

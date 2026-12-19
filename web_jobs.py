@@ -808,7 +808,7 @@ class WebJobs:
     async def _provide_video(self, job, spec, q, params):
         frames = self._read_inputs(params, "Стартовый кадр недоступен.", 1)
         extra = {"first_frame": frames[0]} if frames else {}
-        if params.get("ratio") in ("16:9", "9:16", "1:1") and not frames:   # «По кадру» (a start frame) never sends a ratio; the saved prompt is never changed
+        if params.get("ratio") in ("16:9", "9:16", "1:1"):   # also with a start frame (a 4:3 photo for 9:16 Reels); the saved prompt is never changed
             extra["ratio"] = params["ratio"]
         units = mc.video_units(spec, params.get("duration")) or 1
         if units > 1:

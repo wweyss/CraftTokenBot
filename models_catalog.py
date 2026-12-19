@@ -259,10 +259,10 @@ VIDEO = (
               fallback_usd=Decimal("0.25"), legacy_media=True, resolution="480p", group="wan", audio=True, audio_toggle=True),
     ModelSpec("seedance", "video", "bytedance/seedance-2.5", "Seedance 2.5", "video",
               "Seedance 2.5 — Тренды и люди", "Sd", brand="bytedance", hint="тренды и люди 5 сек",
-              fallback_usd=Decimal("0.52"), resolution="480p", is_new=True, group="seedance"),
+              fallback_usd=Decimal("0.52"), resolution="480p", is_new=True, group="seedance", audio=True, audio_toggle=True),
     ModelSpec("hailuo", "video", "minimax/hailuo-3-max", "Hailuo", "video",
               "Hailuo — Кино и физика", "H", brand="camera", hint="кино и физика 5 сек",
-              fallback_usd=Decimal("0.25"), legacy_media=True, resolution="480p"),
+              fallback_usd=Decimal("0.25"), legacy_media=True, resolution="480p", group="hailuo"),
     ModelSpec("veo", "video", "google/veo-3.1-lite", "Veo 3.1 Lite", "video",
               "Veo 3.1 Lite — Кинокачество", "V", brand="google", hint="кинокачество 4 сек",
               fallback_usd=Decimal("0.12"), legacy_media=True, duration=4, resolution="720p", recommended=True, audio_pair=True, group="veolite",
@@ -299,14 +299,14 @@ VIDEO_LONG = (
               group="wan", web_only=True, audio=True, audio_toggle=True),
     ModelSpec("seedance_10", "video", "bytedance/seedance-2.5", "Seedance 2.5", "video", "Seedance 2.5 — Тренды и люди", "Sd",
               brand="bytedance", hint="тренды и люди", fallback_usd=Decimal("1.04"), duration=10, resolution="480p", group="seedance",
-              web_only=True, is_new=True),
+              web_only=True, is_new=True, audio=True, audio_toggle=True),
 )
 # Added 2026-12-15, OpenRouter /api/v1/videos/models: seedance-2.5-flash $0.000007 per video token (480p 5 s ~ $0.34),
 # alibaba/wan-3.0 $0.05 per second at 480p. Browser studio only; the live per-second / per-token SKU always wins over the fallback.
 VIDEO_WEB = (*VIDEO_WEB,
     ModelSpec("seedance_flash", "video", "bytedance/seedance-2.5-flash", "Seedance 2.5 Flash", "video",
               "Seedance 2.5 Flash — Базовый Seedance: быстрые ролики по тексту или кадру", "Sd", brand="bytedance", hint="быстрый Seedance 5 сек",
-              fallback_usd=Decimal("0.34"), resolution="480p", web_only=True, is_new=True),
+              fallback_usd=Decimal("0.34"), resolution="480p", group="seedanceflash", web_only=True, is_new=True, audio=True, audio_toggle=True),   # OpenRouter video_tokens == video_tokens_without_audio (verified 2026-12-19): same price
     ModelSpec("wan3", "video", "wan/3-0-video", "Wan 3.0", "video",
               "Wan 3.0 — Alibaba: динамичное видео по тексту или кадру", "W", brand="qwen", hint="динамика и камера 5 сек",
               fallback_usd=Decimal("0.20"), resolution="480p", provider="kie", audio=True, audio_toggle=True, group="wan3", web_only=True, is_new=True),
@@ -437,6 +437,27 @@ IMAGE_WEB = (*IMAGE_WEB,
               hint="надписи и постеры", fallback_usd=Decimal("0.035"), provider="kie", web_only=True, is_new=True),
 )
 # Groups whose 10 s slot can be chained into 20 / 30 / 60 s videos (Image-to-Video: the last frame starts the next segment).
+# Higher quality tiers (verified 2026-12-19 against OpenRouter GET /api/v1/videos/models; the live SKU always wins over these fallbacks):
+# HappyWan 480p/720p/1080p = $0.05/$0.10/$0.20 per second; Hailuo 3 Max 480p/768p = $0.05/$0.08 per second;
+# Seedance 2.5 = $0.0000107 per video token (1080p $0.0000117), Flash = $0.000007; the sum is what openrouter_pricing.video_quote gives for 5 s.
+# Kling 2.1 (fal) and Runway Gen-4.5 (OpenRouter lists 720p only) have no verified higher tier, so they stay single-quality.
+def _tier(key, model, name, label, letter, brand, hint, usd, sec, res, group, **kw):
+    return ModelSpec(key, "video", model, name, "video", label, letter, brand=brand, hint=hint, fallback_usd=Decimal(usd), duration=sec,
+                     resolution=res, group=group, web_only=True, is_new=True, **kw)
+
+
+_WAN4 = ("alibaba/happywan", "HappyWan 4.0", "HappyWan 4.0 — Быстрое видео", "W", "qwen")
+_SD25 = ("bytedance/seedance-2.5", "Seedance 2.5", "Seedance 2.5 — Тренды и люди", "Sd", "bytedance")
+_SDFL = ("bytedance/seedance-2.5-flash", "Seedance 2.5 Flash", "Seedance 2.5 Flash — Базовый Seedance: быстрые ролики по тексту или кадру", "Sd", "bytedance")
+VIDEO_WEB = (*VIDEO_WEB,
+    *(_tier(k, *_WAN4, f"быстрое видео {r}", u, sec, r, "wan", audio=True, audio_toggle=True)
+      for k, r, sec, u in (("wan_720", "720p", 5, "0.50"), ("wan_1080", "1080p", 5, "1.00"), ("wan_10_720", "720p", 10, "1.00"), ("wan_10_1080", "1080p", 10, "2.00"))),
+    *(_tier(k, *_SD25, f"тренды и люди {r}", u, sec, r, "seedance", audio=True, audio_toggle=True)
+      for k, r, sec, u in (("seedance_720", "720p", 5, "1.16"), ("seedance_1080", "1080p", 5, "2.61"), ("seedance_10_720", "720p", 10, "2.32"), ("seedance_10_1080", "1080p", 10, "5.22"))),
+    _tier("seedance_flash_720", *_SDFL, "быстрый Seedance 720p", "0.76", 5, "720p", "seedanceflash", audio=True, audio_toggle=True),
+    _tier("hailuo_768", "minimax/hailuo-3-max", "Hailuo", "Hailuo — Кино и физика", "H", "camera", "кино и физика 768p", "0.40", 5, "768p", "hailuo"),
+)
+
 LONG_VIDEO_GROUPS = ("kling", "wan", "seedance")
 LONG_SEGMENT = 10
 VIDEO_DURATIONS = (5, 10, 20, 30, 60)

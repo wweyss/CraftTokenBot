@@ -30,7 +30,7 @@ class TierSlotTests(unittest.TestCase):
             self.assertEqual(len({(s.model, s.title, s.provider) for s in slots}), 1, group)
 
     def test_only_pixverse_may_be_muted(self):
-        self.assertEqual({s.group for s in mc.ALL.values() if s.audio_toggle}, {"pixverse7", "wan3", "wan"})   # free sound only (HappyWan: same per-second price with or without sound)
+        self.assertEqual({s.group for s in mc.ALL.values() if s.audio_toggle}, {"pixverse7", "wan3", "wan", "seedance", "seedanceflash"})   # free sound only (HappyWan: same per-second price with or without sound; Seedance: OpenRouter video_tokens == video_tokens_without_audio)
 
 
 class WanVeoSlotTests(unittest.TestCase):
@@ -68,13 +68,14 @@ class StorefrontTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RatioTests(unittest.TestCase):
-    def test_video_ratio_is_validated_and_dropped_with_a_start_frame(self):
+    def test_video_ratio_is_validated_and_kept_with_a_start_frame(self):
         self.assertEqual(mini_app.validate_form({**FORM, "ratio": "9:16"}, [], browser=True)["ratio"], "9:16")
         for bad in ("4:5", "auto", "9:16 "):
             with self.assertRaises(mini_app.FormError):
                 mini_app.validate_form({**FORM, "ratio": bad}, [], browser=True)
         framed = mini_app.validate_form({**FORM, "model": "kling4_5", "ratio": "9:16"}, [PNG], browser=True)
-        self.assertNotIn("ratio", framed)
+        self.assertEqual(framed["ratio"], "9:16")   # a 4:3 photo may still be asked for 9:16
+        self.assertNotIn("ratio", mini_app.validate_form({**FORM, "model": "kling4_5"}, [PNG], browser=True))
 
     def test_payloads_carry_the_ratio_where_the_schema_has_it(self):
         self.assertEqual(kie_client.video_payload("pixverse-v7/text-to-video", "x", 5, "2K", True, "9:16")["aspect_ratio"], "9:16")
@@ -87,11 +88,14 @@ class RatioTests(unittest.TestCase):
 
     def test_openrouter_gets_a_framing_hint_only_in_the_outbound_prompt(self):
         body = ai_provider.video_request_body("alibaba/happywan", "кот", 5, "480p", None, False, "9:16")
-        self.assertEqual(body["prompt"], "кот, vertical 9:16 framing")
+        self.assertEqual((body["prompt"], body["aspect_ratio"]), ("кот", "9:16"))   # listed ratio: native field, no hint
+        hint = ai_provider.video_request_body("google/veo-3.1-lite", "кот", 4, "720p", None, False, "1:1")   # not listed: hint only
+        self.assertEqual(hint["prompt"], "кот, square 1:1 framing")
+        self.assertNotIn("aspect_ratio", hint)
         self.assertEqual(ai_provider.video_request_body("alibaba/happywan", "кот", 5, "480p")["prompt"], "кот")
         self.assertEqual(ai_provider.video_request_body("alibaba/happywan", "кот", 5, "480p", (PNG, "image/png"), False, "9:16")["prompt"], "кот")
         long = "я" * 3995
-        self.assertEqual(ai_provider.video_request_body("alibaba/happywan", long, 5, "480p", None, False, "9:16")["prompt"], long)
+        self.assertEqual(ai_provider.video_request_body("google/veo-3.1-lite", long, 4, "720p", None, False, "1:1")["prompt"], long)
 
 
 class AudioTests(unittest.TestCase):
