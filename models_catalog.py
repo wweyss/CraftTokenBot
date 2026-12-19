@@ -259,7 +259,7 @@ VIDEO = (
               fallback_usd=Decimal("0.25"), legacy_media=True, resolution="480p", group="wan", audio=True, audio_toggle=True),
     ModelSpec("seedance", "video", "bytedance/seedance-2.5", "Seedance 2.5", "video",
               "Seedance 2.5 — Тренды и люди", "Sd", brand="bytedance", hint="тренды и люди 5 сек",
-              fallback_usd=Decimal("0.52"), resolution="480p", is_new=True, group="seedance"),
+              fallback_usd=Decimal("0.52"), resolution="480p", is_new=True, group="seedance", audio=True, audio_toggle=True),
     ModelSpec("hailuo", "video", "minimax/hailuo-3-max", "Hailuo", "video",
               "Hailuo — Кино и физика", "H", brand="camera", hint="кино и физика 5 сек",
               fallback_usd=Decimal("0.25"), legacy_media=True, resolution="480p"),
@@ -299,14 +299,14 @@ VIDEO_LONG = (
               group="wan", web_only=True, audio=True, audio_toggle=True),
     ModelSpec("seedance_10", "video", "bytedance/seedance-2.5", "Seedance 2.5", "video", "Seedance 2.5 — Тренды и люди", "Sd",
               brand="bytedance", hint="тренды и люди", fallback_usd=Decimal("1.04"), duration=10, resolution="480p", group="seedance",
-              web_only=True, is_new=True),
+              web_only=True, is_new=True, audio=True, audio_toggle=True),
 )
 # Added 2026-12-15, OpenRouter /api/v1/videos/models: seedance-2.5-flash $0.000007 per video token (480p 5 s ~ $0.34),
 # alibaba/wan-3.0 $0.05 per second at 480p. Browser studio only; the live per-second / per-token SKU always wins over the fallback.
 VIDEO_WEB = (*VIDEO_WEB,
     ModelSpec("seedance_flash", "video", "bytedance/seedance-2.5-flash", "Seedance 2.5 Flash", "video",
               "Seedance 2.5 Flash — Базовый Seedance: быстрые ролики по тексту или кадру", "Sd", brand="bytedance", hint="быстрый Seedance 5 сек",
-              fallback_usd=Decimal("0.34"), resolution="480p", web_only=True, is_new=True),
+              fallback_usd=Decimal("0.34"), resolution="480p", web_only=True, is_new=True, audio=True, audio_toggle=True),   # OpenRouter video_tokens == video_tokens_without_audio (verified 2026-12-19): same price
     ModelSpec("wan3", "video", "wan/3-0-video", "Wan 3.0", "video",
               "Wan 3.0 — Alibaba: динамичное видео по тексту или кадру", "W", brand="qwen", hint="динамика и камера 5 сек",
               fallback_usd=Decimal("0.20"), resolution="480p", provider="kie", audio=True, audio_toggle=True, group="wan3", web_only=True, is_new=True),

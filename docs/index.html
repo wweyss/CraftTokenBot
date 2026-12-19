@@ -103,6 +103,11 @@ button,[role=button],[role=tab],[role=radio],[role=switch],[role=menuitem],[role
 .msg .mbody :not(button):not([role=button]):not(svg):not(svg *){-webkit-user-select:text;user-select:text}
 @media (max-width:899.98px){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select{font-size:16px!important}}
 
+/* focus ring (DESIGN.md §4): never the raw browser rectangle; soft ring for keyboard only */
+:focus{outline:none}
+:is(a,button,summary,input,select,textarea,[tabindex],[role=button],[role=tab]):focus:not(:focus-visible){outline:none;box-shadow:none}
+:is(a,button,summary,input,select,textarea,[tabindex],[role=button],[role=tab]):focus-visible{outline:none;box-shadow:0 0 0 2px rgba(var(--ac),.5)}
+summary{outline:none;-webkit-tap-highlight-color:transparent}
 </style>
 <script defer src="/gs-mobile.js?v=3"></script>
 <script defer src="/gs-studio.js?v=1"></script>

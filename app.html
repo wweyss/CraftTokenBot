@@ -498,7 +498,7 @@ dialog.mdlg .btn.main:hover:not(:disabled){transform:translateY(-1px);filter:bri
 .ewrap{position:relative;display:block;margin:6px 0 10px}.ewrap input{margin:0!important;padding-right:150px!important}
 .esend{position:absolute;right:5px;top:50%;transform:translateY(-50%);border:0;border-radius:8px;background:rgba(255,138,61,.16);color:#ffb87f;font-family:inherit;font-weight:600;font-size:13px;line-height:1;font-family:inherit;padding:8px 10px;cursor:pointer;white-space:nowrap}.esend:disabled{opacity:.7;cursor:default;color:#a9a9b3;background:rgba(255,255,255,.08)}
 #auth-err.ok{color:#10b981;background:rgba(16,185,129,.14);border-radius:8px;padding:6px 10px}
-#email-go{width:100%;padding:14px;font-size:16px;outline:0;box-shadow:none}#email-go:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#email-go{width:100%;padding:14px;font-size:16px;outline:0;box-shadow:none}#email-go:focus-visible{outline:0;box-shadow:0 0 0 2px rgba(var(--ac),.5)}
 
 /* composer popovers: glass heading, icon, coin price, radio mark */
 .pp2 .mppanel,.famp{background:rgba(20,17,14,.92)}.pp2 .mppanel{width:min(300px,92vw);padding:4px 0 6px}.pph{padding:12px 16px 4px;font-size:13px;color:var(--muted)}
@@ -1356,6 +1356,11 @@ dialog.mdlg.pdlg .pfull-bar .btn.main{padding:10px 18px;font-size:15px}
 /* library: no native text-range selection while picking cards (Shift-click range) */
 .lcell.lselmode,.lcell.lselmode *{-webkit-user-select:none;user-select:none}
 .pt.clip{cursor:pointer}.pfull{white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto;margin:12px 0;line-height:1.5;user-select:text}.pfull-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+/* focus ring (DESIGN.md §4): never the raw browser rectangle; soft ring for keyboard only */
+:focus{outline:none}
+:is(a,button,summary,input,select,textarea,[tabindex],[role=button],[role=tab]):focus:not(:focus-visible){outline:none;box-shadow:none}
+:is(a,button,summary,input,select,textarea,[tabindex],[role=button],[role=tab]):focus-visible{outline:none;box-shadow:0 0 0 2px rgba(var(--ac),.5)}
+summary{outline:none;-webkit-tap-highlight-color:transparent}
 </style>
 <link rel="stylesheet" href="/themes.css?v=20261218-2">
 <link rel="stylesheet" href="/gs-music.css?v=1">
