@@ -1845,7 +1845,7 @@ class WebPlatform(AdminMixin):
         slot = row["model_slot"]
         files = row["result"]["files"]
         item = {"id": str(row["id"]), "kind": kind, "mode": kind, "model": slot if slot in mc.ALL else "", "label": model_title(slot),
-                "prompt": row["prompt"][:600], "title": short_title(row["prompt"]), "mime": files[0].get("mime"),
+                "prompt": row["prompt"][:mc.PRODUCT_PROMPT], "title": short_title(row["prompt"]), "mime": files[0].get("mime"),
                 "media_url": f"/api/public/trends/{row['id']}/media"}
         if kind == "music":  # genre prompt = `prompt`; the chart also shows the track title, a lyrics snippet and the cover
             tracks = _public_tracks(row["result"])

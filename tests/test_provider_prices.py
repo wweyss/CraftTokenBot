@@ -34,7 +34,7 @@ class MatrixTests(unittest.TestCase):
         expected = {"mass_text": ("haiku", "primary", "deepseek_flash", "qwen4_fast", "sonar_web"),
                     "flagship_text": ("sonnet55", "fable52", "opus55", "gpt4o", "astra", "sol62", "gemini4", "r1", "qwen4_max", "sonar_pro_web"),
                     "image": ("flux", "gemini_image", "seedream", "flux_dev", "flux31", "flux31_fast", "gpt_image26", "kling_image", "grok_image"),
-                    "image_pro": ("banana3", "banana_pro", "seedream55", "gpt_image"),
+                    "image_pro": ("banana3", "seedream55", "gpt_image"), "image_value": ("banana_pro",),
                     "video": ("veo", "veo31_fast", "veo31", "wan", "wan3", "seedance", "seedance_flash", "hailuo", "kling_5", "kling4_5",
                               "runway45", "grok_video15", "grok_video_lite"),
                     "music": ("suno", "ace_step", "minimax_music"), "voice": ("voice_tts", "voice_clone")}
@@ -42,7 +42,7 @@ class MatrixTests(unittest.TestCase):
             for key in keys:
                 self.assertEqual(mc.ALL[key].category, category, key)
         self.assertEqual({c: float(m) for c, m in pricing.MARGINS.items()},
-                         {"mass_text": .78, "flagship_text": .75, "image": .63, "image_pro": .68, "video": .48, "music": .68, "voice": .68})
+                         {"mass_text": .78, "flagship_text": .75, "image": .63, "image_pro": .68, "image_value": .38, "video": .48, "music": .68, "voice": .68})
         for key in expected["video"]:
             self.assertTrue(mc.ALL[key].paid_only, key)
 

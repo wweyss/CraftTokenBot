@@ -2030,7 +2030,7 @@ function familyPicker({id,k,items,get,set}){const root=el('div',{className:'mpic
  const logoEl=m=>el('span',{className:'mpl',innerHTML:PROVIDER_ICONS[providerKey(m)]||''});
  const close=()=>{root.classList.remove('open');sub.hidden=true;btn.setAttribute('aria-expanded','false')};
  const label=()=>{const m=items().find(x=>x.key===get())||items()[0];btn.textContent='';if(m)btn.append(logoEl(m),el('span',{className:'mpn',textContent:m.name}),el('span',{className:'mpc',textContent:'▾'}))};
- const price=m=>el('span',{className:'fpr'},(m.from||m.group?'от ':'')+m.price+' ',coin(),m.old&&m.disc?el('s',{className:'fold',textContent:m.old,title:'Обычная цена'}):null);
+ const price=m=>el('span',{className:'fpr'},(hasFrom(m)?'от ':'')+lowPrice(m)+' ',coin(),m.old&&m.disc?el('s',{className:'fold',textContent:m.old,title:'Обычная цена'}):null);
  const badges=m=>{const s=el('span',{className:'fbd'});if(m.is_new)s.append(el('span',{className:'fb new',textContent:'Новинка'}));if(m.recommended)s.append(el('span',{className:'fb hit',textContent:'Хит'}));if(m.old&&m.disc)s.append(el('span',{className:'fb disc',textContent:'-'+m.disc+'%'}));return s};
  const pick=m=>{if(tab===k){set(m.key);label();close();return}const d2=draftOf(tab);d2.model=m.key;d2.rid=null;close();history.replaceState(null,'','#'+tab);route()};
  const row=m=>{const b=el('button',{type:'button',className:'frow'+(isSel(m)?' sel':''),role:'option','aria-selected':String(isSel(m))},logoEl(m),el('span',{className:'fm'},el('span',{className:'ft'},el('span',{className:'fn',textContent:m.name}),badges(m)),el('span',{className:'fs',textContent:tagline(m)+(m.rate500?(tagline(m)?' · ':'')+'≈ '+m.rate500+' 🪙 за 500 токенов':'')})),price(m));b.onclick=()=>pick(m);if(matchMedia('(hover:hover)').matches)b.onmouseenter=()=>{if(!sub.hidden&&!sub.classList.contains('inline')){sub.hidden=true;root.querySelectorAll('.frow.fam').forEach(r=>r.classList.remove('on'))}};return b};
@@ -2064,7 +2064,7 @@ function badgeEls(i){const s=el('span',{className:'mbs'});const add=(k,t)=>s.app
 const EDIT_MODEL={edit_speed:'Nano Banana Lite',edit_quality:'Nano Banana Pro',edit_banana3:'Nano Banana 3'};
 function tierPicker({items,get,set}){const root=el('div',{className:'tiers',role:'radiogroup','aria-label':'Уровень обработки'});
  const draw=()=>{root.textContent='';items().forEach(m=>{const on=m.key===get();const b=el('button',{type:'button',className:'tier',role:'radio','aria-checked':String(on)},
-  el('b',{textContent:m.name}),el('span',{className:'tm',textContent:EDIT_MODEL[m.key]||''}),el('span',{className:'td',textContent:tagline(m)}),el('span',{className:'tpr'},(m.from?'от ':'')+m.price+' ',coin()));
+  el('b',{textContent:m.name}),el('span',{className:'tm',textContent:EDIT_MODEL[m.key]||''}),el('span',{className:'td',textContent:tagline(m)}),el('span',{className:'tpr'},(hasFrom(m)?'от ':'')+lowPrice(m)+' ',coin()));
   b.onclick=()=>{set(m.key);draw()};root.append(b)})};
  root.refresh=draw;draw();return root}
 // ---- «Мои шаблоны»: personal library (server-side, soft delete)
@@ -2130,6 +2130,9 @@ function openPromptPicker(category){const dlg=el('dialog',{className:'mdlg glass
   promptLibrary({category,onInsert:p=>{dlg.close();insertSaved(p)}}));
  dlg.addEventListener('close',()=>dlg.remove());document.body.append(dlg);dlg.showModal()}
 function promptTools(get,category){return el('div',{className:'pltools'},saveBtn(get,category),el('button',{type:'button',className:'cbtn bm',textContent:'Мои шаблоны',title:'Открыть сохранённые промпты',onclick:()=>openPromptPicker(category)}))}
+// «от N»: the lowest coin price of a model's quality tiers (images: 1K/2K/4K, no reference photos); the live submit price still follows the chosen pills
+function lowPrice(m){const rp=m&&m.resprices,t=m&&m.resolutions;if(!rp||!t||!t.length)return m.price;const v=t.map(x=>(rp[x]||[])[0]).filter(x=>x>0);return v.length?Math.min(m.price,...v):m.price}
+function hasFrom(m){return !!(m.from||m.group||(m.resolutions&&m.resolutions.length>1&&m.resprices))}
 // models that differ only by duration (ACE-Step 30/60 s, Kling 5/10 s, ...) are one catalog card with the lowest price
 function collapseGroups(list){const first={},out=[];list.forEach(i=>{if(!i.group){out.push(i);return}const f=first[i.group];if(!f){first[i.group]={...i,from:true};out.push(first[i.group]);return}
   if(f.unavailable&&!i.unavailable||f.soon&&!i.soon){f.unavailable=i.unavailable;f.soon=i.soon;f.price=i.price}else if(!i.unavailable&&!i.soon&&i.price<f.price)f.price=i.price});return out}
@@ -2149,7 +2152,7 @@ function modelCards(kinds){const box=el('div',{}),grid=el('div',{});let tab='all
   fams.forEach(f=>{let cur=f.items.find(x=>x.recommended)||f.items[0];
    const title=el('h3'),desc=el('p',{className:'mdesc'}),price=el('span',{className:'mp'}),open=el('button',{type:'button',className:'btn sm mopen',textContent:'Открыть в студии'}),pills=el('div',{className:'vpills',role:'group','aria-label':'Версии'});
    const paint=()=>{title.textContent=cur.name;desc.textContent=modelBlurb(cur);
-    price.textContent='';price.append(cur.soon?'Скоро':cur.price+' ',...(cur.soon?[]:[coin()]));pills.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===cur.key)))};
+    price.textContent='';price.append(cur.soon?'Скоро':(hasFrom(cur)?'от ':'')+lowPrice(cur)+' ',...(cur.soon?[]:[coin()]));pills.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===cur.key)))};
    const seenP=new Map();f.items.forEach(x=>{const lb=x.name.replace(f.name,'').trim()||x.name,p=seenP.get(lb);if(!p||(x.price>0&&x.price<p.price))seenP.set(lb,x)});   // one pill per visible name
    seenP.forEach((x,lb)=>{const b=el('button',{type:'button',className:'fpill',textContent:lb});b.dataset.k=x.key;b.onclick=()=>{cur=x;paint()};pills.append(b)});
    open.onclick=()=>{const k=KIND_STUDIO[cur.kind];if(!k)return;draftOf(k).model=cur.key;location.hash='#'+k};

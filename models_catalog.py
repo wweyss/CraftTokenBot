@@ -203,10 +203,13 @@ IMAGE = (
               recommended=True, is_new=True, ref_image=True, max_refs=4,
               # Kie.ai nano-banana-3 tier tariff (provided by the owner): a chosen tier is served by the Kie twin only, never by OpenRouter (token-priced, unverified per tier)
               res_usd=tiers(**{"1K": "0.020", "2K": "0.030", "4K": "0.045"}), res_route="kie"),
-    ModelSpec("banana_pro", "image", "google/gemini-3-pro-image-preview", "Nano Banana Pro", "image_pro",
+    ModelSpec("banana_pro", "image", "google/gemini-3-pro-image-preview", "Nano Banana Pro", "image_value",
               "Nano Banana Pro — Премиум-генерация и редактура с высокой детализацией", "G", brand="google",
               hint="премиум-детализация",
-              fallback_usd=Decimal("0.134"), is_new=True, ref_image=True, max_refs=4),
+              fallback_usd=Decimal("0.134"), is_new=True, ref_image=True, max_refs=4,
+              # kie.ai/nano-banana-pro (2026-12-19): 18 credits (~$0.09) for 1K and 2K, 24 credits (~$0.12) for 4K, API id nano-banana-pro. A chosen tier is served by the
+              # Kie twin only (as Nano Banana 3); photos / no Kie route keep the OpenRouter flat price. Category image_value = margin 0.38 (~155 coins at 1K).
+              res_usd=tiers(**{"1K": "0.09", "2K": "0.09", "4K": "0.12"}), res_route="kie"),
 )
 
 # fal.ai image models (FAL_KEY): browser studio only. FLUX.1 [dev]: fal-ai/flux/dev (text-to-image) and
