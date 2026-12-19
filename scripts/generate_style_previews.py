@@ -407,8 +407,7 @@ def kie_sample(name, key, opener):
 
 
 def run_kie(names, confirmed, proxy):
-    print("Kie.ai samples: %d x $%.3f = about $%.3f (model %s)%s" % (len(names), KIE_USD, KIE_USD * len(names), KIE_MODEL,
-          "" if not skipped else " — skipping mascot id(s) " + ", ".join(sorted(skipped))))
+    print("Kie.ai samples: %d x $%.3f = about $%.3f (model %s)" % (len(names), KIE_USD, KIE_USD * len(names), KIE_MODEL))
     if not confirmed:
         print("Dry run: nothing was sent. Add --yes to spend it.")
         return 0
