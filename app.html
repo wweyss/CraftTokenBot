@@ -1799,6 +1799,10 @@ html::after{content:"";position:fixed;inset:0;z-index:9999;pointer-events:none;o
 .prjview .lfil{margin:0 0 14px}.prjgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}@media (max-width:640px){.prjgrid{grid-template-columns:repeat(2,1fr);gap:10px}}
 .prjcard{display:grid;gap:8px;padding:12px;border-radius:16px;min-width:0;cursor:pointer;text-align:left;font:inherit;color:var(--text)}.prjcard .prjth{aspect-ratio:1;border-radius:12px;overflow:hidden;background:rgba(255,255,255,.04);display:flex;align-items:center;justify-content:center}.prjcard .prjth img,.prjcard .prjth video{width:100%;height:100%;object-fit:cover}.prjcard .prjt{font-size:14px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.prjcard .prjm{font-size:12px;color:var(--muted)}.prjchat .pico{font-size:22px}
 .prjempty{display:grid;gap:12px;justify-items:start;padding:20px}.prjempty p{margin:0;color:var(--muted);font-size:14px}.prjempty .prjact{justify-content:flex-start}
+.prjbadge{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;margin:0 0 6px;max-width:100%;min-height:32px;padding:4px 12px;font-size:13px;background:rgba(var(--cu),.16);border:1px solid rgba(var(--ac),.35);border-radius:999px;color:var(--copper2);cursor:pointer}.prjbadge .prjbn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}.prjbadge .prjbx{opacity:.8}
+.chat-proj{flex:none;width:30px;height:30px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:14px;cursor:pointer}.chat-proj:hover,.chat-proj:focus-visible{color:var(--copper2);border-color:var(--copper)}@media(hover:hover) and (pointer:fine){.chat-proj{opacity:0}.chat-list-row:hover .chat-proj,.chat-list-row:focus-within .chat-proj{opacity:1}}
+.folderrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.prjqa{display:flex;flex-wrap:wrap;gap:6px}
 </style>
 <script defer src="/gs-mobile.js?v=4"></script>
 <script defer src="/gs-studio.js?v=1"></script>
@@ -2810,7 +2814,7 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
   if(r.status===202){
    const id=String(j.generation_id||'');
    if(id){
-    cvTrack.add(id);rememberSent(id,{files:sentFiles,preset:d.preset,ratio:d.ratio,count:d.count});
+    cvTrack.add(id);projTagJob(id);rememberSent(id,{files:sentFiles,preset:d.preset,ratio:d.ratio,count:d.count});
     if(!fromLibrary)cvLatest.set(FEED_KIND[k],{id,model:m.key,status:'queued',action:ACTION[k]})
    }
    d.rid=null;d.enhDone=null;d.files=d.files.filter(f=>!sentFiles.includes(f));
@@ -2910,7 +2914,8 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
    b.onclick=async()=>{if(busy||dialogSwitching||!chatReady){say('Дождитесь загрузки или ответа, затем переключайте чат.');return}dialogSwitching=true;try{say('');const s=await api('/api/web/dialogs/'+x.id+'/select',{method:'POST',body:'{}'});if(run!==chatRun)return;if(!s.ok){say(s.error||'Не удалось открыть чат.');return}closeDr();await loadMsgs(x.id);if(run!==chatRun)return;dCur=x.id;drawList()}finally{dialogSwitching=false}};
    const del=el('button',{type:'button',className:'chat-delete',title:'Удалить чат','aria-label':'Удалить чат: '+x.title,textContent:'×'});
    del.onclick=async()=>{if(busy||del.disabled)return;if(!await askConfirm('Удалить чат «'+x.title+'» из истории?','Удалить')||run!==chatRun||busy||del.disabled)return;del.disabled=true;try{const r=await api('/api/web/dialogs/'+x.id+'/hide',{method:'POST',body:'{}'});if(run!==chatRun)return;if(!r.ok){say(r.error||'Не удалось удалить чат.');return}if(dCur===x.id){dCur=null;lastModel='';welcome(false)}await openList()}catch(e){say('Не удалось обновить историю.')}finally{del.disabled=false}};
-   dl.append(el('div',{className:'chat-list-row'},b,del))})};
+   const pj=el('button',{type:'button',className:'chat-proj',title:'В проект…','aria-label':'Добавить чат в проект: '+x.title,textContent:'📁'});pj.onclick=()=>pickProject('dialog',[String(x.id)]);
+   dl.append(el('div',{className:'chat-list-row'},b,pj,del))})};
  sq.oninput=drawList;
  const openList=async()=>{const r=await api('/api/web/dialogs');if(run!==chatRun)return;
   if(!r.ok){dItems=[];dNote=r.error||'Войдите, чтобы увидеть чаты.'}else{dNote='';dItems=r.items||[];dCur=r.current}drawList();return r};
@@ -2920,7 +2925,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const mq768=matchMedia('(max-width:768px)');stage.classList.add('hasp');
  const hb=el('button',{type:'button',className:'btn sm hbchats',textContent:'🗂 Мои чаты','aria-expanded':String(!mq768.matches),'aria-controls':'side-chats'});
  hb.onclick=()=>{if(mq768.matches){const o=stage.classList.toggle('chatp-open');hb.setAttribute('aria-expanded',String(o))}else{const off=stage.classList.toggle('chatp-off');hb.setAttribute('aria-expanded',String(!off))}};cpx.onclick=()=>{if(mq768.matches)closeDr();else{stage.classList.add('chatp-off');hb.setAttribute('aria-expanded','false')}};
- main.append(el('div',{className:'uhead'},projectPill(''),el('span',{className:'csp'}),hb),wrapF);stage.append(main,side);
+ main.append(el('div',{className:'uhead'},projectPill(),el('span',{className:'csp'}),hb),wrapF);stage.append(main,side);
  intro(true);
  const waitJob=async(id,t,mk)=>{const until=Date.now()+300000;let delay=900,preview=null,ptt=null,live=null,liveText='';
   while(run===chatRun&&Date.now()<until){await new Promise(r=>setTimeout(r,delay));if(run!==chatRun)return;if(document.hidden){delay=4000;continue}delay=2000;let r;try{r=await api('/api/miniapp/history/'+id)}catch(e){continue}const j=r.item;if(!j||run!==chatRun)continue;
@@ -2958,7 +2963,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   files.forEach(f=>fd.append(isI(f)?'images[]':'files[]',f));
   busy=true;go.disabled=true;
   try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}
-   if(r.status===202){ok=true;if(!over){d.rid=null;d.prompt='';d.files=[];d.quote='';ta.value='';grow();if(ctx.drawAtt)ctx.drawAtt()}intro(false);if(!wrapF.querySelector('.msg'))wrapF.textContent='';if(lastModel&&lastModel!==m.key)wrapF.append(divider(m.key));lastModel=m.key;if(!over||cont===false)wrapF.append(bubble('user',(files.length?files.map(f=>'📎 '+f.name).join('\n')+'\n':'')+shown,false,m.key));const t=typing();wrapF.append(t);down();await refresh();ctx.onModel&&ctx.onModel();await waitJob(j.generation_id,t,m.key)}
+   if(r.status===202){ok=true;if(!over)projTagChat();if(!over){d.rid=null;d.prompt='';d.files=[];d.quote='';ta.value='';grow();if(ctx.drawAtt)ctx.drawAtt()}intro(false);if(!wrapF.querySelector('.msg'))wrapF.textContent='';if(lastModel&&lastModel!==m.key)wrapF.append(divider(m.key));lastModel=m.key;if(!over||cont===false)wrapF.append(bubble('user',(files.length?files.map(f=>'📎 '+f.name).join('\n')+'\n':'')+shown,false,m.key));const t=typing();wrapF.append(t);down();await refresh();ctx.onModel&&ctx.onModel();await waitJob(j.generation_id,t,m.key)}
    else if(r.status===401){state.pending={k:'chat',model:m.key,price:m.price};openAuth()}
    else if(r.status===402)say((j.error||'Недостаточно монеток.')+' Откройте баланс справа вверху и нажмите «Пополнить баланс».');
    else say(j.error||'Не удалось отправить запрос.')}
@@ -3103,16 +3108,16 @@ const pjApi=(method,path,body)=>api(path,{method,headers:{'Content-Type':'applic
 const pjTotal=p=>Object.values(p.counts||{}).reduce((a,b)=>a+b,0);
 function loadProjects(force){if(!state.user){PRJ.items=[];return Promise.resolve(PRJ.items)}if(PRJ.p&&!force)return PRJ.p;
  const q=api('/api/projects').then(r=>{if(r.ok){PRJ.items=r.items||[];PRJ.limit=r.limit||30}else if(PRJ.p===q)PRJ.p=null;return PRJ.items});PRJ.p=q;return q}
-function projectPill(cur){const wrap=el('span',{className:'prjwrap'}),b=el('button',{type:'button',className:'btn sm prjpill','aria-haspopup':'true','aria-expanded':'false'}),pop=el('div',{className:'prjpop',role:'menu',hidden:true});
- const paint=()=>{const p=cur&&PRJ.items.find(x=>x.id===cur);b.textContent=!PRJ.items.length?'+ Проект':p?(p.icon||'📁')+' '+p.title+' ▾':'Все работы ▾'};
+function projectPill(){const wrap=el('span',{className:'prjwrap'}),b=el('button',{type:'button',className:'btn sm prjpill','aria-haspopup':'true','aria-expanded':'false'}),pop=el('div',{className:'prjpop',role:'menu',hidden:true});
+ const paint=()=>{const p=PRJ.cur&&PRJ.items.find(x=>x.id===PRJ.cur);b.textContent=!PRJ.items.length?'+ Проект':p?(p.icon||'📁')+' '+p.title+' ▾':'Все работы ▾'};
  const close=()=>{pop.hidden=true;b.setAttribute('aria-expanded','false');document.removeEventListener('click',out);document.removeEventListener('keydown',esc)};
  const out=e=>{if(!wrap.contains(e.target))close()},esc=e=>{if(e.key==='Escape'){close();b.focus()}};
  const item=(icon,label,n,fn,cls)=>{const i=el('button',{type:'button',role:'menuitem',className:'prjitem'+(cls||'')},el('span',{className:'pi','aria-hidden':'true',textContent:icon}),el('span',{className:'pt',textContent:label}),n==null?null:el('small',{textContent:String(n)}));i.onclick=()=>{close();fn()};return i};
  const go=h=>{if(location.hash==='#'+h)route();else location.hash=h};
  b.onclick=async()=>{if(!pop.hidden){close();return}if(!state.user){openAuth();return}await loadProjects(true);paint();if(!PRJ.items.length){projectDialog(null);return}
-  pop.textContent='';pop.append(item('🗂','Все работы',null,()=>go('library'),cur?'':' on'),...PRJ.items.map(p=>item(p.icon||'📁',p.title,pjTotal(p),()=>go('project/'+p.id),p.id===cur?' on':'')),item('＋','Новый проект',null,()=>projectDialog(null),' add'));
+  pop.textContent='';pop.append(item('🗂','Все работы',null,()=>{setActiveProject('');go('library')},PRJ.cur?'':' on'),...PRJ.items.map(p=>item(p.icon||'📁',p.title,pjTotal(p),()=>go('project/'+p.id),p.id===PRJ.cur?' on':'')),item('＋','Новый проект',null,()=>projectDialog(null),' add'));
   pop.hidden=false;b.setAttribute('aria-expanded','true');setTimeout(()=>{document.addEventListener('click',out);document.addEventListener('keydown',esc)},0)};
- paint();loadProjects().then(paint);wrap.append(b,pop);return wrap}
+ const onP=()=>{if(!b.isConnected){document.removeEventListener('gs-project',onP);return}paint()};document.addEventListener('gs-project',onP);paint();loadProjects().then(paint);wrap.append(b,pop);return wrap}
 function projectDialog(p){if(!p&&PRJ.items.length>=PRJ.limit){toast('Можно создать не больше '+PRJ.limit+' проектов.');return}
  const dlg=modalShell(p?'Изменить проект':'Новый проект','glassdlg prjdlg');let icon=(p&&p.icon)||PRJ_ICONS[0];
  const title=el('input',{placeholder:'Название проекта (до 60 символов)',maxLength:60,value:p?p.title:'','aria-label':'Название проекта'}),desc=el('textarea',{placeholder:'Короткое описание (необязательно)',maxLength:300,rows:3,value:p?p.description||'':'','aria-label':'Описание проекта'});
@@ -3134,12 +3139,37 @@ function pickProject(kind,ids,done){const dlg=modalShell('В проект','glas
   ...items.map(p=>el('button',{type:'button',className:'roleitem',onclick:()=>put(p.id,p.title)},el('span',{className:'ri','aria-hidden':'true',textContent:p.icon||'📁'}),el('span',{className:'rt'},el('b',{textContent:p.title}),el('small',{textContent:String(pjTotal(p))})))));
   list.append(el('button',{type:'button',className:'btn main',textContent:'+ Новый проект',onclick:()=>{dlg.close();projectDialog(null)}}))});
  dlg.append(list);dlg.showModal()}
+// --- PR 3: active project (auto-tagging), badge in the composer, handoff, folder -> project
+PRJ.cur=(()=>{try{return sessionStorage.getItem('gs.project')||''}catch(e){return ''}})();
+function setActiveProject(id){id=id||'';if(PRJ.cur===id)return;PRJ.cur=id;try{id?sessionStorage.setItem('gs.project',id):sessionStorage.removeItem('gs.project')}catch(e){}document.dispatchEvent(new Event('gs-project'));syncProjBadge()}
+const PRJ_WATCH=new WeakSet();
+function drawProjBadge(){const p=PRJ.cur&&PRJ.items.find(x=>x.id===PRJ.cur);
+ document.querySelectorAll('.ucomp').forEach(c=>{let b=c.querySelector(':scope>.prjbadge');if(!p){if(b)b.remove();return}
+  if(!b){b=el('button',{type:'button',className:'ibtn prjbadge'});b.onclick=()=>{setActiveProject('');toast('Проект отключён: новые чаты и работы будут без проекта')};c.prepend(b)}
+  const t=(p.icon||'📁')+' '+p.title;if(b.dataset.t!==t){b.dataset.t=t;b.textContent='';b.append(el('span',{className:'prjbn',textContent:t}),el('span',{className:'prjbx','aria-hidden':'true',textContent:'×'}));b.title='Новые чаты и работы попадут в этот проект. Нажмите, чтобы отключить.';b.setAttribute('aria-label','Проект «'+p.title+'». Отключить')}
+  if(!PRJ_WATCH.has(c)){PRJ_WATCH.add(c);new MutationObserver(()=>{if(PRJ.cur&&!c.querySelector(':scope>.prjbadge'))drawProjBadge()}).observe(c,{childList:true})}})}
+function syncProjBadge(){if(!PRJ.cur){drawProjBadge();return}loadProjects().then(()=>{if(PRJ.cur&&!PRJ.items.some(x=>x.id===PRJ.cur))setActiveProject('');else drawProjBadge()})}
+{const init=()=>{const vw=$('view');if(!vw)return;let q=0;new MutationObserver(()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;if(PRJ.cur||document.querySelector('.prjbadge'))syncProjBadge()})}).observe(vw,{childList:true,subtree:true})};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init()}
+async function projTagJob(id){if(!PRJ.cur||!id)return;const r=await pjApi('POST','/api/projects/assign',{kind:'job',ids:[String(id)],project_id:PRJ.cur});if(r.status===404)setActiveProject('');else if(r.ok)loadProjects(true)}
+async function projTagChat(){if(!PRJ.cur)return;const pid=PRJ.cur,r=await api('/api/web/dialogs');if(!r.ok)return;const c=(r.items||[]).find(x=>x.id===r.current);if(!c||c.count>1)return;   // only a brand-new thread (first question) is tagged
+ const a=await pjApi('POST','/api/projects/assign',{kind:'dialog',ids:[String(c.id)],project_id:pid});if(a.status===404)setActiveProject('');else if(a.ok)loadProjects(true)}
+async function projHandoff(j,mode){const k={video:'video',edit:'editor',chat:'chat'}[mode];if(!k)return;
+ try{const r=await fetch(dlUrl(j,0,0),{credentials:'same-origin'});if(!r.ok)throw new Error('x');const b=await r.blob();const type=/^image\/(png|jpeg|webp)$/.test(b.type)?b.type:'image/png';
+  const d=draftOf(k);d.files=[new File([b],'ref.'+type.split('/')[1],{type})];d.rid=null;if(k==='video'&&!d.prompt)d.prompt=j.prompt||'';
+  toast(k==='chat'?'Фото добавлено в чат':k==='video'?'Фото добавлено как стартовый кадр':'Фото добавлено в обработку');if(location.hash==='#'+k)route();else location.hash=k}
+ catch(e){toast('Не удалось подставить фото.')}}
+async function projConvertFolder(name,keys){await loadProjects();const ids=[...new Set((keys||[]).filter(x=>/^w:/.test(x)).map(x=>x.slice(2)).filter(x=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x)))];
+ if(PRJ.items.length>=PRJ.limit){toast('Можно создать не больше '+PRJ.limit+' проектов.');return false}
+ const r=await pjApi('POST','/api/projects',{title:String(name).slice(0,60),icon:'📁',description:''});if(!r.ok){toast(r.error||'Не удалось создать проект.');return false}
+ let moved=0;for(let i=0;i<ids.length;i+=100){const a=await pjApi('POST','/api/projects/assign',{kind:'job',ids:ids.slice(i,i+100),project_id:r.project.id});if(a.ok)moved+=a.moved||0}
+ await loadProjects(true);toast('Папка «'+name+'» стала проектом ('+moved+' работ). Локальная папка сохранена.');location.hash='project/'+r.project.id;return true}
 async function projectView(v,id){const root=el('div',{className:'prjview'});v.append(root);
  if(!state.user){root.append(el('div',{className:'muted',textContent:'Войдите, чтобы открыть проект.'}));return}
  root.append(el('div',{className:'muted',role:'status',textContent:'Загрузка…'}));const items=await loadProjects(true);if(!root.isConnected)return;root.textContent='';
  const p=items.find(x=>x.id===id);
  if(!p){root.append(el('div',{className:'card prjempty'},el('p',{textContent:'Проект не найден.'}),el('a',{className:'btn main',href:'#library',textContent:'К работам'})));return}
- const head=el('div',{className:'prjhead'},el('span',{className:'pico','aria-hidden':'true',textContent:p.icon||'📁'}),el('div',{className:'ptx'},el('h1',{textContent:p.title}),p.description?el('p',{textContent:p.description}):null),projectPill(p.id),
+ const head=el('div',{className:'prjhead'},el('span',{className:'pico','aria-hidden':'true',textContent:p.icon||'📁'}),el('div',{className:'ptx'},el('h1',{textContent:p.title}),p.description?el('p',{textContent:p.description}):null),projectPill(),
   el('button',{type:'button',className:'btn sm',textContent:'✎ Изменить',onclick:()=>projectDialog(p)}),el('button',{type:'button',className:'btn sm',textContent:'🗑 Удалить',onclick:()=>projectRemove(p)}));
  const filt=el('div',{className:'lfil',role:'group','aria-label':'Фильтр проекта'}),grid=el('div',{className:'prjgrid'}),more=el('div',{}),msg=el('div',{className:'muted',role:'status'});let kind='',next=null,seq=0;
  const openChat=async c=>{const r=await api('/api/web/dialogs/'+c.id+'/select',{method:'POST',body:'{}'});if(!r.ok){toast(r.error||'Не удалось открыть чат.');return}if(location.hash==='#chat')route();else location.hash='chat'};
@@ -3148,6 +3178,7 @@ async function projectView(v,id){const root=el('div',{className:'prjview'});v.ap
   if(f&&f.mime.startsWith('image/'))th.append(el('img',{src:dlUrl(j,1),alt:'',loading:'lazy',decoding:'async'}));else if(f&&f.mime.startsWith('video/'))th.append(el('video',{src:dlUrl(j,1)+'#t=0.1',muted:true,preload:'metadata'}));
   else if(f&&f.mime.startsWith('audio/'))th.append(audioPlayer(j,{compact:true,preload:'none'}));else th.append(el('span',{textContent:'🖼','aria-hidden':'true'}));
   c.append(th,el('span',{className:'prjt',textContent:(j.prompt||j.text||'Без названия').slice(0,160)}),el('span',{className:'prjm',textContent:jobModel(j)+' · '+relative(j.created_at)}));
+  if(f&&/^image\/(png|jpeg|webp)$/.test(f.mime))c.append(el('div',{className:'prjqa',role:'group','aria-label':'Быстрые действия'},...[['В видео','video'],['В обработку','edit'],['В чат','chat']].map(([t,m])=>el('button',{type:'button',className:'btn sm',textContent:t,onclick:e=>{e.stopPropagation();projHandoff(j,m)}}))));
   const open=()=>{if(isMedia(j))openLightbox(j,()=>c.remove())};c.addEventListener('click',e=>{if(e.target.closest('audio,button,a,.aplr'))return;open()});c.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target===c)open()});return c};
  const empty=()=>{grid.replaceChildren();more.textContent='';const e=el('div',{className:'card prjempty'},el('p',{textContent:kind?'В этом разделе проекта пока пусто.':'В проекте пока пусто. Начните с чата или создайте работу — затем добавьте её в проект через меню карточки в Библиотеке («В проект»).'}));
   if(!kind)e.append(el('div',{className:'prjact'},...[['💬 Чат','chat'],['🖼 Фото','images'],['🎬 Видео','video'],['🎵 Музыка','audio']].map(([t,h])=>el('a',{className:'btn sm',href:'#'+h,textContent:t}))));grid.append(e)};
@@ -3254,7 +3285,7 @@ function libraryView(v){let tab='lib',q='',kind='visual',order='new',fold='';win
  bulkFold.onclick=()=>pickFolder([...selected].map(e=>'w:'+e.j.id),()=>{bulkOff.onclick();drawFold()});
  bulkHide.onclick=async()=>{bulkHide.disabled=true;let bad=0;for(const e of [...selected]){const r=await api('/api/history/'+e.j.id+'/hide',{method:'POST',body:'{}'});if(r.ok){e.c.remove();const n=items.indexOf(e);if(n>=0)items.splice(n,1);selected.delete(e)}else bad++}bulkHide.disabled=false;selUi();if(!grid.children.length)reload();toast(bad?'Не все работы удалось переместить.':'Перенесено в корзину')};
  selBar.append(selTxt,bulkHide,bulkFold,bulkOff);
- root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,projectPill(''),el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),sortSel,el('span',{className:'csp'}),vtog,selPill),filt,foldBox),el('div',{className:'lib-history'},msg,grid,more),selBar,cap);v.append(root);cap.addEventListener('gs-library-refresh',()=>{setEditing(false);selected.clear();selMode=false;selUi();if(tab==='lib')reload()});const dtab=el('button',{type:'button',className:'lib-dock-tab','aria-label':'Развернуть панель генерации',innerHTML:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>'});root.append(dtab);
+ root.append(el('div',{className:'lglass'},el('div',{className:'lbar'},tabs,projectPill(),el('label',{className:'lsrch'},el('span',{className:'lsrch-i','aria-hidden':'true',textContent:'🔍'}),search),sortSel,el('span',{className:'csp'}),vtog,selPill),filt,foldBox),el('div',{className:'lib-history'},msg,grid,more),selBar,cap);v.append(root);cap.addEventListener('gs-library-refresh',()=>{setEditing(false);selected.clear();selMode=false;selUi();if(tab==='lib')reload()});const dtab=el('button',{type:'button',className:'lib-dock-tab','aria-label':'Развернуть панель генерации',innerHTML:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>'});root.append(dtab);
  const hist=root.querySelector('.lib-history');let lY=0,lUp=0;const suck=on=>{if(on&&cap.contains(document.activeElement))document.activeElement.blur();cap.classList.toggle('suck',on);cap.inert=on;dtab.classList.remove('peek');dtab.classList.toggle('on',on&&root.classList.contains('editing'))};
  dtab.onclick=()=>suck(false);const down=()=>{if(root.classList.contains('editing')&&!cap.classList.contains('suck'))suck(true)};
  hist.addEventListener('wheel',e=>{if(e.ctrlKey)return;if(lUp*e.deltaY<0)lUp=0;lUp+=e.deltaY;if(lUp>32){lUp=0;down()}else if(lUp<-4&&cap.classList.contains('suck')){dtab.classList.add('peek');if(lUp<-32){lUp=0;suck(false)}}},{passive:true});
@@ -3604,7 +3635,7 @@ function folderStore(){try{const f=JSON.parse(localStorage.getItem('gs.folders')
 function folderSave(f){try{localStorage.setItem('gs.folders',JSON.stringify(f));return true}catch(e){toast('Папки недоступны в этом браузере.');return false}}
 function pickFolder(keys,done){const dlg=el('dialog',{className:'pdlg sugdlg','aria-label':'Добавить в папку'}),list=el('div',{className:'folderlist'}),inp=el('input',{type:'text',maxLength:40,placeholder:'Новая папка','aria-label':'Название новой папки'});
  const put=name=>{name=String(name||'').trim().slice(0,40);if(!name)return;const f=folderStore(),have=new Set(f[name]||[]);keys.forEach(k=>have.add(k));f[name]=[...have];if(folderSave(f)){toast('Добавлено в папку «'+name+'»');dlg.close();if(done)done()}};
- Object.keys(folderStore()).forEach(n=>list.append(el('button',{type:'button',className:'btn sm',textContent:'📁 '+n,onclick:()=>put(n)})));
+ Object.keys(folderStore()).forEach(n=>list.append(el('div',{className:'folderrow'},el('button',{type:'button',className:'btn sm',textContent:'📁 '+n,onclick:()=>put(n)}),el('button',{type:'button',className:'btn sm',textContent:'Преобразовать в проект',title:'Создать проект из этой папки (папка останется)',onclick:async e=>{const b=e.currentTarget;b.disabled=true;const ok=await projConvertFolder(n,folderStore()[n]);b.disabled=false;if(ok){dlg.close();if(done)done()}}}))));
  const add=el('button',{type:'button',className:'btn sm main',textContent:'Создать и добавить',onclick:()=>put(inp.value)});inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();put(inp.value)}};
  dlg.append(el('header',{},el('span',{textContent:'📁 Добавить в папку'}),el('button',{type:'button',className:'cbtn',textContent:'✕','aria-label':'Закрыть',onclick:()=>dlg.close()})),list,el('div',{className:'pact'},inp,add));
  dlg.addEventListener('close',()=>dlg.remove());document.body.append(dlg);dlg.showModal();inp.focus()}
@@ -3957,7 +3988,7 @@ function bubble(role,text,err,mk,opt){const ai=role!=='user',b=el('div',{classNa
  const av=ai?el('span',{className:'mav mono'},...(mk&&modelItem(mk)?[logoBadge(mk).firstChild?logoBadge(mk):'✦']:['✦'])):(state.user?el('span',{className:'mav useri'},avatarEl(state.user)):el('span',{className:'mav',textContent:'Я'}));
  return el('div',{className:'msg '+(ai?'ai':'user')+(err?' err':''),'data-mid':opt.mid||''},av,b)}
 function modeRedirect(){try{const t=new URLSearchParams(location.search).get('tab');if(t==='models'&&!location.hash)history.replaceState(null,'','/app#models');const m=new URLSearchParams(location.search).get('mode');if(m&&!location.hash&&['chat','images','video','music','voice','editor'].includes(m))history.replaceState(null,'','/app#'+m)}catch(e){}}
-async function route(){libEmbed=false;chatHooks=null;hideSel();{const sc=$('side-chats');if(sc)sc.remove();document.body.classList.remove('inchat')}modeRedirect();stopFeed();stopTg();chatSendFn=null;chatRun++;let k=(location.hash.slice(1).split('?')[0])||'studio';let pjId='';{const m=/^project\/([0-9]{1,18})$/.exec(k);if(m){pjId=m[1];k='project'}}const qs=new URLSearchParams(location.hash.split('?')[1]||'');
+async function route(){libEmbed=false;chatHooks=null;hideSel();{const sc=$('side-chats');if(sc)sc.remove();document.body.classList.remove('inchat')}modeRedirect();stopFeed();stopTg();chatSendFn=null;chatRun++;let k=(location.hash.slice(1).split('?')[0])||'studio';let pjId='';{const m=/^project\/([0-9]{1,18})$/.exec(k);if(m){pjId=m[1];k='project';setActiveProject(pjId)}}const qs=new URLSearchParams(location.hash.split('?')[1]||'');
  state.textStart=(k==='home'||k==='studio'||k==='')&&!uiFlag('gs.st.chat');if(k==='home'||k==='studio')k=state.lastKey||'images';if(k==='history')k='library';
  let wallet=false;if(k==='topup'||k==='wallet'){wallet=true;k=state.lastKey||'images';history.replaceState(null,'','#'+k)}
  let bonus=false;if(k==='bonus'){bonus=true;k=state.lastKey||'images';history.replaceState(null,'','#'+k)}
