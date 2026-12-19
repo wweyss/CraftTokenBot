@@ -30,7 +30,7 @@ class TierSlotTests(unittest.TestCase):
             self.assertEqual(len({(s.model, s.title, s.provider) for s in slots}), 1, group)
 
     def test_only_pixverse_may_be_muted(self):
-        self.assertEqual({s.group for s in mc.ALL.values() if s.audio_toggle}, {"pixverse7", "wan3"})   # free sound only
+        self.assertEqual({s.group for s in mc.ALL.values() if s.audio_toggle}, {"pixverse7", "wan3", "wan"})   # free sound only (HappyWan: same per-second price with or without sound)
 
 
 class WanVeoSlotTests(unittest.TestCase):

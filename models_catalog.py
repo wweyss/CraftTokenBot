@@ -256,7 +256,7 @@ IMAGE_WEB = (
 VIDEO = (
     ModelSpec("wan", "video", "alibaba/happywan", "HappyWan 4.0", "video",
               "HappyWan 4.0 — Быстрое видео", "W", brand="qwen", hint="быстрое видео 5 сек",
-              fallback_usd=Decimal("0.25"), legacy_media=True, resolution="480p", group="wan"),
+              fallback_usd=Decimal("0.25"), legacy_media=True, resolution="480p", group="wan", audio=True, audio_toggle=True),
     ModelSpec("seedance", "video", "bytedance/seedance-2.5", "Seedance 2.5", "video",
               "Seedance 2.5 — Тренды и люди", "Sd", brand="bytedance", hint="тренды и люди 5 сек",
               fallback_usd=Decimal("0.52"), resolution="480p", is_new=True, group="seedance"),
@@ -296,7 +296,7 @@ VIDEO_WEB = (
 VIDEO_LONG = (
     ModelSpec("wan_10", "video", "alibaba/happywan", "HappyWan 4.0", "video", "HappyWan 4.0 — Быстрое видео", "W", brand="qwen",
               hint="быстрое видео", fallback_usd=Decimal("0.50"), duration=10, resolution="480p",
-              group="wan", web_only=True),
+              group="wan", web_only=True, audio=True, audio_toggle=True),
     ModelSpec("seedance_10", "video", "bytedance/seedance-2.5", "Seedance 2.5", "video", "Seedance 2.5 — Тренды и люди", "Sd",
               brand="bytedance", hint="тренды и люди", fallback_usd=Decimal("1.04"), duration=10, resolution="480p", group="seedance",
               web_only=True, is_new=True),

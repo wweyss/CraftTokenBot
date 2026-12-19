@@ -222,9 +222,9 @@ class OpenRouterMonitorTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(await om.fetch_balance("k"))
 
     def test_monitor_starts_only_with_key_and_admins(self):
-        with patch.object(main, "ai_config", None):
+        with patch.dict(os.environ, {"ADMIN_IDS": "1"}, clear=True):
             self.assertIsNone(main.start_balance_monitor(MagicMock()))
-        with patch.object(main, "ai_config", AIConfig("k")), patch.dict(os.environ, {}, clear=True):
+        with patch.dict(os.environ, {}, clear=True):
             self.assertIsNone(main.start_balance_monitor(MagicMock()))
 
 
