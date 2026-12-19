@@ -92,11 +92,12 @@ def db_routes() -> dict:
 
 # Kie.ai image models whose API ids and tariffs were CONFIRMED on the official Kie.ai pages (2026-12-18, text-to-image). They are the lowest layer
 # of the route map (env and the admin's DB map win): Kie is a runtime twin / one-click choice for these slots, the default provider stays OpenRouter.
-# Anything not listed here (Nano Banana 3 base route, Nano Banana Pro, ...) gets its Kie id only from the admin / env, never from a guess.
+# Anything not listed here (Nano Banana 3 base route, ...) gets its Kie id only from the admin / env, never from a guess.
 KNOWN_IMAGE_ROUTES = {
     "gpt_image": "gpt-image-2-text-to-image",              # kie.ai/gpt-image-2: 1K $0.03 · 2K $0.05 · 4K $0.08
     "grok_image": "grok-imagine-image-2-0/text-to-image",  # kie.ai/grok-imagine-image-2: $0.02 per image
     "banana3": "nano-banana-3",                            # kie.ai/nano-banana-3: 1K $0.02 · 2K $0.03 · 4K $0.045 (8K $0.09 is not sold)
+    "banana_pro": "nano-banana-pro",                       # kie.ai/nano-banana-pro 2026-12-19: 1K / 2K $0.09 (18 credits) · 4K $0.12 (24 credits); input: prompt, aspect_ratio, resolution, output_format
     "seedream55": "seedream/5-5-text-to-image",            # live /api/v1/models 2026-12-18: 1K / 1.5K $0.018 · 2K $0.0315 · 3K $0.071 (fal.ai: $0.03 at 1.5 MP)
 }
 # Verified Kie USD per output (kie.ai pricing pages, 2026-12-18): tier -> USD. The cheapest tier is the reference price of the slot; "from" rows of
@@ -105,6 +106,7 @@ KNOWN_KIE_COSTS = {
     "gpt_image": {"1K": "0.03", "2K": "0.05", "4K": "0.08"},
     "grok_image": {"": "0.02"},
     "banana3": {"1K": "0.02", "2K": "0.03", "4K": "0.045"},
+    "banana_pro": {"1K": "0.09", "2K": "0.09", "4K": "0.12"},
     "seedream55": {"1.5K": "0.018", "2K": "0.0315"},
 }
 # Kie-only slots (provider="kie" in the catalog), ids confirmed on the Kie.ai model pages 2026-12-18. The admin's Kie id (Admin -> Prices) overrides each.

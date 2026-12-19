@@ -37,6 +37,7 @@ MARGINS = {
     "flagship_text": Decimal("0.75"),   # V2.2: ~77% net margin after the 12.5% top-up fees (74% when the whole FX buffer is used)
     "image": Decimal("0.63"),       # locomotive / base images
     "image_pro": Decimal("0.68"),   # flagship pro images
+    "image_value": Decimal("0.38"), # competitively priced flagship image (Nano Banana Pro): gross 50.6 % - just above margin_watchdog's 50 % floor, never below it
     "video": Decimal("0.48"),
     "music": Decimal("0.68"),
     "voice": Decimal("0.68"),
@@ -46,7 +47,7 @@ CATEGORY_MIN = {"mass_text": 10, "flagship_text": 20}
 # Flagship answer floor per length preset: Short 2 RUB, Standard 3 RUB, Long 4 RUB.
 LENGTH_MIN = {"short": 20, "medium": 30, "long": 40}
 # Categories that may only be paid from paid_credits.
-PAID_ONLY_CATEGORIES = {"flagship_text", "image", "image_pro", "video", "music", "voice"}
+PAID_ONLY_CATEGORIES = {"flagship_text", "image", "image_pro", "image_value", "video", "music", "voice"}
 # Any billable operation costs at least one credit (a rounding floor, not a price list).
 MIN_CHARGE = 1
 # Token volumes used to derive the "from X" start price of a text request.
