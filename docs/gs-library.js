@@ -30,20 +30,21 @@
  .gs-mini #view-profile .rowline:is(:nth-child(2),:last-child){display:none}
  .gs-mini #view-profile .pagehead{display:flex;align-items:center;justify-content:space-between}
  .gs-mini #view-profile details summary{min-height:44px;line-height:44px;cursor:pointer}
- .gs-mini #view-profile .avatar,.gs-mini #model-list .model .logo,.gs-mini #model-list .model .tag:not(.off){background:#401c2c;color:#ff93b6}
+ .gs-mini #view-profile .avatar,.gs-mini #model-list .model .logo,.gs-mini #model-list .model .tag:not(.off){background:rgba(var(--ac),.16);color:var(--ac-hi)}
  .gs-mini #model-list .model .tag{font-size:12px}
  .gs-mini .pagehead h1{font-size:26px;letter-spacing:-.9px}
  .gs-mini :is(#view-history,#view-models,#view-profile,#view-topup){padding-bottom:calc(var(--dock-h) + 18px);overflow-wrap:anywhere}
  .gs-mini :is(#view-history,#view-models,#view-profile,#view-topup) :is(button,input,select){min-height:44px;border-radius:15px}
- .gs-mini :is(#view-history,#view-models,#view-profile,#view-topup) :is(.box,.model,.tabs,.notice,.gs-work){background:#211319;border:1px solid #402832;border-radius:19px;color:#fff4f8}
- .gs-mini :is(#view-history,#view-models,#view-profile,#view-topup) :is(.outline,select,input,.balance-part){background:#130d10;border:1px solid #422a33;color:#ffe8ef;padding:10px 12px}
- .gs-mini :is(#view-history,#view-models,#view-profile,#view-topup) :is(.cta,button[aria-pressed=true]){background:linear-gradient(110deg,#e64979,#ac1044);color:white;border-color:transparent}
- .gs-mini #view-profile .box:has(#big-balance){background:linear-gradient(145deg,#421928,#1d1217 65%)}
- .gs-mini #view-profile :is(.bigbalance,.balance-part b),.gs-mini #view-models .price-note,.gs-mini #view-topup .textlink{color:#ff90b2}
+ .gs-mini :is(#view-history,#view-models,#view-profile,#view-topup) :is(.box,.model,.tabs,.notice,.gs-work){background:var(--panel);border:1px solid var(--line);border-radius:19px;color:var(--text)}
+ .gs-mini :is(#view-history,#view-models,#view-profile,#view-topup) :is(.outline,select,input,.balance-part){background:var(--bg);border:1px solid var(--line);color:var(--text);padding:10px 12px}
+ .gs-mini :is(#view-history,#view-models,#view-profile,#view-topup) :is(.cta,button[aria-pressed=true]){background:linear-gradient(110deg,var(--ac-mid),var(--ac-lo));color:var(--on-ac);border-color:transparent}
+ .gs-mini #view-profile .box:has(#big-balance){background:linear-gradient(145deg,rgba(var(--ac),.16),var(--panel) 65%)}
+ .gs-mini #view-profile :is(.bigbalance,.balance-part b),.gs-mini #view-models .price-note,.gs-mini #view-topup .textlink{color:var(--ac-hi)}
  .gs-mini #view-profile .profilecard>div:last-child{min-width:0}
  .gs-mini .gs-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
  .gs-mini .gs-row>*{flex:1 1 auto;min-width:0}
  .gs-mini .gs-row button{font-size:13px;font-weight:650}
+ .gs-mini #view-models :is(.sortbar,.tabs){scrollbar-width:none}
  .gs-mini #view-models .sortbar{flex-wrap:nowrap;overflow-x:auto}
  .gs-mini #view-models .sortbar button{flex:none}
  .gs-mini #view-models .model{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:start;padding:14px;gap:8px 12px}
@@ -52,11 +53,11 @@
  .gs-mini #model-list .model b{font-size:16px}
  .gs-mini #view-history.gs-works :is(#draft-list,#clear-drafts){display:none}
  .gs-mini .gs-work{padding:15px;margin-top:12px}
- .gs-mini .gs-work small,.gs-mini .gs-caption{display:block;font-size:13px;line-height:1.5;color:#cbb6bf;margin:6px 0}
+ .gs-mini .gs-work small,.gs-mini .gs-caption{display:block;font-size:13px;line-height:1.5;color:var(--muted);margin:6px 0}
  .gs-mini .gs-work p{font-size:15px;white-space:pre-wrap;max-height:12em;overflow:auto;user-select:text}
  .gs-mini .gs-work :is(img,video,audio){display:block;width:100%;max-height:56vh;object-fit:contain;border-radius:14px}
- .gs-mini .gs-work summary{padding:12px 0;cursor:pointer;color:#ff93b6}
- .gs-mini .gs-work a{display:block;padding:14px 0;color:#ff93b6}
+ .gs-mini .gs-work summary{padding:12px 0;cursor:pointer;color:var(--ac-hi)}
+ .gs-mini .gs-work a{display:block;padding:14px 0;color:var(--ac-hi)}
  .gs-mini .gs-row input{width:100%}
  }
  `,

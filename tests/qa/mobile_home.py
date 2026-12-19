@@ -57,5 +57,24 @@ with sync_playwright() as pw:
    else:
     assert t.evaluate("JSON.parse(sessionStorage.getItem('gs.hero'))")=={'mode':k,'prompt':'Проверка'}
     t.reload()
+  if file=='index.html':
+   h.locator('[data-k=image]').click()
+   h.locator('.box textarea').fill('Проверка')
+   with t.expect_file_chooser() as picker:
+    h.locator('.upload').click()
+   picker.value.set_files(dict(name='test.png',mimeType='image/png',buffer=t.screenshot()))
+   assert t.locator('#studio-edit').is_visible()
+   assert t.locator('#edit-previews img').count()==1
+   assert t.locator('#edit-prompt').input_value()=='Проверка'
+   assert t.locator('[data-preset=custom]').get_attribute('aria-pressed')=='true'
+   panels=set()
+   for theme in ['emerald','sapphire','burgundy']:
+    t.evaluate("""k=>{showView('profile');document.querySelector('.swatches [data-theme='+k+']').click()}""",theme)
+    panels.add(t.locator('.profilecard').evaluate('n=>getComputedStyle(n).backgroundColor'))
+    assert t.evaluate("""()=>['.mini-theme','#view-models .tabs','#view-studio .box'].every(s=>{
+      const el=document.querySelector(s)
+      return el && getComputedStyle(el).backgroundColor===getComputedStyle(document.querySelector('.profilecard')).backgroundColor
+    })""")
+   assert len(panels)==3
   assert not errors,errors
   t.close()
