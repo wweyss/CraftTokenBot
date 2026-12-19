@@ -1088,16 +1088,17 @@ async def run_edit(message, uid: int, action: str, photos, instruction: str = ""
 
 
 async def video_for(model, prompt, duration, resolution, first_frame=None, **provider):
+    ratio = provider.pop("ratio", None)   # 16:9 / 9:16 / 1:1 of a text-to-video request (a start frame defines the shape; never changes the price)
     """fal.ai models (Kling) go through the fal Queue API; everything else through OpenRouter.
     provider: on_request / resume (persisted provider request id; see fal_client.run)."""
     to_disk = provider.pop("to_disk", False)  # only the fal client streams to disk; OpenRouter videos stay in memory
     if fal_client.is_kling4(model):  # Kling 4.0 (fal.ai, silent): its own endpoints, resolution and integer duration
         provider.pop("audio", None)
-        return await fal_client.generate_kling4(prompt, duration, resolution or "720p", first_frame, to_disk=to_disk, **provider)
+        return await fal_client.generate_kling4(prompt, duration, resolution or "720p", first_frame, ratio=ratio or "16:9", to_disk=to_disk, **provider)
     if mc.is_fal_model(model):
         provider.pop("audio", None)  # Kling on fal.ai is silent
-        return await fal_client.generate_kling(prompt, duration, first_frame, to_disk=to_disk, **provider)
-    return await generate_video(ai_config, prompt, model, duration, resolution, first_frame, **provider)
+        return await fal_client.generate_kling(prompt, duration, first_frame, ratio=ratio or "16:9", to_disk=to_disk, **provider)
+    return await generate_video(ai_config, prompt, model, duration, resolution, first_frame, ratio=ratio, **provider)
 
 
 async def run_video(message: types.Message, uid: int, key: str, prompt: str, studio: bool = False,
@@ -2220,11 +2221,11 @@ class WebBackend:
     async def voice(self, mode, text, voice="", sample=None, on_request=None, resume=None, to_disk=False):
         return await fal_client.generate_voice(mode, text, voice, sample, on_request=on_request, resume=resume, to_disk=to_disk)
 
-    async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False, audio=False):
+    async def video(self, model, prompt, duration, resolution, first_frame=None, on_request=None, resume=None, to_disk=False, audio=False, ratio=None):
         sound = {"audio": True} if audio else {}
 
         async def kie_call(slot, task=None):  # text-to-video only; a start frame stays with the native provider
-            payload = kie_client.video_payload(kie_client.media_route(slot), prompt, duration, resolution, audio)
+            payload = kie_client.video_payload(kie_client.media_route(slot), prompt, duration, resolution, audio, ratio)
             paid = []
             # the saved task id carries a «kie:» prefix, so a restart polls the SAME Kie task and never hands it to another provider
             remember = (lambda task_id: on_request(kie_client.TASK_PREFIX + task_id)) if on_request is not None else None
@@ -2244,7 +2245,7 @@ class WebBackend:
             if not (slot and kie_client.media_route(slot)):
                 raise AIError("Сервис временно недоступен.")
             return await kie_call(slot, saved[len(kie_client.TASK_PREFIX):])
-        return await self._routed("video", model, lambda: video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk, **sound),
+        return await self._routed("video", model, lambda: video_for(model, prompt, duration, resolution, first_frame, on_request=on_request, resume=resume, to_disk=to_disk, ratio=ratio, **sound),
                                   kie_call, first_frame is None and resume is None, duration)
 
     async def music(self, prompt, lyrics, duration=None, on_request=None, resume=None, to_disk=False, model="minimax_music", cover_url=None):
@@ -2253,7 +2254,7 @@ class WebBackend:
     async def edit(self, model, system, photos):
         return await edit_image(ai_config, model, system, photos)
 
-    async def text(self, uid, spec, q, prompt, continue_last=False, budget=None, by_balance=None, images=None, docs=None, reasoning=False, length=None, on_explanation=None, on_text=None):
+    async def text(self, uid, spec, q, prompt, continue_last=False, budget=None, by_balance=None, images=None, docs=None, reasoning=False, length=None, on_explanation=None, on_text=None, role_prompt=None):
         """-> (answer, api_usd, estimated, final credits, meta). Uses the account's shared dialog; over-long history -> ask for a new dialog.
         `budget` is the confirmed price ceiling Y in credits: it is converted into a hard max_tokens (15% margin) before the request,
         so the generation stops before Y is exceeded. meta['stop_reason']: completed | budget_cap | insufficient_balance."""
@@ -2279,13 +2280,13 @@ class WebBackend:
         max_tokens = TEXT_MAX_TOKENS
         thinking = mc.thinking_on(spec, reasoning)  # off by default on hybrid models: no hidden thinking tokens are paid for
         if budget:
-            tokens_in = cc.SYSTEM_TOKENS + cc.history_tokens(plan.base) + cc.estimate_tokens(full_prompt) + 2000 * len(images or ())
+            tokens_in = cc.SYSTEM_TOKENS + cc.history_tokens(plan.base) + cc.estimate_tokens(full_prompt) + 2000 * len(images or ()) + cc.estimate_tokens(role_prompt or "")
             max_tokens = mc.completion_token_cap(q, cbr, int(budget), tokens_in, length=length) if q.rates else TEXT_MAX_TOKENS
             if max_tokens < 1 and plan.base and not continue_last:
                 # The price ceiling was quoted for this prompt alone; a long dialog history must not turn a payable answer into a false
                 # «not enough coins»: answer without the older messages instead (the history stays saved, nothing extra is charged).
                 plan = cc.Plan([], None, False)
-                tokens_in = cc.SYSTEM_TOKENS + cc.estimate_tokens(full_prompt) + 2000 * len(images or ())
+                tokens_in = cc.SYSTEM_TOKENS + cc.estimate_tokens(full_prompt) + 2000 * len(images or ()) + cc.estimate_tokens(role_prompt or "")
                 max_tokens = mc.completion_token_cap(q, cbr, int(budget), tokens_in, length=length)
             if max_tokens < 1:
                 raise AIError("Недостаточно монеток для ответа выбранной длины на такой запрос. Выберите длину «Средний» или «Длинный».")
@@ -2293,7 +2294,7 @@ class WebBackend:
             max_tokens = max(1, min(max_tokens, length_out_tokens(length, thinking)))
         result = await generate_with_usage(ai_config, q.model, mode, plan.base, full_prompt, model_name=spec.title,
                                            max_tokens=max_tokens, reasoning=bool(thinking), reasoning_effort=thinking if isinstance(thinking, str) else None, images=images,
-                                           reasoning_mode=reasoning_caps.mode(spec, q.model), reasoning_off=reasoning_caps.caps(spec, q.model)[1], length=length, prompt_cache=mc.cache_mode(spec), chain=mc.text_chain(spec),
+                                           reasoning_mode=reasoning_caps.mode(spec, q.model), reasoning_off=reasoning_caps.caps(spec, q.model)[1], length=length, prompt_cache=mc.cache_mode(spec), chain=mc.text_chain(spec), role_prompt=role_prompt,
                                            **({"on_explanation": on_explanation} if thinking and on_explanation else {}), **({"on_text": on_text} if on_text else {}))
         api_usd, estimated = api_cost(result.usage, q.rates, q.extra_usd)
         cut = result.finish_reason == "length"

@@ -9,7 +9,7 @@ import pricing
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-SCHEMA_REVISION = "0043_retention_90d"
+SCHEMA_REVISION = "0044_chat_roles_style_ref"
 # Mini App request ids are replay-protected for longer than any auth credential lives (initData / token: 1 h).
 CLAIM_RETENTION_HOURS = 2
 # Transaction-scoped lock shared by every bot process for the global AI quota.
@@ -1287,6 +1287,9 @@ class Database:
             for entry in [*(result.get("files") or []), result.get("before")]:
                 if isinstance(entry, dict) and entry.get("key"):
                     keys.add(str(entry["key"]).replace("\\", "/"))
+        async with self.engine.connect() as conn:   # the explicitly chosen «Референс стиля» of a published trend is permanent too (never the other input photos)
+            for (key,) in (await query(conn, "SELECT style_ref_key FROM generation_jobs WHERE trend_status='approved' AND style_ref_key IS NOT NULL")).all():
+                keys.add(str(key).replace("\\", "/"))
         return keys
 
     PROMPT_CATEGORIES = ("chat", "image", "video", "photo_editor")
@@ -1457,15 +1460,21 @@ class Database:
     # ------------------------------------------------------------------ trends showcase + private share links
     MEDIA_ACTIONS_SQL = ("status = 'succeeded' AND action IN ('generate','photo_edit') "
                          "AND jsonb_array_length(COALESCE(result->'files', CAST('[]' AS JSONB))) > 0")
-    SHARE_COLUMNS = "id, action, model_slot, prompt, result, created_at, shared_by_ref_code"
+    SHARE_COLUMNS = "id, action, model_slot, prompt, result, created_at, shared_by_ref_code, style_ref_key, style_ref_mime"
 
     async def account_email(self, user_id):
         async with self.engine.connect() as conn:
             return (await query(conn, "SELECT provider_subject FROM auth_identities WHERE user_id=:u AND provider='email' LIMIT 1",
                                 u=user_id)).scalar_one_or_none()
 
-    async def set_trend_status(self, user_id, generation_id, status, pending_limit=None):
-        """Own finished media work -> 'pending' | 'approved'. -> (state, row): 'ok' | 'missing' | 'already' (pending/approved) | 'rejected' | 'limit'."""
+    @staticmethod
+    def input_refs(result):
+        refs = result.get("input_refs") if isinstance(result, dict) else None
+        return [r for r in refs if isinstance(r, dict) and r.get("key")] if isinstance(refs, list) else []
+
+    async def set_trend_status(self, user_id, generation_id, status, pending_limit=None, style_ref=None):
+        """Own finished media work -> 'pending' | 'approved'. -> (state, row): 'ok' | 'missing' | 'already' (pending/approved) | 'rejected' | 'limit'
+        | 'style_ref' (2+ input photos and no explicit choice: `style_ref` is an input index or 'none'; nothing is ever picked automatically)."""
         import uuid
         if status not in ("pending", "approved"):
             raise ValueError("status")
@@ -1483,13 +1492,79 @@ class Database:
                 return "rejected", row
             if row["trend_status"] == "approved" or (row["trend_status"] == "pending" and status == "pending"):
                 return "already", row
+            refs = self.input_refs(row.get("result"))
+            chosen = None
+            if len(refs) >= 2:
+                if style_ref == "none":
+                    chosen = None
+                elif isinstance(style_ref, int) and not isinstance(style_ref, bool) and 0 <= style_ref < len(refs):
+                    chosen = refs[style_ref]
+                else:
+                    return "style_ref", row
             if status == "pending" and pending_limit:
                 n = (await query(conn, "SELECT COUNT(*) FROM generation_jobs WHERE user_id=:u AND trend_status='pending'", u=user_id)).scalar_one()
                 if n >= pending_limit:
                     return "limit", row
-            await query(conn, "UPDATE generation_jobs SET trend_status=:s WHERE id=CAST(:i AS UUID)", s=status, i=str(generation_id))
+            await query(conn, "UPDATE generation_jobs SET trend_status=:s, style_ref_key=:k, style_ref_mime=:m WHERE id=CAST(:i AS UUID)", s=status, i=str(generation_id),
+                        k=(chosen or {}).get("key"), m=(chosen or {}).get("mime"))
             row["trend_status"] = status
             return "ok", row
+
+    async def set_style_ref(self, generation_id, style_ref):
+        """Admin: confirm / switch / clear the public «Референс стиля» of a pending or approved trend. -> 'ok' | 'missing' | 'invalid'."""
+        import uuid
+        try:
+            uuid.UUID(str(generation_id))
+        except ValueError:
+            return "missing"
+        async with self.engine.begin() as conn:
+            row = (await query(conn, "SELECT result, trend_status FROM generation_jobs WHERE id=CAST(:i AS UUID) FOR UPDATE", i=str(generation_id))).one_or_none()
+            if row is None or row[1] not in ("pending", "approved"):
+                return "missing"
+            refs = self.input_refs(row[0])
+            if style_ref == "none":
+                chosen = None
+            elif isinstance(style_ref, int) and not isinstance(style_ref, bool) and 0 <= style_ref < len(refs):
+                chosen = refs[style_ref]
+            else:
+                return "invalid"
+            await query(conn, "UPDATE generation_jobs SET style_ref_key=:k, style_ref_mime=:m WHERE id=CAST(:i AS UUID)", k=(chosen or {}).get("key"), m=(chosen or {}).get("mime"), i=str(generation_id))
+            return "ok"
+
+    # ------------------------------------------------------------------ «Роли» чата: свои системные пресеты (владелец проверяется в каждом запросе)
+    async def list_chat_roles(self, user_id):
+        async with self.engine.connect() as conn:
+            rows = (await query(conn, "SELECT id, icon, name, description, prompt FROM chat_roles WHERE user_id=:u ORDER BY id", u=user_id)).mappings().all()
+        return [{"id": f"c:{r['id']}", "icon": r["icon"], "name": r["name"], "desc": r["description"], "prompt": r["prompt"]} for r in rows]
+
+    async def get_chat_role(self, user_id, role_id):
+        if not isinstance(role_id, str) or not role_id.startswith("c:") or not role_id[2:].isdigit():
+            return None
+        async with self.engine.connect() as conn:
+            r = (await query(conn, "SELECT id, icon, name, description, prompt FROM chat_roles WHERE id=:i AND user_id=:u", i=int(role_id[2:]), u=user_id)).mappings().one_or_none()
+        return {"id": f"c:{r['id']}", "icon": r["icon"], "name": r["name"], "desc": r["description"], "prompt": r["prompt"]} if r else None
+
+    async def save_chat_role(self, user_id, role_id, name, icon, desc, prompt, limit):
+        """Create (role_id None) or edit an own role. -> role dict | 'limit' | None (foreign / missing)."""
+        async with self.engine.begin() as conn:
+            if role_id is None:
+                await query(conn, "SELECT user_id FROM users WHERE user_id=:u FOR UPDATE", u=user_id)
+                if (await query(conn, "SELECT COUNT(*) FROM chat_roles WHERE user_id=:u", u=user_id)).scalar_one() >= limit:
+                    return "limit"
+                new = (await query(conn, "INSERT INTO chat_roles(user_id,name,icon,description,prompt) VALUES (:u,:n,:i,:d,:p) RETURNING id",
+                                   u=user_id, n=name, i=icon, d=desc, p=prompt)).scalar_one()
+            else:
+                new = (await query(conn, "UPDATE chat_roles SET name=:n, icon=:i, description=:d, prompt=:p, updated_at=now() WHERE id=:r AND user_id=:u RETURNING id",
+                                   r=int(role_id[2:]), u=user_id, n=name, i=icon, d=desc, p=prompt)).scalar_one_or_none()
+                if new is None:
+                    return None
+        return {"id": f"c:{new}", "icon": icon, "name": name, "desc": desc, "prompt": prompt}
+
+    async def delete_chat_role(self, user_id, role_id):
+        if not isinstance(role_id, str) or not role_id.startswith("c:") or not role_id[2:].isdigit():
+            return False
+        async with self.engine.begin() as conn:
+            return (await query(conn, "DELETE FROM chat_roles WHERE id=:i AND user_id=:u RETURNING id", i=int(role_id[2:]), u=user_id)).scalar_one_or_none() is not None
 
     async def moderate_trend(self, generation_id, approve):
         """Admin decision on a pending work. -> 'ok' | 'missing' | 'done' (already decided)."""

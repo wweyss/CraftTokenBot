@@ -264,7 +264,8 @@ class GenerateTests(JobCase):
         self.assertEqual(self.backend.image_args[-1], "9:16")
         for bad in ("7:3", "1:0", "9:16 ", "Auto"):
             self.assertEqual((await self.post(self.form(ratio=bad))).status, 400, bad)
-        self.assertEqual((await self.post(self.form(model="wan", ratio="16:9"))).status, 400)  # video has no aspect control
+        self.assertEqual((await self.post(self.form(model="wan", ratio="4:5"))).status, 400)  # video takes only 16:9 / 9:16 / 1:1
+        self.assertEqual((await self.post(self.form(model="wan", ratio="auto"))).status, 400)
         self.assertEqual(self.db.wallet["paid"], 93)
 
     async def test_default_ratio_is_auto(self):
@@ -390,7 +391,7 @@ class GenerateTests(JobCase):
         text_job = [j for j in self.db.by_id.values() if j["action"] == "text_request"][0]
         self.assertEqual(text_job["result"]["text"], "Ответ")
         inputs = os.listdir(self.tmp.name)  # input photos were removed after the run
-        self.assertEqual(sum(len(f) for _, _, f in os.walk(self.tmp.name)), 3)  # the edit + video results + the small «До» copy of the first photo reference
+        self.assertEqual(sum(len(f) for _, _, f in os.walk(self.tmp.name)), 4)  # the edit + video results + one small private copy per input photo (2+ references: the picker for the «Референс стиля»)
         self.assertTrue(inputs)
 
     async def test_text_job_keeps_reasoning_truncation_and_continue_flag(self):

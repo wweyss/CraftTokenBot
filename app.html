@@ -143,6 +143,10 @@ body.chatmode main{padding:0;max-width:none;height:calc(100vh - 72px);height:cal
 .mact{margin-top:6px;display:flex;align-items:center}.msg.err .mbody{color:#ff8a80}
 .typing{display:inline-flex;gap:5px;padding:8px 2px}.typing i{width:7px;height:7px;border-radius:50%;background:var(--copper2);animation:blink 1.2s infinite ease-in-out}.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
 @keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+.sref-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin:14px 0}.sref{position:relative;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:0;overflow:hidden;aspect-ratio:1;color:var(--text);cursor:pointer;font:inherit}.sref img{width:100%;height:100%;object-fit:cover;display:block}.sref[aria-pressed=true]{border-color:var(--copper);box-shadow:0 0 0 2px rgba(var(--ac),.35)}.sref.none{display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;font-size:13px;color:var(--muted)}
+.tlb-sref{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:13px;color:var(--muted)}.tlb-sref img{width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.rolegrid{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:18px 0 0}.rolegrid .ibtn{font-size:13px}.rolegrid .ibtn.on,.rolepill.on{background:rgba(var(--cu),.16);color:var(--copper2)}.rolepill[hidden]{display:none}.rolepill{padding:0;gap:0}.rolepill .ibtn{background:transparent;padding:6px 8px}.sidechats>.cdrolesb{width:100%;box-sizing:border-box;justify-content:center;border-radius:12px;margin:6px 0 0}
+.rolelist{display:grid;gap:8px;margin:12px 0;max-height:52vh;overflow:auto}.roleitem{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:14px;padding:10px 12px;font:inherit;text-align:left;cursor:pointer;min-height:44px;width:100%}.roleitem.on{border-color:var(--copper)}.roleitem .ri{font-size:20px;flex:none}.roleitem span.rt{flex:1;min-width:0}.roleitem b{display:block;font-size:14px}.roleitem small{display:block;color:var(--muted);font-size:12px}.rolehead{margin:14px 0 4px;color:var(--muted);font-size:12px}.rolerow{display:flex;gap:6px;align-items:stretch}.rolerow .roleitem{flex:1}.roleform{display:grid;gap:10px;margin-top:12px}.roleform input,.roleform textarea{width:100%;box-sizing:border-box;border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:var(--text)}.roleform textarea{min-height:140px;resize:vertical}
 .welcome{max-width:900px;margin:6vh auto 0;text-align:center}.welcome h2{font-size:clamp(24px,3vw,34px);margin:0 0 6px}.welcome .cards{margin-top:26px;grid-template-columns:repeat(2,1fr);text-align:left}
 .sug{cursor:pointer;text-align:left;font:inherit;color:inherit}.sug b{display:block;margin-bottom:4px}.sug span{color:var(--muted);font-size:14px}
 .cin{padding:10px clamp(12px,2.5vw,32px) 14px;background:linear-gradient(180deg,transparent,var(--bg) 30%)}
@@ -307,7 +311,7 @@ body.studiomode .ucomposer:not(.libdock){position:relative;z-index:8}
 .umodes button[aria-selected=true]{background:rgba(var(--cu),.16);color:var(--copper2);font-weight:600}.umodes button:not([aria-selected=true]):hover{color:var(--text)}
 .ubody{display:flex;gap:8px;align-items:flex-start}.ubody textarea{flex:1;margin:0;min-height:28px;max-height:200px;resize:none;border:0;background:transparent;padding:8px 4px;outline:none;line-height:1.5}.ubody textarea:hover{border:0}
 .utools{display:flex;gap:6px;padding-top:4px}
-.ibtn{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);border-radius:999px;padding:6px 11px;font-size:13px;color:var(--text);white-space:nowrap}.ibtn:hover{border-color:var(--copper)}.ibtn:disabled{opacity:.5}.ibtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.ibtn[aria-pressed=true]{border-color:var(--copper);color:var(--copper2)}
+.ibtn{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);border-radius:999px;padding:6px 11px;font-size:13px;color:var(--text);white-space:nowrap}.ibtn:hover{border-color:var(--copper)}.ibtn.astat{cursor:default}.ibtn.astat:hover{border-color:rgba(255,255,255,.12)}.ibtn:disabled{opacity:.5}.ibtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.ibtn[aria-pressed=true]{border-color:var(--copper);color:var(--copper2)}
 .ucomp-bar{display:flex;align-items:center;gap:8px;margin-top:6px}.upills{flex:1;min-width:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .uright{display:flex;align-items:center;gap:10px;flex:none}.uprice{display:inline-flex;align-items:center;gap:4px;color:var(--copper2);font-weight:600;font-size:14px;white-space:nowrap}
 .usend{width:42px;height:42px;border-radius:50%;border:0;display:inline-grid;place-items:center;background:linear-gradient(135deg,var(--copper),#ffb87f);color:var(--on-ac);font-size:20px;font-weight:700;padding:0}.usend:disabled{opacity:.5}.usend .plane{width:18px;height:18px;fill:currentColor;transition:transform .2s cubic-bezier(.22,1,.36,1)}.usend:hover:not(:disabled) .plane,.usend:focus-visible .plane{transform:translate(1.5px,-1.5px)}
@@ -829,6 +833,7 @@ input,textarea,[contenteditable],.msg .mbody,.msg .mbody *,.mdesc,.gterm,.gterm 
 /* === v5: glass capsule + glass «Что за бонусы?», answer length pill, roomy prompt box === */
 .ucomp,.ucomp-bar{border-radius:24px!important}
 .ubody textarea,.cbox textarea{max-height:220px;overflow-y:auto;}
+.ucomp .ubody textarea{max-height:180px;overflow-y:auto;scroll-behavior:smooth}
 dialog.mdlg.glassdlg{border-radius:24px;background:rgba(14,16,22,.88);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.12)}
 dialog.mdlg.glassdlg::backdrop{background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 dialog.mdlg .cbtn{outline:none}dialog.mdlg .cbtn:focus-visible{box-shadow:0 0 0 2px rgba(255,255,255,.3)}
@@ -1431,7 +1436,7 @@ dialog.mdlg.pdlg .pfull-bar .btn.main{padding:10px 18px;font-size:15px}
 @media(min-width:900px){
  body.inchat aside .sidechats{display:flex!important;overflow:hidden;padding-inline:5px}
  body.inchat aside .sidechats>.sc-mini{display:flex!important;flex-direction:column;align-items:stretch;gap:6px;flex:none;min-width:0}
- body.inchat aside .sidechats>.cdnewb{display:none!important}
+ body.inchat aside .sidechats>:is(.cdnewb,.cdrolesb){display:none!important}
  body.inchat aside .sc-mini button{display:flex;align-items:center;justify-content:flex-start;gap:0;width:100%;min-width:0;height:36px;padding:0;overflow:hidden;white-space:nowrap;transition:background .22s ease,border-color .22s ease}
  .sc-mini .sc-icon{width:34px;flex:0 0 34px;text-align:center;font-size:20px}
  .sc-mini .sc-label{font-size:13px;white-space:nowrap;opacity:0;transform:translateX(-5px);transition:opacity .22s ease,transform .22s ease}
@@ -1450,7 +1455,7 @@ dialog.mdlg.pdlg .pfull-bar .btn.main{padding:10px 18px;font-size:15px}
  .ucomposer>.umodes button[aria-selected=true]{background:rgba(var(--ac),.20)!important;color:var(--ac-hi)}
  .ucomp{padding:10px!important;border-radius:20px!important}
  .ubody{flex-wrap:nowrap;gap:4px}
- .ubody textarea{min-width:0;padding-block:6px;max-height:min(160px,24dvh)}
+ .ubody textarea{min-width:0;padding-block:6px}
  .ucomp>.ucomp-bar,.ucomp .ucomp-bar{margin-top:4px;min-height:40px;gap:4px;justify-content:flex-start!important}
  .ucomp .upills{flex:1 1 0;gap:4px}
  .ucomp .uright{gap:4px;max-width:100%;min-width:0}
@@ -2225,7 +2230,12 @@ const KIND={chat:'text',images:'image',video:'video',music:'music',voice:'voice'
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(b=>b.toString(36).padStart(2,'0')).join('')}
 function studioModels(k){return state.catalog.filter(i=>i.kind===KIND[k]&&!i.unavailable&&!i.soon&&!i.scen)}
 // models that differ only by duration (Kling 5/10 s, ACE-Step 30/60 s) share a group: one entry in the picker, a duration pill switches the slot
-function siblings(m){return m&&m.group?state.catalog.filter(i=>i.group===m.group&&i.kind===m.kind&&!i.unavailable&&!i.soon).sort((a,b)=>a.seconds-b.seconds):[]}
+function groupSibs(m){return m&&m.group?state.catalog.filter(i=>i.group===m.group&&i.kind===m.kind&&!i.unavailable&&!i.soon):[]}
+// slots of one group differ by duration AND (video) by quality tier: the duration pill walks the slots of the current tier, the quality pill the tiers of the current duration
+const sameSnd=m=>x=>!m.audio_pair||!!x.audio===!!m.audio;   // Veo: sound changes the price, so with / without sound are separate slots
+function siblings(m){return groupSibs(m).filter(i=>(i.res||'')===(m.res||'')&&sameSnd(m)(i)).sort((a,b)=>a.seconds-b.seconds)}
+const RES_ORDER=['480p','720p','1080p','2K','4K'],resKey=r=>RES_ORDER.indexOf(String(r).replace(/k$/,'K')),resLabel=r=>String(r||'').replace(/k$/,'K');
+function tierSlot(m,res,want){const all=groupSibs(m).filter(x=>x.res===res&&sameSnd(m)(x));return all.find(x=>x.seconds===want)||all.sort((a,b)=>Math.abs(a.seconds-want)-Math.abs(b.seconds-want))[0]||null}
 function pickList(k){const seen=new Set();return studioModels(k).filter(i=>{if(!i.group)return true;if(seen.has(i.group))return false;seen.add(i.group);return true})}
 function currentModel(k){const d=state.drafts[k],ms=studioModels(k);return ms.find(i=>i.key===d.model)||(k==='editor'&&ms.find(i=>i.edit_default))||ms[0]}
 const PRESET_ICONS={rmbg:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="10" r="2.2"/><path d="M7.5 17c.8-2.2 2.5-3.2 4.5-3.2s3.7 1 4.5 3.2"/>',
@@ -2281,12 +2291,25 @@ let _vpa=null,_vpb=null;function voicePrev(id){const s=el('span',{className:'vpr
  const stop=()=>{if(_vpa){_vpa.pause();_vpa.currentTime=0}if(_vpb){_vpb.textContent='▶';_vpb.setAttribute('aria-label','Прослушать голос')}_vpb=null};
  const tog=e=>{e.preventDefault();e.stopPropagation();if(_vpb===s){stop();return}stop();if(!_vpa){_vpa=new Audio();_vpa.preload='none';_vpa.onended=stop;_vpa.onerror=stop}_vpa.src='/static/voices/'+encodeURIComponent(id)+'.mp3';_vpa.currentTime=0;_vpb=s;s.textContent='⏸';s.setAttribute('aria-label','Остановить');const r=_vpa.play();if(r&&r.catch)r.catch(stop)};
  s.onclick=tog;s.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')tog(e)};return s}
-function ratioPill(d,mode){const rt=v=>v==='auto'?'Авто':v;
+function videoRatioPill(d){const framed=()=>(d.files||[]).length>0,VR=[['','Авто','Выбирает нейросеть'],['16:9','16:9 · Широкий','YouTube'],['9:16','9:16 · Вертикально','Reels'],['1:1','1:1 · Квадрат','']];
+ const p=popPill((panel,close)=>optList(panel,close,framed()?[['','По кадру','Формат берётся из стартового кадра',false]]:VR.map(([v,t,sub])=>[v,t,sub,false]),framed()?'':(d.vratio||''),v=>{d.vratio=v;d.rid=null;lab()},'ratio'));
+ const lab=()=>p.setLabel(ico('ratio'),framed()?'По кадру':(d.vratio||'Авто'));p.refresh=lab;lab();p.title='Формат';p.heading='Соотношение сторон';return p}
+function ratioPill(d,mode){if(mode==='video')return videoRatioPill(d);const rt=v=>v==='auto'?'Авто':v;
  const p=popPill((panel,close)=>optList(panel,close,mode==='video'?[['','Авто','Определяет нейросеть',false],...RATIOS.filter(x=>x[0]!=='auto').map(([r,t])=>[r,r+(t?' ('+t+')':''),'скоро',true])]:RATIOS.map(([r,t])=>[r,t&&r!=='auto'?r+' ('+t+')':(r==='auto'?'Авто':r),r==='auto'?'Решает нейросеть':'',false]),mode==='video'?'':(d.ratio||'auto'),v=>{d.ratio=v;lab()},'ratio'));
  const lab=()=>p.setLabel(ico('ratio'),mode==='video'?'Авто':rt(d.ratio||'auto'));lab();p.title='Формат';p.heading='Соотношение сторон';return p}
 function resolutionPill(d,onPick){const cm=()=>currentModel('images');
  const p=popPill((panel,close)=>{const m=cm(),t=(m&&m.resolutions)||[],n=(d.files||[]).length;optList(panel,close,t.map(x=>{const a=(m.resprices||{})[x]||[0];return[x,x,a[Math.min(n,a.length-1)],false]}),activeRes('images',d,m),v=>{d.res=v;d.rid=null;p.refresh();onPick()})});
  p.refresh=()=>{const m=cm(),r=activeRes('images',d,m);p.hidden=!r;if(r)p.setLabel(ico('res'),r)};p.refresh();p.title='Разрешение';p.heading='Разрешение';p.classList.add('pres');return p}
+function videoResPill(d,onPick){const p=popPill((panel,close)=>{const m=currentModel('video'),all=groupSibs(m).filter(sameSnd(m)),want=d.long?10:m.seconds,k=d.long?d.long/10:1;
+  const tiers=[...new Set(all.map(x=>x.res))].sort((a,b)=>resKey(a)-resKey(b));
+  optList(panel,close,tiers.map(r=>{const t=tierSlot(m,r,want);return[r,resLabel(r),t.price*(t.seconds===10?k:1),false]}),m.res,v=>{const t=tierSlot(m,v,want);d.model=t.key;if(d.long&&t.seconds!==10)d.long=0;d.rid=null;p.refresh();onPick()},'res')});
+ p.refresh=()=>{const m=currentModel('video'),n=m?new Set(groupSibs(m).filter(sameSnd(m)).map(x=>x.res)).size:0;p.hidden=n<2;if(n>=2)p.setLabel(ico('res'),resLabel(m.res))};p.refresh();p.title='Качество';p.heading='Качество видео';p.classList.add('pres');return p}
+// sound: a toggle only where both prices are verified (PixVerse V7: free); otherwise a status pill (always included / not supported). The price never changes with it
+function audioPill(d,onPick){const b=el('button',{type:'button',className:'ibtn'});
+ const twin=m=>m&&m.audio_pair?groupSibs(m).find(x=>x.res===m.res&&x.seconds===m.seconds&&!!x.audio!==!!m.audio):null;
+ const paint=()=>{const m=currentModel('video'),pr=twin(m),tog=!!(m&&m.audio_toggle)||!!pr,on=!!(m&&m.audio)&&!(m&&m.audio_toggle&&d.mute);b.hidden=!m;b.classList.toggle('astat',!tog);b.tabIndex=tog?0:-1;b.setAttribute('aria-disabled',String(!tog));
+  b.textContent=on?'🔊 Со звуком':'🔇 Без звука';b.title=tog?'Нажмите, чтобы '+(on?'отключить':'включить')+' звук'+(pr?' (цена изменится)':' (цена не меняется)'):on?'Звук входит в цену модели':'Эта модель создаёт видео без звука';b.setAttribute('aria-label','Звук: '+(on?'со звуком':'без звука')+(tog?'':' (не переключается)'))};
+ b.onclick=()=>{const m=currentModel('video'),pr=twin(m);if(pr){d.model=pr.key;d.rid=null;paint();onPick();return}if(!m||!m.audio_toggle)return;d.mute=!d.mute;d.rid=null;paint();onPick()};b.refresh=paint;paint();return b}
 function durationPill(d,k,onPick){const p=popPill((panel,close)=>{const m=currentModel(k),sib=siblings(m);
   if(k==='video'&&!sib.length){optList(panel,close,[['5','5 сек','',false],...[10,20,30,60].map(n=>[String(n),n+' сек','Kling, Seedance, HappyWan',true])],'5',()=>{});return}
   if(k==='video'){const ten=sib.find(x=>x.seconds===10),cur=d.long||(m&&m.seconds)||5;
@@ -2394,7 +2417,41 @@ const THINK_F={low:1,medium:2,high:3,always:1},THINKS=[['','Выкл','Без р
 function thinkOn(m,d){if(!m)return '';if(m.reasoning==='always_on')return 'always';return m.reasoning==='toggleable'?(d.think?(THINK_F[d.think]?d.think:'low'):''):''}
 function tokOf(n){return Math.ceil(n/2)+4}
 function histTokens(){let n=0;document.querySelectorAll('.cwrap .msg .mbody').forEach((b,i,a)=>{if(i>=a.length-6)n+=tokOf(new Blob([b.textContent||'']).size)});return n}
-function tokensIn(d,ta,m){let n=SYS_TOK+histTokens()+tokOf(new Blob([ta?ta.value:(d.prompt||'')]).size);(d.files||[]).forEach(f=>{n+=/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name)?PHOTO_TOK:Math.min(f.size,LEN_MAX.long)/2});return Math.ceil(n)}
+// «Роли»: system presets of the text chat. Built-in + own roles come from /api/web/roles; the server looks the prompt up by id (the browser never sends it)
+const ROLES={builtin:[],custom:[],loaded:false,limit:20};
+async function loadRoles(force){if(ROLES.loaded&&!force)return ROLES;if(!state.user)return ROLES;const r=await api('/api/web/roles');if(r.ok){ROLES.builtin=r.builtin||[];ROLES.custom=r.custom||[];ROLES.limit=r.limit||20;ROLES.loaded=true}return ROLES}
+const roleById=id=>id?[...ROLES.builtin,...ROLES.custom].find(r=>r.id===id)||null:null;
+const roleTok=d=>{const r=roleById(d&&d.role);return r?tokOf(new Blob([r.prompt||'']).size):0};
+function setRole(d,id){d.role=id||'';d.rid=null;document.dispatchEvent(new Event('gs-role'))}
+function roleForm(role,done){const dlg=modalShell(role?'Изменить роль':'Своя роль','glassdlg roledlg');
+ const f=(tag,ph,max,val,lbl)=>el(tag,{placeholder:ph,maxLength:max,value:val||'','aria-label':lbl||ph});
+ const name=f('input','Название (до 40 символов)',40,role&&role.name),icon=f('input','Иконка (эмодзи)',8,role&&role.icon,'Иконка'),desc=f('input','Короткое описание (до 120 символов)',120,role&&role.desc),prompt=f('textarea','Системный промпт: как должен отвечать ассистент (до 2000 символов)',2000,role&&role.prompt,'Системный промпт');
+ const msg=el('div',{className:'muted',role:'status'}),save=el('button',{type:'button',className:'btn main',textContent:'Сохранить'});
+ save.onclick=async()=>{save.disabled=true;msg.textContent='';const body=JSON.stringify({name:name.value,icon:icon.value,desc:desc.value,prompt:prompt.value}),r=await api(role?'/api/web/roles/'+encodeURIComponent(role.id):'/api/web/roles',{method:role?'PUT':'POST',body});
+  save.disabled=false;if(!r.ok){msg.textContent=r.error||'Не удалось сохранить роль.';return}await loadRoles(true);dlg.close();toast('Роль сохранена');if(done)done(r.role)};
+ dlg.append(el('div',{className:'roleform'},name,icon,desc,prompt,msg,el('div',{className:'pact'},save)));dlg.showModal();name.focus()}
+async function openRoles(d){await loadRoles(true);const dlg=modalShell('Роли','glassdlg roledlg'),list=el('div',{className:'rolelist'});
+ const choose=id=>{setRole(d,id);dlg.close()};
+ const item=(r,own)=>{const b=el('button',{type:'button',className:'roleitem'+(d.role===r.id?' on':'')},el('span',{className:'ri','aria-hidden':'true',textContent:r.icon||'✦'}),el('span',{className:'rt'},el('b',{textContent:r.name}),el('small',{textContent:r.desc||''})));b.onclick=()=>choose(r.id);
+  if(!own)return b;const w=el('div',{className:'rolerow'},b,el('button',{type:'button',className:'cbtn',textContent:'✎',title:'Изменить','aria-label':'Изменить роль '+r.name,onclick:()=>{dlg.close();roleForm(r,()=>openRoles(d))}}),
+   el('button',{type:'button',className:'cbtn',textContent:'🗑',title:'Удалить','aria-label':'Удалить роль '+r.name,onclick:async()=>{if(!await askConfirm('Удалить роль «'+r.name+'»?','Удалить'))return;const x=await api('/api/web/roles/'+encodeURIComponent(r.id),{method:'DELETE'});if(!x.ok){toast(x.error||'Не удалось удалить роль.');return}if(d.role===r.id)setRole(d,'');dlg.close();openRoles(d)}}));return w};
+ const none=el('button',{type:'button',className:'roleitem'+(d.role?'':' on'),onclick:()=>choose('')},el('span',{className:'ri','aria-hidden':'true',textContent:'∅'}),el('span',{className:'rt'},el('b',{textContent:'Без роли'}),el('small',{textContent:'Обычный ассистент'})));
+ list.append(none,el('div',{className:'rolehead',textContent:'Готовые роли'}),...ROLES.builtin.map(r=>item(r,false)));
+ if(ROLES.custom.length)list.append(el('div',{className:'rolehead',textContent:'Мои роли'}),...ROLES.custom.map(r=>item(r,true)));
+ const add=el('button',{type:'button',className:'btn main',textContent:'+ Своя роль',onclick:()=>{if(ROLES.custom.length>=ROLES.limit){toast('Можно создать не больше '+ROLES.limit+' своих ролей.');return}dlg.close();roleForm(null,r=>{if(r)setRole(d,r.id)})}});
+ dlg.append(el('p',{className:'muted',textContent:'Роль задаёт стиль и задачу ассистента. Её текст учитывается в цене запроса.'}),list,el('div',{className:'pact'},add));dlg.showModal()}
+// one dismissible pill in the composer bar: «Роль: Маркетолог ×» (tap = switch, × = clear)
+function rolePill(d,onChange){const root=el('span',{className:'ibtn rolepill on',hidden:true}),open=el('button',{type:'button',className:'ibtn',title:'Сменить роль'}),x=el('button',{type:'button',className:'ibtn',textContent:'×','aria-label':'Убрать роль'});
+ const paint=()=>{const r=roleById(d.role);root.hidden=!r;if(r)open.textContent='Роль: '+r.name};
+ open.onclick=()=>openRoles(d);x.onclick=()=>setRole(d,'');root.append(open,x);
+ const h=()=>{if(!root.isConnected){document.removeEventListener('gs-role',h);return}paint();if(onChange)onChange()};document.addEventListener('gs-role',h);
+ loadRoles().then(paint);paint();return root}
+function roleGrid(d){const g=el('div',{className:'rolegrid',role:'group','aria-label':'Роли'});
+ const draw=()=>{g.textContent='';ROLES.builtin.forEach(r=>{const b=el('button',{type:'button',className:'ibtn'+(d.role===r.id?' on':''),textContent:(r.icon||'')+' '+r.name,title:r.desc,'aria-pressed':String(d.role===r.id)});b.onclick=()=>setRole(d,d.role===r.id?'':r.id);g.append(b)});
+  if(ROLES.loaded)g.append(el('button',{type:'button',className:'ibtn',textContent:'+ Своя роль',onclick:()=>roleForm(null,r=>{if(r)setRole(d,r.id)})}))};
+ const h=()=>{if(!g.isConnected){document.removeEventListener('gs-role',h);return}draw()};document.addEventListener('gs-role',h);
+ draw();loadRoles().then(draw);return g}
+function tokensIn(d,ta,m){let n=SYS_TOK+roleTok(d)+histTokens()+tokOf(new Blob([ta?ta.value:(d.prompt||'')]).size);(d.files||[]).forEach(f=>{n+=/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name)?PHOTO_TOK:Math.min(f.size,LEN_MAX.long)/2});return Math.ceil(n)}
 function priceOf(m,tin,tout){const k=m.k;if(!k)return null;return Math.max(1,Math.ceil(k[0]*tin+k[1]*tout+k[2]-1e-9))}
 function lenMin(m,len){return(m.lmin&&m.lmin[['short','medium','long'].indexOf(len)])||0}
 function lenCeilLive(m,len,tin,think){const top=Math.max(m.ceil||0,m.price),lm=lenMin(m,len),o=LEN_OUT[len]||LEN_OUT.medium,p=priceOf(m,tin,o[0]+(think?o[1]*(THINK_F[think]||1):0));return p===null?Math.max(m.price,lm,Math.min(top,m.price*(LEN_X[len]||1))):Math.max(m.price,lm,Math.min(top,Math.max(p,lm)))}
@@ -2403,7 +2460,7 @@ function lenCeil(m,len,tin,think){return lenCeilLive(m,len,tin==null?SYS_TOK+60:
 function textBudget(m,len,tin,think){const u=state.user,r=lenEstimate(m,len||'medium',tin==null?SYS_TOK+60:tin,think);if(!u)return{from:m.price,est:r.est,low:r.low,std:r.ceil,max:r.ceil,byBal:false};const bal=m.paid_only?(u.paid||0):((u.paid||0)+(u.bonus||0));return{from:m.price,est:r.est,low:r.low,std:r.ceil,max:Math.min(r.ceil,bal),byBal:bal<r.ceil}}
 // «Как считается стоимость»: display-only live breakdown; the server prices, reserves and settles by actual tokens
 function tokenParts(d,ta){let files=0;(d.files||[]).forEach(f=>{files+=/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name)?PHOTO_TOK:Math.min(f.size,LEN_MAX.long)/2});
- return{sys:SYS_TOK,hist:histTokens()+Math.ceil(files),req:tokOf(new Blob([ta?ta.value:(d.prompt||'')]).size)}}
+ return{sys:SYS_TOK+roleTok(d),hist:histTokens()+Math.ceil(files),req:tokOf(new Blob([ta?ta.value:(d.prompt||'')]).size)}}
 function openPriceInfo(m,b,d,ta){const dlg=modalShell('Как считается стоимость','glassdlg pinfo-dlg'),k=m&&m.k,fmt=x=>x<1?x.toFixed(2):x<10?x.toFixed(1).replace(/\.0$/,''):String(Math.round(x));
  const row=(l,v,cls)=>el('div',{className:'pi-row'+(cls?' '+cls:'')},el('span',{},l),el('b',{},v));
  const cv=x=>{const f=document.createDocumentFragment();f.append(x+' ',coin());return f},tk=n=>n.toLocaleString('ru-RU')+' ток.';
@@ -2433,6 +2490,7 @@ function thinkPill(d,k,onPick){const root=el('span',{className:'thinkw'}),
  root.refresh=()=>{const m=currentModel(k),mode=(m&&m.reasoning)||'none',lv=THINKS.find(x=>x[0]===(d.think||''));root.hidden=false;pp.hidden=mode!=='toggleable';bd.hidden=mode!=='always_on';na.hidden=mode!=='none';
   pp.setLabel('🧠 Размышления'+(d.think&&lv?': '+lv[1]:'')+' ▾');pp.classList.toggle('on',!!d.think&&mode==='toggleable')};
  root.append(pp,bd,na);root.refresh();return root}
+const PROMPT_MAX_H=180;   // composer prompt: ~8 lines, then it scrolls (CSS max-height matches)
 function draftOf(k){return state.drafts[k]||(state.drafts[k]={prompt:'',model:'',preset:'',files:[]})}
 let libEmbed=false;
 // small UI switches kept per device (localStorage may be unavailable: default = off)
@@ -2474,7 +2532,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  if(k==='images'&&trialOn()&&!d.trialSet){d.trialSet=1;const tm=models.find(x=>x.key===state.user.trial.model);if(tm)d.model=tm.key}
  d.model=(currentModel(k)||models[0]).key;
  const ta=el('textarea',{id:'st-prompt',rows:1,maxLength:k==='chat'?LEN_MAX.long:(k==='music'?500:k==='voice'?((currentModel(k)||{}).max_chars||2000):MEDIA_MAX),placeholder:(k==='voice'&&(currentModel(k)||{}).key==='voice_clone')?'Текст для озвучки вашим голосом (до '+((currentModel(k)||{}).max_chars||300)+' символов)…':MODE_PH[mode],value:d.prompt,'aria-label':'Запрос'});
- const grow=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,220)+'px'};
+ const grow=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,PROMPT_MAX_H)+'px'};
  const note=el('div',{className:'err unote',id:'st-note',role:'status'});const say=t=>{note.textContent=t};
  const pv=el('span',{className:'uprice',id:'st-price'}),pl=el('span',{id:'st-price-l',textContent:'Стоимость: '});
  const cnt=el('span',{className:'ulen',id:'st-len'});
@@ -2488,6 +2546,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
   warn.hidden=false};
  let resP=null;
  const upd=()=>{const m=currentModel(k);pv.textContent='';lenSync();if(resP)resP.refresh();
+  vpills.forEach(x=>x.refresh());
   if(k==='chat'){const b=textBudget(m,lenOf(d),tokensIn(d,ta,m),thinkOn(m,d));if(b.byBal){pl.textContent='Максимум на этот ответ: ';pv.append(b.max+' ',coin(),' (по остатку баланса)')}else{pl.textContent='Стоимость ответа: ';pv.append('~'+(b.low<b.est?b.low+'–'+b.est:b.est)+' ',coin(),el('small',{className:'uenh'},' · спишем по факту, заморожено до '+b.std+' ',coin()),el('button',{type:'button',className:'cbtn pinfo',textContent:'ⓘ','aria-label':'Как считается цена',title:'Как считается цена',onclick:()=>openPriceInfo(m,b,d,ta)}),m.old&&m.disc?el('span',{className:'fb disc',textContent:'-'+m.disc+'%',title:'Скидка провайдера, цена «от» '+m.price+' вместо '+m.old}):null)}return}
   if(k==='voice'){const n=ta.value.trim().length;pl.textContent='Стоимость: ';
   if(!n){pv.append('— ',el('small',{className:'uenh',textContent:'введите текст · до '+(m.max_chars||0)+' симв.'}));return}
@@ -2495,8 +2554,8 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    if(my!==vqSeq||!pv.isConnected)return;pv.textContent='';if(r&&r.ok)pv.append(r.credits+' ',coin(),el('small',{className:'uenh',textContent:' · '+n+' симв. из '+r.max_chars}));else pv.append((r&&r.error)||'Не удалось рассчитать цену')},200);return}
   if(k==='images'&&trialOn()&&state.user.trial.model===m.key){pl.textContent='Стоимость: ';pv.append('пробная · 0 ',coin());return}
   pl.textContent='Стоимость: ';const ep=(k==='images'||k==='video')?enhPrice(d):0;pv.append(unitPrice(k,d,m)*unitsOf(k,d,m)+ep+' ',coin());if(m.old&&m.disc&&!activeRes(k,d,m)){const nf=!(m.refprices&&k==='images'&&d.files.length);if(nf)pv.append(el('s',{className:'fold',title:'Обычная цена'},m.old*unitsOf(k,d,m)+ep+' ',coin()));pv.append(el('span',{className:'fb disc',textContent:'-'+m.disc+'%'}))}if(m.refprices&&k==='images'&&d.files.length)pv.append(el('small',{className:'uenh',textContent:' (в т.ч. фото-референсы +'+(unitPrice(k,d,m)-(activeRes(k,d,m)?m.resprices[activeRes(k,d,m)][0]:m.price))*unitsOf(k,d,m)+')'}));if(ep)pv.append(el('small',{className:'uenh',textContent:' (в т.ч. улучшение +'+ep+')'}))};
- let durP=null;
- const pickOpts={items:()=>pickList(k),get:()=>{const m=currentModel(k);return m&&m.group&&siblings(m).length?siblings(m)[0].key:(m||{}).key},set:x=>{const cur=currentModel(k),t=studioModels(k).find(i=>i.key===x)||cur,sib=siblings(t);const ten=k==='video'&&d.long?sib.find(z=>z.seconds===10):null;if(k==='video'&&d.long&&!ten)d.long=0;d.model=(ten||sib.find(z=>cur&&z.seconds===cur.seconds)||t).key;upd();if(durP)durP.refresh();if(ctx.onModel)ctx.onModel(x)}};
+ let durP=null,vpills=[];
+ const pickOpts={items:()=>pickList(k),get:()=>{const m=currentModel(k);if(!m||!m.group)return (m||{}).key;const h=pickList(k).find(i=>i.group===m.group);return h?h.key:m.key},set:x=>{const cur=currentModel(k),t=studioModels(k).find(i=>i.key===x)||cur;let pick=t;if(t.group){const keep=cur&&cur.group===t.group?cur.res:t.res,res=groupSibs(t).some(z=>z.res===keep)?keep:t.res;pick=tierSlot(t,res,k==='video'&&d.long?10:(cur&&cur.seconds)||t.seconds)||t}if(k==='video'&&d.long&&pick.seconds!==10)d.long=0;d.model=pick.key;upd();if(durP)durP.refresh();if(ctx.onModel)ctx.onModel(x)}};
  const pills=el('div',{className:'upills'});
  const tools=el('div',{className:'utools'});
  const noTpl=k==='music'||k==='voice';const tplBtn=el('button',{type:'button',className:'ibtn',title:'Вставить из «Моих шаблонов»','aria-label':'Мои шаблоны',onclick:()=>openPromptPicker(SECTION_PCAT[k])});tplBtn.append(ico('tpl'));
@@ -2528,19 +2587,19 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
    fb.onclick=()=>{if(fb.classList.contains('locked')){fb.classList.add('tip');clearTimeout(fb._t);fb._t=setTimeout(()=>fb.classList.remove('tip'),2200);return}up.hidden=!up.hidden;fb.setAttribute('aria-expanded',String(!up.hidden))};
    // a model without reference photos: a delicate white lock instead of «+» (plain cursor, glass hint on hover / tap), never struck through
    const sync=()=>{const ok=!!(currentModel(k)||{}).ref;fb.classList.toggle('locked',!ok);fb.setAttribute('aria-disabled',String(!ok));fb.dataset.tip=ok?'':'Недоступно для выбранной модели';fb.title='';fb.setAttribute('aria-label',ok?'Фото-референс':'Недоступно для выбранной модели');const pl=fb.querySelector('.pl');pl.textContent='';if(ok)pl.textContent='+';else pl.innerHTML=LOCK_SVG;if(!ok){up.hidden=true;fb.setAttribute('aria-expanded','false')}else if(d.files.length)up.hidden=false};
-   up.append(el('div',{className:'urow'},th,addB,cnt),el('div',{className:'uhint',textContent:'Необязательно: до '+REF_MAX+' фото. Нейросеть возьмёт их за основу (JPG, PNG, WEBP до 10 МБ).'}),fi);head.push(up);ctx.onModel=()=>{sync();ctx.warn()};draw();sync()}
+   up.append(el('div',{className:'urow'},th,addB,cnt),el('div',{className:'uhint',textContent:'Необязательно: до '+REF_MAX+' фото. Нейросеть возьмёт их за основу (JPG, PNG, WEBP до 10 МБ).'}),fi);head.push(up);ctx.onModel=()=>{sync();ctx.warn()};draw();sync();if(d.openUp){d.openUp=0;if(!fb.classList.contains('locked')){up.hidden=false;fb.setAttribute('aria-expanded','true')}}}
   if(k==='video'){
    const fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',hidden:true,'aria-label':'Стартовый кадр'});
    const up=el('div',{className:'uup uframe',hidden:true});const th=el('div',{className:'uthumbs'});
    const fb=el('button',{type:'button',className:'uplus',title:'Стартовый кадр (JPG, PNG, WEBP до 10 МБ)','aria-label':'Стартовый кадр','aria-expanded':'false'},el('span',{className:'pl',textContent:'+'}));plusB=fb;
    const addB=el('button',{type:'button',className:'uadd',onclick:()=>fi.click()},el('span',{textContent:'+'}),el('small',{textContent:'Кадр'}));
    const draw=()=>{th.textContent='';const f=d.files[0];if(f){const u=URL.createObjectURL(f);const x=el('button',{type:'button',textContent:'×','aria-label':'Убрать стартовый кадр'});x.onclick=()=>{d.files=[];draw()};const im=el('img',{src:u,alt:'Стартовый кадр'});im.onload=()=>URL.revokeObjectURL(u);th.append(el('div',{},im,x))}
-    addB.hidden=!!f;fb.classList.toggle('on',!!f);if(f)up.hidden=false;ctx.warn()};
+    addB.hidden=!!f;fb.classList.toggle('on',!!f);if(f)up.hidden=false;ctx.warn();vpills.forEach(x=>x.refresh())};
    fi.onchange=()=>{const f=fi.files[0];fi.value='';if(!f)return;if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>10485760){say('Только JPG, PNG, WEBP до 10 МБ.');return}say('');d.files=[f];draw()};
    comp.addEventListener('gs-accepted',()=>{draw();if(!d.files.length){up.hidden=true;fb.setAttribute('aria-expanded','false')}});
    fb.onclick=()=>{up.hidden=!up.hidden;fb.setAttribute('aria-expanded',String(!up.hidden))};
    up.append(el('div',{className:'urow'},th,addB),el('div',{className:'uhint',textContent:'Необязательно: видео начнётся с этого кадра. Без кадра — по тексту.'}),fi);head.push(up);ctx.onModel=ctx.warn;draw();
-   durP=durationPill(d,k,()=>{upd();durP.refresh();mp.refresh()});pills.append(ratioPill(d,'video'),durP);}
+   durP=durationPill(d,k,()=>{upd();durP.refresh();mp.refresh()});const vr=videoResPill(d,()=>{upd();durP.refresh();mp.refresh()}),va=audioPill(d,()=>upd()),vrp=videoRatioPill(d);vpills=[vr,va,vrp];pills.append(vrp,durP,vr,va);}
   if(k==='music'){
    // music requests carry no duration; «Авто-текст» sends the prompt only, «Свой текст» adds lyrics (cap by model)
    if(d.mmode!=='lyrics')d.mmode='auto';d.tags=Array.isArray(d.tags)?d.tags:[];
@@ -2602,6 +2661,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  if(k==='voice')chk=()=>upd();
  if(k==='chat'){const a=chatAttach(d,say,ctx,comp);plusB=a.plus;head.push(a.row);docHint=a.hint;
   const lp=lenPill(d,k,()=>{upd();if(chk)chk()});pills.append(lp);
+  pills.append(rolePill(d,()=>{upd();if(chk)chk()}));
   const tp=thinkPill(d,k,()=>upd());pills.append(tp);ctx.thinkRefresh=tp.refresh;ctx.onModel=()=>{tp.refresh();upd()};
   lh=el('div',{className:'lenhint',role:'status',hidden:true});
   const nextLen=()=>{const i=LENS.findIndex(x=>x[0]===lenOf(d));return LENS[i+1]||null};
@@ -2620,7 +2680,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  const tr0=k==='images'&&trialOn()&&models.some(x=>x.key===state.user.trial.model)?el('div',{className:'trialhint',role:'status'},'🎁 1 бесплатная пробная генерация · '+(state.user.trial.model_name||(models.find(x=>x.key===state.user.trial.model)||{}).name||'')+' · с водяным знаком'):null;
  comp.append(tabs,...(tr0?[tr0]:[]),...(docHint?[docHint]:[]),warn,...(sc?[sc.strip]:[]),ucomp,price,memo);
  smoothCapsule(ucomp);
- ctx.syncPrice=upd;if(k==='images')comp.addEventListener('gs-price-refresh',upd);upd();ctx.warn();const syncSend=()=>{memo.hidden=!(d.files&&d.files.some(f=>/^image\//.test(f.type)));ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote));if(k==='chat')upd()};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend();if(chk)chk();if(k==='chat')upd();else lenSync()};grow();syncSend();if(chk)chk();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
+ ctx.syncPrice=upd;if(k==='images')comp.addEventListener('gs-price-refresh',upd);upd();ctx.warn();const syncSend=()=>{memo.hidden=!(d.files&&d.files.some(f=>/^image\//.test(f.type)));ucomp.classList.toggle('empty',!(ta.value.trim()||(d.files&&d.files.length)||d.quote));if(k==='chat')upd()};ta.oninput=()=>{d.prompt=ta.value;grow();syncSend();if(chk)chk();if(k==='chat')upd();else lenSync()};grow();requestAnimationFrame(grow);syncSend();if(chk)chk();new MutationObserver(syncSend).observe(ucomp,{childList:true,subtree:true});ctx.sync=syncSend;
  ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();comp.requestSubmit()}};
  comp.addEventListener('paste',e=>{const fl=[...((e.clipboardData&&e.clipboardData.files)||[])].filter(f=>/^image\/(png|jpeg|webp)$/.test(f.type));if(!fl.length)return;const inp=comp.querySelector('input[type=file][accept*="image"]');if(!inp||typeof inp.onchange!=='function')return;e.preventDefault();const dt=new DataTransfer();fl.forEach(f=>dt.items.add(f));inp.files=dt.files;inp.onchange();toast('Фото вставлено из буфера обмена')});
  comp.onsubmit=e=>{e.preventDefault();if(tstart){const tx=(ta.value||'').trim();if(tx)draftOf('chat').prompt=tx;state.textStart=false;history.replaceState(null,'','#chat');route();return}if(!lib&&k!=='voice'&&!uiFlag('gs.st.chat')){setUiFlag('gs.st.chat',true);stage.classList.remove('nochat')}if(state.user)setUiFlag('gs.st.gen',true);send(k,false)};
@@ -2682,6 +2742,8 @@ async function send(k,resumed){const libraryOrigin=document.querySelector('.libd
  if(k==='images'&&m.ref)d.files.forEach(f=>fd.append('images[]',f));
  if(k==='images'||k==='editor')fd.append('count',String(k==='editor'&&(presetList(d).length>1||d.preset==='upscale')?1:[1,2,4].includes(d.count)?d.count:1));
  if(k==='video'&&d.long&&m.seconds===10)fd.append('duration',String(d.long));
+ if(k==='video'&&d.vratio&&!d.files.length)fd.append('ratio',d.vratio);
+ if(k==='video'&&m.audio_toggle&&d.mute)fd.append('audio','0');
  if(k==='video'&&d.files[0])fd.append('images[]',d.files[0]);
  if(k==='music'&&d.mmode==='lyrics'&&(d.lyrics||'').trim())fd.append('lyrics',d.lyrics.trim().slice(0,({minimax_music:600,ace_step:2000})[m.key]||3000));
  if(k==='music'&&m.key==='suno'&&d.cover&&d.cvFile)fd.append('sample',d.cvFile);
@@ -2755,7 +2817,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const start=()=>{if(wrapF.querySelector('.welcome'))wrapF.textContent='';intro(false);setTimeout(()=>ta.focus({preventScroll:true}),60)};
  const welcome=reveal=>{chatReady=true;++typeTok;wrapF.textContent='';intro(!reveal);if(reveal)return;const cards=el('div',{className:'cards'});SUG.forEach(([e,t,p])=>{const b=el('button',{type:'button',className:'card sug'},el('b',{textContent:e+' '+t}),el('span',{textContent:p}));b.onclick=()=>{ta.value=p;d.prompt=p;grow();start()};cards.append(b)});
   const go2=el('button',{type:'button',className:'btn main wstart',textContent:'Начать общение'});go2.onclick=start;
-  wrapF.append(el('div',{className:'welcome'},el('div',{className:'wglow','aria-hidden':'true'}),greeting(),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards,go2))};
+  wrapF.append(el('div',{className:'welcome'},el('div',{className:'wglow','aria-hidden':'true'}),greeting(),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards,roleGrid(d),go2))};
  const STARTERS=[['💻 Код и отладка','Помоги найти ошибку в моём коде и объясни, как её исправить. Вот код:\n'],['✍️ Тексты и правки','Отредактируй мой текст: сделай его яснее и живее, сохранив смысл. Вот текст:\n'],['💡 Идеи','Предложи 10 свежих идей для моего проекта и кратко опиши плюсы каждой. Тема: '],['🌐 Перевод и краткий пересказ','Переведи на русский и кратко перескажи главное в 5 пунктах:\n'],['🎓 Объясни по шагам','Объясни пошагово и простым языком, с примерами. Тема: ']];
  let si=0,typeTok=0;const reduceMo=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
  // smooth typewriter: writes `text` into set(str) char by char (instantly under reduced motion); a newer call cancels the older one
@@ -2779,8 +2841,9 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  // «Мои чаты» live in the left sidebar (desktop) and in the mobile drawer; there is no right column
  const dl=el('div',{className:'cdl'});
  const nb=el('button',{type:'button',className:'btn main sm cdnewb',textContent:'+ Новый чат'});
+ const rb=el('button',{type:'button',className:'btn sm cdrolesb',textContent:'Роли'});rb.onclick=()=>openRoles(d);
  const sq=el('input',{type:'search',className:'cdsearch',placeholder:'Поиск по чатам','aria-label':'Поиск по чатам',maxLength:60,autocomplete:'off'});
- const side=el('section',{className:'sidechats',id:'side-chats','aria-label':'Мои чаты'},el('div',{className:'sc-h',textContent:'Мои чаты'}),nb,el('div',{className:'cdsw'},sq),dl);
+ const side=el('section',{className:'sidechats',id:'side-chats','aria-label':'Мои чаты'},el('div',{className:'sc-h',textContent:'Мои чаты'}),nb,rb,el('div',{className:'cdsw'},sq),dl);
  stage.classList.add('chatgrid');
  const closeDr=()=>{if(mq.matches)closeDrawer()};
  let dItems=[],dCur=null,dNote='',dialogSwitching=false;
@@ -2798,7 +2861,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const newChat=async()=>{if(busy||dialogSwitching){say('Дождитесь ответа, затем начинайте новый чат.');return false}say('');const r=await api('/api/web/dialogs',{method:'POST',body:'{}'});if(!r.ok){say(r.error||'Не удалось создать чат.');return false}closeDr();wrapF.textContent='';lastModel='';welcome(true);openList();return true};
  nb.onclick=async()=>{if(await newChat())ta.focus()};
  const railAction=(label,symbol,action)=>el('button',{type:'button',title:label,'aria-label':label,onclick:action},el('span',{className:'sc-icon','aria-hidden':'true',textContent:symbol}),el('span',{className:'sc-label','aria-hidden':'true',textContent:label}));
- const mini=el('div',{className:'sc-mini'},railAction('Новый чат','+',()=>nb.click()),railAction('История чатов','↶',()=>{mini.querySelector('button:last-child').focus();sq.focus()}));
+ const mini=el('div',{className:'sc-mini'},railAction('Новый чат','+',()=>nb.click()),railAction('Роли','◎',()=>rb.click()),railAction('История чатов','↶',()=>{mini.querySelector('button:last-child').focus();sq.focus()}));
  side.prepend(mini);
 
  {const old=$('side-chats');if(old)old.remove();const sd=$('side');sd.insertBefore(side,sd.querySelector('.gap'));document.body.classList.add('inchat')}
@@ -2837,7 +2900,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   if(files.some(isI)&&!m.vision){say('Эта модель не принимает фото. Выберите GPT, Claude или Gemini, либо уберите фото.');return false}
   const shown=text,full=(!over&&d.quote?'❝ '+d.quote+'\n\n':'')+text,lm=LEN_MAX[lenOf(d)];if(full.length>lm){say('Запрос длиннее лимита режима «'+lenName(lenOf(d))+'» ('+lm+' знаков).'+(lenOf(d)!=='long'?' Переключите длину ответа на «Средний» или «Длинный».':' Сократите текст или цитату.'));return false}
   let myRid;if(over)myRid=rid();else{d.prompt=ta.value;d.rid=d.rid||rid();myRid=d.rid}
-  const fd=new FormData();fd.append('action','text_request');fd.append('request_id',myRid);fd.append('prompt',full);fd.append('model',m.key);fd.append('length',lenOf(d));if(m.reasoning==='toggleable')fd.append('reasoning',d.think||'0');if(over&&cont!==false)fd.append('continue','1');
+  const fd=new FormData();fd.append('action','text_request');fd.append('request_id',myRid);fd.append('prompt',full);fd.append('model',m.key);fd.append('length',lenOf(d));if(d.role)fd.append('role',d.role);if(m.reasoning==='toggleable')fd.append('reasoning',d.think||'0');if(over&&cont!==false)fd.append('continue','1');
   files.forEach(f=>fd.append(isI(f)?'images[]':'files[]',f));
   busy=true;go.disabled=true;
   try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}
@@ -2866,7 +2929,16 @@ async function downloadWork(j,i=0){const f=(j.files||[])[i];if(!f)return;
   setTimeout(()=>{a.remove();URL.revokeObjectURL(u)},4000);toast('Файл сохранён: '+name)}
  catch(e){toast('Не удалось скачать файл. Попробуйте ещё раз.')}}
 const isMedia=j=>j.status==='succeeded'&&j.action!=='text_request'&&(j.files||[]).some(f=>/^(image|video|audio)\//.test(f.mime));
-async function publishTrend(j){if(j.prompt&&PERSONAL_RE.test(j.prompt)&&!(state.user&&state.user.can_publish_trends))toast('Опишите своего персонажа или загрузите фото');const r=await api('/api/history/'+j.id+'/trend',{method:'POST',body:'{}'});toast(r.ok?(r.message||'Отправлено на модерацию — после проверки появится в Трендах'):(r.error||'Не удалось отправить.'))}
+async function sendTrend(j,styleRef){const r=await api('/api/history/'+j.id+'/trend',{method:'POST',body:JSON.stringify(styleRef===undefined?{}:{style_ref:styleRef})});toast(r.ok?(r.message||'Отправлено на модерацию — после проверки появится в Трендах'):(r.error||'Не удалось отправить.'));if(r.ok&&r.status)j.trend=r.status;return r}
+// 2+ input photos: the user explicitly picks the public «Референс стиля» (or none); nothing is pre-selected, the other photos stay private
+function pickStyleRef(j){const dlg=modalShell('Референс стиля','glassdlg srefdlg');let pick=null;
+ const ok=el('button',{type:'button',className:'btn main',textContent:'Предложить в тренды',disabled:true}),grid=el('div',{className:'sref-grid',role:'group','aria-label':'Референс стиля'}),all=[];
+ const mark=(b,v)=>{pick=v;all.forEach(x=>x.setAttribute('aria-pressed',String(x===b)));ok.disabled=false};
+ for(let n=0;n<j.input_refs;n++){const b=el('button',{type:'button',className:'sref','aria-pressed':'false','aria-label':'Фото '+(n+1)},el('img',{src:'/api/history/'+encodeURIComponent(j.id)+'/input/'+n,alt:'Фото '+(n+1),loading:'lazy'}));b.onclick=()=>mark(b,n);all.push(b);grid.append(b)}
+ const none=el('button',{type:'button',className:'sref none','aria-pressed':'false',textContent:'Без фото-референса'});none.onclick=()=>mark(none,'none');all.push(none);grid.append(none);
+ ok.onclick=async()=>{ok.disabled=true;const r=await sendTrend(j,pick);if(r.ok)dlg.close();else ok.disabled=false};
+ dlg.append(el('p',{className:'muted',textContent:'Выберите фото, которое увидят все как «Референс стиля». Остальные ваши фото останутся приватными. Не публикуйте личные фото — выберите «Без фото-референса».'}),grid,el('div',{className:'pact'},ok));dlg.showModal()}
+async function publishTrend(j){if(j.prompt&&PERSONAL_RE.test(j.prompt)&&!(state.user&&state.user.can_publish_trends))toast('Опишите своего персонажа или загрузите фото');if((j.input_refs||0)>=2)return pickStyleRef(j);return sendTrend(j)}
 // «🔗 Поделиться»: a private link (/s/<token>?ref=<code>) — the work does NOT enter the public showcase
 async function openShare(j){const r=await api('/api/history/'+j.id+'/share',{method:'POST',body:'{}'});if(!r.ok){toast(r.error||'Не удалось создать ссылку.');return}
  const dlg=el('dialog',{className:'mdlg glassdlg pdlg sharedlg','aria-label':'Поделиться работой'});
@@ -3341,6 +3413,7 @@ function trendMedia(t){const box=el('div',{className:'tmedia'});if(t.g)box.style
   const info=h('div','tlb-info');info.append(h('h3',null,t.title||'Тренд'));
   if(t.badge)info.append(h('span','tlb-badge',t.badge));
   if(t.description)info.append(h('p','tlb-d',t.description));
+  if(t.style_ref_url){const sr=h('div','tlb-sref'),si=h('img');si.src=t.style_ref_url;si.alt='Референс стиля';si.loading='lazy';sr.append(si,h('span',null,'Референс стиля'));info.append(sr)}
   const pr=h('div','tlb-pr',t.prompt||'');const more=h('button','tlb-more','Показать полностью');more.type='button';
   more.onclick=()=>{const o=pr.classList.toggle('open');more.textContent=o?'Свернуть':'Показать полностью'};
   if(t.prompt){info.append(pr);if(String(t.prompt).length>150)info.append(more)}
@@ -3365,12 +3438,15 @@ function trendMedia(t){const box=el('div',{className:'tmedia'});if(t.g)box.style
 })();
 
 function trendModelName(t){return String(t.label||t.badge||(t.model&&modelName(t.model))||'').replace(/\s*⭐.*$/,'').trim()}
-function trendNorm(t){return{id:t.id,title:t.title||'',badge:trendModelName(t),prompt:t.prompt||'',kind:t.before_url?'before_after':t.kind||'image',media_url:t.media_url||'',before_url:t.before_url||'',g:t.g||'',mode:t.mode||'image',model:t.model||'',refs:t.refs||0,description:t.description||''}}
+function trendNorm(t){return{id:t.id,title:t.title||'',badge:trendModelName(t),prompt:t.prompt||'',kind:t.before_url?'before_after':t.kind||'image',media_url:t.media_url||'',before_url:t.before_url||'',g:t.g||'',mode:t.mode||'image',model:t.model||'',refs:t.refs||0,description:t.description||'',style_ref_url:t.style_ref_url||''}}
 // «Повторить / Применить»: only fills the Studio (model, prompt, no photos) — nothing is launched and no coins are charged until the user presses the send button
-function trendToStudio(t,apply){const k=t.mode==='video'?'video':t.mode==='music'?'music':'images';const d=draftOf(k);d.prompt=t.prompt||'';d.files=[];d.rid=null;
- const m=t.model&&studioModels(k).find(x=>x.key===t.model&&!x.unavailable&&!x.soon);if(m)d.model=m.key;
- if(k!=='music'){const n=Math.max(t.refs||0,apply?1:0);if(n)toast('Добавьте '+(n>1?n+' своих фото':'своё фото')+' — модель и запрос уже подставлены. Цена показана под строкой запроса.');else toast('Запрос и модель подставлены. Проверьте цену и нажмите «Запустить».')}
- if(typeof closeTrendLightbox==='function')closeTrendLightbox(true);location.hash='#'+k}
+async function trendToStudio(t,apply){const k=t.mode==='video'?'video':t.mode==='music'?'music':'images';const d=draftOf(k);d.prompt=t.prompt||'';d.files=[];d.rid=null;
+ let m=t.model&&studioModels(k).find(x=>x.key===t.model&&!x.unavailable&&!x.soon);if(apply&&k==='images'&&!(m&&m.ref))m=studioModels(k).find(x=>x.ref)||m;if(m)d.model=m.key;   // «со своим фото» needs a model that takes reference photos
+ let styled=false;if(t.style_ref_url&&k==='images'){try{const r=await fetch(t.style_ref_url,{credentials:'same-origin'});if(r.ok){const b=await r.blob();d.files=[new File([b],'style.webp',{type:'image/webp'})];styled=true}}catch(e){}}
+ if(styled)toast('«Референс стиля» и запрос уже подставлены — загрузите своё фото или опишите свою внешность в запросе.');
+ else if(k!=='music'){const n=Math.max(t.refs||0,apply?1:0);if(n)toast('Добавьте '+(n>1?n+' своих фото':'своё фото')+' — модель и запрос уже подставлены. Цена показана под строкой запроса.');else toast('Запрос и модель подставлены. Проверьте цену и нажмите «Запустить».')}
+ if(apply&&k==='images')d.openUp=1;   // the composer opens the photo slot so the user sees where to attach the photo
+ if(typeof closeTrendLightbox==='function')closeTrendLightbox(true);if(location.hash==='#'+k)await route();else location.hash='#'+k}   // same hash: no hashchange, so the composer is rebuilt from the draft explicitly
 function openTrend(t,src){const n=trendNorm(t),cm=t.model&&state.catalog&&state.catalog.find(x=>x.key===t.model&&x.price>0),card=src&&src.classList&&src.classList.contains('tmc')?src:null,extra=[];if(cm)n.cost=cm.price;
  if(t.source==='user'&&t.mine)extra.push(['Снять с публикации',async()=>{if(!await askConfirm('Снять вашу работу с публикации в Трендах?'))return;const r=await api('/api/history/'+(t.gid||String(t.id).replace(/^u:/,''))+'/unpublish',{method:'POST',body:'{}'});if(r.ok){if(card)card.remove();closeTrendLightbox(true);toast('Работа снята с публикации')}else toast(r.error||'Не удалось снять с публикации.')}]);
  if(PNL.lbActs&&state.user&&state.user.panel)extra.push(...PNL.lbActs(t,card));

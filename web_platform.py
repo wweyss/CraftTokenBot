@@ -22,6 +22,7 @@ from urllib.parse import urlencode
 from aiohttp import web
 
 import anti_abuse as aa
+import chat_roles
 import trend_import as ti
 import models_catalog as mc
 import price_experiments
@@ -255,6 +256,11 @@ def _public_tracks(result):
     return out
 
 
+def Database_input_refs(result):
+    refs = result.get("input_refs") if isinstance(result, dict) else None
+    return [r for r in refs if isinstance(r, dict) and r.get("key")] if isinstance(refs, list) else []
+
+
 def public_job(row, watermark_job=None):
     """Never exposes storage keys, provider ids or internal ledger data. `watermark_job`: id of the account's free-trial job (still watermarked)."""
     result = row.get("result") if isinstance(row.get("result"), dict) else {}
@@ -263,7 +269,7 @@ def public_job(row, watermark_job=None):
     ready = row["status"] == "succeeded"
     return {"id": str(row["id"]), "action": row["action"], "model": row["model_slot"], "model_name": model_title(row["model_slot"]), "prompt": row["prompt"][:3000],
             "status": "needs_review" if row["status"] == "reconciliation" and row.get("error") == "needs_review" else row["status"],
-            "provider": "fal.ai" if getattr(mc.ALL.get(row["model_slot"]), "provider", "") == "fal" or getattr(mc.ALL.get(row["model_slot"]), "kind", "") in ("music", "voice") else "OpenRouter", "credits": row["charged_credits"], "refunded": bool(row["refunded"]), "trend": row.get("trend_status") or "none",
+            "provider": "fal.ai" if getattr(mc.ALL.get(row["model_slot"]), "provider", "") == "fal" or getattr(mc.ALL.get(row["model_slot"]), "kind", "") in ("music", "voice") else "OpenRouter", "credits": row["charged_credits"], "refunded": bool(row["refunded"]), "trend": row.get("trend_status") or "none", "input_refs": len(Database_input_refs(result)),
             "created_at": row["created_at"].isoformat(), "files": files if ready else [],
             "text": result.get("text") if ready else None,
             "tracks": _public_tracks(result) if ready else [],
@@ -1620,12 +1626,82 @@ class WebPlatform(AdminMixin):
         mime = entry.get("mime") if entry else None
         return (path, mime) if path and mime == "image/webp" and os.path.isfile(path) else (None, None)
 
+    def style_ref_file(self, row):
+        """(path, mime) of the explicitly chosen public «Референс стиля» (a small WEBP copy), else (None, None)."""
+        key, mime = row.get("style_ref_key"), row.get("style_ref_mime")
+        path = wa.safe_result_path(self.config.storage_path, key) if key and self.config.storage_path else None
+        return (path, mime) if path and mime == "image/webp" and os.path.isfile(path) else (None, None)
+
+    def input_ref_file(self, row, index):
+        refs = Database_input_refs(row.get("result"))
+        entry = refs[index] if 0 <= index < len(refs) else None
+        path = wa.safe_result_path(self.config.storage_path, entry.get("key")) if entry and self.config.storage_path else None
+        return (path, "image/webp") if path and os.path.isfile(path) else (None, None)
+
     def work_file(self, row, index=0):
         files = ((row.get("result") or {}).get("files") or []) if isinstance(row.get("result"), dict) else []
         entry = files[index] if 0 <= index < len(files) and isinstance(files[index], dict) else None
         path = wa.safe_result_path(self.config.storage_path, entry.get("key")) if entry and self.config.storage_path else None
         mime = entry.get("mime") if entry and entry.get("mime") in MEDIA_MIMES else None
         return (path, mime) if path and mime and os.path.isfile(path) else (None, None)
+
+    async def history_input_ref(self, request):
+        """The author's own small copy of one input photo (for the «Референс стиля» picker); never public."""
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите."})
+        row = await self.db.get_generation(uid, request.match_info["gid"])
+        try:
+            path, mime = self.input_ref_file(row or {}, int(request.match_info["n"]))
+        except ValueError:
+            path = None
+        if not path:
+            return reply(404, {"ok": False, "error": "Не найдено."})
+        return web.FileResponse(path, headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Type": mime,
+                                               "Content-Disposition": "inline", "Referrer-Policy": "no-referrer"})
+
+    # ----------------------------------------------------------------- «Роли» чата
+    async def roles_list(self, request):
+        uid, _ = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите."})
+        mine = await self.db.list_chat_roles(uid)
+        return reply(200, {"ok": True, "builtin": [chat_roles.public(r) for r in chat_roles.BUILTIN], "custom": [chat_roles.public(r) for r in mine], "limit": chat_roles.CUSTOM_LIMIT})
+
+    async def roles_save(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите."})
+        if not self.writes_ok(request, token) or (request.content_length or 0) > 8192:
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        try:
+            data = await request.json()
+            name, icon, desc, prompt = chat_roles.clean(data)
+        except chat_roles.RoleError as error:
+            return reply(400, {"ok": False, "error": str(error)})
+        except Exception:
+            return reply(400, {"ok": False, "error": "Некорректные данные роли."})
+        rid = request.match_info.get("rid")
+        if rid is not None and not chat_roles.ROLE_ID.fullmatch(rid) or (rid or "c:").startswith("b:"):
+            return reply(404, {"ok": False, "error": "Роль не найдена."})
+        if not await moderation.is_allowed(f"{name}\n{desc}\n{prompt}"):
+            return reply(422, {"ok": False, "error": moderation.BLOCK_MESSAGE})
+        saved = await self.db.save_chat_role(uid, rid, name, icon, desc, prompt, chat_roles.CUSTOM_LIMIT)
+        if saved == "limit":
+            return reply(409, {"ok": False, "error": f"Можно создать не больше {chat_roles.CUSTOM_LIMIT} своих ролей."})
+        if saved is None:
+            return reply(404, {"ok": False, "error": "Роль не найдена."})
+        return reply(200, {"ok": True, "role": chat_roles.public(saved)})
+
+    async def roles_delete(self, request):
+        uid, token = await self.session(request)
+        if uid is None:
+            return reply(401, {"ok": False, "error": "Войдите."})
+        if not self.writes_ok(request, token):
+            return reply(403, {"ok": False, "error": "Запрос отклонён."})
+        if not await self.db.delete_chat_role(uid, request.match_info["rid"]):
+            return reply(404, {"ok": False, "error": "Роль не найдена."})
+        return reply(200, {"ok": True})
 
     async def trend_publish(self, request):
         uid, token = await self.session(request)
@@ -1641,7 +1717,14 @@ class WebPlatform(AdminMixin):
         if not await moderation.is_allowed(row["prompt"], visual=True):
             return reply(422, {"ok": False, "error": moderation.BLOCK_MESSAGE})
         admin = await self.is_admin(uid)
-        state, saved = await self.db.set_trend_status(uid, gid, "approved" if admin else "pending", pending_limit=TREND_PENDING_LIMIT)
+        try:
+            body = await request.json() if request.can_read_body and (request.content_length or 0) <= 512 else {}
+        except Exception:
+            body = {}
+        style_ref = body.get("style_ref") if isinstance(body, dict) else None
+        state, saved = await self.db.set_trend_status(uid, gid, "approved" if admin else "pending", pending_limit=TREND_PENDING_LIMIT, style_ref=style_ref)
+        if state == "style_ref":
+            return reply(400, {"ok": False, "error": "Выберите «Референс стиля» среди ваших фото или «Без фото-референса».", "style_ref_required": True})
         if state == "missing":
             return reply(404, {"ok": False, "error": "Не найдено."})
         if state == "rejected":
@@ -1677,6 +1760,9 @@ class WebPlatform(AdminMixin):
                 item["cover_url"] = f"/api/public/trends/{row['id']}/media?part=cover"
         elif kind == "image" and self.before_file(row)[0]:
             item["before_url"] = f"/api/public/trends/{row['id']}/media?part=before"
+        if kind == "image" and self.style_ref_file(row)[0]:
+            item["style_ref_url"] = f"/api/public/trends/{row['id']}/media?part=style"
+            item["refs"] = 1
         return item
 
     async def public_trends(self, request):
@@ -1780,6 +1866,10 @@ class WebPlatform(AdminMixin):
             return web.Response(status=404)
         if request.query.get("part") == "cover":
             return await self.cover_response(row, "public, max-age=300")
+        if request.query.get("part") == "style":
+            path, mime = self.style_ref_file(row) if row else (None, None)
+            return web.FileResponse(path, headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff", "Content-Type": mime,
+                                                   "Content-Disposition": "inline", "Referrer-Policy": "no-referrer"}) if path else web.Response(status=404)
         if request.query.get("part") == "before":
             path, mime = self.before_file(row)
             return self.media_response({**row, "result": {"files": [{"key": row["result"]["before"]["key"], "mime": mime}]}}, "public, max-age=300") if path else web.Response(status=404)
@@ -2167,13 +2257,45 @@ class WebPlatform(AdminMixin):
         rows = [r for r in await self.db.list_pending_trends(50) if work_kind(r)]
         return reply(200, {"ok": True, "items": [{"id": str(r["id"]), "kind": work_kind(r), "model": model_title(r["model_slot"]),
                                                     "prompt": r["prompt"][:600], "created_at": r["created_at"].isoformat(),
-                                                    "media_url": f"/api/web/admin/trend-submissions/{r['id']}/media"} for r in rows if self.work_file(r)[0]]})
+                                                    "media_url": f"/api/web/admin/trend-submissions/{r['id']}/media",
+                                                    "inputs": [f"/api/web/admin/trend-submissions/{r['id']}/media?part=input&i={n}" for n in range(len(Database_input_refs(r["result"])))],
+                                                    "style_ref_url": f"/api/web/admin/trend-submissions/{r['id']}/media?part=style" if self.style_ref_file(r)[0] else "",
+                                                    "style_ref": self._style_index(r)} for r in rows if self.work_file(r)[0]]})
+
+    @staticmethod
+    def _style_index(row):
+        refs = Database_input_refs(row.get("result"))
+        return next((n for n, r in enumerate(refs) if r.get("key") == row.get("style_ref_key")), None) if row.get("style_ref_key") else None
+
+    async def admin_submission_style(self, request):
+        """Admin confirms / switches / clears the public «Референс стиля» of a pending or published user trend."""
+        uid, denied = await self.admin_gate(request, True)
+        if denied:
+            return denied
+        try:
+            value = (await request.json()).get("style_ref")
+        except Exception:
+            value = False
+        outcome = await self.db.set_style_ref(request.match_info["gid"], value)
+        if outcome != "ok":
+            return reply(404 if outcome == "missing" else 400, {"ok": False, "error": "Не найдено." if outcome == "missing" else "Некорректный выбор."})
+        await self.db.audit(uid, "trend_style_ref", request.match_info["gid"], {"style_ref": value})
+        return reply(200, {"ok": True})
 
     async def admin_submission_media(self, request):
         uid, denied = await self.admin_gate(request, False)
         if denied:
             return denied
-        return self.media_response(await self.db.get_pending_trend(request.match_info["gid"]) or {}, "private, no-store")
+        row = await self.db.get_pending_trend(request.match_info["gid"]) or {}
+        part = request.query.get("part")
+        if part in ("input", "style"):
+            try:
+                path, mime = self.input_ref_file(row, int(request.query.get("i", "0"))) if part == "input" else self.style_ref_file(row)
+            except ValueError:
+                path = None
+            return web.FileResponse(path, headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Type": mime,
+                                                   "Content-Disposition": "inline", "Referrer-Policy": "no-referrer"}) if path else reply(404, {"ok": False, "error": "Не найдено."})
+        return self.media_response(row, "private, no-store")
 
     async def admin_submission_decide(self, request):
         uid, denied = await self.admin_gate(request, True)
@@ -2573,6 +2695,11 @@ class WebPlatform(AdminMixin):
         add("POST", "/api/web/admin/notifications/broadcast", self.admin_notifications_broadcast)
         add("POST", "/api/prompts/enhance", self.prompt_enhance)
         add("POST", "/api/history/{gid}/trend", self.trend_publish)
+        add("GET", "/api/history/{gid}/input/{n}", self.history_input_ref)
+        add("GET", "/api/web/roles", self.roles_list)
+        add("POST", "/api/web/roles", self.roles_save)
+        add("PUT", "/api/web/roles/{rid}", self.roles_save)
+        add("DELETE", "/api/web/roles/{rid}", self.roles_delete)
         add("POST", "/api/history/{gid}/share", self.share_create)
         add("GET", "/api/public/trends", self.public_trends)
         add("GET", "/api/public/trends/{gid}/media", self.public_trend_media)
@@ -2586,6 +2713,7 @@ class WebPlatform(AdminMixin):
         add("GET", "/api/web/admin/trend-submissions", self.admin_submissions)
         add("GET", "/api/web/admin/trend-submissions/{gid}/media", self.admin_submission_media)
         add("POST", "/api/web/admin/trend-submissions/{gid}", self.admin_submission_decide)
+        add("POST", "/api/web/admin/trend-submissions/{gid}/style-ref", self.admin_submission_style)
         add("POST", "/api/web/site-trends/{tid}/use", self.site_trend_use)
         add("POST", "/api/web/trends/{tid}/like", self.site_trend_like)
         add("GET", "/api/web/admin/theme-stats", self.admin_theme_stats)

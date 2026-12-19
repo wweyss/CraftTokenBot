@@ -20,9 +20,15 @@ async function adminSubmissions(box){const list=el('div',{className:'admlist'}),
   msg.textContent=(d.items||[]).length?'':'Новых заявок нет.';
   (d.items||[]).forEach(t=>{const th=el('div',{className:'admth',role:'button',tabIndex:0,title:'Открыть на весь экран'},t.kind==='video'?el('video',{src:t.media_url,muted:true,preload:'metadata'}):el('img',{src:t.media_url,alt:'',loading:'lazy'}));th.onclick=()=>previewWork(t,th);th.onkeydown=e=>{if(e.key==='Enter')previewWork(t,th)};
    const decide=async ok=>{const r=await adminCall('/api/admin/trend-submissions/'+encodeURIComponent(t.id),'POST',JSON.stringify({decision:ok?'approve':'reject'}));if(r.ok){toast(ok?'Одобрено — работа в Трендах':'Отклонено');load()}else toast(r.error||'Не удалось сохранить решение.')};
-   list.append(el('div',{className:'admrow'},th,el('div',{className:'admtx'},el('b',{textContent:t.model+' · '+(t.kind==='video'?'Видео':'Фото')}),el('div',{className:'muted',textContent:relative(t.created_at)}),el('div',{className:'muted admp',textContent:t.prompt})),
+   list.append(el('div',{className:'admrow'},th,el('div',{className:'admtx'},el('b',{textContent:t.model+' · '+(t.kind==='video'?'Видео':'Фото')}),el('div',{className:'muted',textContent:relative(t.created_at)}),el('div',{className:'muted admp',textContent:t.prompt}),...(t.inputs&&t.inputs.length?[styleRefRow(t)]:[])),
     el('div',{className:'admact'},el('button',{type:'button',className:'btn sm main',textContent:'Одобрить',onclick:()=>decide(true)}),el('button',{type:'button',className:'btn sm',textContent:'Отклонить',onclick:()=>decide(false)}))))})};
  load()}
+// 2+ input photos: the admin sees what the author picked as the public «Референс стиля» and may switch it to another photo or clear it
+function styleRefRow(t){const w=el('div',{className:'sref-grid',role:'group','aria-label':'Референс стиля'}),all=[];
+ const set=async(v,b)=>{const r=await adminCall('/api/admin/trend-submissions/'+encodeURIComponent(t.id)+'/style-ref','POST',JSON.stringify({style_ref:v}));if(r.ok){all.forEach(x=>x.setAttribute('aria-pressed',String(x===b)));toast('Референс стиля сохранён')}else toast(r.error||'Не удалось сохранить.')};
+ t.inputs.forEach((u,n)=>{const b=el('button',{type:'button',className:'sref','aria-pressed':String(t.style_ref===n),'aria-label':'Фото '+(n+1)},el('img',{src:u,alt:'Фото '+(n+1),loading:'lazy'}));b.onclick=()=>set(n,b);all.push(b);w.append(b)});
+ const none=el('button',{type:'button',className:'sref none','aria-pressed':String(t.style_ref==null),textContent:'Без фото-референса'});none.onclick=()=>set('none',none);all.push(none);w.append(none);
+ return el('div',{},el('div',{className:'muted',textContent:'Референс стиля (публичный): выберите или уберите'}),w)}
 function repBadge(n){const b=document.querySelector('.vseg-b[data-id=reports]');if(b)b.textContent='⚑ Жалобы на ошибки'+(n?' ('+n+')':'')}
 // «⚑ Жалобы на ошибки»: complaints sent with «⚑ Пожаловаться на ошибку»; the raw provider error is shown exactly as it was stored
 async function adminReports(box){const list=el('div',{className:'admlist'}),msg=el('div',{className:'muted',role:'status'});
