@@ -332,7 +332,6 @@ def mascot_cameo(mode):
 STYLES = {"photoreal": photoreal, "cinema": cinema, "anime": lambda: mascot_cameo("anime"), "render3d": render3d, "watercolor": watercolor,
           "neon": neon, "minimal": minimal, "sovietretro": sovietretro, "interior": interior, "anim3d": anim3d, "cyberpunk": cyberpunk,
           "film35": film35, "rmbg": lambda: mascot_cameo("rmbg")}
-MASCOT_IDS = {"anime", "rmbg"}   # flagship cards: local Dora cameo only, never sent to Kie
 
 
 # ---------------------------------------------------------------- real samples through Kie.ai (one-time, paid)
@@ -362,6 +361,10 @@ KIE_SCENES = {
                "3D animated feature film frame, expressive characters, volumetric light, bright colors, soft depth of field"),
     "cyberpunk": ("a lone courier on a motorcycle crossing a dense megacity overpass",
                   "cyberpunk megacity, neon lights, rain, holograms, dense fog, high contrast and cold shadows"),
+    "anime": ("an expressive close-up anime portrait of a young woman with large bright eyes and windswept hair, centered, full head and shoulders in frame",
+              "anime illustration, clean line art, vivid cel shading, detailed eyes, soft studio-like background"),
+    "rmbg": ("a single sneaker as a crisp product cutout, centered, on a gray and white checkerboard transparency background",
+             "clean product photo, sharp edges, even soft light, no shadow clutter, nothing cropped"),
     "film35": ("a street musician playing guitar on an old European square",
                "35mm film photograph, grain, vintage color grading, halation around highlights, muted blacks"),
 }
@@ -404,11 +407,6 @@ def kie_sample(name, key, opener):
 
 
 def run_kie(names, confirmed, proxy):
-    skipped = set(names) & MASCOT_IDS
-    names = [n for n in names if n not in MASCOT_IDS]   # "anime" / "rmbg" are the local Dora cameo, never sent to Kie
-    if not names:
-        print("Nothing to send to Kie.ai: only mascot ids were chosen (drawn locally, see generate_previews() / --only).")
-        return 0
     print("Kie.ai samples: %d x $%.3f = about $%.3f (model %s)%s" % (len(names), KIE_USD, KIE_USD * len(names), KIE_MODEL,
           "" if not skipped else " — skipping mascot id(s) " + ", ".join(sorted(skipped))))
     if not confirmed:
