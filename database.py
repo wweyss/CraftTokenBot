@@ -1443,17 +1443,18 @@ class Database:
                         uid=user_id, id=str(generation_id))
         return "ok"
 
-    async def get_generation(self, user_id, generation_id):
-        """One job of THIS account (a foreign or malformed id is simply None -> 404)."""
+    async def get_generation(self, user_id, generation_id, *, trash=False):
+        """One job of THIS account (a foreign or malformed id is simply None -> 404).
+        trash=True reads a work from the owner's trash (same 30-day window as list_trash) instead of the library."""
         import uuid
         try:
             uuid.UUID(str(generation_id))
         except ValueError:
             return None
         async with self.engine.connect() as conn:
-            secs = await self._retention_secs(conn, user_id)
+            secs = MAX_RETENTION_SECONDS if trash else await self._retention_secs(conn, user_id)
             row = (await query(conn, f"SELECT {self.HISTORY_COLUMNS} FROM generation_jobs WHERE user_id=:uid AND id=CAST(:id AS UUID) "
-                                     "AND hidden_at IS NULL AND created_at > now() - make_interval(secs => :secs)",
+                                     f"AND {'hidden_at IS NOT NULL' if trash else 'hidden_at IS NULL'} AND created_at > now() - make_interval(secs => :secs)",
                                uid=user_id, id=str(generation_id), secs=secs)).mappings().one_or_none()
         return dict(row) if row else None
 
