@@ -230,7 +230,7 @@ class StarsLedgerTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.db.close)
         await self.db.init()
         async with self.db.engine.begin() as conn:
-            await query(conn, "TRUNCATE marketing_events, marketing_account_touches, marketing_clicks, marketing_changes, marketing_placements, marketing_campaigns, messages, preferences, dialogs, image_retry, image_trial, ai_attempts, request_claims, generation_jobs, generation_subjobs, payment_intents, enhance_requests, admin_audit_log, auth_identities, web_sessions, auth_challenges, ledger, wallets, saved_prompts, openrouter_price_cache, chat_roles, users RESTART IDENTITY")
+            await query(conn, "TRUNCATE marketing_events, marketing_account_touches, marketing_clicks, marketing_changes, marketing_placements, marketing_campaigns, messages, preferences, dialogs, image_retry, image_trial, ai_attempts, request_claims, generation_jobs, generation_subjobs, payment_intents, enhance_requests, admin_audit_log, auth_identities, web_sessions, auth_challenges, ledger, wallets, saved_prompts, openrouter_price_cache, chat_roles, projects, users RESTART IDENTITY")
             await query(conn, "ALTER SEQUENCE web_account_seq RESTART WITH 5000000000000000")
         await self.db.ensure_user(7, "t")
         await self.db.claim_welcome_bonus(7)
