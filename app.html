@@ -143,6 +143,10 @@ body.chatmode main{padding:0;max-width:none;height:calc(100vh - 72px);height:cal
 .mact{margin-top:6px;display:flex;align-items:center}.msg.err .mbody{color:#ff8a80}
 .typing{display:inline-flex;gap:5px;padding:8px 2px}.typing i{width:7px;height:7px;border-radius:50%;background:var(--copper2);animation:blink 1.2s infinite ease-in-out}.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
 @keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+.sref-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin:14px 0}.sref{position:relative;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:0;overflow:hidden;aspect-ratio:1;color:var(--text);cursor:pointer;font:inherit}.sref img{width:100%;height:100%;object-fit:cover;display:block}.sref[aria-pressed=true]{border-color:var(--copper);box-shadow:0 0 0 2px rgba(var(--ac),.35)}.sref.none{display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;font-size:13px;color:var(--muted)}
+.tlb-sref{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:13px;color:var(--muted)}.tlb-sref img{width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.rolegrid{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:18px 0 0}.rolegrid .ibtn{font-size:13px}.rolegrid .ibtn.on,.rolepill.on{background:rgba(var(--cu),.16);color:var(--copper2)}.rolepill[hidden]{display:none}.rolepill{padding:0;gap:0}.rolepill .ibtn{background:transparent;padding:6px 8px}.sidechats>.cdrolesb{width:100%;box-sizing:border-box;justify-content:center;border-radius:12px;margin:6px 0 0}
+.rolelist{display:grid;gap:8px;margin:12px 0;max-height:52vh;overflow:auto}.roleitem{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:14px;padding:10px 12px;font:inherit;text-align:left;cursor:pointer;min-height:44px;width:100%}.roleitem.on{border-color:var(--copper)}.roleitem .ri{font-size:20px;flex:none}.roleitem span.rt{flex:1;min-width:0}.roleitem b{display:block;font-size:14px}.roleitem small{display:block;color:var(--muted);font-size:12px}.rolehead{margin:14px 0 4px;color:var(--muted);font-size:12px}.rolerow{display:flex;gap:6px;align-items:stretch}.rolerow .roleitem{flex:1}.roleform{display:grid;gap:10px;margin-top:12px}.roleform input,.roleform textarea{width:100%;box-sizing:border-box;border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:var(--text)}.roleform textarea{min-height:140px;resize:vertical}
 .welcome{max-width:900px;margin:6vh auto 0;text-align:center}.welcome h2{font-size:clamp(24px,3vw,34px);margin:0 0 6px}.welcome .cards{margin-top:26px;grid-template-columns:repeat(2,1fr);text-align:left}
 .sug{cursor:pointer;text-align:left;font:inherit;color:inherit}.sug b{display:block;margin-bottom:4px}.sug span{color:var(--muted);font-size:14px}
 .cin{padding:10px clamp(12px,2.5vw,32px) 14px;background:linear-gradient(180deg,transparent,var(--bg) 30%)}
@@ -1431,7 +1435,7 @@ dialog.mdlg.pdlg .pfull-bar .btn.main{padding:10px 18px;font-size:15px}
 @media(min-width:900px){
  body.inchat aside .sidechats{display:flex!important;overflow:hidden;padding-inline:5px}
  body.inchat aside .sidechats>.sc-mini{display:flex!important;flex-direction:column;align-items:stretch;gap:6px;flex:none;min-width:0}
- body.inchat aside .sidechats>.cdnewb{display:none!important}
+ body.inchat aside .sidechats>:is(.cdnewb,.cdrolesb){display:none!important}
  body.inchat aside .sc-mini button{display:flex;align-items:center;justify-content:flex-start;gap:0;width:100%;min-width:0;height:36px;padding:0;overflow:hidden;white-space:nowrap;transition:background .22s ease,border-color .22s ease}
  .sc-mini .sc-icon{width:34px;flex:0 0 34px;text-align:center;font-size:20px}
  .sc-mini .sc-label{font-size:13px;white-space:nowrap;opacity:0;transform:translateX(-5px);transition:opacity .22s ease,transform .22s ease}
@@ -2394,7 +2398,41 @@ const THINK_F={low:1,medium:2,high:3,always:1},THINKS=[['','Выкл','Без р
 function thinkOn(m,d){if(!m)return '';if(m.reasoning==='always_on')return 'always';return m.reasoning==='toggleable'?(d.think?(THINK_F[d.think]?d.think:'low'):''):''}
 function tokOf(n){return Math.ceil(n/2)+4}
 function histTokens(){let n=0;document.querySelectorAll('.cwrap .msg .mbody').forEach((b,i,a)=>{if(i>=a.length-6)n+=tokOf(new Blob([b.textContent||'']).size)});return n}
-function tokensIn(d,ta,m){let n=SYS_TOK+histTokens()+tokOf(new Blob([ta?ta.value:(d.prompt||'')]).size);(d.files||[]).forEach(f=>{n+=/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name)?PHOTO_TOK:Math.min(f.size,LEN_MAX.long)/2});return Math.ceil(n)}
+// «Роли»: system presets of the text chat. Built-in + own roles come from /api/web/roles; the server looks the prompt up by id (the browser never sends it)
+const ROLES={builtin:[],custom:[],loaded:false,limit:20};
+async function loadRoles(force){if(ROLES.loaded&&!force)return ROLES;if(!state.user)return ROLES;const r=await api('/api/web/roles');if(r.ok){ROLES.builtin=r.builtin||[];ROLES.custom=r.custom||[];ROLES.limit=r.limit||20;ROLES.loaded=true}return ROLES}
+const roleById=id=>id?[...ROLES.builtin,...ROLES.custom].find(r=>r.id===id)||null:null;
+const roleTok=d=>{const r=roleById(d&&d.role);return r?tokOf(new Blob([r.prompt||'']).size):0};
+function setRole(d,id){d.role=id||'';d.rid=null;document.dispatchEvent(new Event('gs-role'))}
+function roleForm(role,done){const dlg=modalShell(role?'Изменить роль':'Своя роль','glassdlg roledlg');
+ const f=(tag,ph,max,val,lbl)=>el(tag,{placeholder:ph,maxLength:max,value:val||'','aria-label':lbl||ph});
+ const name=f('input','Название (до 40 символов)',40,role&&role.name),icon=f('input','Иконка (эмодзи)',8,role&&role.icon,'Иконка'),desc=f('input','Короткое описание (до 120 символов)',120,role&&role.desc),prompt=f('textarea','Системный промпт: как должен отвечать ассистент (до 2000 символов)',2000,role&&role.prompt,'Системный промпт');
+ const msg=el('div',{className:'muted',role:'status'}),save=el('button',{type:'button',className:'btn main',textContent:'Сохранить'});
+ save.onclick=async()=>{save.disabled=true;msg.textContent='';const body=JSON.stringify({name:name.value,icon:icon.value,desc:desc.value,prompt:prompt.value}),r=await api(role?'/api/web/roles/'+encodeURIComponent(role.id):'/api/web/roles',{method:role?'PUT':'POST',body});
+  save.disabled=false;if(!r.ok){msg.textContent=r.error||'Не удалось сохранить роль.';return}await loadRoles(true);dlg.close();toast('Роль сохранена');if(done)done(r.role)};
+ dlg.append(el('div',{className:'roleform'},name,icon,desc,prompt,msg,el('div',{className:'pact'},save)));dlg.showModal();name.focus()}
+async function openRoles(d){await loadRoles(true);const dlg=modalShell('Роли','glassdlg roledlg'),list=el('div',{className:'rolelist'});
+ const choose=id=>{setRole(d,id);dlg.close()};
+ const item=(r,own)=>{const b=el('button',{type:'button',className:'roleitem'+(d.role===r.id?' on':'')},el('span',{className:'ri','aria-hidden':'true',textContent:r.icon||'✦'}),el('span',{className:'rt'},el('b',{textContent:r.name}),el('small',{textContent:r.desc||''})));b.onclick=()=>choose(r.id);
+  if(!own)return b;const w=el('div',{className:'rolerow'},b,el('button',{type:'button',className:'cbtn',textContent:'✎',title:'Изменить','aria-label':'Изменить роль '+r.name,onclick:()=>{dlg.close();roleForm(r,()=>openRoles(d))}}),
+   el('button',{type:'button',className:'cbtn',textContent:'🗑',title:'Удалить','aria-label':'Удалить роль '+r.name,onclick:async()=>{if(!await askConfirm('Удалить роль «'+r.name+'»?','Удалить'))return;const x=await api('/api/web/roles/'+encodeURIComponent(r.id),{method:'DELETE'});if(!x.ok){toast(x.error||'Не удалось удалить роль.');return}if(d.role===r.id)setRole(d,'');dlg.close();openRoles(d)}}));return w};
+ const none=el('button',{type:'button',className:'roleitem'+(d.role?'':' on'),onclick:()=>choose('')},el('span',{className:'ri','aria-hidden':'true',textContent:'∅'}),el('span',{className:'rt'},el('b',{textContent:'Без роли'}),el('small',{textContent:'Обычный ассистент'})));
+ list.append(none,el('div',{className:'rolehead',textContent:'Готовые роли'}),...ROLES.builtin.map(r=>item(r,false)));
+ if(ROLES.custom.length)list.append(el('div',{className:'rolehead',textContent:'Мои роли'}),...ROLES.custom.map(r=>item(r,true)));
+ const add=el('button',{type:'button',className:'btn main',textContent:'+ Своя роль',onclick:()=>{if(ROLES.custom.length>=ROLES.limit){toast('Можно создать не больше '+ROLES.limit+' своих ролей.');return}dlg.close();roleForm(null,r=>{if(r)setRole(d,r.id)})}});
+ dlg.append(el('p',{className:'muted',textContent:'Роль задаёт стиль и задачу ассистента. Её текст учитывается в цене запроса.'}),list,el('div',{className:'pact'},add));dlg.showModal()}
+// one dismissible pill in the composer bar: «Роль: Маркетолог ×» (tap = switch, × = clear)
+function rolePill(d,onChange){const root=el('span',{className:'ibtn rolepill on',hidden:true}),open=el('button',{type:'button',className:'ibtn',title:'Сменить роль'}),x=el('button',{type:'button',className:'ibtn',textContent:'×','aria-label':'Убрать роль'});
+ const paint=()=>{const r=roleById(d.role);root.hidden=!r;if(r)open.textContent='Роль: '+r.name};
+ open.onclick=()=>openRoles(d);x.onclick=()=>setRole(d,'');root.append(open,x);
+ const h=()=>{if(!root.isConnected){document.removeEventListener('gs-role',h);return}paint();if(onChange)onChange()};document.addEventListener('gs-role',h);
+ loadRoles().then(paint);paint();return root}
+function roleGrid(d){const g=el('div',{className:'rolegrid',role:'group','aria-label':'Роли'});
+ const draw=()=>{g.textContent='';ROLES.builtin.forEach(r=>{const b=el('button',{type:'button',className:'ibtn'+(d.role===r.id?' on':''),textContent:(r.icon||'')+' '+r.name,title:r.desc,'aria-pressed':String(d.role===r.id)});b.onclick=()=>setRole(d,d.role===r.id?'':r.id);g.append(b)});
+  if(ROLES.loaded)g.append(el('button',{type:'button',className:'ibtn',textContent:'+ Своя роль',onclick:()=>roleForm(null,r=>{if(r)setRole(d,r.id)})}))};
+ const h=()=>{if(!g.isConnected){document.removeEventListener('gs-role',h);return}draw()};document.addEventListener('gs-role',h);
+ draw();loadRoles().then(draw);return g}
+function tokensIn(d,ta,m){let n=SYS_TOK+roleTok(d)+histTokens()+tokOf(new Blob([ta?ta.value:(d.prompt||'')]).size);(d.files||[]).forEach(f=>{n+=/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name)?PHOTO_TOK:Math.min(f.size,LEN_MAX.long)/2});return Math.ceil(n)}
 function priceOf(m,tin,tout){const k=m.k;if(!k)return null;return Math.max(1,Math.ceil(k[0]*tin+k[1]*tout+k[2]-1e-9))}
 function lenMin(m,len){return(m.lmin&&m.lmin[['short','medium','long'].indexOf(len)])||0}
 function lenCeilLive(m,len,tin,think){const top=Math.max(m.ceil||0,m.price),lm=lenMin(m,len),o=LEN_OUT[len]||LEN_OUT.medium,p=priceOf(m,tin,o[0]+(think?o[1]*(THINK_F[think]||1):0));return p===null?Math.max(m.price,lm,Math.min(top,m.price*(LEN_X[len]||1))):Math.max(m.price,lm,Math.min(top,Math.max(p,lm)))}
@@ -2403,7 +2441,7 @@ function lenCeil(m,len,tin,think){return lenCeilLive(m,len,tin==null?SYS_TOK+60:
 function textBudget(m,len,tin,think){const u=state.user,r=lenEstimate(m,len||'medium',tin==null?SYS_TOK+60:tin,think);if(!u)return{from:m.price,est:r.est,low:r.low,std:r.ceil,max:r.ceil,byBal:false};const bal=m.paid_only?(u.paid||0):((u.paid||0)+(u.bonus||0));return{from:m.price,est:r.est,low:r.low,std:r.ceil,max:Math.min(r.ceil,bal),byBal:bal<r.ceil}}
 // «Как считается стоимость»: display-only live breakdown; the server prices, reserves and settles by actual tokens
 function tokenParts(d,ta){let files=0;(d.files||[]).forEach(f=>{files+=/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name)?PHOTO_TOK:Math.min(f.size,LEN_MAX.long)/2});
- return{sys:SYS_TOK,hist:histTokens()+Math.ceil(files),req:tokOf(new Blob([ta?ta.value:(d.prompt||'')]).size)}}
+ return{sys:SYS_TOK+roleTok(d),hist:histTokens()+Math.ceil(files),req:tokOf(new Blob([ta?ta.value:(d.prompt||'')]).size)}}
 function openPriceInfo(m,b,d,ta){const dlg=modalShell('Как считается стоимость','glassdlg pinfo-dlg'),k=m&&m.k,fmt=x=>x<1?x.toFixed(2):x<10?x.toFixed(1).replace(/\.0$/,''):String(Math.round(x));
  const row=(l,v,cls)=>el('div',{className:'pi-row'+(cls?' '+cls:'')},el('span',{},l),el('b',{},v));
  const cv=x=>{const f=document.createDocumentFragment();f.append(x+' ',coin());return f},tk=n=>n.toLocaleString('ru-RU')+' ток.';
@@ -2602,6 +2640,7 @@ function studioView(v,k,lib){lenCtl=null;const run=++chatRun,d=draftOf(k),mode=K
  if(k==='voice')chk=()=>upd();
  if(k==='chat'){const a=chatAttach(d,say,ctx,comp);plusB=a.plus;head.push(a.row);docHint=a.hint;
   const lp=lenPill(d,k,()=>{upd();if(chk)chk()});pills.append(lp);
+  pills.append(rolePill(d,()=>{upd();if(chk)chk()}));
   const tp=thinkPill(d,k,()=>upd());pills.append(tp);ctx.thinkRefresh=tp.refresh;ctx.onModel=()=>{tp.refresh();upd()};
   lh=el('div',{className:'lenhint',role:'status',hidden:true});
   const nextLen=()=>{const i=LENS.findIndex(x=>x[0]===lenOf(d));return LENS[i+1]||null};
@@ -2755,7 +2794,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const start=()=>{if(wrapF.querySelector('.welcome'))wrapF.textContent='';intro(false);setTimeout(()=>ta.focus({preventScroll:true}),60)};
  const welcome=reveal=>{chatReady=true;++typeTok;wrapF.textContent='';intro(!reveal);if(reveal)return;const cards=el('div',{className:'cards'});SUG.forEach(([e,t,p])=>{const b=el('button',{type:'button',className:'card sug'},el('b',{textContent:e+' '+t}),el('span',{textContent:p}));b.onclick=()=>{ta.value=p;d.prompt=p;grow();start()};cards.append(b)});
   const go2=el('button',{type:'button',className:'btn main wstart',textContent:'Начать общение'});go2.onclick=start;
-  wrapF.append(el('div',{className:'welcome'},el('div',{className:'wglow','aria-hidden':'true'}),greeting(),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards,go2))};
+  wrapF.append(el('div',{className:'welcome'},el('div',{className:'wglow','aria-hidden':'true'}),greeting(),el('div',{className:'muted',textContent:'Выберите подсказку или напишите свой вопрос.'}),cards,roleGrid(d),go2))};
  const STARTERS=[['💻 Код и отладка','Помоги найти ошибку в моём коде и объясни, как её исправить. Вот код:\n'],['✍️ Тексты и правки','Отредактируй мой текст: сделай его яснее и живее, сохранив смысл. Вот текст:\n'],['💡 Идеи','Предложи 10 свежих идей для моего проекта и кратко опиши плюсы каждой. Тема: '],['🌐 Перевод и краткий пересказ','Переведи на русский и кратко перескажи главное в 5 пунктах:\n'],['🎓 Объясни по шагам','Объясни пошагово и простым языком, с примерами. Тема: ']];
  let si=0,typeTok=0;const reduceMo=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
  // smooth typewriter: writes `text` into set(str) char by char (instantly under reduced motion); a newer call cancels the older one
@@ -2779,8 +2818,9 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  // «Мои чаты» live in the left sidebar (desktop) and in the mobile drawer; there is no right column
  const dl=el('div',{className:'cdl'});
  const nb=el('button',{type:'button',className:'btn main sm cdnewb',textContent:'+ Новый чат'});
+ const rb=el('button',{type:'button',className:'btn sm cdrolesb',textContent:'Роли'});rb.onclick=()=>openRoles(d);
  const sq=el('input',{type:'search',className:'cdsearch',placeholder:'Поиск по чатам','aria-label':'Поиск по чатам',maxLength:60,autocomplete:'off'});
- const side=el('section',{className:'sidechats',id:'side-chats','aria-label':'Мои чаты'},el('div',{className:'sc-h',textContent:'Мои чаты'}),nb,el('div',{className:'cdsw'},sq),dl);
+ const side=el('section',{className:'sidechats',id:'side-chats','aria-label':'Мои чаты'},el('div',{className:'sc-h',textContent:'Мои чаты'}),nb,rb,el('div',{className:'cdsw'},sq),dl);
  stage.classList.add('chatgrid');
  const closeDr=()=>{if(mq.matches)closeDrawer()};
  let dItems=[],dCur=null,dNote='',dialogSwitching=false;
@@ -2798,7 +2838,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
  const newChat=async()=>{if(busy||dialogSwitching){say('Дождитесь ответа, затем начинайте новый чат.');return false}say('');const r=await api('/api/web/dialogs',{method:'POST',body:'{}'});if(!r.ok){say(r.error||'Не удалось создать чат.');return false}closeDr();wrapF.textContent='';lastModel='';welcome(true);openList();return true};
  nb.onclick=async()=>{if(await newChat())ta.focus()};
  const railAction=(label,symbol,action)=>el('button',{type:'button',title:label,'aria-label':label,onclick:action},el('span',{className:'sc-icon','aria-hidden':'true',textContent:symbol}),el('span',{className:'sc-label','aria-hidden':'true',textContent:label}));
- const mini=el('div',{className:'sc-mini'},railAction('Новый чат','+',()=>nb.click()),railAction('История чатов','↶',()=>{mini.querySelector('button:last-child').focus();sq.focus()}));
+ const mini=el('div',{className:'sc-mini'},railAction('Новый чат','+',()=>nb.click()),railAction('Роли','◎',()=>rb.click()),railAction('История чатов','↶',()=>{mini.querySelector('button:last-child').focus();sq.focus()}));
  side.prepend(mini);
 
  {const old=$('side-chats');if(old)old.remove();const sd=$('side');sd.insertBefore(side,sd.querySelector('.gap'));document.body.classList.add('inchat')}
@@ -2837,7 +2877,7 @@ function textStage(stage,{run,ta,d,say,go,ctx,grow,comp}){
   if(files.some(isI)&&!m.vision){say('Эта модель не принимает фото. Выберите GPT, Claude или Gemini, либо уберите фото.');return false}
   const shown=text,full=(!over&&d.quote?'❝ '+d.quote+'\n\n':'')+text,lm=LEN_MAX[lenOf(d)];if(full.length>lm){say('Запрос длиннее лимита режима «'+lenName(lenOf(d))+'» ('+lm+' знаков).'+(lenOf(d)!=='long'?' Переключите длину ответа на «Средний» или «Длинный».':' Сократите текст или цитату.'));return false}
   let myRid;if(over)myRid=rid();else{d.prompt=ta.value;d.rid=d.rid||rid();myRid=d.rid}
-  const fd=new FormData();fd.append('action','text_request');fd.append('request_id',myRid);fd.append('prompt',full);fd.append('model',m.key);fd.append('length',lenOf(d));if(m.reasoning==='toggleable')fd.append('reasoning',d.think||'0');if(over&&cont!==false)fd.append('continue','1');
+  const fd=new FormData();fd.append('action','text_request');fd.append('request_id',myRid);fd.append('prompt',full);fd.append('model',m.key);fd.append('length',lenOf(d));if(d.role)fd.append('role',d.role);if(m.reasoning==='toggleable')fd.append('reasoning',d.think||'0');if(over&&cont!==false)fd.append('continue','1');
   files.forEach(f=>fd.append(isI(f)?'images[]':'files[]',f));
   busy=true;go.disabled=true;
   try{const r=await fetch('/api/miniapp/generate',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.csrf},body:fd});let j={};try{j=await r.json()}catch(e){}
@@ -2866,7 +2906,16 @@ async function downloadWork(j,i=0){const f=(j.files||[])[i];if(!f)return;
   setTimeout(()=>{a.remove();URL.revokeObjectURL(u)},4000);toast('Файл сохранён: '+name)}
  catch(e){toast('Не удалось скачать файл. Попробуйте ещё раз.')}}
 const isMedia=j=>j.status==='succeeded'&&j.action!=='text_request'&&(j.files||[]).some(f=>/^(image|video|audio)\//.test(f.mime));
-async function publishTrend(j){if(j.prompt&&PERSONAL_RE.test(j.prompt)&&!(state.user&&state.user.can_publish_trends))toast('Опишите своего персонажа или загрузите фото');const r=await api('/api/history/'+j.id+'/trend',{method:'POST',body:'{}'});toast(r.ok?(r.message||'Отправлено на модерацию — после проверки появится в Трендах'):(r.error||'Не удалось отправить.'))}
+async function sendTrend(j,styleRef){const r=await api('/api/history/'+j.id+'/trend',{method:'POST',body:JSON.stringify(styleRef===undefined?{}:{style_ref:styleRef})});toast(r.ok?(r.message||'Отправлено на модерацию — после проверки появится в Трендах'):(r.error||'Не удалось отправить.'));if(r.ok&&r.status)j.trend=r.status;return r}
+// 2+ input photos: the user explicitly picks the public «Референс стиля» (or none); nothing is pre-selected, the other photos stay private
+function pickStyleRef(j){const dlg=modalShell('Референс стиля','glassdlg srefdlg');let pick=null;
+ const ok=el('button',{type:'button',className:'btn main',textContent:'Предложить в тренды',disabled:true}),grid=el('div',{className:'sref-grid',role:'group','aria-label':'Референс стиля'}),all=[];
+ const mark=(b,v)=>{pick=v;all.forEach(x=>x.setAttribute('aria-pressed',String(x===b)));ok.disabled=false};
+ for(let n=0;n<j.input_refs;n++){const b=el('button',{type:'button',className:'sref','aria-pressed':'false','aria-label':'Фото '+(n+1)},el('img',{src:'/api/history/'+encodeURIComponent(j.id)+'/input/'+n,alt:'Фото '+(n+1),loading:'lazy'}));b.onclick=()=>mark(b,n);all.push(b);grid.append(b)}
+ const none=el('button',{type:'button',className:'sref none','aria-pressed':'false',textContent:'Без фото-референса'});none.onclick=()=>mark(none,'none');all.push(none);grid.append(none);
+ ok.onclick=async()=>{ok.disabled=true;const r=await sendTrend(j,pick);if(r.ok)dlg.close();else ok.disabled=false};
+ dlg.append(el('p',{className:'muted',textContent:'Выберите фото, которое увидят все как «Референс стиля». Остальные ваши фото останутся приватными. Не публикуйте личные фото — выберите «Без фото-референса».'}),grid,el('div',{className:'pact'},ok));dlg.showModal()}
+async function publishTrend(j){if(j.prompt&&PERSONAL_RE.test(j.prompt)&&!(state.user&&state.user.can_publish_trends))toast('Опишите своего персонажа или загрузите фото');if((j.input_refs||0)>=2)return pickStyleRef(j);return sendTrend(j)}
 // «🔗 Поделиться»: a private link (/s/<token>?ref=<code>) — the work does NOT enter the public showcase
 async function openShare(j){const r=await api('/api/history/'+j.id+'/share',{method:'POST',body:'{}'});if(!r.ok){toast(r.error||'Не удалось создать ссылку.');return}
  const dlg=el('dialog',{className:'mdlg glassdlg pdlg sharedlg','aria-label':'Поделиться работой'});
@@ -3341,6 +3390,7 @@ function trendMedia(t){const box=el('div',{className:'tmedia'});if(t.g)box.style
   const info=h('div','tlb-info');info.append(h('h3',null,t.title||'Тренд'));
   if(t.badge)info.append(h('span','tlb-badge',t.badge));
   if(t.description)info.append(h('p','tlb-d',t.description));
+  if(t.style_ref_url){const sr=h('div','tlb-sref'),si=h('img');si.src=t.style_ref_url;si.alt='Референс стиля';si.loading='lazy';sr.append(si,h('span',null,'Референс стиля'));info.append(sr)}
   const pr=h('div','tlb-pr',t.prompt||'');const more=h('button','tlb-more','Показать полностью');more.type='button';
   more.onclick=()=>{const o=pr.classList.toggle('open');more.textContent=o?'Свернуть':'Показать полностью'};
   if(t.prompt){info.append(pr);if(String(t.prompt).length>150)info.append(more)}
@@ -3365,11 +3415,13 @@ function trendMedia(t){const box=el('div',{className:'tmedia'});if(t.g)box.style
 })();
 
 function trendModelName(t){return String(t.label||t.badge||(t.model&&modelName(t.model))||'').replace(/\s*⭐.*$/,'').trim()}
-function trendNorm(t){return{id:t.id,title:t.title||'',badge:trendModelName(t),prompt:t.prompt||'',kind:t.before_url?'before_after':t.kind||'image',media_url:t.media_url||'',before_url:t.before_url||'',g:t.g||'',mode:t.mode||'image',model:t.model||'',refs:t.refs||0,description:t.description||''}}
+function trendNorm(t){return{id:t.id,title:t.title||'',badge:trendModelName(t),prompt:t.prompt||'',kind:t.before_url?'before_after':t.kind||'image',media_url:t.media_url||'',before_url:t.before_url||'',g:t.g||'',mode:t.mode||'image',model:t.model||'',refs:t.refs||0,description:t.description||'',style_ref_url:t.style_ref_url||''}}
 // «Повторить / Применить»: only fills the Studio (model, prompt, no photos) — nothing is launched and no coins are charged until the user presses the send button
-function trendToStudio(t,apply){const k=t.mode==='video'?'video':t.mode==='music'?'music':'images';const d=draftOf(k);d.prompt=t.prompt||'';d.files=[];d.rid=null;
+async function trendToStudio(t,apply){const k=t.mode==='video'?'video':t.mode==='music'?'music':'images';const d=draftOf(k);d.prompt=t.prompt||'';d.files=[];d.rid=null;
  const m=t.model&&studioModels(k).find(x=>x.key===t.model&&!x.unavailable&&!x.soon);if(m)d.model=m.key;
- if(k!=='music'){const n=Math.max(t.refs||0,apply?1:0);if(n)toast('Добавьте '+(n>1?n+' своих фото':'своё фото')+' — модель и запрос уже подставлены. Цена показана под строкой запроса.');else toast('Запрос и модель подставлены. Проверьте цену и нажмите «Запустить».')}
+ let styled=false;if(t.style_ref_url&&k==='images'){try{const r=await fetch(t.style_ref_url,{credentials:'same-origin'});if(r.ok){const b=await r.blob();d.files=[new File([b],'style.webp',{type:'image/webp'})];styled=true}}catch(e){}}
+ if(styled)toast('«Референс стиля» и запрос уже подставлены — загрузите своё фото или опишите свою внешность в запросе.');
+ else if(k!=='music'){const n=Math.max(t.refs||0,apply?1:0);if(n)toast('Добавьте '+(n>1?n+' своих фото':'своё фото')+' — модель и запрос уже подставлены. Цена показана под строкой запроса.');else toast('Запрос и модель подставлены. Проверьте цену и нажмите «Запустить».')}
  if(typeof closeTrendLightbox==='function')closeTrendLightbox(true);location.hash='#'+k}
 function openTrend(t,src){const n=trendNorm(t),cm=t.model&&state.catalog&&state.catalog.find(x=>x.key===t.model&&x.price>0),card=src&&src.classList&&src.classList.contains('tmc')?src:null,extra=[];if(cm)n.cost=cm.price;
  if(t.source==='user'&&t.mine)extra.push(['Снять с публикации',async()=>{if(!await askConfirm('Снять вашу работу с публикации в Трендах?'))return;const r=await api('/api/history/'+(t.gid||String(t.id).replace(/^u:/,''))+'/unpublish',{method:'POST',body:'{}'});if(r.ok){if(card)card.remove();closeTrendLightbox(true);toast('Работа снята с публикации')}else toast(r.error||'Не удалось снять с публикации.')}]);

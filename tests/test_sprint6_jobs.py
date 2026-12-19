@@ -390,7 +390,7 @@ class GenerateTests(JobCase):
         text_job = [j for j in self.db.by_id.values() if j["action"] == "text_request"][0]
         self.assertEqual(text_job["result"]["text"], "Ответ")
         inputs = os.listdir(self.tmp.name)  # input photos were removed after the run
-        self.assertEqual(sum(len(f) for _, _, f in os.walk(self.tmp.name)), 3)  # the edit + video results + the small «До» copy of the first photo reference
+        self.assertEqual(sum(len(f) for _, _, f in os.walk(self.tmp.name)), 4)  # the edit + video results + one small private copy per input photo (2+ references: the picker for the «Референс стиля»)
         self.assertTrue(inputs)
 
     async def test_text_job_keeps_reasoning_truncation_and_continue_flag(self):

@@ -23,6 +23,7 @@ from spool import Spooled
 import anti_abuse as aa
 import attachments
 import chat_context as cc
+import chat_roles
 import fal_client
 import models_catalog as mc
 import music_provider
@@ -101,7 +102,7 @@ def fingerprint(form, image_hashes=(), doc_hashes=()):
         body["resolution"] = form["resolution"]
     if form.get("voice"):
         body["voice"] = form["voice"]
-    for extra in ("count", "duration", "continue", "length", "reasoning"):
+    for extra in ("count", "duration", "continue", "length", "reasoning", "role"):
         if form.get(extra):
             body[extra] = form[extra]
     body["images"] = list(image_hashes)
@@ -309,6 +310,11 @@ class WebJobs:
             return 400, {"ok": False, "error": f"Слишком длинный запрос (до {limit} символов)." + (
                 " Выберите длину ответа «Средний» или «Длинный»." if form["action"] == "text_request" and length != "long" else "")}
         spec, paid_only = self.resolve(form)
+        role = None
+        if form["action"] == "text_request" and form.get("role"):
+            role = chat_roles.BUILTIN_BY_ID.get(form["role"]) or await self.db.get_chat_role(uid, form["role"])   # the prompt is always looked up here, by the owner's id
+            if role is None:
+                return 400, {"ok": False, "error": "Роль не найдена."}
         model_cap = mc.prompt_cap(spec) if getattr(spec, "kind", None) in ("image", "video", "edit") else None
         if model_cap and len(prompt) > model_cap:  # the model's own limit (e.g. Kling ~2500): nothing is stored or billed
             return 400, {"ok": False, "error": f"Для модели «{spec.title}» запрос — до {model_cap} символов.", "max_prompt": model_cap}
@@ -368,7 +374,7 @@ class WebJobs:
                     " Выберите длину ответа «Средний» или «Длинный»." if length != "long" else " Сократите текст.")}
             if doc_blocks and not await moderation.is_allowed("\n".join(d["text"][:3000] for d in doc_blocks)):
                 return 422, {"ok": False, "error": moderation.BLOCK_MESSAGE}
-            text_budget = await self._text_budget(uid, spec, q, prompt, doc_blocks, len(form.get("images") or []), paid_only, length or aa.DEFAULT_TEXT_LENGTH, thinking=mc.thinking_on(spec, form.get("reasoning")))
+            text_budget = await self._text_budget(uid, spec, q, prompt, doc_blocks, len(form.get("images") or []), paid_only, length or aa.DEFAULT_TEXT_LENGTH, thinking=mc.thinking_on(spec, form.get("reasoning")), role_prompt=role["prompt"] if role else "")
             if text_budget is None:
                 return 402, {"ok": False, "error": "Не хватает 🪙 на ответ выбранной длины для такого запроса. Выберите длину «Средний» или «Длинный», пополните баланс или сократите запрос."}
             total = max(total, int(text_budget["credits"]))  # the WHOLE ceiling is reserved up front (never above the balance): concurrent requests cannot overspend, the unused tail returns on capture
@@ -393,7 +399,7 @@ class WebJobs:
                           "lyrics": form.get("lyrics") or None, "count": form.get("count") or 1, "duration": form.get("duration") or None,
                           "cover": True if form.get("sample") and getattr(spec, "kind", None) == "music" else None,
                           "continue": bool(form.get("continue")) or None, "length": length, "reasoning": (form.get("reasoning") if isinstance(form.get("reasoning"), str) else "low") if form.get("reasoning") else None,
-                          "docs": doc_blocks or None,
+                          "docs": doc_blocks or None, "role": {"id": role["id"], "prompt": role["prompt"]} if role else None,
                           # the price and model the user was shown are frozen with the job: execution never charges above them
                           "quote": {"model": q.model, "credits": q.credits, "units": units,
                                      "ceiling": text_budget["credits"] if text_budget else getattr(q, "ceiling", None),
@@ -494,11 +500,11 @@ class WebJobs:
             log.warning("history size for the reserve is unknown: reserving the largest base history", exc_info=True)
             return policy.base.tokens
 
-    async def _text_budget(self, uid, spec, q, prompt, docs, photos, paid_only, length=aa.DEFAULT_TEXT_LENGTH, thinking=False):
+    async def _text_budget(self, uid, spec, q, prompt, docs, photos, paid_only, length=aa.DEFAULT_TEXT_LENGTH, thinking=False, role_prompt=""):
         """The most this text answer may cost: the ceiling of the chosen length, cut to what the account can pay (paid balance for
         paid-only models). max_tokens is derived from it minus the input. None = the budget cannot pay for a useful answer
         of this length. -> {'credits': Y, 'by_balance': bool}."""
-        tokens_in = cc.SYSTEM_TOKENS + await self._history_tokens(uid, spec, q, prompt) + cc.estimate_tokens(prompt) + sum(cc.estimate_tokens(d["text"]) for d in docs) + 2000 * photos
+        tokens_in = cc.SYSTEM_TOKENS + await self._history_tokens(uid, spec, q, prompt) + cc.estimate_tokens(prompt) + sum(cc.estimate_tokens(d["text"]) for d in docs) + 2000 * photos + cc.estimate_tokens(role_prompt or "")
         try:
             cbr = await mc.get_usd_rub()
         except Exception:
@@ -818,7 +824,7 @@ class WebJobs:
         extra = {"continue_last": True} if params.get("continue") else {}  # only a real continuation passes the flag
         pinned = params.get("quote") or {}
         wanted = {"budget": int(pinned.get("ceiling") or 0) or None, "by_balance": bool(pinned.get("by_balance")) or None,
-                  "docs": params.get("docs") or None,
+                  "docs": params.get("docs") or None, "role_prompt": (params.get("role") or {}).get("prompt") or None,
                   "reasoning": (params.get("reasoning") if isinstance(params.get("reasoning"), str) else "low") if params.get("reasoning") else None, "length": params.get("length") or None}
         photos = self._read_inputs(params, "Фото недоступно.") if getattr(spec, "vision", False) else []
         wanted["images"] = photos or None
@@ -1070,22 +1076,34 @@ class WebJobs:
         can show «До / После». It is stored like any result (same retention sweep) and is public only after a moderator approves the trend."""
         try:
             stored = result.get("stored")
-            first = (params.get("inputs") or [None])[0]
-            if not isinstance(stored, dict) or not stored.get("files") or not first or not str(first.get("mime", "")).startswith("image/"):
+            inputs = [i for i in (params.get("inputs") or []) if i and str(i.get("mime", "")).startswith("image/")]
+            if not isinstance(stored, dict) or not stored.get("files") or not inputs:
                 return
             if getattr(spec, "kind", None) not in ("image", "edit"):
                 return
-            data = self.storage.read(first["key"])
-            if not data:
-                return
             from PIL import Image
             import io
-            with Image.open(io.BytesIO(data)) as im:
-                im = im.convert("RGB")
-                im.thumbnail((self.BEFORE_SIDE, self.BEFORE_SIDE))
-                out = io.BytesIO()
-                im.save(out, "WEBP", quality=82)
-            stored["before"] = {"key": self._store(out.getvalue(), "image/webp"), "mime": "image/webp"}
+
+            def small(entry):
+                data = self.storage.read(entry["key"])
+                if not data:
+                    return None
+                with Image.open(io.BytesIO(data)) as im:
+                    im = im.convert("RGB")
+                    im.thumbnail((self.BEFORE_SIDE, self.BEFORE_SIDE))
+                    out = io.BytesIO()
+                    im.save(out, "WEBP", quality=82)
+                return {"key": self._store(out.getvalue(), "image/webp"), "mime": "image/webp"}
+            if len(inputs) >= 2:
+                # 2+ references: the order is the user's, so nothing is published as «До» on its own. Small private copies of EVERY input stay with the
+                # result (normal retention) only so the author can pick the public «Референс стиля» in the suggestion dialog; the rest stay private.
+                copies = [small(i) for i in inputs[:4]]
+                if all(copies):
+                    stored["input_refs"] = copies
+                return
+            before = small(inputs[0])
+            if before:
+                stored["before"] = before
         except Exception:
             log.warning("before-reference copy skipped", exc_info=True)
 

@@ -1,4 +1,5 @@
 """Validate untrusted Telegram Mini App messages and signed display snapshots."""
+import chat_roles
 import reasoning_caps
 import json
 import logging
@@ -286,7 +287,7 @@ MAX_FORM_IMAGES = 4   # browser image references (the photo editor still takes 1
 WEB_ACTIONS = ("generate", "photo_edit", "enhance_prompt", "text_request")
 MAX_DOC_FILE = 5 * 1024 * 1024  # one attached document (text / pdf / docx) of a browser text request
 FIELD_LIMITS = {"initData": 4096, "token": 300, "action": 20, "model": 40, "target_model": 40, "edit_tier": 10,
-                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20}
+                "edit_preset": 20, "prompt": 49152, "request_id": 40, "ratio": 5, "resolution": 3, "lyrics": 4000, "count": 2, "duration": 3, "continue": 1, "length": 6, "reasoning": 6, "voice": 20, "role": 24}
 MAX_VOICE_SAMPLE = 5 * 1024 * 1024   # one voice reference sample (MP3 / WAV, 10-15 s)
 MAX_COVER_SAMPLE = 20 * 1024 * 1024  # one vocal demo for Suno Upload & Cover (MP3 / WAV, up to 2 minutes)
 COVER_SECONDS = (3.0, 120.0)
@@ -463,7 +464,7 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
         raise FormError("Некорректный идентификатор запроса.")
     prompt = fields.get("prompt", "").strip()
     media_max = WEB_MEDIA_PROMPT if browser else MAX_MEDIA_PROMPT
-    if ("continue" in fields or "length" in fields or "reasoning" in fields) and action != "text_request":
+    if ("continue" in fields or "length" in fields or "reasoning" in fields or "role" in fields) and action != "text_request":
         raise FormError("Неподдерживаемый параметр.")
     out = {"action": action, "request_id": rid, "prompt": prompt}
     voice_specs = {s.key: s for s in VOICE_WEB} if browser and action == "generate" else {}
@@ -500,8 +501,12 @@ def validate_form(fields, images, *, browser=False, docs=(), samples=()):
     if images and not video_frame and not image_refs and not text_files:
         raise FormError("Фото принимает только фоторедактор, стартовый кадр видео и модели с загрузкой референса.")
     if action == "text_request":
-        if set(fields) - {"initData", "token", "action", "model", "request_id", "prompt", "continue", "length", "reasoning"}:
+        if set(fields) - {"initData", "token", "action", "model", "request_id", "prompt", "continue", "length", "reasoning", "role"}:
             raise FormError("Неподдерживаемый параметр.")
+        if "role" in fields:  # browser only: a «Роль» of the chat; its prompt is looked up on the server by this id
+            if not browser or not chat_roles.ROLE_ID.fullmatch(fields["role"]):
+                raise FormError("Неподдерживаемый параметр.")
+            out["role"] = fields["role"]
         if "continue" in fields:  # browser only: «Продолжить генерацию» keeps the previous answer in the context
             if not browser or fields["continue"] != "1":
                 raise FormError("Неподдерживаемый параметр.")

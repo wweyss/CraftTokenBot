@@ -37,7 +37,8 @@ class TrendDB(FakeDB):
         row = self.rows.get(gid)
         return dict(row) if row and row["user_id"] == uid and not row["hidden"] else None
 
-    async def set_trend_status(self, uid, gid, status, pending_limit=None):
+    async def set_trend_status(self, uid, gid, status, pending_limit=None, style_ref=None):
+        from database import Database
         row = self.rows.get(gid)
         if not row or row["user_id"] != uid or row["hidden"]:
             return "missing", None
@@ -45,7 +46,16 @@ class TrendDB(FakeDB):
             return "rejected", dict(row)
         if row["trend_status"] == "approved" or (row["trend_status"] == "pending" and status == "pending"):
             return "already", dict(row)
+        refs, chosen = Database.input_refs(row.get("result")), None
+        if len(refs) >= 2:
+            if style_ref == "none":
+                chosen = None
+            elif isinstance(style_ref, int) and not isinstance(style_ref, bool) and 0 <= style_ref < len(refs):
+                chosen = refs[style_ref]
+            else:
+                return "style_ref", dict(row)
         row["trend_status"] = status
+        row["style_ref_key"], row["style_ref_mime"] = (chosen or {}).get("key"), (chosen or {}).get("mime")
         return "ok", dict(row)
 
     async def moderate_trend(self, gid, approve):
