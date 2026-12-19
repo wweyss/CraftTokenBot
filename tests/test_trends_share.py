@@ -33,7 +33,7 @@ class TrendDB(FakeDB):
     async def account_email(self, uid):
         return self.mail.get(uid)
 
-    async def get_generation(self, uid, gid):
+    async def get_generation(self, uid, gid, *, trash=False):
         row = self.rows.get(gid)
         return dict(row) if row and row["user_id"] == uid and not row["hidden"] else None
 

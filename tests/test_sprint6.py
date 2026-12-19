@@ -144,7 +144,7 @@ class FakeDB:
         rows = [j for j in self.jobs if j["user_id"] == uid]
         return rows[:limit], len(rows) > limit
 
-    async def get_generation(self, uid, gid):
+    async def get_generation(self, uid, gid, *, trash=False):
         return next((j for j in self.jobs if j["user_id"] == uid and str(j["id"]) == gid), None)
 
 

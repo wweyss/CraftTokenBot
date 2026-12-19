@@ -2495,11 +2495,13 @@ class WebPlatform(AdminMixin):
             index = int(request.query.get("i", "0"))
         except ValueError:
             return reply(404, {"ok": False, "error": "Не найдено."})
-        return await self.account_file(uid, request.match_info["gid"], index, preview=request.query.get("preview") == "1")
+        preview = request.query.get("preview") == "1"
+        return await self.account_file(uid, request.match_info["gid"], index, preview=preview, trash=preview and request.query.get("trash") == "1")
 
-    async def account_file(self, uid, gid, index, *, preview):
-        """Shared by authenticated web and Telegram library reads, including trial watermarking."""
-        row = await self.db.get_generation(uid, gid)
+    async def account_file(self, uid, gid, index, *, preview, trash=False):
+        """Shared by authenticated web and Telegram library reads, including trial watermarking.
+        trash (preview only) lets the owner see a trashed work before restoring it."""
+        row = await (self.db.get_generation(uid, gid, trash=True) if trash else self.db.get_generation(uid, gid))
         files = ((row or {}).get("result") or {}).get("files") or []
         entry = files[index] if row and row["status"] == "succeeded" and 0 <= index < len(files) else None
         path = wa.safe_result_path(self.config.storage_path, entry.get("key")) if entry and self.config.storage_path else None
