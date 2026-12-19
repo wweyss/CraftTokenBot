@@ -138,8 +138,8 @@ const webCatalog=[
   {key:'wan',kind:'video',name:'HappyWan',price:100,group:'wan',seconds:5},
   {key:'wan_10',kind:'video',name:'HappyWan',price:200,group:'wan',seconds:10}
 ];
-async function studioBoot(page,kind,draft,{denied=false}={}){
-  const events={reads:[],paid:[],errors:[]};
+async function studioBoot(page,kind,draft,{denied=false,history=null}={}){
+  const events={reads:[],paid:[],errors:[],hidden:[]};
   page.on('pageerror',e=>events.errors.push(e.message));
   await page.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url());
@@ -149,6 +149,11 @@ async function studioBoot(page,kind,draft,{denied=false}={}){
     if(u.pathname==='/api/auth/me')return route.fulfill({json:{ok:true,user:{name:'QA',paid:1000,bonus:5,providers:['telegram']},csrf:'qa-csrf'}});
     if(u.pathname==='/api/auth/methods')return route.fulfill({json:{ok:true,methods:{telegram:true}}});
     if(u.pathname==='/api/miniapp/catalog')return route.fulfill({json:{ok:true,items:webCatalog,edit_presets:[]}});
+    if(history && u.pathname==='/api/miniapp/history')return route.fulfill({json:{ok:true,items:history}});
+    if(history && u.pathname.endsWith('/hide')){
+      events.hidden.push(u.pathname);
+      return route.fulfill({json:{ok:true}});
+    }
     if(u.pathname==='/api/miniapp/handoff/read'){
       events.reads.push({body:req.postDataJSON(),csrf:req.headers()['x-csrf-token']});
       return route.fulfill(denied?{status:404,json:{ok:false,error:'Черновик истёк или принадлежит другому аккаунту.'}}:{json:{ok:true,draft}});
@@ -160,6 +165,7 @@ async function studioBoot(page,kind,draft,{denied=false}={}){
     if(u.pathname.startsWith('/api/'))return route.fulfill({json:{ok:true,items:[]}});
     return route.fulfill({status:404,body:''});
   });
+  if(history){await page.goto(ORIGIN+'/app#library');return events;}
   await page.goto(ORIGIN+'/app#'+kind+'?handoff='+locatorId);
   await expect.poll(()=>events.reads.length).toBe(1);
   return events;
@@ -189,5 +195,30 @@ test('QA-05 browser: wrong account or expired draft is visible and never auto-su
   await expect(page.locator('#st-prompt')).toHaveValue('');
   expect(page.url()).toContain('handoff='+locatorId);
   expect(events.paid).toEqual([]);
+  expect(events.errors).toEqual([]);
+});
+
+test('Library selects whole batches, shows state and hides only selected jobs',async({page})=>{
+  await page.setViewportSize({width:1280,height:800});
+  const history=[2,1,4].map((n,i)=>({id:i+1,action:'image',status:'succeeded',model:'flux',
+    prompt:'QA '+i,files:Array.from({length:n},()=>({mime:'image/png'}))}));
+  const events=await studioBoot(page,'library',null,{history});
+  const cards=page.locator('.lgrid .lcell');
+  await expect(cards).toHaveCount(3);
+  await cards.first().locator('.bcell').first().click({modifiers:['Control']});
+  await expect(cards.first()).toHaveAttribute('aria-pressed','true');
+  await expect(cards.first()).toHaveAttribute('data-pick-label','✓ 2 фото');
+  await cards.last().click({modifiers:['Shift']});
+  await expect(page.locator('.lgrid .lsel')).toHaveCount(3);
+  expect(await page.evaluate(()=>String(getSelection()))).toBe('');
+  await cards.nth(1).press('Space');
+  await expect(cards.nth(1)).toHaveAttribute('aria-pressed','false');
+  await cards.last().click();
+  await expect(cards.last()).toHaveAttribute('aria-pressed','false');
+  await cards.last().click();
+  await expect(page.locator('.lselbar')).toContainText('Выбрано: 2');
+  await page.locator('.lselbar').getByText('Удалить',{exact:true}).click();
+  await expect(cards).toHaveCount(1);
+  expect(events.hidden.sort()).toEqual(['/api/history/1/hide','/api/history/3/hide']);
   expect(events.errors).toEqual([]);
 });
