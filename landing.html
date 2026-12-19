@@ -459,12 +459,7 @@ body.warping .uniscene #tstage,body.warping .unihead{animation:uniflyby 1.0s var
 @keyframes uniwarp{0%{opacity:0;transform:scale(.4)}45%{opacity:.9}100%{opacity:1;transform:scale(3)}}
 @keyframes uniflyby{to{transform:scale(1.5);opacity:0}}
 @media (max-width:768px){.unijump{width:100%;justify-content:center}}
-.uniflyl{position:fixed;inset:0;z-index:299;pointer-events:none;overflow:hidden;perspective:700px;perspective-origin:50% 50%}
-.uniflyc{position:absolute;margin:0;border-radius:14px;background:var(--panel) center/cover no-repeat;border:1px solid var(--line);opacity:0;will-change:transform,opacity;transform:translate3d(0,0,0)}
-body.warping .uniflyc{animation:uniflyc .9s var(--ease-premium) var(--dl,0s) forwards}
-@keyframes uniflyc{0%{opacity:.95;transform:translate3d(0,0,0) scale(1) rotateY(0) rotateZ(0)}70%{opacity:.8}100%{opacity:0;transform:translate3d(var(--dx),var(--dy),620px) scale(1.4) rotateY(var(--ry)) rotateZ(var(--rz))}}
-@media (max-width:768px){.uniflyl{perspective:500px}}
-@media (prefers-reduced-motion:reduce){.uniflyl{display:none}body.warping .uniflyc,body.warping .uniwarp,body.warping .uniscene #tstage,body.warping .unihead{animation:none}body.warping .uniwarp{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){body.warping .uniwarp,body.warping .uniscene #tstage,body.warping .unihead{animation:none}body.warping .uniwarp{opacity:1;transform:none}}
 
 /* thin dark-glass scrollbars everywhere (6px, transparent track); Firefox gets the standard thin variant */
 *::-webkit-scrollbar{width:6px;height:6px}*::-webkit-scrollbar-track{background:transparent}
@@ -961,16 +956,11 @@ fetch('/api/miniapp/catalog').then(r=>r.ok?r.json():Promise.reject()).then(d=>{a
   if(window.gsAuth&&!window.gsAuth.user){window.gsAuth.open(go);return}
   location.href=go}})();
 // ---- «Вселенная идей»: click-triggered warp transition
-function warpCards(){const L=document.createElement('div');L.className='uniflyl';L.setAttribute('aria-hidden','true');const vw=innerWidth,vh=innerHeight,max=vw<769?6:10,cx=vw/2,cy=vh/2;let n=0;
- for(const m of document.querySelectorAll('#trends-flow .mc')){if(n>=max)break;const im=m.querySelector('img'),vd=m.querySelector('video'),src=im&&(im.currentSrc||im.src)||vd&&vd.poster;if(!src)continue;const r=m.getBoundingClientRect();if(r.width<40||r.bottom<0||r.top>vh||r.right<0||r.left>vw)continue;
-  const c=document.createElement('div');c.className='uniflyc';c.style.cssText='left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px;height:'+r.height+'px;background-image:url("'+String(src).replace(/"/g,'%22')+'")';
-  const ox=r.left+r.width/2-cx,oy=r.top+r.height/2-cy,sg=ox<0?-1:1;c.style.setProperty('--dx',(ox*1.6)+'px');c.style.setProperty('--dy',(oy*1.6)+'px');c.style.setProperty('--ry',(sg*14)+'deg');c.style.setProperty('--rz',(sg*5)+'deg');c.style.setProperty('--dl',(n*0.03)+'s');L.append(c);n++}
- if(n)document.body.append(L)}
 function warpTo(to){const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;if(!document.querySelector('.uniwarp')){const w=document.createElement('div');w.className='uniwarp';w.setAttribute('aria-hidden','true');document.body.append(w)}
- if(!rm)warpCards();window._warpOn=true;cancelAnimationFrame(window._warpRaf||0);window._warpRaf=requestAnimationFrame(()=>{if(window._warpOn)document.body.classList.add('warping')});clearTimeout(window._warpT);window._warpT=setTimeout(()=>{location.href=to},rm?150:1000)}
+ window._warpOn=true;cancelAnimationFrame(window._warpRaf||0);window._warpRaf=requestAnimationFrame(()=>{if(window._warpOn)document.body.classList.add('warping')});clearTimeout(window._warpT);window._warpT=setTimeout(()=>{location.href=to},rm?150:1000)}
 // Back / bfcache restore (and pagehide/visibilitychange): cancel the pending frame, drop the warp state and overlays so no frozen white haze remains
 function warpReset(){cancelAnimationFrame(window._warpRaf||0);window._warpRaf=0;window._warpOn=false;clearTimeout(window._warpT);const b=document.body;b.classList.remove('warping','lv-out');b.style.removeProperty('overflow');document.documentElement.style.removeProperty('overflow');
- document.querySelectorAll('.uniwarp,.uniflyl').forEach(w=>{w.style.animation='none';w.style.opacity='0';w.style.display='none';w.remove()})}
+ document.querySelectorAll('.uniwarp').forEach(w=>{w.style.animation='none';w.style.opacity='0';w.style.display='none';w.remove()})}
 window.addEventListener('pagehide',warpReset);
 window.addEventListener('pageshow',warpReset);
 document.addEventListener('visibilitychange',warpReset);
