@@ -38,7 +38,7 @@ cd "$APP_DIR"
 
 REMOTE_URL="$(git remote get-url origin)"
 case "$REMOTE_URL" in
-    "https://github.com/wweyss/CraftTokenBot.git"|"https://github.com/wweyss/CraftTokenBot"|"git@github.com:wweyss/CraftTokenBot.git")
+    "https://github.com/wweyss/GPTStudio.git"|"https://github.com/wweyss/GPTStudio"|"git@github.com:wweyss/GPTStudio.git")
         ;;
     *)
         echo "Unexpected Git origin; refusing to deploy."

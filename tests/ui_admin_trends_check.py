@@ -90,7 +90,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path.startswith("/api/auth/methods"):
             return self.send(200, {"ok": True, "methods": {"email": True, "telegram": True, "yandex": False}})
         if path.startswith("/api/web/topup"):
-            return self.send(200, {"ok": True, "bot": "CraftToken_bot", "channel": "", "methods": {"stars": True}, "packages": []})
+            return self.send(200, {"ok": True, "bot": "GPTStudio_bot", "channel": "", "methods": {"stars": True}, "packages": []})
         if path.startswith("/api/miniapp/history"):
             items = [{"id": "00000000-0000-0000-0000-000000000009", "action": "generate", "model": "seedream55", "model_name": "Seedream 5.5", "prompt": "кот",
                       "status": "needs_review", "provider": "fal.ai", "credits": None, "refunded": False, "created_at": "2026-01-01T10:00:00+00:00",

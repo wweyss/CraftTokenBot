@@ -436,7 +436,7 @@ class ProfileUrlTests(Base):
         profile = main.web_profile(main.profiles[7])
         self.assertEqual(len(profile["c"]), 28)
         from mini_app import build_profile_url
-        url = build_profile_url("https://wweyss.github.io/CraftTokenBot/index.html", profile, TOKEN)
+        url = build_profile_url("https://example.github.io/GPTStudio/index.html", profile, TOKEN)
         self.assertLessEqual(len(url.encode()), 4000)
 
 
@@ -546,7 +546,7 @@ class ReplayProtectionTests(Base):
 
 
 class MiniAppUrlRegressionTests(unittest.IsolatedAsyncioTestCase):
-    BASE = "https://example.github.io/CraftTokenBot/"
+    BASE = "https://example.github.io/GPTStudio/"
 
     def setUp(self):
         from urllib.parse import parse_qs, urlsplit

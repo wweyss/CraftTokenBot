@@ -46,7 +46,7 @@ def api(path):
     if path.startswith("/api/auth/methods"):
         return {"ok": True, "methods": {"email": True, "telegram": True, "yandex": False}}
     if path.startswith("/api/web/topup"):
-        return {"ok": True, "bot": "CraftToken_bot", "channel": "", "methods": {"stars": True}, "packages": []}
+        return {"ok": True, "bot": "GPTStudio_bot", "channel": "", "methods": {"stars": True}, "packages": []}
     if path.startswith("/api/miniapp/history"):
         files = [{"index": i, "mime": "image/png", "name": f"{i}.png"} for i in range(4)]
         job = {"id": "00000000-0000-0000-0000-000000000001", "action": "generate", "model": "flux", "prompt": "кот", "status": "succeeded",

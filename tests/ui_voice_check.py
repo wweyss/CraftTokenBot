@@ -75,7 +75,7 @@ def api(path):
     if url.path.startswith("/api/auth/methods"):
         return {"ok": True, "methods": {"email": True, "telegram": True, "yandex": False}}
     if url.path.startswith("/api/web/topup"):
-        return {"ok": True, "bot": "CraftToken_bot", "channel": "", "methods": {"stars": True}, "packages": []}
+        return {"ok": True, "bot": "GPTStudio_bot", "channel": "", "methods": {"stars": True}, "packages": []}
     if url.path.startswith("/api/voice/quote"):
         q = parse_qs(url.query)
         spec, n = mc.ALL[q["model"][0]], int(q["chars"][0])
