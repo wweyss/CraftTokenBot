@@ -358,7 +358,7 @@ class ModerationCallbackTests(unittest.IsolatedAsyncioTestCase):
 
     def test_buttons_and_callback_filter(self):
         kb = main.trend_keyboard(GID)
-        self.assertEqual([b.text for b in kb.inline_keyboard[0]], ["✅ Одобрить в Тренды", "❌ Отклонить"])
+        self.assertEqual([b.text for b in kb.inline_keyboard[0]], ["✅ Одобрить в Идеи", "❌ Отклонить"])
         self.assertLessEqual(max(len(b.callback_data.encode()) for b in kb.inline_keyboard[0]), 64)
 
 

@@ -1583,8 +1583,8 @@ class Database:
                 return "done"
             await query(conn, "UPDATE generation_jobs SET trend_status=:s WHERE id=CAST(:i AS UUID)", s="approved" if approve else "rejected", i=str(generation_id))
             await self._notify(conn, row[1], "trend_approved" if approve else "trend_rejected",
-                               "Работа опубликована в Трендах" if approve else "Публикация в Трендах отклонена",
-                               "Её увидят все посетители сайта." if approve else "Работа не прошла модерацию Трендов.", "#library", ref=f"trend:{generation_id}")
+                               "Работа опубликована в Идеях" if approve else "Публикация в Идеях отклонена",
+                               "Её увидят все посетители сайта." if approve else "Работа не прошла модерацию Идей.", "#library", ref=f"trend:{generation_id}")
             return "ok"
 
     async def list_trends(self, limit=24):
@@ -1605,7 +1605,7 @@ class Database:
                                      f"AND hidden_at IS NULL AND {self.MEDIA_ACTIONS_SQL}", i=str(generation_id))).mappings().one_or_none()
         return dict(row) if row else None
 
-    # ------------------------------------------------------------------ admin-managed trend cards (hero «летающие карточки» + «Тренды» catalog)
+    # ------------------------------------------------------------------ admin-managed trend cards (hero «летающие карточки» + «Идеи» catalog)
     SITE_TREND_COLUMNS = ("id, placement, kind, title, badge, category, description, prompt, model, official, media_key, media_mime, "
                           "before_key, before_mime, sort_order, enabled, created_by, created_at, updated_at, in_trends, in_hero, ref_id, "
                           "source_hash, media_sha, manual_edit, demo_prompt, reference_count, disabled_reason, uses, likes_count")

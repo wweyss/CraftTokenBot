@@ -58,7 +58,7 @@ class ProGalleryTests(unittest.TestCase):
             self.assertIn("draggable", src)
         self.assertIn("draggable:false", APP)
         self.assertIn("setAttribute('draggable','false')", LANDING)
-        self.assertIn("Подхватить идею из Трендов →", APP)
+        self.assertIn("Подхватить идею из Идей →", APP)
 
     def test_complaints_do_not_go_to_telegram(self):
         src = open(os.path.join(ROOT, "web_platform.py"), encoding="utf-8").read()

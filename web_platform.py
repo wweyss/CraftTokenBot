@@ -1728,13 +1728,13 @@ class WebPlatform(AdminMixin):
         if state == "missing":
             return reply(404, {"ok": False, "error": "Не найдено."})
         if state == "rejected":
-            return reply(409, {"ok": False, "error": "Эта работа не прошла модерацию Трендов."})
+            return reply(409, {"ok": False, "error": "Эта работа не прошла модерацию Идей."})
         if state == "limit":
             return reply(429, {"ok": False, "error": "Слишком много работ ждут проверки. Дождитесь решения по прежним."})
         if state == "already":
-            return reply(200, {"ok": True, "status": saved["trend_status"], "message": "Работа уже в Трендах." if saved["trend_status"] == "approved" else "Работа уже на модерации."})
+            return reply(200, {"ok": True, "status": saved["trend_status"], "message": "Работа уже в Идеях." if saved["trend_status"] == "approved" else "Работа уже на модерации."})
         if admin:
-            return reply(200, {"ok": True, "status": "approved", "message": "Опубликовано в Трендах"})
+            return reply(200, {"ok": True, "status": "approved", "message": "Опубликовано в Идеях"})
         if self.trend_notify is not None:
             path, mime = self.work_file(saved)
             try:
@@ -1742,7 +1742,7 @@ class WebPlatform(AdminMixin):
                                          "prompt": saved["prompt"][:800], "path": path, "mime": mime})
             except Exception:
                 log.warning("trend moderation notice was not delivered", exc_info=True)
-        return reply(200, {"ok": True, "status": "pending", "message": "Отправлено на модерацию — после проверки появится в Трендах"})
+        return reply(200, {"ok": True, "status": "pending", "message": "Отправлено на модерацию — после проверки появится в Идеях"})
 
     def trend_public(self, row):
         kind = work_kind(row)
@@ -1882,7 +1882,7 @@ class WebPlatform(AdminMixin):
             return reply(404, {"ok": False, "error": "Не найдено."})
         return await self.media_response_marked({**row, "result": {"files": [row["result"]["files"][idx]]}}, cache)
 
-    # ----------------------------------------------------------------- admin-managed trend cards (hero «летающие карточки» + «Тренды»)
+    # ----------------------------------------------------------------- admin-managed trend cards (hero «летающие карточки» + «Идеи»)
     SITE_IMAGE_MAX, SITE_VIDEO_MAX, SITE_TEXT_MAX = 8 * 1024 * 1024, 20 * 1024 * 1024, 20000
     SITE_LIMITS = {"title": 80, "badge": 30, "category": 40, "description": 400, "prompt": 4000, "model": 60}
 
@@ -2249,7 +2249,7 @@ class WebPlatform(AdminMixin):
         await self.release_media(storage, old_keys)
         return reply(200, {"ok": True, "dry_run": False, "saved": len(saved), **report})
 
-    # ----------------------------------------------------------------- user submissions («Предложить свой тренд») moderation
+    # ----------------------------------------------------------------- user submissions («Предложить свою идею») moderation
     async def admin_submissions(self, request):
         uid, denied = await self.admin_gate(request, False)
         if denied:

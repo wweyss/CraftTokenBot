@@ -341,13 +341,13 @@ async def confirm_web_code(message, code):
 
 
 def trend_keyboard(gid):
-    return types.InlineKeyboardMarkup(inline_keyboard=[[types.InlineKeyboardButton(text="✅ Одобрить в Тренды", callback_data=f"trend:ok:{gid}"),
+    return types.InlineKeyboardMarkup(inline_keyboard=[[types.InlineKeyboardButton(text="✅ Одобрить в Идеи", callback_data=f"trend:ok:{gid}"),
                                                        types.InlineKeyboardButton(text="❌ Отклонить", callback_data=f"trend:no:{gid}")]])
 
 
 async def send_trend_for_moderation(bot, info):
-    """Preview of a user's work with approve / reject buttons -> every admin chat (the site's «Опубликовать в Тренды»)."""
-    caption = (f"🔥 Работа на модерацию Трендов\nМодель: {info['model']}\nПромпт: {info['prompt'][:600]}")[:1000]
+    """Preview of a user's work with approve / reject buttons -> every admin chat (the site's «Опубликовать в Идеи»)."""
+    caption = (f"🔥 Работа на модерацию Идей\nМодель: {info['model']}\nПромпт: {info['prompt'][:600]}")[:1000]
     markup = trend_keyboard(info["id"])
     for admin in admin_ids():
         try:
@@ -375,7 +375,7 @@ async def trend_decision(callback: types.CallbackQuery):
         return
     _, verdict, gid = callback.data.split(":")
     outcome = await db.moderate_trend(gid, verdict == "ok")
-    note = {"ok": "✅ Одобрено — работа в Трендах" if verdict == "ok" else "❌ Отклонено", "done": "Решение уже принято", "missing": "Работа не найдена"}[outcome]
+    note = {"ok": "✅ Одобрено — работа в Идеях" if verdict == "ok" else "❌ Отклонено", "done": "Решение уже принято", "missing": "Работа не найдена"}[outcome]
     await callback.answer(note)
     if outcome in ("ok", "done"):
         try:

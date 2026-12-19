@@ -7,19 +7,19 @@ async function adminCall(path,method,body){const h={};if(typeof body==='string')
  let d={};try{d=await r.json()}catch(e){}return{status:r.status,...d}}
 function adminView(v){
  const tabs=el('div',{className:'vseg',role:'tablist','aria-label':'Блоки админки'}),body=el('div',{className:'admbody'});
- const blocks=[['catalog','Каталог трендов и Hero',adminCatalog],['subs','Заявки пользователей',adminSubmissions],['pubs','Пользовательские публикации',adminPubs],['asks','Поддержка',adminAsks],['review','Задачи на проверке (needs_review)',adminReview],['reports','⚑ Жалобы на ошибки',adminReports],['limits','Лимиты и бюджет',adminLimits],['fin','Расходы и маржа',adminFinance],['prices','Цены и курс ЦБ',adminPricing],['pedit','Фоторедактор: модели',adminPhotoEdit],['themes','Статистика тем оформления',adminThemes]];
+ const blocks=[['catalog','Каталог идей и Hero',adminCatalog],['subs','Заявки пользователей',adminSubmissions],['pubs','Пользовательские публикации',adminPubs],['asks','Поддержка',adminAsks],['review','Задачи на проверке (needs_review)',adminReview],['reports','⚑ Жалобы на ошибки',adminReports],['limits','Лимиты и бюджет',adminLimits],['fin','Расходы и маржа',adminFinance],['prices','Цены и курс ЦБ',adminPricing],['pedit','Фоторедактор: модели',adminPhotoEdit],['themes','Статистика тем оформления',adminThemes]];
  if(window.GPTStudioMarketing)blocks.push(['marketing','Маркетинг',box=>window.GPTStudioMarketing.mount(box,{adminCall})]);
  blocks.forEach(([id,t,fn],i)=>{const b=el('button',{type:'button',role:'tab',className:'vseg-b'+(i?'':' on'),textContent:t});b.dataset.id=id;b.onclick=()=>{tabs.querySelectorAll('.vseg-b').forEach(x=>x.classList.toggle('on',x===b));body.textContent='';fn(body)};tabs.append(b)});
  v.append(tabs,body);adminCatalog(body);adminCall('/api/admin/error-reports','GET').then(d=>{if(d&&d.ok)repBadge(d.unresolved)});
  adminCall('/api/admin/user-publications','GET').then(d=>{if(d&&d.ok)tabLabel('pubs','Пользовательские публикации ('+d.total+')')});adminCall('/api/admin/support-requests','GET').then(d=>{if(d&&d.ok)tabLabel('asks','Поддержка'+(d.new?' ('+d.new+')':''))})}
 function tabLabel(id,t){const b=document.querySelector('.vseg-b[data-id='+id+']');if(b)b.textContent=t}
-// «Заявки пользователей»: works that users offered to the Trends; the decision is made on the server (approve -> public «Тренды», reject -> hidden for good)
+// «Заявки пользователей»: works that users offered to the Trends; the decision is made on the server (approve -> public «Идеи», reject -> hidden for good)
 async function adminSubmissions(box){const list=el('div',{className:'admlist'}),msg=el('div',{className:'muted',role:'status'});
- box.append(el('p',{className:'muted',textContent:'Готовые работы, которые пользователи предложили в «Тренды». Одобренные появятся в каталоге с пометкой «От пользователей».'}),msg,list);
+ box.append(el('p',{className:'muted',textContent:'Готовые работы, которые пользователи предложили в «Идеи». Одобренные появятся в каталоге с пометкой «От пользователей».'}),msg,list);
  const load=async()=>{list.textContent='';msg.textContent='Загрузка…';const d=await adminCall('/api/admin/trend-submissions','GET');if(!d.ok){msg.textContent=d.error||'Не удалось загрузить.';return}
   msg.textContent=(d.items||[]).length?'':'Новых заявок нет.';
   (d.items||[]).forEach(t=>{const th=el('div',{className:'admth',role:'button',tabIndex:0,title:'Открыть на весь экран'},t.kind==='video'?el('video',{src:t.media_url,muted:true,preload:'metadata'}):el('img',{src:t.media_url,alt:'',loading:'lazy'}));th.onclick=()=>previewWork(t,th);th.onkeydown=e=>{if(e.key==='Enter')previewWork(t,th)};
-   const decide=async ok=>{const r=await adminCall('/api/admin/trend-submissions/'+encodeURIComponent(t.id),'POST',JSON.stringify({decision:ok?'approve':'reject'}));if(r.ok){toast(ok?'Одобрено — работа в Трендах':'Отклонено');load()}else toast(r.error||'Не удалось сохранить решение.')};
+   const decide=async ok=>{const r=await adminCall('/api/admin/trend-submissions/'+encodeURIComponent(t.id),'POST',JSON.stringify({decision:ok?'approve':'reject'}));if(r.ok){toast(ok?'Одобрено — работа в Идеях':'Отклонено');load()}else toast(r.error||'Не удалось сохранить решение.')};
    list.append(el('div',{className:'admrow'},th,el('div',{className:'admtx'},el('b',{textContent:t.model+' · '+(t.kind==='video'?'Видео':'Фото')}),el('div',{className:'muted',textContent:relative(t.created_at)}),el('div',{className:'muted admp',textContent:t.prompt}),...(t.inputs&&t.inputs.length?[styleRefRow(t)]:[])),
     el('div',{className:'admact'},el('button',{type:'button',className:'btn sm main',textContent:'Одобрить',onclick:()=>decide(true)}),el('button',{type:'button',className:'btn sm',textContent:'Отклонить',onclick:()=>decide(false)}))))})};
  load()}
@@ -51,14 +51,14 @@ async function adminReview(box){const list=el('div',{className:'admlist'}),msg=e
     if(r.ok){toast('Монетки возвращены');load()}else{b.disabled=false;toast(r.error||'Не удалось вернуть.')}};
    list.append(el('div',{className:'card admrow'},el('div',{},el('b',{textContent:t.model+' · '+t.credits+' 🪙'}),el('div',{className:'muted',textContent:relative(t.created_at)+' · '+t.action}),el('div',{className:'muted',textContent:t.prompt||''})),b))})};
  load()}
-// «Каталог трендов»: ONE list. Every card has two switches — «В витрине Тренды» and «В ротации на главной (Hero)» (both on by default)
+// «Каталог идей»: ONE list. Every card has two switches — «В витрине Идеи» and «В ротации на главной (Hero)» (both on by default)
 async function adminCatalog(box){let models=[],items=[],edit=null,scope='mine';
  const list=el('div',{className:'admlist'}),form=el('form',{className:'admform card'}),msg=el('div',{className:'muted',role:'status'}),tools=el('div',{className:'admtools'});
  const seg=el('div',{className:'vseg',role:'tablist','aria-label':'Чьи карточки'});
  [['mine','Мои карточки'],['all','Все карточки проекта']].forEach(([k,t])=>{const b=el('button',{type:'button',role:'tab',className:'vseg-b'+(k===scope?' on':''),textContent:t});b.onclick=()=>{scope=k;seg.querySelectorAll('.vseg-b').forEach(x=>x.classList.toggle('on',x===b));load()};seg.append(b)});
  const impBtn=el('button',{type:'button',className:'btn sm',textContent:'⬆ Импорт из ZIP / JSON'}),imp=el('section',{className:'admimp card',hidden:true});impBtn.onclick=()=>{imp.hidden=!imp.hidden};
  tools.append(seg,impBtn);
- box.append(el('p',{className:'muted',textContent:'Единый каталог: карточка с фото, видео или парой «До / После». Переключатели решают, где она показывается — в разделе «Тренды» и в живой ротации на главной странице (Hero) и стартовом экране Студии.'}),tools,imp,list,form,msg);
+ box.append(el('p',{className:'muted',textContent:'Единый каталог: карточка с фото, видео или парой «До / После». Переключатели решают, где она показывается — в разделе «Идеи» и в живой ротации на главной странице (Hero) и стартовом экране Студии.'}),tools,imp,list,form,msg);
  adminImport(imp,()=>load());
  const load=async()=>{const d=await adminCall('/api/admin/site-trends?scope='+scope,'GET');if(!d.ok){list.textContent='';msg.textContent=d.error||'Не удалось загрузить.';return}items=d.items;models=d.models||[];drawList()};
  const F=(label,node,cls)=>el('label',{className:'admf'+(cls?' '+cls:'')},el('span',{textContent:label}),node);
@@ -79,7 +79,7 @@ async function adminCatalog(box){let models=[],items=[],edit=null,scope='mine';
  const sync=()=>{beforeRow.hidden=kind.value!=='before_after';mediaRow.firstChild.textContent=kind.value==='before_after'?'Фото «После»':kind.value==='video'?'Видео (MP4, до 20 МБ)':'Фото (JPG, PNG, WEBP до 8 МБ)'};kind.onchange=sync;prompt.oninput=lenSync;model.onchange=lenSync;
  const wide=n=>{n.classList.add('wide');return n};
  form.append(el('h3',{textContent:'Новая карточка'}),F('Тип',kind),mediaRow,beforeRow,F('Заголовок',title),F('Бейдж (название нейросети)',badge),F('Категория',category),F('Модель каталога',model),F('Порядок показа',order),wide(F('Описание',descr)),wide(F('Промпт',prompt)),wide(plen),
-  wide(el('div',{className:'admsw'},sw('В витрине Тренды',inTr),sw('В ротации на главной (Hero)',inHero),sw('Показывать',enabled),sw('Официальный тренд',official))),el('div',{className:'pact'},submit,cancel));
+  wide(el('div',{className:'admsw'},sw('В витрине Идеи',inTr),sw('В ротации на главной (Hero)',inHero),sw('Показывать',enabled),sw('Официальная идея',official))),el('div',{className:'pact'},submit,cancel));
  const fillModels=()=>{const cur=model.value;model.textContent='';model.append(el('option',{value:'',textContent:'— без привязки —'}),...models.filter(m=>m.kind!=='music').map(m=>el('option',{value:m.key,textContent:m.name})));model.value=cur};
  const reset=()=>{edit=null;form.reset();media.reset();before.reset();form.querySelector('h3').textContent='Новая карточка';submit.textContent='Добавить';cancel.hidden=true;sync();lenSync()};
  cancel.onclick=reset;
@@ -98,7 +98,7 @@ async function adminCatalog(box){let models=[],items=[],edit=null,scope='mine';
  const drawList=()=>{fillModels();lenSync();list.textContent='';if(!items.length){list.append(el('div',{className:'note',textContent:scope==='mine'?'У вас пока нет карточек — добавьте первую ниже или импортируйте ZIP. «Все карточки проекта» показывает каталог целиком.':'Карточек пока нет — на сайте показываются встроенные.'}));return}
   items.forEach((t,i)=>{const info=[t.kind==='before_after'?'До / После':t.kind==='video'?'Видео':'Фото',t.badge,t.category,t.official?'Официальный':'',t.enabled?'':'скрыта',t.mine?'':'чужая',t.manual?'правилась вручную':''].filter(Boolean).join(' · ');
    const row=el('div',{className:'admrow'+(t.enabled?'':' off')},thumb(t),el('div',{className:'admtx'},el('b',{textContent:t.title}),el('div',{className:'muted',textContent:info}),...(t.disabled_reason?[el('div',{className:'admwarn',textContent:'⚠ '+t.disabled_reason})]:[]),
-     el('div',{className:'admsw'},toggle(t,'in_trends','В витрине Тренды'),toggle(t,'in_hero','В ротации на главной (Hero)'))),
+     el('div',{className:'admsw'},toggle(t,'in_trends','В витрине Идеи'),toggle(t,'in_hero','В ротации на главной (Hero)'))),
     el('div',{className:'admact'},el('button',{type:'button',className:'btn sm',textContent:'↑','aria-label':'Выше',disabled:!i,onclick:()=>move(i,-1)}),el('button',{type:'button',className:'btn sm',textContent:'↓','aria-label':'Ниже',disabled:i===items.length-1,onclick:()=>move(i,1)}),
      el('button',{type:'button',className:'btn sm',textContent:t.enabled?'Скрыть':'Показать',onclick:async()=>{if(await patch(t,{enabled:t.enabled?0:1}))load()}}),el('button',{type:'button',className:'btn sm',textContent:'Изменить',onclick:()=>startEdit(t)}),
      el('button',{type:'button',className:'btn sm',textContent:'Удалить',onclick:async()=>{if(!confirm('Удалить карточку «'+t.title+'»?'))return;const d=await adminCall('/api/admin/site-trends/'+t.id,'DELETE');if(d.ok){if(edit&&edit.id===t.id)reset();load()}else msg.textContent=d.error||'Не удалось удалить.'}})));list.append(row)})};
@@ -162,11 +162,11 @@ async function adminAsks(box){const list=el('div',{className:'admlist'}),msg=el(
  const load=async()=>{msg.textContent='Загрузка…';const d=await adminCall('/api/admin/support-requests','GET');if(!d.ok){msg.textContent=d.error||'Не удалось загрузить.';return}
   auto.checked=!!d.auto_reply;items=d.items||[];paint()};load()}
 async function adminPubs(box){const list=el('div',{className:'admlist'}),msg=el('div',{className:'muted',role:'status'});
- box.append(el('p',{className:'muted',textContent:'Одобренные работы пользователей в «Трендах». «Снять» возвращает работу автору, «Удалить» убирает её из трендов навсегда.'}),msg,list);
+ box.append(el('p',{className:'muted',textContent:'Одобренные работы пользователей в «Идеях». «Снять» возвращает работу автору, «Удалить» убирает её из идей навсегда.'}),msg,list);
  const load=async()=>{list.textContent='';msg.textContent='Загрузка…';const d=await adminCall('/api/admin/user-publications','GET');if(!d.ok){msg.textContent=d.error||'Не удалось загрузить.';return}
   msg.textContent=(d.items||[]).length?'':'Публикаций пока нет.';tabLabel('pubs','Пользовательские публикации ('+d.total+')');
   (d.items||[]).forEach(t=>{const th=el('div',{className:'admth',role:'button',tabIndex:0,title:'Открыть на весь экран'},t.kind==='video'?el('video',{src:t.media_url,muted:true,preload:'metadata'}):el('img',{src:t.media_url,alt:'',loading:'lazy'}));
-   const off=async hard=>{if(!confirm(hard?'Удалить работу из трендов навсегда?':'Снять работу с публикации?'))return;const r=await adminCall('/api/admin/user-publications/'+t.id+(hard?'':'/unpublish'),hard?'DELETE':'POST',hard?undefined:'{}');if(r.ok){toast(hard?'Удалено из трендов':'Снято с публикации');load()}else toast(r.error||'Не удалось выполнить.')};
+   const off=async hard=>{if(!confirm(hard?'Удалить работу из идей навсегда?':'Снять работу с публикации?'))return;const r=await adminCall('/api/admin/user-publications/'+t.id+(hard?'':'/unpublish'),hard?'DELETE':'POST',hard?undefined:'{}');if(r.ok){toast(hard?'Удалено из идей':'Снято с публикации');load()}else toast(r.error||'Не удалось выполнить.')};
    const acts=[['Снять с публикации',()=>off(false)],['🗑 Удалить',()=>off(true)]];
    th.onclick=()=>previewWork(t,th,acts);th.onkeydown=e=>{if(e.key==='Enter')previewWork(t,th,acts)};
    list.append(el('div',{className:'admrow'},th,el('div',{className:'admtx'},el('b',{textContent:t.model+' · '+t.category}),el('div',{className:'muted',textContent:'Автор: '+t.author+' · '+relative(t.created_at)}),el('div',{className:'muted admp',textContent:t.prompt})),
@@ -382,10 +382,10 @@ async function adminThemes(box){const msg=el('div',{className:'muted',role:'stat
 // hooks used by the Trends page: extra actions for staff on a card and in its viewer
 function trendStaffActs(t,card){const gone=()=>{if(card)card.remove();closeTrendLightbox(true)};
  if(t.source==='user'){const g=t.gid||String(t.id).replace(/^u:/,'');return[['Снять с публикации',async()=>{if(!confirm('Снять работу с публикации?'))return;const r=await adminCall('/api/admin/user-publications/'+g+'/unpublish','POST','{}');r.ok?(gone(),toast('Снято с публикации')):toast(r.error||'Не удалось.')}],
-  ['🗑 Удалить из трендов',async()=>{if(!confirm('Удалить работу из трендов навсегда?'))return;const r=await adminCall('/api/admin/user-publications/'+g,'DELETE');r.ok?(gone(),toast('Удалено из трендов')):toast(r.error||'Не удалось.')}]]}
+  ['🗑 Удалить из идей',async()=>{if(!confirm('Удалить работу из идей навсегда?'))return;const r=await adminCall('/api/admin/user-publications/'+g,'DELETE');r.ok?(gone(),toast('Удалено из идей')):toast(r.error||'Не удалось.')}]]}
  if(!/^\d+$/.test(String(t.id)))return[];
  return[['Снять с публикации',async()=>{if(!confirm('Снять карточку «'+t.title+'» с публикации?'))return;const fd=new FormData();fd.append('enabled','0');const r=await adminCall('/api/admin/site-trends/'+t.id,'PUT',fd);r.ok?(gone(),toast('Карточка снята с публикации')):toast(r.error||'Не удалось.')}],
-  ['🗑 Удалить из трендов',async()=>{if(!confirm('Удалить карточку «'+t.title+'» навсегда?'))return;const r=await adminCall('/api/admin/site-trends/'+t.id,'DELETE');r.ok?(gone(),toast('Карточка удалена')):toast(r.error||'Не удалось.')}]]}
+  ['🗑 Удалить из идей',async()=>{if(!confirm('Удалить карточку «'+t.title+'» навсегда?'))return;const r=await adminCall('/api/admin/site-trends/'+t.id,'DELETE');r.ok?(gone(),toast('Карточка удалена')):toast(r.error||'Не удалось.')}]]}
 PNL.cardMenu=(t,card)=>[['Изменить / Редактировать',()=>{location.hash='#admin'}],...trendStaffActs(t,card)];
 PNL.lbActs=(t,card)=>trendStaffActs(t,card);
 PNL.views.admin=adminView;PNL.secs.push(['admin','shield','Управление']);
