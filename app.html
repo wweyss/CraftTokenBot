@@ -1781,6 +1781,11 @@ dialog.lib-dlg .pact .btn{min-height:40px}.lib-pills2{padding-top:10px;border-to
 /* PR 2: visual fixes + Projects workspaces */
 .lglass,body.libmode .lglass,body.libmode .lib>.lglass{background:color-mix(in srgb,var(--bg,#0b0d10) 94%,rgba(14,16,22,.96));-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%)}
 .gs-lite .lglass,.gs-lite body.libmode .lglass,body.gs-lite.libmode .lib>.lglass{-webkit-backdrop-filter:none;backdrop-filter:none}
+/* Library header: no solid bar, the starry background shows through; cards dissolve under the filters via an edgeless fade mask */
+.lglass,body.libmode .lglass,body.libmode .lib>.lglass{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border:0!important;box-shadow:none}
+body.libmode .lib-history{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 28px);mask-image:linear-gradient(to bottom,transparent 0,#000 28px)}
+/* Brand title: clearance so the G is never clipped by the collapsed rail */
+.logo{padding-left:6px}.sbrand .lb{padding-left:4px}
 body[data-active-view=trends] .gbar{margin:0;border-radius:0;border-top:0;border-left:0;border-right:0}
 .litebar{bottom:var(--lite-b,16px)}
 html::after{content:"";position:fixed;inset:0;z-index:9999;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 50%,rgba(var(--ac),.5) 0,rgba(var(--cu),.16) 30%,var(--bg) 70%);animation:gswarpin .7s var(--ease-premium) both;will-change:transform,opacity}
